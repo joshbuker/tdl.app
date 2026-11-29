@@ -19,11 +19,16 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Quasar's native modes install outside the root workspace (see docs/building-the-apps.md).
+      - run: pnpm install:apps
       - run: pnpm check:licences
       # Known vulnerabilities (see docs/design-decisions/dependency-safety.md): high or critical
       # ones in what ships fail the build; everything else, development tools included, is reported.
       - run: pnpm audit --prod --audit-level high
       - run: pnpm audit
+        continue-on-error: true
+      - run: pnpm -C apps/client/src-capacitor audit --prod --audit-level high
+      - run: pnpm -C apps/client/src-capacitor audit
         continue-on-error: true
       - run: pnpm lint
       - run: pnpm typecheck

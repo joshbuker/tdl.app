@@ -16,7 +16,11 @@ let
   androidSdk =
     (pkgs.androidenv.composeAndroidPackages {
       platformVersions = [ "36" ];
-      buildToolsVersions = [ "36.0.0" ];
+      # 35.0.0 is the version the Android Gradle plugin in the generated project asks for.
+      buildToolsVersions = [
+        "35.0.0"
+        "36.0.0"
+      ];
       includeEmulator = true;
       includeSystemImages = true;
       systemImageTypes = [ "google_apis" ];

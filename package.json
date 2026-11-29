@@ -12,6 +12,7 @@
     "typecheck": "tsc -b && pnpm --filter @tdl/client typecheck",
     "test": "vitest run --reporter=default --reporter=json --outputFile.json=reports/vitest.json",
     "check:scenarios": "node tools/scenario-check/src/cli.ts",
+    "install:apps": "node tools/licence-check/src/install-apps.ts",
     "check:licences": "node tools/licence-check/src/cli.ts",
     "test:e2e": "pnpm --filter @tdl/client build && pnpm --filter @tdl/client exec playwright test",
     "stats:packages": "node tools/package-stats/src/cli.ts"
