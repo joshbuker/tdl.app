@@ -178,6 +178,11 @@ Minor findings from plan 4's task reviews, deferred. Fix each when its area is n
 - Better Auth refuses an email sign-in or sign-up from a Node client that sends `sec-fetch-*` headers without an `Origin` (Node's `fetch` does). Production always did; tests now show it. Matters once [API access](features/app/api-access.md) is built.
 - `nodeSqliteDriver` repeats its error wrapping in `exec` and `batch`; a small `toError` helper would remove it.
 - An app-core test turns its test platform into a cookie platform with `Object.defineProperty`. A constructor option would be clearer.
+- **The Android SDK may download again after garbage collection.** Nix doesn't keep a `nix-shell`'s packages from garbage collection, so `nix-collect-garbage` (or NixOS's automatic `nix.gc`) deletes the several-GB SDK from `nix-shell --arg android true`, and the next Android shell downloads it again. `shell.nix` also follows nixos-unstable without a pin, so the SDK downloads again whenever unstable updates its Android packages. Wait to see whether this is a problem in practice. Options:
+  - **Leave it as it is.** Nothing to maintain. The SDK downloads again after each garbage collection and each Android package update on unstable.
+  - **A GC root in the repository** (a link Nix treats as in use, so garbage collection skips what it points to): the Android shell builds the SDK with `nix-build -o .android/sdk` and sets `ANDROID_HOME` to that link, and `.android/` is git-ignored. It survives garbage collection, and deleting the link frees the space. It still downloads again when unstable's Android packages change.
+  - **A GC root plus a pinned nixpkgs for the Android SDK** (a fixed commit and sha256): the SDK only changes when someone bumps the pin by hand, as `PINS.md` does for Playwright.
+  - **Put the SDK in the developer's dotfiles** (system or Home Manager profile): the profile protects it from garbage collection. But it goes against "install nothing globally", ties the SDK's versions to the machine's nixpkgs rather than the repository's, and every other developer has to repeat the setup.
 
 ## Ideas for later
 
