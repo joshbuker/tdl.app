@@ -1,13 +1,38 @@
 # Development shell: Node 26, pnpm and Playwright's browsers from the nixos-unstable channel.
+# `nix-shell --arg android true` adds the Android toolchain (JDK, SDK, emulator).
 # See docs/design-decisions/nix-dev-shell.md.
-{ pkgs ? import (fetchTarball "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz") {} }:
+{
+  android ? false,
+  pkgs ? import (fetchTarball "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz") {
+    # Only the Android SDK is unfree; the licence is accepted here so it can be built.
+    config = {
+      allowUnfree = true;
+      android_sdk.accept_license = true;
+    };
+  },
+}:
 
+let
+  androidSdk =
+    (pkgs.androidenv.composeAndroidPackages {
+      platformVersions = [ "36" ];
+      buildToolsVersions = [ "36.0.0" ];
+      includeEmulator = true;
+      includeSystemImages = true;
+      systemImageTypes = [ "google_apis" ];
+      abiVersions = [ "x86_64" ];
+    }).androidsdk;
+in
 pkgs.mkShell {
   buildInputs = [
     pkgs.nodejs_26
     pkgs.pnpm
     # Matches the pinned @playwright/test (see PINS.md).
     pkgs.playwright-driver.browsers
+  ]
+  ++ pkgs.lib.optionals android [
+    pkgs.jdk21
+    androidSdk
   ];
 
   shellHook = ''
@@ -16,6 +41,17 @@ pkgs.mkShell {
     # Playwright uses nixpkgs' browsers; its own downloads don't run on NixOS.
     export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
     export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+  ''
+  + pkgs.lib.optionalString android ''
+    export ANDROID_HOME=${androidSdk}/libexec/android-sdk
+    export ANDROID_SDK_ROOT=$ANDROID_HOME
+    export JAVA_HOME=${pkgs.jdk21}
+    export ANDROID_AVD_HOME=$PWD/.android/avd
+    mkdir -p "$ANDROID_AVD_HOME"
+    # The aapt2 that Gradle downloads from Maven doesn't run on NixOS; use the SDK's.
+    export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2"
+  ''
+  + ''
 
     if [[ $- == *i* ]]; then
       exec zsh
