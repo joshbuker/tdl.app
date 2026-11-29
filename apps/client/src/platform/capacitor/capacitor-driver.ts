@@ -21,6 +21,9 @@ type Query = { sql: string; params: unknown[]; method: SqlMethod };
  * that opens its own transaction while ours is open fails and rolls ours back, silently losing its
  * earlier writes (plugin issue #700, fixed in PR #705 but not released as of 8.1.1). Without it,
  * writes join the open transaction and roll back with it.
+ *
+ * Rows arrive as objects keyed by column name, so two result columns with the same name merge
+ * silently: queries must alias duplicate names.
  */
 export function capacitorDriver(connection: SqliteConnectionLike): SqlDriver {
   let tail: Promise<unknown> = Promise.resolve();
@@ -53,9 +56,13 @@ export function capacitorDriver(connection: SqliteConnectionLike): SqlDriver {
           await connection.commitTransaction();
           return results;
         } catch (error) {
-          // The plugin may already have rolled back.
-          if ((await connection.isTransactionActive()).result === true) {
-            await connection.rollbackTransaction();
+          // The plugin may already have rolled back. A failed rollback must not hide the original error.
+          try {
+            if ((await connection.isTransactionActive()).result === true) {
+              await connection.rollbackTransaction();
+            }
+          } catch (rollbackError) {
+            console.error('The failed batch could not be rolled back', rollbackError);
           }
           throw error;
         }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { capacitorDriver, type SqliteConnectionLike } from './capacitor-driver.ts';
 
 type Call = string;
@@ -9,6 +9,7 @@ function fakeConnection(
     answers?: Record<string, Record<string, unknown>[]>;
     failing?: string;
     activeAfterFailure?: boolean;
+    rollbackFails?: boolean;
     delayMs?: number;
   } = {},
 ) {
@@ -44,6 +45,7 @@ function fakeConnection(
     },
     rollbackTransaction() {
       calls.push('rollback');
+      if (options.rollbackFails) return Promise.reject(new Error('rollback failed'));
       active = false;
       return Promise.resolve({});
     },
@@ -122,6 +124,16 @@ describe('capacitor driver', () => {
       ]),
     ).rejects.toThrow('boom');
     expect(calls).not.toContain('rollback');
+  });
+
+  test('a rollback that fails does not hide the original error', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { connection } = fakeConnection({ failing: 'B', rollbackFails: true });
+    await expect(
+      capacitorDriver(connection).batch([{ sql: 'B', params: [], method: 'run' }]),
+    ).rejects.toThrow('boom');
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   test('a batch after a failed one still commits', async () => {

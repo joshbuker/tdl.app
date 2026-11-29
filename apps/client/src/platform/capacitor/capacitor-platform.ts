@@ -8,13 +8,17 @@ import { secureTokenStore } from './capacitor-token.ts';
 
 const DATABASE = 'tdl-app';
 
+// One for the whole app: connections are tracked by this object, so a new one per `openStore` would
+// never find the existing connection, and `checkConnectionsConsistency` would close it.
+let sqlite: SQLiteConnection | undefined;
+
 /** The Android app: the session token in the Keystore, and the device's database in native SQLite. */
 export function capacitorPlatform(): Promise<Platform> {
   const tokens = secureTokenStore(SecureStorage);
   return Promise.resolve({
     auth: 'token',
     openStore: async () => {
-      const sqlite = new SQLiteConnection(CapacitorSQLite);
+      sqlite ??= new SQLiteConnection(CapacitorSQLite);
       await sqlite.checkConnectionsConsistency();
       const exists = (await sqlite.isConnection(DATABASE, false)).result === true;
       const db = exists
