@@ -9,7 +9,8 @@ export default defineConfig({
   testMatch: '*.test.ts',
   globalSetup: './global-setup.ts',
   forbidOnly: process.env.CI !== undefined,
-  // One app at a time: a test that checks which window has the focus mustn't race another app's.
+  // One test at a time: every test launches the same built app (dist/electron/UnPackaged), built
+  // for the one server on the fixed ELECTRON_E2E_PORT.
   workers: 1,
   outputDir: fileURLToPath(new URL('../test-results/electron', import.meta.url)),
   reporter: [

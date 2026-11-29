@@ -65,10 +65,19 @@ TDL_SERVER_URL=http://localhost:3000 pnpm --filter @tdl/client desktop   # build
 ### Testing the desktop app
 
 ```sh
-xvfb-run -a pnpm test:electron
+pnpm test:electron
 ```
 
-It builds the app for `http://127.0.0.1:3917`, starts the test server there (Postgres in Docker, as for `pnpm test:e2e`), and runs the Playwright tests in `apps/client/e2e-electron`, each launching the built app in Electron with a fresh data folder (`TDL_USER_DATA`). `xvfb-run` (in the default `nix-shell`) gives the windows a virtual display; without it they open on your screen. Electron 45 picks Wayland whenever `WAYLAND_DISPLAY` is set, or `XDG_SESSION_TYPE` is `wayland` (it then finds the session's socket itself), even under `xvfb-run`. The tests drop those variables from the app's environment and pass `--ozone-platform=x11`. Anything else you run headless, such as `quasar dev -m electron` or `desktop`, must unset them itself: `env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE xvfb-run -a …`. The tests always pass `--password-store=basic`, so they never touch your keyring, and keep Chromium's sandbox on. They replace `shell.openExternal` in the main process, so links never open your browser. Results go to `reports/playwright-electron.json`, which `pnpm check:scenarios` reads.
+It builds the app for `http://127.0.0.1:3917`, starts the test server there (Postgres in Docker, as for `pnpm test:e2e`), and runs the Playwright tests in `apps/client/e2e-electron`, each launching the built app in Electron with a fresh data folder (`TDL_USER_DATA`). The Playwright part runs under `xvfb-run -a` (in the default `nix-shell`, and on CI's runners), so the windows open on a virtual display, not your screen. Electron 45 picks Wayland whenever `WAYLAND_DISPLAY` is set, or `XDG_SESSION_TYPE` is `wayland` (it then finds the session's socket, `$XDG_RUNTIME_DIR/wayland-0`, itself), even under `xvfb-run`; so the tests also drop those variables (and `NIXOS_OZONE_WL`, `ELECTRON_OZONE_PLATFORM_HINT`) from the app's environment and pass `--ozone-platform=x11`.
+
+To run `quasar dev -m electron` or `desktop` headless (to check something without a window on your screen), do the same yourself. Either take every route to Wayland away:
+
+```sh
+env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE -u NIXOS_OZONE_WL -u ELECTRON_OZONE_PLATFORM_HINT \
+  XDG_RUNTIME_DIR="$(mktemp -d)" xvfb-run -a pnpm --filter @tdl/client exec quasar dev -m electron
+```
+
+The empty `XDG_RUNTIME_DIR` leaves no Wayland socket to find, but it also hides the keyring's session services, so `safeStorage` falls back as if there were no keyring. To check something that needs the keyring, keep `XDG_RUNTIME_DIR`, unset the same variables, and start Electron with `--ozone-platform=x11` (e.g. `pnpm -C apps/client/src-electron exec electron ../dist/electron/UnPackaged --ozone-platform=x11` under `xvfb-run -a` after a build); `quasar dev` starts Electron itself, so it can't be given the flag. The tests always pass `--password-store=basic`, so they never touch your keyring, and keep Chromium's sandbox on. They replace `shell.openExternal` in the main process, so links never open your browser. Results go to `reports/playwright-electron.json`, which `pnpm check:scenarios` reads.
 
 On CI they use npm's Electron. Ubuntu 24.04's AppArmor stops Electron's sandbox from starting, so CI first allows unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=0`) rather than turning the sandbox off.
 

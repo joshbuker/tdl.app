@@ -41,14 +41,15 @@ export const executablePath = createRequire(join(clientDir, 'src-electron/packag
 export const launchArgs = [
   join(clientDir, 'dist/electron/UnPackaged'),
   '--password-store=basic',
-  // X11 only, so the window opens on xvfb-run's display, never on a Wayland session's screen.
+  // X11 only, so the window opens on the display DISPLAY names: xvfb-run's under `pnpm test:electron`.
+  // (Run without xvfb-run on a Wayland desktop, DISPLAY is XWayland's, and windows show there.)
   '--ozone-platform=x11',
 ];
 
 /**
  * What makes Electron pick Wayland over X11: Electron 45 follows WAYLAND_DISPLAY, or
  * XDG_SESSION_TYPE=wayland (then connecting to the session's default socket). Dropped, so the
- * windows land on `xvfb-run`'s display rather than the developer's screen.
+ * windows go to the X display in DISPLAY, which `pnpm test:electron` sets to xvfb-run's.
  */
 const WAYLAND_VARIABLES = new Set([
   'WAYLAND_DISPLAY',

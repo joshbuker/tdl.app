@@ -80,6 +80,10 @@ test.describe('Desktop window', () => {
 
     expect(await page.evaluate(() => window.open('https://example.com/') === null)).toBe(true);
     await expect.poll(() => openedExternally(app)).toEqual(['https://example.com/']);
-    expect(app.windows()).toHaveLength(1);
+    // A window the main process failed to refuse would appear shortly after: watch for a second.
+    for (let check = 0; check < 5; check += 1) {
+      expect(app.windows()).toHaveLength(1);
+      await page.waitForTimeout(200);
+    }
   });
 });
