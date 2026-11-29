@@ -22,10 +22,10 @@
  * https://www.electronjs.org/docs/latest/tutorial/tutorial-preload
  */
 
-import { contextBridge } from "electron";
-import { quasarRuntime } from "#q-app/electron/preload";
+import { contextBridge } from 'electron';
+import { quasarRuntime } from '#q-app/electron/preload';
 
 /**
  * Can be used in the renderer process through `window.quasarRuntime`
  */
-contextBridge.exposeInMainWorld("quasarRuntime", quasarRuntime);
+contextBridge.exposeInMainWorld('quasarRuntime', quasarRuntime);

@@ -1,7 +1,11 @@
 # This file exists to force pnpm install deps here, regardless of upper workspaces
 # https://pnpm.io/settings
-
-# pnpm does not run dependency lifecycle scripts unless allowlisted;
-# electron's postinstall script downloads the Electron binary
-onlyBuiltDependencies:
-  - electron
+#
+# This is its own install root, so it repeats the root's dependency-safety settings
+# (see docs/design-decisions/dependency-safety.md and the root pnpm-workspace.yaml).
+storeDir: ../../../.pnpm-store
+minimumReleaseAge: 10080
+# electron's postinstall downloads the Electron binary. Locally, ELECTRON_SKIP_BINARY_DOWNLOAD
+# (set by shell.nix) skips that; CI downloads npm's Electron.
+allowBuilds:
+  electron: true

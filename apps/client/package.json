@@ -13,6 +13,7 @@
     "build": "quasar build",
     "typecheck": "vue-tsc --noEmit",
     "postinstall": "quasar prepare --silent",
+    "desktop": "quasar build -m electron --skip-pkg && pnpm -C src-electron exec electron ../dist/electron/UnPackaged",
     "icons": "icongenie generate --mode spa --icon icongenie/icon.png --skip-trim"
   },
   "dependencies": {
