@@ -1,0 +1,31 @@
+import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
+import { SecureStorage } from '@aparajita/capacitor-secure-storage';
+import type { Platform } from '@tdl/app-core';
+import { openDeviceStore } from '@tdl/device-store';
+import { createHttpTransport } from '@tdl/sync';
+import { capacitorDriver } from './capacitor-driver.ts';
+import { secureTokenStore } from './capacitor-token.ts';
+
+const DATABASE = 'tdl-app';
+
+/** The Android app: the session token in the Keystore, and the device's database in native SQLite. */
+export function capacitorPlatform(): Promise<Platform> {
+  const tokens = secureTokenStore(SecureStorage);
+  return Promise.resolve({
+    auth: 'token',
+    openStore: async () => {
+      const sqlite = new SQLiteConnection(CapacitorSQLite);
+      await sqlite.checkConnectionsConsistency();
+      const exists = (await sqlite.isConnection(DATABASE, false)).result === true;
+      const db = exists
+        ? await sqlite.retrieveConnection(DATABASE, false)
+        : await sqlite.createConnection(DATABASE, false, 'no-encryption', 1, false);
+      await db.open();
+      return openDeviceStore(capacitorDriver(db));
+    },
+    loadToken: () => tokens.load(),
+    saveToken: (token) => tokens.save(token),
+    // The controller gives the transport its `baseUrl`; token platforms send no cookies.
+    transport: (options) => createHttpTransport(options),
+  });
+}

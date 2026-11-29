@@ -1,6 +1,5 @@
 import type { Platform } from '@tdl/app-core';
-import { acquireTabLock } from './web/tab-lock.ts';
-import { webPlatform } from './web/web-platform.ts';
+import { noLock } from './no-lock.ts';
 
 /** Which build this is: the web app, or one of the native shells. Quasar decides it at build time. */
 export type AppMode = 'web' | 'capacitor' | 'electron';
@@ -28,15 +27,19 @@ export interface LoadedPlatform {
   acquireLock: (onWaiting: () => void) => Promise<void>;
 }
 
-/** Loads the platform for `mode`; the native ones are loaded only in their own builds. */
-export function loadPlatform(mode: AppMode): Promise<LoadedPlatform> {
-  // The native branches (Capacitor, Electron) each import their platform and `noLock` here.
-  if (
-    import.meta.env.QUASAR_CAPACITOR_MODE ||
-    import.meta.env.QUASAR_ELECTRON_MODE ||
-    mode !== 'web'
-  ) {
-    return Promise.reject(new Error('platform-not-built'));
+/** Loads the platform for `mode`; each is imported only in its own build, so the others are left out. */
+export async function loadPlatform(mode: AppMode): Promise<LoadedPlatform> {
+  if (import.meta.env.QUASAR_CAPACITOR_MODE) {
+    const { capacitorPlatform } = await import('./capacitor/capacitor-platform.ts');
+    return { platform: await capacitorPlatform(), acquireLock: noLock };
   }
-  return Promise.resolve({ platform: webPlatform, acquireLock: acquireTabLock });
+  // The Electron branch imports its platform here (it also uses `noLock`).
+  if (import.meta.env.QUASAR_ELECTRON_MODE || mode !== 'web') {
+    throw new Error('platform-not-built');
+  }
+  const [{ webPlatform }, { acquireTabLock }] = await Promise.all([
+    import('./web/web-platform.ts'),
+    import('./web/tab-lock.ts'),
+  ]);
+  return { platform: webPlatform, acquireLock: acquireTabLock };
 }

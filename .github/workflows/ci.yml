@@ -45,3 +45,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: apps/server/test/smoke.sh
+
+  android:
+    # Builds the debug APK, so a change that breaks the Android build shows up here
+    # (see docs/building-the-apps.md). ubuntu-latest has the Android SDK.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install:apps
+      - run: pnpm --filter @tdl/client exec quasar build -m capacitor -T android --debug
+        env:
+          TDL_SERVER_URL: https://tdl.app

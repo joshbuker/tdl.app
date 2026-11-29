@@ -37,9 +37,11 @@ TDL_SERVER_URL=http://localhost:3000 pnpm --filter @tdl/client exec quasar build
 adb install -r apps/client/src-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug build allows cleartext HTTP to `localhost` only; release builds allow HTTPS only.
+The debug build allows cleartext HTTP to `localhost` only (its own `network_security_config.xml`); release builds allow HTTPS only. The app's WebView origin is `https://localhost`, which the server accepts for sign-up and sign-in by default (`APP_ORIGINS`), so a server built from this repository works as is. Debug builds can be inspected from `chrome://inspect`, or over `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>` (the pid is `adb shell pidof app.tdl`).
 
-To simulate being offline, remove the tunnel; the app then can't reach the server:
+The app keeps its database (`tdl-app`, native SQLite through `@capacitor-community/sqlite`) in its private storage and its session token in the Android Keystore (`@aparajita/capacitor-secure-storage`). A token that can't be read is treated as no token, and the app asks to log in again. Backups are off (`allowBackup="false"`).
+
+To simulate being offline, remove the tunnel; the app then can't reach the server. Connections that are already open survive the removal, so force-stop the app first (`adb shell am force-stop app.tdl`) and reopen it:
 
 ```sh
 adb reverse --remove tcp:3000

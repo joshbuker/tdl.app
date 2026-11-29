@@ -10,6 +10,9 @@ COPY package.json ./
 RUN npm install --global "$(node --print 'require("./package.json").packageManager')"
 COPY . .
 RUN pnpm install --frozen-lockfile
+# The client's type check resolves the Capacitor plugins' types from the install root Quasar's
+# Capacitor mode keeps outside the workspace (see docs/building-the-apps.md); the web build bundles none of them.
+RUN pnpm install:apps
 # Node won't strip types from files under node_modules, which is where `pnpm deploy` puts the
 # workspace packages, so compile them to JavaScript. The runtime selects that build with the
 # `tdl-compiled` export condition (NODE_OPTIONS below).
