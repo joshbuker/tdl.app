@@ -8,7 +8,10 @@ import type { SqlDriver, SqlMethod } from './driver.ts';
  */
 export function nodeSqliteDriver(
   path = ':memory:',
-  options: { onOpen?: (db: DatabaseSync) => void; onPrepare?: (statement: StatementSync, sql: string) => void } = {},
+  options: {
+    onOpen?: (db: DatabaseSync) => void;
+    onPrepare?: (statement: StatementSync, sql: string) => void;
+  } = {},
 ): SqlDriver & { close(): void } {
   const db = new DatabaseSync(path);
   options.onOpen?.(db);

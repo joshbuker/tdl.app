@@ -5,13 +5,19 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { fileTokenStore, type SafeStorageLike } from './token-store.ts';
 
 /** Encrypts by reversing and prefixing `enc:`; it also decrypts an older `old:` form, asking for it to be re-encrypted. */
-function fakeSafeStorage(options: { available?: boolean; backend?: string } = {}) {
+function fakeSafeStorage(
+  options: { available?: boolean; backend?: string; encryptDelayMs?: number } = {},
+) {
   const calls: string[] = [];
   const safeStorage: SafeStorageLike = {
     isAsyncEncryptionAvailable: () => Promise.resolve(options.available ?? true),
     getSelectedStorageBackend: () => options.backend ?? 'gnome_libsecret',
     encryptStringAsync: (text) => {
       calls.push('encrypt');
+      if (options.encryptDelayMs !== undefined) {
+        const delayed = Buffer.from(`enc:${[...text].reverse().join('')}`);
+        return new Promise((resolve) => setTimeout(() => resolve(delayed), options.encryptDelayMs));
+      }
       return Promise.resolve(Buffer.from(`enc:${[...text].reverse().join('')}`));
     },
     decryptStringAsync: (data) => {
@@ -123,5 +129,17 @@ describe('fileTokenStore', () => {
     );
     expect(calls).toEqual(['decrypt', 'encrypt']);
     expect(readFileSync(file, 'utf8')).toBe('enc:nekot-terces');
+  });
+
+  test('a logout while a save is still encrypting leaves no token behind', async () => {
+    const file = tempFile();
+    const { safeStorage } = fakeSafeStorage({ encryptDelayMs: 30 });
+    const store = fileTokenStore({ file, safeStorage, platform: 'linux' });
+    const first = store.save('secret-token');
+    const logout = store.save(null);
+    await Promise.all([first, logout]);
+    expect(existsSync(file)).toBe(false);
+    expect(await store.load()).toBeNull();
+    expect(await fileTokenStore({ file, safeStorage, platform: 'linux' }).load()).toBeNull();
   });
 });

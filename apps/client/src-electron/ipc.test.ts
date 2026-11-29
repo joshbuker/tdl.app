@@ -2,12 +2,14 @@ import type { SqlDriver } from '@tdl/device-store';
 import { describe, expect, test } from 'vitest';
 import { IPC } from './ipc-channels.ts';
 import { registerIpc, type IpcMainLike } from './ipc.ts';
+import { openStorage } from './storage.ts';
 import type { IpcEventLike } from './trusted-sender.ts';
 import type { TokenStore } from './token-store.ts';
 
 type Listener = (event: IpcEventLike, ...args: unknown[]) => unknown;
 
-function setup(trusted = true) {
+function setup(options: { trusted?: boolean; driver?: SqlDriver } = {}) {
+  const trusted = options.trusted ?? true;
   const handlers = new Map<string, Listener>();
   const ipcMain: IpcMainLike = {
     handle(channel, listener) {
@@ -34,7 +36,11 @@ function setup(trusted = true) {
     },
   };
   const event: IpcEventLike = { sender: {}, senderFrame: { url: 'tdl://app/' } };
-  registerIpc(ipcMain, { driver, token, isTrustedSender: (e) => trusted && e === event });
+  registerIpc(ipcMain, {
+    driver: options.driver ?? driver,
+    token,
+    isTrustedSender: (e) => trusted && e === event,
+  });
   const invoke = async (channel: string, ...args: unknown[]): Promise<unknown> => {
     const listener = handlers.get(channel);
     if (!listener) throw new Error(`no handler for ${channel}`);
@@ -62,7 +68,7 @@ describe('registerIpc', () => {
     [IPC.tokenLoad, []],
     [IPC.tokenSave, ['t']],
   ] as const)('%s from a refused sender rejects untrusted-sender', async (channel, args) => {
-    const { invoke, driverCalls, saved } = setup(false);
+    const { invoke, driverCalls, saved } = setup({ trusted: false });
     await expect(invoke(channel, ...args)).rejects.toThrow('untrusted-sender');
     expect(driverCalls).toEqual([]);
     expect(saved()).toBe('stored');
@@ -116,5 +122,30 @@ describe('registerIpc', () => {
     expect(saved()).toBeNull();
     await expect(invoke(IPC.tokenSave, 42)).rejects.toThrow('invalid-arguments');
     await expect(invoke(IPC.tokenLoad, 'x')).rejects.toThrow('invalid-arguments');
+  });
+
+  describe('when the database could not be opened', () => {
+    const unavailable = () =>
+      openStorage(() => {
+        throw new Error('SQLITE_CANTOPEN: unable to open database file');
+      }).driver;
+
+    test.each([
+      [IPC.dbExec, ['SELECT 1', [], 'run']],
+      [IPC.dbBatch, [[{ sql: 'SELECT 1', params: [], method: 'run' }]]],
+    ] as const)('%s rejects storage-unavailable', async (channel, args) => {
+      const { invoke } = setup({ driver: unavailable() });
+      await expect(invoke(channel, ...args)).rejects.toThrow('storage-unavailable');
+    });
+
+    test('the sender check still comes first', async () => {
+      const { invoke } = setup({ trusted: false, driver: unavailable() });
+      await expect(invoke(IPC.dbExec, 'SELECT 1', [], 'run')).rejects.toThrow('untrusted-sender');
+    });
+
+    test('the token channels still work', async () => {
+      const { invoke } = setup({ driver: unavailable() });
+      expect(await invoke(IPC.tokenLoad)).toBe('stored');
+    });
   });
 });

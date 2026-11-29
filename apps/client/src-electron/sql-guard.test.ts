@@ -3,7 +3,7 @@ import { openDeviceStore, type SqlDriver } from '@tdl/device-store';
 import { nodeSqliteDriver } from '@tdl/device-store/node';
 import { describe, expect, test } from 'vitest';
 import { describeReplicaStore } from '../../../packages/device-store/test/store-contract.ts';
-import { checkSql, sqlAuthorizer } from './sql-guard.ts';
+import { checkSql, guardConnection, sqlAuthorizer } from './sql-guard.ts';
 
 describe('checkSql', () => {
   test.each([
@@ -65,9 +65,7 @@ describe('sqlAuthorizer', () => {
 
 /** The desktop's database as the window reaches it: every statement checked, then SQLite's authorizer. */
 function guardedDriver(): SqlDriver {
-  const inner = nodeSqliteDriver(':memory:', {
-    onOpen: (db) => db.setAuthorizer(sqlAuthorizer(constants)),
-  });
+  const inner = nodeSqliteDriver(':memory:', { onOpen: guardConnection });
   return {
     exec: (sql, params, method) => {
       checkSql(sql);
@@ -84,3 +82,25 @@ describeReplicaStore(
   'SQLite store behind the SQL guard',
   async () => (await openDeviceStore(guardedDriver())).replicaStore,
 );
+
+describe('guardConnection', () => {
+  test('turns on SQLite defensive mode and installs the authorizer', () => {
+    const calls: unknown[] = [];
+    guardConnection({
+      enableDefensive: (active) => calls.push(['defensive', active]),
+      setAuthorizer: (callback) =>
+        calls.push(['authorizer', callback?.(constants.SQLITE_ATTACH, null, null, null, null)]),
+    });
+    expect(calls).toEqual([
+      ['defensive', true],
+      ['authorizer', constants.SQLITE_DENY],
+    ]);
+  });
+
+  test('a real connection refuses ATTACH', async () => {
+    const d = nodeSqliteDriver(':memory:', { onOpen: guardConnection });
+    await expect(d.exec("ATTACH DATABASE ':memory:' AS x", [], 'run')).rejects.toThrow(
+      /not authorized/,
+    );
+  });
+});

@@ -1,5 +1,6 @@
 // Keeps SQL from the window away from the file system: no ATTACH, DETACH, VACUUM or PRAGMA reaches
 // SQLite on desktop. No Electron import, so Vitest tests it against the store's own statements.
+import { constants, type DatabaseSync } from 'node:sqlite';
 
 /**
  * The PRAGMAs the window may run. Empty: neither `@tdl/device-store` (its driver, migrations and
@@ -96,4 +97,13 @@ export function sqlAuthorizer(constants: AuthorizerConstants): (actionCode: numb
     actionCode === constants.SQLITE_PRAGMA
       ? constants.SQLITE_DENY
       : constants.SQLITE_OK;
+}
+
+/**
+ * Hardens a new connection to the desktop's database: SQLite's defensive mode (no writes to the
+ * schema table or other ways to corrupt the file) and `sqlAuthorizer`.
+ */
+export function guardConnection(db: Pick<DatabaseSync, 'enableDefensive' | 'setAuthorizer'>): void {
+  db.enableDefensive(true);
+  db.setAuthorizer(sqlAuthorizer(constants));
 }

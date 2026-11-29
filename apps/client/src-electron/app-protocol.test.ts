@@ -58,6 +58,7 @@ describe('contentSecurityPolicy', () => {
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("form-action 'none'");
   });
 
   test('uses wss: for an https: server, and only its origin', () => {

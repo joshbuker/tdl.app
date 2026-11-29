@@ -47,13 +47,12 @@ describe('isTrustedSender', () => {
   });
 
   test('refuses the main frame steered to another page', () => {
+    // The same webContents and main frame as the window, so only the URL check can refuse it.
     const steered = { url: 'https://evil.example/' };
-    expect(
-      isTrustedSender(
-        { sender: { mainFrame: steered }, senderFrame: steered },
-        { webContents: { mainFrame: steered } },
-      ),
-    ).toBe(false);
+    const wc = { mainFrame: steered };
+    expect(isTrustedSender({ sender: wc, senderFrame: steered }, { webContents: wc })).toBe(false);
+    steered.url = 'tdl://app/index.html';
+    expect(isTrustedSender({ sender: wc, senderFrame: steered }, { webContents: wc })).toBe(true);
   });
 
   test('refuses a destroyed frame', () => {

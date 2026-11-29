@@ -404,8 +404,6 @@ importers:
 
   tools/licence-check: {}
 
-  tools/package-stats: {}
-
   tools/scenario-check: {}
 
 packages:

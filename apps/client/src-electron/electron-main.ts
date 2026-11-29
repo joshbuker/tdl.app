@@ -5,7 +5,6 @@ import { BrowserWindow, app, ipcMain, protocol, safeStorage, session, shell } fr
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path, { join } from 'node:path';
-import { constants } from 'node:sqlite';
 import { nodeSqliteDriver } from '@tdl/device-store/node';
 import { resolveElectronAssetsPath } from '#q-app/electron/main';
 import {
@@ -16,7 +15,8 @@ import {
   resolveAppPath,
 } from './app-protocol.ts';
 import { registerIpc } from './ipc.ts';
-import { sqlAuthorizer } from './sql-guard.ts';
+import { guardConnection } from './sql-guard.ts';
+import { openStorage } from './storage.ts';
 import { fileTokenStore } from './token-store.ts';
 import { isAppFrame, isTrustedSender } from './trusted-sender.ts';
 
@@ -37,7 +37,7 @@ function start(): void {
   const devServerUrl: string | undefined = import.meta.env.QUASAR_DEV
     ? import.meta.env.QUASAR_APP_URL
     : undefined;
-  const serverUrl = import.meta.env.TDL_SERVER_URL ?? 'https://tdl.app';
+  const serverUrl = import.meta.env.TDL_SERVER_URL || 'https://tdl.app';
   const csp = contentSecurityPolicy(serverUrl);
 
   let mainWindow: BrowserWindow | null = null;
@@ -53,13 +53,14 @@ function start(): void {
     mainWindow.focus();
   });
 
-  const driver = nodeSqliteDriver(join(app.getPath('userData'), 'tdl-app.sqlite3'), {
-    onOpen: (db) => {
-      db.setAuthorizer(sqlAuthorizer(constants));
-    },
-  });
+  // If the database can't be opened, the app still starts: the window's database calls reject
+  // `storage-unavailable`, and it shows the "couldn't start" page.
+  const storage = openStorage(() =>
+    nodeSqliteDriver(join(app.getPath('userData'), 'tdl-app.sqlite3'), { onOpen: guardConnection }),
+  );
+  if (storage.error !== undefined) console.error("Couldn't open the database:", storage.error);
   app.on('will-quit', () => {
-    driver.close();
+    storage.close();
   });
 
   async function serveAppFile(request: Request): Promise<Response> {
@@ -138,7 +139,7 @@ function start(): void {
     protocol.handle(APP_SCHEME, serveAppFile);
 
     registerIpc(ipcMain, {
-      driver,
+      driver: storage.driver,
       token: fileTokenStore({
         file: join(app.getPath('userData'), 'session-token'),
         safeStorage,

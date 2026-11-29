@@ -34,6 +34,14 @@ export function fileTokenStore(options: {
 }): TokenStore {
   const { file, safeStorage, platform } = options;
   let memory: string | null = null;
+  // Saves run one at a time, in order, and loads wait for them: a logout (`save(null)`) can't be
+  // overtaken by an earlier save that is still encrypting.
+  let queue: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const result = queue.then(task, task);
+    queue = result.catch(() => undefined);
+    return result;
+  };
 
   const isProtected = async (): Promise<boolean> => {
     if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
@@ -45,7 +53,12 @@ export function fileTokenStore(options: {
     const data = await safeStorage.encryptStringAsync(token);
     const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
     await writeFile(temporary, data, { mode: 0o600 });
-    await rename(temporary, file);
+    try {
+      await rename(temporary, file);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
   };
 
   const remove = async (): Promise<void> => {
@@ -53,37 +66,39 @@ export function fileTokenStore(options: {
   };
 
   return {
-    async load() {
-      if (!(await isProtected())) return memory;
-      let data: Buffer;
-      try {
-        data = await readFile(file);
-      } catch {
-        return null; // missing or unreadable: no token, so the app asks to log in again
-      }
-      let decrypted: { result: string; shouldReEncrypt: boolean };
-      try {
-        decrypted = await safeStorage.decryptStringAsync(data);
-      } catch {
-        return null;
-      }
-      if (decrypted.shouldReEncrypt) {
+    load: () =>
+      enqueue(async () => {
+        if (!(await isProtected())) return memory;
+        let data: Buffer;
         try {
-          await write(decrypted.result);
+          data = await readFile(file);
         } catch {
-          // The token still works; re-encrypting can wait for the next start.
+          return null; // missing or unreadable: no token, so the app asks to log in again
         }
-      }
-      return decrypted.result;
-    },
+        let decrypted: { result: string; shouldReEncrypt: boolean };
+        try {
+          decrypted = await safeStorage.decryptStringAsync(data);
+        } catch {
+          return null;
+        }
+        if (decrypted.shouldReEncrypt) {
+          try {
+            await write(decrypted.result);
+          } catch {
+            // The token still works; re-encrypting can wait for the next start.
+          }
+        }
+        return decrypted.result;
+      }),
 
-    async save(token) {
-      memory = token;
-      if (token === null || !(await isProtected())) {
-        await remove();
-        return;
-      }
-      await write(token);
-    },
+    save: (token) =>
+      enqueue(async () => {
+        memory = token;
+        if (token === null || !(await isProtected())) {
+          await remove();
+          return;
+        }
+        await write(token);
+      }),
   };
 }

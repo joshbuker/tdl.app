@@ -59,6 +59,7 @@ export function contentSecurityPolicy(serverUrl: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
+    "form-action 'none'",
   ].join('; ');
 }
 
