@@ -4,5 +4,10 @@ import { findNestedRoots } from './roots.ts';
 
 for (const root of findNestedRoots('.')) {
   console.log(`Installing ${root}`);
-  execFileSync('pnpm', ['install', '--frozen-lockfile', '-C', root], { stdio: 'inherit' });
+  try {
+    execFileSync('pnpm', ['install', '--frozen-lockfile', '-C', root], { stdio: 'inherit' });
+  } catch (error) {
+    console.error(`Installing ${root} failed`);
+    process.exit((error as { status?: number }).status ?? 1);
+  }
 }

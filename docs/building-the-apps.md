@@ -47,4 +47,4 @@ adb reverse --remove tcp:3000
 
 ### Why `src-capacitor` is its own install root
 
-Quasar's Capacitor mode keeps its own `package.json` in `apps/client/src-capacitor` and installs there, outside the root workspace. So it has its own `pnpm-workspace.yaml` (with the same `minimumReleaseAge`, `storeDir` and `allowBuilds` rules as the root, see `docs/design-decisions/dependency-safety.md`) and its own committed lockfile. `pnpm install` at the root doesn't install it: run `pnpm install:apps`, which runs `pnpm install --frozen-lockfile` in each such root. `pnpm check:licences` and CI's `pnpm audit` cover these roots too.
+Quasar's Capacitor mode keeps its own `package.json` in `apps/client/src-capacitor` and installs there, outside the root workspace. So it has its own `pnpm-workspace.yaml` (with the root's `minimumReleaseAge` and `storeDir`, plus any `allowBuilds` it needs, none today; see `docs/design-decisions/dependency-safety.md`) and its own committed lockfile. `pnpm install` at the root doesn't install it: run `pnpm install:apps`, which runs `pnpm install --frozen-lockfile` in each such root. `pnpm check:licences` and CI's `pnpm audit` cover these roots too.
