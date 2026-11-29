@@ -24,3 +24,18 @@ describe('checkColumns', () => {
     expect((await d.batch([{ sql: 'select 1 as a, 2 as b', params: [], method: 'all' }]))[0]?.rows).toEqual([{ a: 1, b: 2 }]);
   });
 });
+
+describe('nodeSqliteDriver', () => {
+  test('runs onOpen once on the new connection, before any statement', async () => {
+    const opened: unknown[] = [];
+    const d = nodeSqliteDriver(':memory:', {
+      onOpen: (db) => {
+        opened.push(db);
+        db.exec('CREATE TABLE t (x)');
+      },
+    });
+    await d.exec('INSERT INTO t (x) VALUES (1)', [], 'run');
+    expect(opened).toHaveLength(1);
+    expect((await d.exec('SELECT x FROM t', [], 'values')).rows).toEqual([[1]]);
+  });
+});

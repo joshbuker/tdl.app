@@ -3,13 +3,15 @@ import type { SqlDriver, SqlMethod } from './driver.ts';
 
 /**
  * A SqlDriver over Node's built-in SQLite, for every Node process (Electron's main process, tests).
- * `onPrepare` runs on each statement right after it is prepared, inside batches too.
+ * `onOpen` runs once on the new connection (e.g. to set an authorizer); `onPrepare` runs on each
+ * statement right after it is prepared, inside batches too.
  */
 export function nodeSqliteDriver(
   path = ':memory:',
-  options: { onPrepare?: (statement: StatementSync, sql: string) => void } = {},
+  options: { onOpen?: (db: DatabaseSync) => void; onPrepare?: (statement: StatementSync, sql: string) => void } = {},
 ): SqlDriver & { close(): void } {
   const db = new DatabaseSync(path);
+  options.onOpen?.(db);
 
   const run = (sql: string, params: unknown[], method: SqlMethod): { rows: unknown[] } => {
     const statement = db.prepare(sql);
