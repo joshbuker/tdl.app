@@ -35,6 +35,8 @@ pkgs.mkShell {
     pkgs.playwright-driver.browsers
     # Electron's own download doesn't run on NixOS; see ELECTRON_OVERRIDE_DIST_PATH below.
     pkgs.electron
+    # A virtual display, so the desktop app's tests open no windows on yours.
+    pkgs.xvfb-run
   ]
   ++ pkgs.lib.optionals android [
     pkgs.jdk21

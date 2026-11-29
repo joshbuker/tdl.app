@@ -15,6 +15,7 @@
     "install:apps": "node tools/licence-check/src/install-apps.ts",
     "check:licences": "node tools/licence-check/src/cli.ts",
     "test:e2e": "pnpm --filter @tdl/client build && pnpm --filter @tdl/client exec playwright test",
+    "test:electron": "TDL_SERVER_URL=http://127.0.0.1:3917 pnpm --filter @tdl/client exec quasar build -m electron --skip-pkg && pnpm --filter @tdl/client exec playwright test -c e2e-electron",
     "stats:packages": "node tools/package-stats/src/cli.ts"
   },
   "devDependencies": {

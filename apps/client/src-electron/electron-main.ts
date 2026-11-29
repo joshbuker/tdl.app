@@ -47,6 +47,12 @@ function start(): void {
   ]);
 
   app.on('second-instance', () => {
+    // The tests (which set TDL_USER_DATA) read this: a window's focus can't be observed reliably
+    // on the virtual display they run on.
+    if (process.env.TDL_USER_DATA) {
+      const counter = globalThis as { tdlSecondInstances?: number };
+      counter.tdlSecondInstances = (counter.tdlSecondInstances ?? 0) + 1;
+    }
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();

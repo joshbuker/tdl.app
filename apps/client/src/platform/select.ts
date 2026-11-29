@@ -1,4 +1,5 @@
 import type { Platform } from '@tdl/app-core';
+import type { TdlBridge } from './electron/bridge.ts';
 import { noLock } from './no-lock.ts';
 
 /** Which build this is: the web app, or one of the native shells. Quasar decides it at build time. */
@@ -33,10 +34,14 @@ export async function loadPlatform(mode: AppMode): Promise<LoadedPlatform> {
     const { capacitorPlatform } = await import('./capacitor/capacitor-platform.ts');
     return { platform: await capacitorPlatform(), acquireLock: noLock };
   }
-  // The Electron branch imports its platform here (it also uses `noLock`).
-  if (import.meta.env.QUASAR_ELECTRON_MODE || mode !== 'web') {
-    throw new Error('platform-not-built');
+  if (import.meta.env.QUASAR_ELECTRON_MODE) {
+    const { electronPlatform } = await import('./electron/electron-platform.ts');
+    // Exposed by src-electron/electron-preload.ts. Electron runs one instance, so there's no lock.
+    const bridge = (window as Window & { tdl?: TdlBridge }).tdl;
+    if (bridge === undefined) throw new Error('bridge-missing');
+    return { platform: electronPlatform(bridge), acquireLock: noLock };
   }
+  if (mode !== 'web') throw new Error('platform-not-built');
   const [{ webPlatform }, { acquireTabLock }] = await Promise.all([
     import('./web/web-platform.ts'),
     import('./web/tab-lock.ts'),

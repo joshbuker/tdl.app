@@ -62,6 +62,16 @@ TDL_SERVER_URL=http://localhost:3000 pnpm --filter @tdl/client desktop   # build
 
 `desktop` runs `quasar build -m electron --skip-pkg`, then starts the result with npm's `electron` launcher (which runs nixpkgs' binary). Packaging installers (`quasar build -m electron` without `--skip-pkg`) is for CI or other machines and isn't covered here: Quasar copies `src-electron/pnpm-workspace.yaml` into `dist/electron/UnPackaged`, where its relative `storeDir` points at `apps/client/.pnpm-store`, so packaging would need it adjusted.
 
+### Testing the desktop app
+
+```sh
+xvfb-run -a pnpm test:electron
+```
+
+It builds the app for `http://127.0.0.1:3917`, starts the test server there (Postgres in Docker, as for `pnpm test:e2e`), and runs the Playwright tests in `apps/client/e2e-electron`, each launching the built app in Electron with a fresh data folder (`TDL_USER_DATA`). `xvfb-run` (in the default `nix-shell`) gives the windows a virtual display; without it they open on your screen. Electron 45 picks Wayland whenever `WAYLAND_DISPLAY` is set, or `XDG_SESSION_TYPE` is `wayland` (it then finds the session's socket itself), even under `xvfb-run`. The tests drop those variables from the app's environment and pass `--ozone-platform=x11`. Anything else you run headless, such as `quasar dev -m electron` or `desktop`, must unset them itself: `env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE xvfb-run -a …`. The tests always pass `--password-store=basic`, so they never touch your keyring, and keep Chromium's sandbox on. They replace `shell.openExternal` in the main process, so links never open your browser. Results go to `reports/playwright-electron.json`, which `pnpm check:scenarios` reads.
+
+On CI they use npm's Electron. Ubuntu 24.04's AppArmor stops Electron's sandbox from starting, so CI first allows unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=0`) rather than turning the sandbox off.
+
 ### Why `src-electron` is its own install root
 
 Like `src-capacitor`, it has its own `package.json`, `pnpm-workspace.yaml` (the root's `minimumReleaseAge` and `storeDir`, and `allowBuilds` for `electron`, whose postinstall downloads the binary unless `ELECTRON_SKIP_BINARY_DOWNLOAD` is set) and committed lockfile. `electron` and `@electron/packager` are in `devDependencies`: anything in `dependencies` would become an external of the main bundle and be written into `UnPackaged/package.json`. `pnpm install:apps`, `pnpm check:licences` and CI's `pnpm audit` cover it.

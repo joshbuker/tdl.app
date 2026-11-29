@@ -38,15 +38,16 @@ async function freePort(): Promise<number> {
 
 /**
  * A Postgres 18 container, migrated, and the server serving the built web app from `webRoot`,
- * listening on 127.0.0.1 on a free port.
+ * listening on 127.0.0.1 on `port`, or on a free port without one (a native build has its server's
+ * address built in, so its tests need a fixed one).
  */
-export async function startE2eServer(options: { webRoot: string }): Promise<E2eServer> {
+export async function startE2eServer(options: { webRoot: string; port?: number }): Promise<E2eServer> {
   const container = await new PostgreSqlContainer('postgres:18').start();
   const databaseUrl = container.getConnectionUri();
   const handle = createDb(databaseUrl);
   try {
     await runMigrations(handle.db);
-    const port = await freePort();
+    const port = options.port ?? (await freePort());
     const url = `http://127.0.0.1:${String(port)}`;
     const config = { ...testConfig(databaseUrl), port, origin: url, webRoot: resolve(options.webRoot) };
     const app = await buildApp(config, { db: handle.db });
