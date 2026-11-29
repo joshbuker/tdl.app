@@ -1,4 +1,4 @@
-# Development shell: Node 26, pnpm and Playwright's browsers from the nixos-unstable channel.
+# Development shell: Node 26, pnpm, Playwright's browsers and Electron from the nixos-unstable channel.
 # `nix-shell --arg android true` adds the Android toolchain (JDK, SDK, emulator).
 # See docs/design-decisions/nix-dev-shell.md.
 {
@@ -33,6 +33,8 @@ pkgs.mkShell {
     pkgs.pnpm
     # Matches the pinned @playwright/test (see PINS.md).
     pkgs.playwright-driver.browsers
+    # Electron's own download doesn't run on NixOS; see ELECTRON_OVERRIDE_DIST_PATH below.
+    pkgs.electron
   ]
   ++ pkgs.lib.optionals android [
     pkgs.jdk21
@@ -45,6 +47,9 @@ pkgs.mkShell {
     # Playwright uses nixpkgs' browsers; its own downloads don't run on NixOS.
     export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
     export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+    # npm's electron package runs nixpkgs' Electron (its wrapper script) instead of downloading one.
+    export ELECTRON_SKIP_BINARY_DOWNLOAD=1
+    export ELECTRON_OVERRIDE_DIST_PATH=${pkgs.electron}/bin
   ''
   + pkgs.lib.optionalString android ''
     export ANDROID_HOME=${androidSdk}/libexec/android-sdk

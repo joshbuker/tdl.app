@@ -50,3 +50,18 @@ adb reverse --remove tcp:3000
 ### Why `src-capacitor` is its own install root
 
 Quasar's Capacitor mode keeps its own `package.json` in `apps/client/src-capacitor` and installs there, outside the root workspace. So it has its own `pnpm-workspace.yaml` (with the root's `minimumReleaseAge` and `storeDir`, plus any `allowBuilds` it needs, none today; see `docs/design-decisions/dependency-safety.md`) and its own committed lockfile. `pnpm install` at the root doesn't install it: run `pnpm install:apps`, which runs `pnpm install --frozen-lockfile` in each such root. `pnpm check:licences` and CI's `pnpm audit` cover these roots too.
+
+## Desktop
+
+The desktop app is Quasar's Electron mode, in `apps/client/src-electron`. The default `nix-shell` provides nixpkgs' Electron (`ELECTRON_OVERRIDE_DIST_PATH`), because the one npm downloads doesn't run on NixOS.
+
+```sh
+pnpm --filter @tdl/client exec quasar dev -m electron   # development, with hot reload
+TDL_SERVER_URL=http://localhost:3000 pnpm --filter @tdl/client desktop   # build, then run the built app
+```
+
+`desktop` runs `quasar build -m electron --skip-pkg`, then starts the result with npm's `electron` launcher (which runs nixpkgs' binary). Packaging installers (`quasar build -m electron` without `--skip-pkg`) is for CI or other machines and isn't covered here: Quasar copies `src-electron/pnpm-workspace.yaml` into `dist/electron/UnPackaged`, where its relative `storeDir` points at `apps/client/.pnpm-store`, so packaging would need it adjusted.
+
+### Why `src-electron` is its own install root
+
+Like `src-capacitor`, it has its own `package.json`, `pnpm-workspace.yaml` (the root's `minimumReleaseAge` and `storeDir`, and `allowBuilds` for `electron`, whose postinstall downloads the binary unless `ELECTRON_SKIP_BINARY_DOWNLOAD` is set) and committed lockfile. `electron` and `@electron/packager` are in `devDependencies`: anything in `dependencies` would become an external of the main bundle and be written into `UnPackaged/package.json`. `pnpm install:apps`, `pnpm check:licences` and CI's `pnpm audit` cover it.
