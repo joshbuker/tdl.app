@@ -18,12 +18,36 @@ Sources: [UX Planet: UX wishlist for to-do apps](https://uxplanet.org/my-ux-wish
 
 ### Navigation and layout across screen sizes
 
-- **Material's window size classes:** every screen is compact (phones), medium (small tablets, foldables) or expanded (tablets, desktops). Layout and navigation change by class, not by device.
-- **Navigation by size:** a bottom navigation bar on compact screens, a navigation rail (a narrow strip of icons, expandable to show labels) on medium and larger. Material 3 Expressive (2025) deprecates the navigation drawer in favour of the expandable rail, and replaces the bottom bar with a shorter "flexible" one. This came from 2025 coverage and SAP's Material-based design system; check material.io before relying on it.
-- **Thumb reach and parity:** an app that needs two hands gets opened less. Phone layouts should adapt features for touch, not remove them, which matches the "same features on every platform" rule in [Platforms](features/app/platforms.md).
-- **For TDL App:** Quasar's `QLayout` supports a bottom bar (`QFooter` with tabs) and a drawer with a narrow "mini" mode, which can serve as a rail. The thin slice uses a drawer everywhere.
+Checked on 2026-11-30, separating Google's guidance from independent sources.
 
-Sources: [Android: build adaptive navigation](https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation), [Android codelab: adaptive layout with Material](https://developer.android.com/codelabs/adaptive-material-guidance), [9to5Google: Material 3 Expressive navigation](https://9to5google.com/2025/05/14/material-3-expressive-navigation/), [SAP Fiori for Android: navigation rail](https://www.sap.com/design-system/fiori-design-android/v26-4/components/m3-standard-components/navigation-rail/usage).
+- **Independent sources and comparable apps agree:** a few tabs at the bottom on phones, often customizable, and a persistent full sidebar on wide screens. None of them uses a narrow rail on desktop.
+  - **Nielsen Norman Group:** hiding navigation behind a hamburger menu hurts discoverability, a lot on desktop (tasks took 31 s with hidden navigation, 26 s visible, 23 s combined) and a little on mobile (26 s against 24 s). People also forget a hidden menu later in a session.
+  - **Apple's Human Interface Guidelines:** a tab bar is for navigating, not for actions, with five tabs or fewer. For complex apps, "consider a sidebar or a tab bar that adapts to a sidebar".
+  - **Todoist:** a customizable bottom bar on mobile (Inbox, Today, Upcoming, Browse by default, up to 5 tabs), and a sidebar on desktop and web. **Linear:** a customizable bottom toolbar on mobile (2026), and a sidebar on desktop. **TickTick:** an optional bottom tab bar that can be turned off. **Things 3** (not verified): a list-style home screen on iPhone, and a sidebar on iPad and Mac.
+- **Google's Material guidance:**
+  - There are five window size classes: compact (under 600dp), medium (600–839), expanded (840–1199), large (1200–1599) and extra-large (1600 and up, desktop).
+  - Material 3 Expressive deprecates the navigation drawer in favour of an expandable rail. That note is in Material Components for Android, but Google's own Compose sample still shows a permanent drawer on expanded screens.
+  - The "flexible" bottom bar is a restyled bottom bar (64dp tall instead of 80dp), which puts the label beside the icon on medium screens. It doesn't replace the bottom bar.
+- **Thumb reach and parity:** an app that needs two hands gets opened less. Phone layouts should adapt features for touch, not remove them, which matches the "same features on every platform" rule in [Platforms](features/app/platforms.md).
+- **For TDL App:**
+  - Quasar's bottom bar is a `QFooter` with `QTabs`. There is no dedicated component; the docs show it as an "iOS-like" example.
+  - A drawer's `mini` mode is icon-only, so labels need a custom slot, and it falls back to an overlay drawer below the drawer's breakpoint.
+  - The thin slice uses a drawer everywhere.
+
+Sources: [NN/g: hamburger menus](https://www.nngroup.com/articles/hamburger-menus/), [NN/g: mobile navigation patterns](https://www.nngroup.com/articles/mobile-navigation-patterns/), [Apple HIG: tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars), [Todoist: customize the navigation bar](https://www.todoist.com/help/articles/customize-the-todoist-navigation-bar-L4qpkI0xj), [Linear: customize your navigation on mobile](https://linear.app/changelog/2026-01-22-customize-your-navigation-in-linear-mobile), [TickTick: customize the tab bar](https://blog.ticktick.com/2018/10/08/ticktickcustomizetabbar/), [Android: window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes), [Android: build adaptive navigation](https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation), [Material Components: navigation drawer](https://github.com/material-components/material-components-android/blob/master/docs/components/NavigationDrawer.md), [navigation rail](https://github.com/material-components/material-components-android/blob/master/docs/components/NavigationRail.md), [bottom navigation](https://github.com/material-components/material-components-android/blob/master/docs/components/BottomNavigation.md), [Quasar: drawer mini mode](https://quasar.dev/layout/drawer#mini-mode), [Quasar: header and footer](https://quasar.dev/layout/header-and-footer).
+
+### Design system and Quasar
+
+- **Quasar 2 has no Material 3 support, and none is coming soon.** The issue to adopt it (#11139) has been open since 2021. In May 2025 a maintainer said the team lacks the bandwidth and that Quasar v3 would be the easier route. In March 2026 the lead said v3 is being planned and that the project needs funding; there is no timeline. Releases continue (2.36.0 on 2026-11-26).
+- **Material 3 on Quasar:**
+  - Google's `@material/material-color-utilities` (Apache-2.0, about 815,000 downloads a week, pre-1.0 and quiet) builds an M3 colour scheme from one colour. Quasar's 8 brand colours can take it through `setCssVar`, but the other M3 roles (surfaces, containers) need our own CSS variables.
+  - The only community theme, `@anoyomoose/q2-fresh-paint-md3e`, has one author and about 264 downloads a week, so it fails the adoption bar.
+- **A neutral own look on Quasar:** easy at the CSS level. Quasar has about 650 Sass variables (radii, shadows, fonts, toolbar height; shadows can be turned off), and buttons have `flat`, `unelevated`, `outline`, `no-caps` and `:ripple="false"`.
+  - Quasar can't set component props globally, so defaults like `flat no-caps` need wrapper components or CSS. Wrappers also hedge against Quasar stalling.
+  - Layout behaviour, ripple and focus rings stay Quasar's.
+- **No one system fits every platform:** Material, Apple's guidelines and Fluent are each native to one family. A neutral look avoids feeling out of place on desktop and iOS, and doesn't depend on a Material 3 port Quasar hasn't committed to.
+
+Sources: [Quasar #11139: adopt Material Design 3](https://github.com/quasarframework/quasar/issues/11139), [Quasar discussion #18211](https://github.com/quasarframework/quasar/discussions/18211), [Quasar discussion #18269: Fresh Paint](https://github.com/quasarframework/quasar/discussions/18269), [Quasar: colour palette](https://quasar.dev/style/color-palette).
 
 ### Offline and sync status
 
@@ -66,23 +90,14 @@ Sources: [W3C: what's new in WCAG 2.2](https://w3.org/WAI/standards-guidelines/w
 
 ## Candidate decisions
 
-To settle with the author, then record in `design-decisions/`:
+Settled on 2026-11-30: [Accessibility: WCAG 2.2 AA](design-decisions/accessibility-wcag-aa.md), [Undo over confirmation](design-decisions/undo-over-confirmation.md), a command palette in v1 (in [Keyboard shortcuts](features/app/keyboard-shortcuts.md)), [Navigation: tabs on phones, a sidebar on wider screens](design-decisions/navigation-tabs-and-sidebar.md), and [Own visual style on Quasar](design-decisions/own-visual-style.md).
 
-- **Navigation pattern:**
-  - **Adaptive:** a bottom bar on phones, a rail (expandable) on tablets and desktops, following Material 3.
-  - **A drawer everywhere,** as the slice has now (and as #3 had).
-- **Design system:**
-  - **Quasar's Material look,** themed with TDL App's own colours and type.
-  - **Material 3 tokens** (colour roles, type scale, shapes) applied to Quasar's components.
-  - **An own design system** on top of Quasar.
-
-Settled on 2026-11-30: [Accessibility: WCAG 2.2 AA](design-decisions/accessibility-wcag-aa.md), [Undo over confirmation](design-decisions/undo-over-confirmation.md), and a command palette in v1 (in [Keyboard shortcuts](features/app/keyboard-shortcuts.md)).
+Still open: the visual direction (colour, type, density, shape), chosen by iterating on wireframes and mock-ups, and the default phone tabs.
 
 ## Not yet researched
 
 - How Things 3, TickTick, OmniFocus and current Todoist handle capture, lists and review (this pass found little on Things 3).
 - Nielsen Norman Group's research on these topics, as a more authoritative source than vendor blogs.
-- Comparing design systems in practice (Material 3, Apple's Human Interface Guidelines for iOS, Fluent), and how far Quasar supports Material 3.
 - Visual design: typography, colour, dark mode, density, motion.
 - Mobile gestures (swipe to complete or schedule), and how they meet the dragging criterion.
 - Empty states and first use, onboarding.

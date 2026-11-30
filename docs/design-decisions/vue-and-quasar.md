@@ -22,5 +22,5 @@ The UI is written in **Vue 3** with the **Quasar 2** component library.
 ## Consequences
 
 - Little to learn before building features.
-- Quasar's Material styling feels less native on iOS than Ionic.
+- Quasar's default Material styling feels less native on iOS than Ionic; TDL App uses its own style on top (see [Own visual style on Quasar](own-visual-style.md)).
 - #3's components got tangled with its logic. That was an architecture problem rather than a Quasar one, and is addressed by keeping logic in domain packages.

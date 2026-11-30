@@ -2,10 +2,11 @@
 
 Status: Proposed
 Release: v1
+Related: [Navigation: tabs on phones, a sidebar on wider screens](../../design-decisions/navigation-tabs-and-sidebar.md), [Pages and presets](../../design-decisions/pages-and-presets.md)
 
 ## Summary
 
-Display preferences: which pages appear in navigation, the default page, theme, text size, time format, background, notification duration, and sounds.
+Display preferences: which pages appear in navigation, which tabs the phone's tab bar shows, the default page, theme, text size, time format, background, notification duration, and sounds.
 
 ## Design intent
 
@@ -16,6 +17,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. a different default page on a phone).
 - The default page is chosen from the enabled pages.
 - Navigation can be reset to the default set of pages.
+- On phones, the user chooses up to four tabs for the bottom tab bar from the enabled pages and presets (including lists and saved filters). The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
 - Keyboard shortcuts can be changed (see [Keyboard shortcuts](keyboard-shortcuts.md)).
 - The user can choose a background.
 - The theme is light, dark, or follows the device's setting. Following the device is the default.
@@ -79,3 +81,14 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Given "alice" turned sounds off
 - When she completes a task
 - Then no sound plays
+
+### Choose a phone tab
+
+- Given "alice" has a list "Home"
+- When she replaces the Upcoming tab with "Home"
+- Then her phone's tab bar shows "Home" where Upcoming was, and Upcoming is still reachable from Browse
+
+### Browse is always there
+
+- When "alice" chooses her phone's tabs
+- Then she can't remove Browse

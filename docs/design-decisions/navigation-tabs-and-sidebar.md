@@ -1,0 +1,23 @@
+# Navigation: tabs on phones, a sidebar on wider screens
+
+## Context
+
+Navigation reaches the pages (List, Tree, Graph, Calendar) and presets (Inbox, Today, each list, saved filters) described in [Pages and presets](pages-and-presets.md), plus settings. The thin slice, like #3, uses a hamburger drawer at every size. Nielsen Norman Group found that hidden navigation slows people down a lot on desktop and a little on phones, and that people forget a hidden menu later in a session. Todoist, Linear and Apple's guidelines all use bottom tabs on phones and a sidebar on wider screens. Google's Material 3 alone pushes a narrow icon rail. Findings are in [UI and UX research](../ui-ux-research.md).
+
+## Decision
+
+- **Phones:** a bottom tab bar with at most five tabs, the last being a "Browse" tab that reaches everything else (all pages, presets, lists and settings).
+- **Tablets and desktops:** a persistent sidebar with labels, listing pages, presets and lists. The user can collapse it.
+- **The tabs are customizable:** defaults are chosen during visual design, and the user can swap them for any page or preset (e.g. a list or the Graph). They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
+- The switch between the two happens at a width breakpoint, not by platform, so a narrow desktop window gets tabs and a tablet gets the sidebar.
+
+## Alternatives considered
+
+- **Material's adaptive rail** (a bottom bar on phones, a narrow icon rail, expandable, on wider screens): Google's own guidance, but no comparable task app uses a rail on desktop, and Quasar's drawer `mini` mode is icon-only without a custom slot.
+- **A drawer everywhere,** as in the slice and #3: the least work, but it hides navigation.
+
+## Consequences
+
+- The slice's drawer layout is replaced when the UI is next reworked.
+- Quasar has no bottom-bar component: it's a `QFooter` with `QTabs`, and the tab bar must stay clear of the phone's gesture area and never hide a focused control (see [Accessibility: WCAG 2.2 AA](accessibility-wcag-aa.md)).
+- Tab customization adds settings and scenarios to Personalization.
