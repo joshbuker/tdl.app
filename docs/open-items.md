@@ -169,7 +169,6 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
   - A stale local `reports/playwright.json` satisfies `check:scenarios`. CI checks out fresh, so it's unaffected.
   - `startE2eServer` leaks the app if `listen` throws, and picking a free port can race.
 - **For plan 4 (Android and Electron):**
-  - Test CORS `exposedHeaders` with the first token platform: native apps must read `set-auth-token` cross-origin.
   - `web-driver.test.ts` imports the store contract by relative path. Still deferred: the Capacitor and Electron drivers' tests use fakes, so a `./testing` export isn't needed yet.
 
 ## Follow-ups from plan 4
@@ -193,6 +192,10 @@ Minor findings from plan 4's task reviews, deferred. Fix each when its area is n
 - The licence-check CLI (`tools/licence-check/src/cli.ts`) has no tests beyond finding the nested roots, and `install-apps.ts` and `roots.ts` serve more than the licence check, so they could move to a shared tool.
 - The Android shell includes build tools 35.0.0 as well as 36.0.0, because the generated Gradle plugin needs 35. The guide could say why `aapt2` from 36.0.0 is the override.
 - The headless recipes for `quasar dev -m electron` and `desktop` in [Building the apps](building-the-apps.md) haven't been run as written, and the `mktemp -d` one leaves a folder behind.
+- **Memory-only desktop sessions are never ended.** Without a keyring (or when it refuses to save the token), the desktop app keeps its token in memory only, so each launch asks to log in again and makes a new server session. The previous one's token is gone, but its session stays valid until its 90-day idle expiry, so each launch leaves a stale desktop entry on the devices page. Options:
+  - **Sign out on quit when the token was memory-only:** a best-effort bearer sign-out from the main process on `will-quit`. Fixes the devices page in the usual case; a crash or a quit while offline still leaves one behind.
+  - **Document only:** the stale entries are harmless (nobody holds their tokens), and the user can revoke them from the devices page.
+  - **A shorter expiry for such sessions:** the app tells the server at login that it can't keep the token, and the server gives the session a short idle expiry (e.g. a day). Needs a server change and a way to mark the session.
 - **The web app's wiped data may stay in its database file.** The desktop and Android apps turn on `PRAGMA secure_delete`, so rows deleted on logout or revocation are overwritten. The web app's SQLite Wasm database (`db.worker.ts`, in the origin private file system) doesn't, so deleted rows stay in its free pages until they're reused. Options:
   - **Turn on `PRAGMA secure_delete` in the worker when it opens the database:** the same as the other platforms, one line, at a small cost on every delete.
   - **Delete the database file on wipe:** the `opfs-sahpool` VFS can unlink the file (or wipe its pool), and the next login makes a new one. Removes everything, free pages included, but the worker must close and reopen the database.

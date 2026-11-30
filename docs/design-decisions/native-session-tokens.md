@@ -27,5 +27,6 @@ On both, a token is saved only once `GET /api/me` has succeeded with it. If savi
 
 - A lost key (Keystore reset, a new keyring, a copied data folder) means logging in again. Unsynced changes stay on the device and sync after logging in.
 - On Linux without a keyring, and in the desktop tests (`--password-store=basic`), the desktop app asks to log in on every launch.
+- A memory-only desktop session is never ended: the token is gone when the app quits, but the session stays valid until its 90-day idle expiry. So without a keyring, each launch leaves a stale desktop entry on the devices page (an open item in `docs/open-items.md`).
 - One person maintains `@aparajita/capacitor-secure-storage`. If it stalls, `capacitor-secure-storage-plugin` is the fallback.
 - The Android plugin pulls in `@capacitor/ios`, `@capacitor/app` and `@capacitor/keyboard` as dependencies.
