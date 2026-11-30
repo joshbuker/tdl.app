@@ -90,9 +90,9 @@ Sources: [W3C: what's new in WCAG 2.2](https://w3.org/WAI/standards-guidelines/w
 
 ## Candidate decisions
 
-Settled on 2026-11-30: [Accessibility: WCAG 2.2 AA](design-decisions/accessibility-wcag-aa.md), [Undo over confirmation](design-decisions/undo-over-confirmation.md), a command palette in v1 (in [Keyboard shortcuts](features/app/keyboard-shortcuts.md)), [Navigation: tabs on phones, a sidebar on wider screens](design-decisions/navigation-tabs-and-sidebar.md), and [Own visual style on Quasar](design-decisions/own-visual-style.md).
+Settled on 2026-11-30: [Accessibility: WCAG 2.2 AA](design-decisions/accessibility-wcag-aa.md), [Undo over confirmation](design-decisions/undo-over-confirmation.md), a command palette in v1 (in [Keyboard shortcuts](features/app/keyboard-shortcuts.md)), [Navigation: tabs on phones, a sidebar on wider screens](design-decisions/navigation-tabs-and-sidebar.md), and [Visual style](design-decisions/visual-style.md) (Quasar's default until the flows are settled, then an own style).
 
-Still open: the visual direction (colour, type, density, shape), chosen by iterating on wireframes and mock-ups, and the default phone tabs.
+Still open: the default phone tabs, decided with the flows; and the visual direction (colour, type, density, shape), chosen by iterating on mock-ups once the UX and features are settled.
 
 ## Not yet researched
 
