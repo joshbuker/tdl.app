@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { capacitorDriver, type SqliteConnectionLike } from './capacitor-driver.ts';
+import { capacitorDriver, secureDelete, type SqliteConnectionLike } from './capacitor-driver.ts';
 
 type Call = string;
 
@@ -150,5 +150,14 @@ describe('capacitor driver', () => {
     const driver = capacitorDriver(connection);
     await Promise.all([driver.exec('X', [], 'all'), driver.exec('Y', [], 'all')]);
     expect(calls).toEqual(['query:X', 'done:X', 'query:Y', 'done:Y']);
+  });
+});
+
+describe('secureDelete', () => {
+  test('turns on secure delete through query, which can run a statement that returns a row', async () => {
+    const { connection, calls, runs } = fakeConnection();
+    await secureDelete(connection);
+    expect(calls).toEqual(['query:PRAGMA secure_delete = ON', 'done:PRAGMA secure_delete = ON']);
+    expect(runs).toEqual([]);
   });
 });

@@ -100,10 +100,15 @@ export function sqlAuthorizer(constants: AuthorizerConstants): (actionCode: numb
 }
 
 /**
- * Hardens a new connection to the desktop's database: SQLite's defensive mode (no writes to the
- * schema table or other ways to corrupt the file) and `sqlAuthorizer`.
+ * Hardens a new connection to the desktop's database: secure delete (deleted rows are overwritten,
+ * so data wiped on logout or revocation doesn't linger in free pages), SQLite's defensive mode (no
+ * writes to the schema table or other ways to corrupt the file) and `sqlAuthorizer`. Secure delete
+ * comes first, since the authorizer then refuses every PRAGMA.
  */
-export function guardConnection(db: Pick<DatabaseSync, 'enableDefensive' | 'setAuthorizer'>): void {
+export function guardConnection(
+  db: Pick<DatabaseSync, 'exec' | 'enableDefensive' | 'setAuthorizer'>,
+): void {
+  db.exec('PRAGMA secure_delete = ON');
   db.enableDefensive(true);
   db.setAuthorizer(sqlAuthorizer(constants));
 }

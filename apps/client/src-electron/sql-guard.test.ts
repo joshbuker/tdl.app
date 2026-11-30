@@ -1,4 +1,4 @@
-import { constants } from 'node:sqlite';
+import { constants, DatabaseSync } from 'node:sqlite';
 import { openDeviceStore, type SqlDriver } from '@tdl/device-store';
 import { nodeSqliteDriver } from '@tdl/device-store/node';
 import { describe, expect, test } from 'vitest';
@@ -84,17 +84,28 @@ describeReplicaStore(
 );
 
 describe('guardConnection', () => {
-  test('turns on SQLite defensive mode and installs the authorizer', () => {
+  test('turns on secure delete and SQLite defensive mode, then installs the authorizer', () => {
     const calls: unknown[] = [];
     guardConnection({
+      exec: (sql) => calls.push(['exec', sql]),
       enableDefensive: (active) => calls.push(['defensive', active]),
       setAuthorizer: (callback) =>
         calls.push(['authorizer', callback?.(constants.SQLITE_ATTACH, null, null, null, null)]),
     });
     expect(calls).toEqual([
+      ['exec', 'PRAGMA secure_delete = ON'],
       ['defensive', true],
       ['authorizer', constants.SQLITE_DENY],
     ]);
+  });
+
+  test('a real connection has secure delete on, so deleted rows are overwritten', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA secure_delete = OFF'); // some SQLite builds default it to on
+    guardConnection(db);
+    db.setAuthorizer(null); // the authorizer refuses PRAGMA, including reading one
+    expect(db.prepare('PRAGMA secure_delete').get()).toEqual({ secure_delete: 1 });
+    db.close();
   });
 
   test('a real connection refuses ATTACH', async () => {

@@ -69,3 +69,14 @@ export function capacitorDriver(connection: SqliteConnectionLike): SqlDriver {
       }),
   };
 }
+
+/**
+ * Turns on SQLite's secure delete for the plugin's connection, so deleted rows are overwritten and
+ * data wiped on logout or revocation doesn't linger in the file's free pages. It goes through
+ * `query` (a cursor): on Android, `execute` uses `execSQL` and `run` a compiled update statement,
+ * and both refuse a statement that returns a row, as this PRAGMA does. The plugin doesn't turn on
+ * WAL, so there's one connection, and the setting lasts as long as it does: call this after each open.
+ */
+export async function secureDelete(connection: Pick<SqliteConnectionLike, 'query'>): Promise<void> {
+  await connection.query('PRAGMA secure_delete = ON');
+}

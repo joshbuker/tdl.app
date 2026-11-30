@@ -3,7 +3,7 @@ import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import type { Platform } from '@tdl/app-core';
 import { openDeviceStore } from '@tdl/device-store';
 import { createHttpTransport } from '@tdl/sync';
-import { capacitorDriver } from './capacitor-driver.ts';
+import { capacitorDriver, secureDelete } from './capacitor-driver.ts';
 import { secureTokenStore } from './capacitor-token.ts';
 
 const DATABASE = 'tdl-app';
@@ -25,6 +25,7 @@ export function capacitorPlatform(): Promise<Platform> {
         ? await sqlite.retrieveConnection(DATABASE, false)
         : await sqlite.createConnection(DATABASE, false, 'no-encryption', 1, false);
       await db.open();
+      await secureDelete(db);
       return openDeviceStore(capacitorDriver(db));
     },
     loadToken: () => tokens.load(),
