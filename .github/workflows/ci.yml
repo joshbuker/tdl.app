@@ -30,7 +30,8 @@ jobs:
       - run: pnpm -C apps/client/src-capacitor audit --prod --audit-level high
       - run: pnpm -C apps/client/src-capacitor audit
         continue-on-error: true
-      - run: pnpm -C apps/client/src-electron audit --prod --audit-level high
+      # Not --prod: electron, which ships, is a devDependency here, as Quasar requires.
+      - run: pnpm -C apps/client/src-electron audit --audit-level high
       - run: pnpm -C apps/client/src-electron audit
         continue-on-error: true
       - run: pnpm lint
@@ -39,7 +40,7 @@ jobs:
       # Outside nix-shell, Playwright runs its own Chromium (see docs/design-decisions/nix-dev-shell.md).
       - run: pnpm --filter @tdl/client exec playwright install --with-deps chromium
       - run: pnpm test:e2e
-      # The desktop app's tests, with npm's Electron (downloaded by src-electron's install). Ubuntu
+      # The desktop app's tests, with npm's Electron (downloaded the first time the tests require it). Ubuntu
       # 24.04's AppArmor stops Electron's sandbox from creating its user namespace; the app relies on
       # `sandbox: true`, so allow it rather than run with --no-sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

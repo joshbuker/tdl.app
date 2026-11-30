@@ -49,8 +49,8 @@ pkgs.mkShell {
     # Playwright uses nixpkgs' browsers; its own downloads don't run on NixOS.
     export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
     export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
-    # npm's electron package runs nixpkgs' Electron (its wrapper script) instead of downloading one.
-    export ELECTRON_SKIP_BINARY_DOWNLOAD=1
+    # npm's electron package runs nixpkgs' Electron (its wrapper script) instead of downloading one
+    # the first time it's required. This variable alone does that: the package has no install step.
     export ELECTRON_OVERRIDE_DIST_PATH=${pkgs.electron}/bin
   ''
   + pkgs.lib.optionalString android ''

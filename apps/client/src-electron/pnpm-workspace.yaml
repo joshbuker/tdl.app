@@ -5,7 +5,6 @@
 # (see docs/design-decisions/dependency-safety.md and the root pnpm-workspace.yaml).
 storeDir: ../../../.pnpm-store
 minimumReleaseAge: 10080
-# electron's postinstall downloads the Electron binary. Locally, ELECTRON_SKIP_BINARY_DOWNLOAD
-# (set by shell.nix) skips that; CI downloads npm's Electron.
-allowBuilds:
-  electron: true
+# No allowBuilds: nothing here has an install script. npm's electron downloads its binary the first
+# time it's required, unless ELECTRON_OVERRIDE_DIST_PATH points elsewhere (shell.nix points it at
+# nixpkgs' Electron; CI downloads npm's).
