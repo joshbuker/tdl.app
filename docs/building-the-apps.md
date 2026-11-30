@@ -47,6 +47,8 @@ To simulate being offline, remove the tunnel; the app then can't reach the serve
 adb reverse --remove tcp:3000
 ```
 
+Stopping the server instead (`docker compose stop server`) takes every device offline at once. The sync status keeps showing the last sync's result until the app next tries to sync, so it reads "Synced" until you make a change, then "Offline".
+
 ### Why `src-capacitor` is its own install root
 
 Quasar's Capacitor mode keeps its own `package.json` in `apps/client/src-capacitor` and installs there, outside the root workspace. So it has its own `pnpm-workspace.yaml` (with the root's `minimumReleaseAge` and `storeDir`, plus any `allowBuilds` it needs, none today; see `docs/design-decisions/dependency-safety.md`) and its own committed lockfile. `pnpm install` at the root doesn't install it: run `pnpm install:apps`, which runs `pnpm install --frozen-lockfile` in each such root. `pnpm check:licences` and CI's `pnpm audit` cover these roots too.
@@ -78,6 +80,8 @@ env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE -u NIXOS_OZONE_WL -u ELECTRON_OZONE_P
 ```
 
 The empty `XDG_RUNTIME_DIR` leaves no Wayland socket to find, but it also hides the keyring's session services, so `safeStorage` falls back as if there were no keyring. To check something that needs the keyring, keep `XDG_RUNTIME_DIR`, unset the same variables, and start Electron with `--ozone-platform=x11` (e.g. `pnpm -C apps/client/src-electron exec electron ../dist/electron/UnPackaged --ozone-platform=x11` under `xvfb-run -a` after a build); `quasar dev` starts Electron itself, so it can't be given the flag. The tests always pass `--password-store=basic`, so they never touch your keyring, and keep Chromium's sandbox on. They replace `shell.openExternal` in the main process, so links never open your browser. Results go to `reports/playwright-electron.json`, which `pnpm check:scenarios` reads.
+
+Under `--password-store=basic`, or with no keyring, `safeStorage` protects nothing, so the desktop app keeps its session token in memory only and asks to log in again on every launch. That's expected, not a lost session.
 
 On CI they use npm's Electron. Ubuntu 24.04's AppArmor stops Electron's sandbox from starting, so CI first allows unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=0`) rather than turning the sandbox off.
 

@@ -1,6 +1,6 @@
 # Thin slice, plan 4: Android and Electron — Implementation Plan
 
-**Status:** In progress on branch `thin-slice-4-android-and-electron`: Tasks 1 to 8 done and reviewed (2026-11-29); Task 9 paused after demo items 1 to 4 passed: resume at its Step 2, item 5 (see `docs/open-items.md`). Revised 2026-11-28 after a check against the code (3 blockers, 12 important and 14 minor findings), then again after a re-check of that revision (1 blocker, 5 important and 17 minor findings), all folded in below.
+**Status:** Tasks 1 to 9 done on branch `thin-slice-4-android-and-electron` (2026-11-30): the local phone and desktop demo passed with no fixes. Next: the whole-branch review and finishing the branch (see `docs/open-items.md`). Revised 2026-11-28 after a check against the code (3 blockers, 12 important and 14 minor findings), then again after a re-check of that revision (1 blocker, 5 important and 17 minor findings), all folded in below.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
