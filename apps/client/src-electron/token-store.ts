@@ -24,7 +24,7 @@ const UNPROTECTED_LINUX_BACKENDS = new Set(['basic_text', 'unknown']);
 /**
  * A token store that writes the encrypted token to `file` when the operating system protects it
  * (encryption is available and, on Linux, the backend isn't `basic_text` or `unknown`); otherwise it
- * keeps the token in memory only and deletes `file`. A missing or unreadable file, or one that
+ * keeps the token in memory only and deletes `file`, as it does when encrypting or writing fails. A missing or unreadable file, or one that
  * won't decrypt, loads as null; a file `safeStorage` asks to re-encrypt is rewritten.
  */
 export function fileTokenStore(options: {
@@ -34,6 +34,8 @@ export function fileTokenStore(options: {
 }): TokenStore {
   const { file, safeStorage, platform } = options;
   let memory: string | null = null;
+  // Set when the protected storage refused the last token: it's kept in memory only, as without one.
+  let memoryOnly = false;
   // Saves run one at a time, in order, and loads wait for them: a logout (`save(null)`) can't be
   // overtaken by an earlier save that is still encrypting.
   let queue: Promise<unknown> = Promise.resolve();
@@ -68,7 +70,7 @@ export function fileTokenStore(options: {
   return {
     load: () =>
       enqueue(async () => {
-        if (!(await isProtected())) return memory;
+        if (memoryOnly || !(await isProtected())) return memory;
         let data: Buffer;
         try {
           data = await readFile(file);
@@ -94,11 +96,19 @@ export function fileTokenStore(options: {
     save: (token) =>
       enqueue(async () => {
         memory = token;
+        memoryOnly = false;
         if (token === null || !(await isProtected())) {
           await remove();
           return;
         }
-        await write(token);
+        try {
+          await write(token);
+        } catch {
+          // The keyring is there but refused (e.g. locked): keep the token in memory only, so the
+          // login still works, and don't leave an older token behind.
+          memoryOnly = true;
+          await remove().catch(() => undefined);
+        }
       }),
   };
 }

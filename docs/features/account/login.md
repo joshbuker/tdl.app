@@ -26,7 +26,7 @@ The user logs in with a username and password, and can log out.
 - Pages other than login require being logged in.
 - A logged-in user who opens the login or sign-up page is taken to their tasks.
 - When a session expires while the app is open, a login dialog appears over the current page instead of going to the login page. Changes made meanwhile keep being saved on the device, and sync once the user logs back in.
-- The apps keep the session token in the operating system's protected storage. Where there is none (e.g. a Linux desktop without a keyring), the desktop app doesn't save it, so after a restart it shows the stored tasks and asks to log in again.
+- The apps keep the session token in the operating system's protected storage. Where there is none (e.g. a Linux desktop without a keyring), the desktop app doesn't save it, so after a restart it shows the stored tasks and asks to log in again. The desktop app does the same when the protected storage is there but refuses to save the token (e.g. a locked keyring). If the token can't be saved on a phone, logging in fails, and the session it made is ended rather than left behind.
 
 ## Scenarios
 

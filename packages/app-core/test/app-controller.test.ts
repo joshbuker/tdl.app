@@ -364,6 +364,25 @@ describe('AppController', () => {
     expect(controller.state()).toEqual({ kind: 'logged-out' });
   });
 
+  test('a login whose token cannot be saved ends the new session, and stays logged out', async () => {
+    const platform = new TestPlatform();
+    const server = new FakeFetch()
+      .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'new-token' } })
+      .on('GET /api/me', { status: 200, body: meOf('bob') })
+      .on('POST /api/auth/sign-out', { status: 200, body: {} });
+    vi.spyOn(platform, 'saveToken').mockRejectedValue(new Error('keyring refused'));
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+
+    await expect(controller.logIn('bob', 'secret')).rejects.toThrow('keyring refused');
+
+    expect(server.callsTo('POST /api/auth/sign-out')[0]?.init.headers).toMatchObject({ authorization: 'Bearer new-token' });
+    expect(controller.state()).toEqual({ kind: 'logged-out' });
+    server.on('GET /api/sessions', { status: 200, body: [] });
+    await controller.server().sessions();
+    expect(server.callsTo('GET /api/sessions')[0]?.init.headers).not.toHaveProperty('authorization');
+  });
+
   test("server() calls the server's API with the current session", async () => {
     const platform = await storedPlatform(meOf('alice'));
     const server = new FakeFetch().on('GET /api/sessions', { status: 200, body: [] });
@@ -466,6 +485,28 @@ describe('AppController', () => {
     expect(await platform.keyValue.get('me')).toEqual(alice);
     // The session just made for the other user is ended, not left behind.
     expect(server.callsTo('POST /api/auth/sign-out')[0]?.init.headers).toMatchObject({ authorization: 'Bearer bob-token' });
+  });
+
+  test('logInAgain whose token cannot be saved ends the new session and changes nothing', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    const server = new FakeFetch().on('GET /api/me', { status: 401, body: { code: 'session-expired' } });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const before = ready(controller);
+
+    server
+      .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'new-token' } })
+      .on('GET /api/me', { status: 200, body: alice })
+      .on('POST /api/auth/sign-out', { status: 200, body: { success: true } });
+    vi.spyOn(platform, 'saveToken').mockRejectedValue(new Error('keyring refused'));
+    await expect(controller.logInAgain('alice', 'secret')).rejects.toThrow('keyring refused');
+
+    expect(controller.state()).toBe(before);
+    expect(server.callsTo('POST /api/auth/sign-out')[0]?.init.headers).toMatchObject({ authorization: 'Bearer new-token' });
+    server.on('GET /api/sessions', { status: 200, body: [] });
+    await controller.server().sessions();
+    expect(server.callsTo('GET /api/sessions')[0]?.init.headers).toMatchObject({ authorization: 'Bearer old-token' });
   });
 
   test('logInAgain as the same user keeps the replica, with the new session, and syncs the queued changes', async () => {

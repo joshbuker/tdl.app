@@ -6,7 +6,12 @@ import { fileTokenStore, type SafeStorageLike } from './token-store.ts';
 
 /** Encrypts by reversing and prefixing `enc:`; it also decrypts an older `old:` form, asking for it to be re-encrypted. */
 function fakeSafeStorage(
-  options: { available?: boolean; backend?: string; encryptDelayMs?: number } = {},
+  options: {
+    available?: boolean;
+    backend?: string;
+    encryptDelayMs?: number;
+    encryptFails?: boolean;
+  } = {},
 ) {
   const calls: string[] = [];
   const safeStorage: SafeStorageLike = {
@@ -14,6 +19,7 @@ function fakeSafeStorage(
     getSelectedStorageBackend: () => options.backend ?? 'gnome_libsecret',
     encryptStringAsync: (text) => {
       calls.push('encrypt');
+      if (options.encryptFails === true) return Promise.reject(new Error('keyring locked'));
       if (options.encryptDelayMs !== undefined) {
         const delayed = Buffer.from(`enc:${[...text].reverse().join('')}`);
         return new Promise((resolve) => setTimeout(() => resolve(delayed), options.encryptDelayMs));
@@ -85,6 +91,19 @@ describe('fileTokenStore', () => {
     await store.save('secret-token');
     expect(existsSync(file)).toBe(false);
     expect(await store.load()).toBe('secret-token');
+  });
+
+  test('where encrypting fails, the token stays in memory only and an earlier file is deleted', async () => {
+    const file = tempFile();
+    writeFileSync(file, 'enc:dlo');
+    const { safeStorage } = fakeSafeStorage({ encryptFails: true });
+    const store = fileTokenStore({ file, safeStorage, platform: 'linux' });
+    await store.save('secret-token');
+    expect(existsSync(file)).toBe(false);
+    expect(await store.load()).toBe('secret-token');
+    expect(await fileTokenStore({ file, safeStorage, platform: 'linux' }).load()).toBeNull();
+    await store.save(null);
+    expect(await store.load()).toBeNull();
   });
 
   test('on macOS and Windows the backend does not matter', async () => {

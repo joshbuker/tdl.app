@@ -141,7 +141,7 @@ export class AppController {
       if (me.userId !== state.me.userId) throw new ApiError(403, 'different-user');
       return; // Logged out meanwhile.
     }
-    await this.useToken(token);
+    await this.useTokenOrEndSession(token, api);
     // The same user's replica stays open, so edits made meanwhile stay in it; it syncs with the new session.
     state.replica.useTransport(this.transport());
     const { keyValue } = await this.openStorage();
@@ -187,9 +187,25 @@ export class AppController {
 
   /** Checks a new session's token with `me()`, and only then saves it and opens the user's replica. */
   private async enterWith(token: string | null): Promise<void> {
-    const me = await this.meOrEndSession(this.api(token));
-    await this.useToken(token);
+    const api = this.api(token);
+    const me = await this.meOrEndSession(api);
+    await this.useTokenOrEndSession(token, api);
     await this.enter(me);
+  }
+
+  /**
+   * `useToken(token)` for a session just made; if the token can't be saved, puts the previous
+   * token back, ends the new session (failing to is harmless) and rethrows, so it isn't left behind.
+   */
+  private async useTokenOrEndSession(token: string | null, api: ServerApi): Promise<void> {
+    const previous = this.token;
+    try {
+      await this.useToken(token);
+    } catch (error) {
+      this.token = previous;
+      await api.logOut().catch(() => undefined);
+      throw error;
+    }
   }
 
   /** `api.me()`; if it fails, ends the session just made (failing to is harmless) and rethrows. */

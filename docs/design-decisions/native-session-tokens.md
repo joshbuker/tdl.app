@@ -11,9 +11,9 @@ That token is as good as a password until it's revoked or expires, so it shouldn
 Each native app keeps the token in the operating system's protected storage:
 
 - **Android:** the Android Keystore, through `@aparajita/capacitor-secure-storage` (MIT). It encrypts with AES-GCM under a key the Keystore holds. Cloud backups and device-to-device transfers copy none of the app's data: `allowBackup="false"` turns both off up to Android 11 (`backup_rules.xml` excludes everything there too, in case it's ever turned on), and on Android 12 and later, where it only turns off cloud backup, `data_extraction_rules.xml` excludes every domain from both. A copied database would also carry the old phone's device ID, and two devices sharing a sync clock ID breaks convergence.
-- **Desktop:** Electron's built-in `safeStorage` (asynchronous methods only), in the main process. The encrypted token is a file in the app's user-data folder. Where the operating system protects nothing (encryption unavailable, or Linux's `basic_text` or unknown backend, where Chromium uses a hard-coded key), the token is kept in memory only and the file is deleted.
+- **Desktop:** Electron's built-in `safeStorage` (asynchronous methods only), in the main process. The encrypted token is a file in the app's user-data folder. Where the operating system protects nothing (encryption unavailable, or Linux's `basic_text` or unknown backend, where Chromium uses a hard-coded key), or encrypting or writing the file fails (e.g. a locked keyring), the token is kept in memory only and the file is deleted.
 
-On both, a token is saved only once `GET /api/me` has succeeded with it. A token that can't be read back (the Keystore key is gone, or `safeStorage` won't decrypt) counts as no token: the app shows the stored tasks and asks to log in again, as after an expired session, and never crashes at start.
+On both, a token is saved only once `GET /api/me` has succeeded with it. If saving it fails (on Android, `SecureStorage` throws), the login fails and the app ends the session it just made, so it isn't left behind. A token that can't be read back (the Keystore key is gone, or `safeStorage` won't decrypt) counts as no token: the app shows the stored tasks and asks to log in again, as after an expired session, and never crashes at start.
 
 ## Alternatives considered
 
