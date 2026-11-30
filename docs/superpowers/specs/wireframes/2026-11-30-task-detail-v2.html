@@ -1,0 +1,205 @@
+<style>
+  .wf{border:2px solid #888;border-radius:8px;background:#fff;color:#222;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#eee;border-bottom:1px solid #ccc;font-size:13px;color:#444;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #aaa;border-radius:4px;padding:2px 8px;background:#fafafa;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #ddd;background:#f6f6f6;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#666}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #777;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #bbb;border-radius:12px;padding:1px 9px;font-size:12px;background:#fafafa;white-space:nowrap}
+  .wf .muted{color:#777;font-size:12px}
+  .wf .notes-box{border:1px solid #bbb;border-radius:6px;padding:8px 10px;font-size:14px;color:#222;background:#fff;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#888;font-size:11px;margin-top:4px}
+  .wf .add{color:#2a5bd7;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #e3e3e3;padding:4px 0 6px}
+  .wf .attr .k{color:#666}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#e4ebfb;color:#2346a8;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#fbefd9;color:#7a4b00;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #ddd}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#666}
+  .wf .tabs .on{border-bottom:2px solid #333;color:#222;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #ddd;border-radius:6px;background:#fafafa;font-size:13px}
+  .wf .node{border:1px solid #999;border-radius:5px;padding:3px 8px;background:#fff;white-space:nowrap}
+  .wf .node.me{border:2px solid #333;font-weight:600}
+  .wf .arr{color:#888}
+  .notes{font-size:13px;color:#444;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#f3f6ff;border:1px solid #d6def7;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+
+<h2>Task detail, round 2</h2>
+<p class="subtitle">All three start from B with the fixes below; they differ in how the left side is organised. Click the closest; tell me in the terminal what's still off.</p>
+
+<ul class="fixes">
+  <li><b>Notes</b> are a real bordered field with a markdown hint, not grey caption text.</li>
+  <li><b>Blocked task:</b> a normal checkbox plus a "Waiting on 1" badge. Ticking it warns and offers to complete or unlink the prerequisite (as the Complete a task spec says).</li>
+  <li><b>Links</b> read the same both ways: "+ Add prerequisite" and "+ Add task it unlocks".</li>
+  <li><b>Subtasks</b> come before the links.</li>
+  <li><b>Sidebar</b> groups: Organise (list, tags, priority, assignee) and Dates (schedule, deadline, prioritize date, repeat, reminders), one row each. Implied deadline shows only when there is one.</li>
+  <li><b>Actions</b> are visible: Copy link, Show in graph, Delete; "‹ Previous · Next ›" says it steps through the Today list.</li>
+</ul>
+
+<div class="options">
+
+  <div class="option" data-choice="b1" onclick="toggleSelect(this)">
+    <div class="letter">B1</div>
+    <div class="content">
+      <h3>Sections, top to bottom</h3>
+      <div class="wf">
+        <div class="bar">Home › Paint fence<span class="sp"></span><span class="btn">‹ Previous in Today</span><span class="btn">Next ›</span><span class="btn">Copy link</span><span class="btn">Show in graph</span><span class="btn">Delete</span><span class="btn">✕</span></div>
+        <div class="cols">
+          <div class="main">
+            <div class="title"><span class="cb"></span>Paint fence <span class="warn">Waiting on 1</span></div>
+            <div class="notes-box">Two coats. Check the forecast for two dry days in a row.<span class="hint">Notes · markdown</span></div>
+            <div>
+              <div class="row"><h4 style="flex:1">Subtasks · 1 of 3</h4><span class="add">+ Add subtask</span></div>
+              <div class="row" style="margin-top:6px"><span class="cb sm"></span>Sand the rough boards</div>
+              <div class="row"><span class="cb sm"></span>Mask the gate hinges</div>
+              <div class="row muted"><span class="cb sm" style="background:#999"></span><s>Move the bench</s></div>
+            </div>
+            <div>
+              <div class="row"><h4 style="flex:1">Waiting on · 0 of 1 done</h4><span class="add">+ Add prerequisite</span></div>
+              <div class="row" style="margin-top:6px"><span class="cb"></span>Buy paint <span class="tag">Next up</span></div>
+            </div>
+            <div>
+              <div class="row"><h4 style="flex:1">Unlocks</h4><span class="add">+ Add task it unlocks</span></div>
+              <div class="row" style="margin-top:6px"><span class="cb"></span>Sell old brushes <span class="warn">Waiting on 1</span></div>
+            </div>
+            <div>
+              <div class="row"><h4 style="flex:1">Activity</h4><span class="muted">☐ Show changes</span></div>
+              <div class="muted" style="margin-top:6px">alice · 2 days ago · "Use the grey from last time"</div>
+              <div class="notes-box" style="min-height:0;color:#888">Add a comment…</div>
+            </div>
+          </div>
+          <div class="side">
+            <h4>Organise</h4>
+            <div class="attr"><span class="k">List</span><span class="v">Home</span></div>
+            <div class="attr"><span class="k">Tags</span><span class="v">@House</span></div>
+            <div class="attr"><span class="k">Priority</span><span class="v">p2</span></div>
+            <div class="attr"><span class="k">Assignee</span><span class="add">+ Add</span></div>
+            <h4 class="grp">Dates</h4>
+            <div class="attr"><span class="k">Schedule</span><span class="v">Sat · 2h</span></div>
+            <div class="attr"><span class="k">Deadline</span><span class="v">Fri 11 Dec</span></div>
+            <div class="attr"><span class="k">Prioritize</span><span class="add">+ Add</span></div>
+            <div class="attr"><span class="k">Repeat</span><span class="add">+ Add</span></div>
+            <div class="attr"><span class="k">Reminders</span><span class="add">+ Add</span></div>
+            <div class="row" style="margin-top:6px"><span class="add">+ Attachment</span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Everything visible at once; long for big tasks, but nothing hidden.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b2" onclick="toggleSelect(this)">
+    <div class="letter">B2</div>
+    <div class="content">
+      <h3>Tabs on the left: Details · Links · Activity</h3>
+      <div class="wf">
+        <div class="bar">Home › Paint fence<span class="sp"></span><span class="btn">‹ Previous in Today</span><span class="btn">Next ›</span><span class="btn">Copy link</span><span class="btn">Show in graph</span><span class="btn">Delete</span><span class="btn">✕</span></div>
+        <div class="cols">
+          <div class="main">
+            <div class="title"><span class="cb"></span>Paint fence <span class="warn">Waiting on 1</span></div>
+            <div class="tabs"><span class="on">Details</span><span>Links · 2</span><span>Activity · 1</span></div>
+            <div class="notes-box">Two coats. Check the forecast for two dry days in a row.<span class="hint">Notes · markdown</span></div>
+            <div>
+              <div class="row"><h4 style="flex:1">Subtasks · 1 of 3</h4><span class="add">+ Add subtask</span></div>
+              <div class="row" style="margin-top:6px"><span class="cb sm"></span>Sand the rough boards</div>
+              <div class="row"><span class="cb sm"></span>Mask the gate hinges</div>
+            </div>
+            <div class="row"><span class="add">+ Attachment</span></div>
+          </div>
+          <div class="side">
+            <h4>Organise</h4>
+            <div class="attr"><span class="k">List</span><span class="v">Home</span></div>
+            <div class="attr"><span class="k">Tags</span><span class="v">@House</span></div>
+            <div class="attr"><span class="k">Priority</span><span class="v">p2</span></div>
+            <div class="attr"><span class="k">Assignee</span><span class="add">+ Add</span></div>
+            <h4 class="grp">Dates</h4>
+            <div class="attr"><span class="k">Schedule</span><span class="v">Sat · 2h</span></div>
+            <div class="attr"><span class="k">Deadline</span><span class="v">Fri 11 Dec</span></div>
+            <div class="attr"><span class="k">Prioritize</span><span class="add">+ Add</span></div>
+            <div class="attr"><span class="k">Repeat</span><span class="add">+ Add</span></div>
+            <div class="attr"><span class="k">Reminders</span><span class="add">+ Add</span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Shorter and calmer; the graph and the discussion are one click away, with counts on the tabs.</li>
+        <li>Risk: links hidden behind a tab, though they're what makes TDL different.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b3" onclick="toggleSelect(this)">
+    <div class="letter">B3</div>
+    <div class="content">
+      <h3>Graph first: a chain strip under the title</h3>
+      <div class="wf">
+        <div class="bar">Home › Paint fence<span class="sp"></span><span class="btn">‹ Previous in Today</span><span class="btn">Next ›</span><span class="btn">Copy link</span><span class="btn">Show in graph</span><span class="btn">Delete</span><span class="btn">✕</span></div>
+        <div class="cols">
+          <div class="main">
+            <div class="title"><span class="cb"></span>Paint fence <span class="warn">Waiting on 1</span></div>
+            <div class="chain">
+              <span class="add">+ Prerequisite</span><span class="arr">→</span>
+              <span class="node">○ Buy paint <span class="tag">Next up</span></span><span class="arr">→</span>
+              <span class="node me">Paint fence</span><span class="arr">→</span>
+              <span class="node">○ Sell old brushes</span><span class="arr">→</span>
+              <span class="add">+ Unlocks</span>
+            </div>
+            <div class="notes-box">Two coats. Check the forecast for two dry days in a row.<span class="hint">Notes · markdown</span></div>
+            <div>
+              <div class="row"><h4 style="flex:1">Subtasks · 1 of 3</h4><span class="add">+ Add subtask</span></div>
+              <div class="row" style="margin-top:6px"><span class="cb sm"></span>Sand the rough boards</div>
+              <div class="row"><span class="cb sm"></span>Mask the gate hinges</div>
+            </div>
+            <div>
+              <div class="row"><h4 style="flex:1">Activity</h4><span class="muted">☐ Show changes</span></div>
+              <div class="muted" style="margin-top:6px">alice · 2 days ago · "Use the grey from last time"</div>
+            </div>
+          </div>
+          <div class="side">
+            <h4>Organise</h4>
+            <div class="attr"><span class="k">List</span><span class="v">Home</span></div>
+            <div class="attr"><span class="k">Tags</span><span class="v">@House</span></div>
+            <div class="attr"><span class="k">Priority</span><span class="v">p2</span></div>
+            <div class="attr"><span class="k">Assignee</span><span class="add">+ Add</span></div>
+            <h4 class="grp">Dates</h4>
+            <div class="attr"><span class="k">Schedule</span><span class="v">Sat · 2h</span></div>
+            <div class="attr"><span class="k">Deadline</span><span class="v">Fri 11 Dec</span></div>
+            <div class="attr"><span class="k">Prioritize</span><span class="add">+ Add</span></div>
+            <div class="attr"><span class="k">Repeat</span><span class="add">+ Add</span></div>
+            <div class="attr"><span class="k">Reminders</span><span class="add">+ Add</span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>The task's place in the plan is the first thing you see: before → this → after.</li>
+        <li>With many links the strip shows "Buy paint +3" and expands; tapping a node opens that task.</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+
+<h3 style="margin-top:24px">On a phone (any of the three)</h3>
+<div class="wf" style="width:340px">
+  <div class="bar">‹ Today<span class="sp"></span><span class="btn">‹</span><span class="btn">›</span><span class="btn">⋯</span></div>
+  <div class="main" style="gap:10px">
+    <div class="title" style="font-size:18px"><span class="cb"></span>Paint fence <span class="warn">Waiting on 1</span></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px"><span class="chip">Home</span><span class="chip">@House</span><span class="chip">p2</span><span class="chip">Sat · 2h</span><span class="chip">Due Fri 11 Dec</span><span class="chip">+ More</span></div>
+    <div class="notes-box">Two coats. Check the forecast…<span class="hint">Notes · markdown</span></div>
+    <div class="muted">Subtasks · Waiting on · Unlocks · Activity follow, as above</div>
+  </div>
+</div>
+<p class="subtitle" style="margin-top:6px">The sidebar folds into chips; "+ More" opens the rest (assignee, prioritize date, repeat, reminders). Copy link, Show in graph and Delete move into ⋯.</p>

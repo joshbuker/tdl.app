@@ -42,6 +42,17 @@ The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: al
    - **Desktop origin:** the window loads the app from a private `tdl://app` scheme, so it has a real origin instead of `null`.
    - **Session tokens:** OS-protected storage: the Android Keystore through `@aparajita/capacitor-secure-storage` (MIT, about 559,000 downloads a week, AES-GCM with a Keystore key; chosen over `capacitor-secure-storage-plugin`, which is as popular but encrypts with RSA and PKCS#1 v1.5 padding and is still 0.x), and Electron's `safeStorage` on desktop.
 
+### Screen map and core flows: in progress
+
+Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document mapping every screen and how you move between them, walking capture, organise, plan, do and review, with each screen's actions and controls, before more features are built. Agreed so far:
+
+- **Scope:** v1 specs only. All 13 v2 specs (Focus, Board, Triage review, Statuses, and the rest) are left out of the map for now.
+- **Home:** the List page with the Today preset. Today already hides blocked tasks, so it shows today's next-up tasks.
+- **Pages and presets are both first class in navigation:** switch either one in one tap without changing the other (e.g. from Today's next ups to the week calendar, or to an @Errands list). Proposed, not yet confirmed: presets in the tabs and sidebar, a page switcher in every screen's header, each preset remembering the page last used with it, and a built-in preset per tag (contexts), like the one per list.
+- **Calendar, like Google Calendar adapted for tasks:** Day, Week and Month layouts plus a rolling Schedule (a list grouped by date from today forward, with overdue tasks under "Earlier"). Untimed tasks go in the all-day row, or first under each date. Tasks have checkboxes and can be completed there; dragging onto a time sets it, with a non-dragging alternative. On the calendar the layout decides the dates and the preset decides everything else. The user called this "a reasonable enough start"; the calendar spec still says day, week and month only.
+- **Task detail:** Todoist-style layout (content on the left, attributes in a sidebar on the right; chips on phones), with #3's prerequisites and unlocks under the notes. Round 2 wireframes are in [wireframes/2026-11-30-task-detail-v2.html](superpowers/specs/wireframes/2026-11-30-task-detail-v2.html) (a fragment for the brainstorming companion, so it renders unstyled on its own): B1 sections, B2 tabs, B3 a chain strip under the title. **Resume here:** get the user's feedback on round 2 (in a dark theme, which they prefer for examples).
+- **Still to map after the task detail:** capture (quick add and natural language), the remaining screens (Browse, search and the command palette, Tree and Graph, settings, sharing, Trash), and the default phone tabs.
+
 ## Deferred past the thin slice
 
 - **Detecting concurrent edits**, for history's "overridden" and "double completion" flags (see [Task history](features/tasks/task-history.md)). The slice's history lists operations in clock order, without the flags. Options:
