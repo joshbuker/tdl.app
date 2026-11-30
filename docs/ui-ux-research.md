@@ -2,7 +2,9 @@
 
 Notes for designing how TDL App looks and flows, gathered before the work that polishes the thin slice's plain Quasar UI. These are findings, not decisions: each candidate decision at the end is settled with the author and then recorded in `design-decisions/`. Feature behavior stays in `features/`.
 
-**Status:** first pass on 2026-11-26, covering capture, navigation, offline status, undo, keyboard use and accessibility. Not yet researched is listed at the end. Many sources are vendor or practitioner blogs; the more authoritative ones are W3C, Google's Android and Open Health Stack guidelines, and web.dev.
+**Material isn't the authority.** The author finds Google's design guidance often poor, so Material is one input among several, not a standard to follow. Weigh it against independent research (e.g. Nielsen Norman Group), Apple's Human Interface Guidelines, and what well-regarded task apps actually do.
+
+**Status:** first pass on 2026-11-26, covering capture, navigation, offline status, undo, keyboard use and accessibility. Not yet researched is listed at the end. Many sources are vendor or practitioner blogs; the more authoritative ones are W3C, Google's Android and Open Health Stack guidelines, and web.dev (Google's being authoritative on Google's own conventions, not on good design).
 
 ## Findings
 
@@ -66,10 +68,6 @@ Sources: [W3C: what's new in WCAG 2.2](https://w3.org/WAI/standards-guidelines/w
 
 To settle with the author, then record in `design-decisions/`:
 
-- **Accessibility target:**
-  - **WCAG 2.2 AA,** with 44×44 touch targets on phones, and automated checks in the Playwright tests.
-  - **AA only where Quasar gives it for free,** checked by hand before launch.
-  - **No formal target** for v1's few users.
 - **Navigation pattern:**
   - **Adaptive:** a bottom bar on phones, a rail (expandable) on tablets and desktops, following Material 3.
   - **A drawer everywhere,** as the slice has now (and as #3 had).
@@ -77,8 +75,8 @@ To settle with the author, then record in `design-decisions/`:
   - **Quasar's Material look,** themed with TDL App's own colours and type.
   - **Material 3 tokens** (colour roles, type scale, shapes) applied to Quasar's components.
   - **An own design system** on top of Quasar.
-- **Undo or confirm:** undo for every reversible action, confirmations only for the irreversible ones listed above, or confirmations as each spec says today.
-- **Command palette:** add one (Ctrl/Cmd+K) to the [Keyboard shortcuts](features/app/keyboard-shortcuts.md) spec, or keep to shortcuts.
+
+Settled on 2026-11-30: [Accessibility: WCAG 2.2 AA](design-decisions/accessibility-wcag-aa.md), [Undo over confirmation](design-decisions/undo-over-confirmation.md), and a command palette in v1 (in [Keyboard shortcuts](features/app/keyboard-shortcuts.md)).
 
 ## Not yet researched
 

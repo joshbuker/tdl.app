@@ -2,7 +2,7 @@
 
 Status: Proposed
 Release: v1
-Related: [Complete a task](complete-task.md), [Delete a task](delete-task.md), [Edit a task](edit-task.md), [Task history](task-history.md), [Personalization](../app/personalization.md)
+Related: [Undo over confirmation](../../design-decisions/undo-over-confirmation.md), [Complete a task](complete-task.md), [Delete a task](delete-task.md), [Edit a task](edit-task.md), [Task history](task-history.md), [Personalization](../app/personalization.md)
 
 ## Summary
 
@@ -15,7 +15,7 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes to
 ## Rules
 
 - Every change the user makes to a task shows a notice with Undo: creating, editing, moving, linking, unlinking, scheduling, tagging, assigning, completing and deleting it, and changing its subtasks.
-- Other actions, such as changing settings, managing lists and tags, sharing, or account changes, don't offer Undo. The notice stays on screen for the user's notification duration (see [Personalization](../app/personalization.md)).
+- Other actions, such as changing settings, managing lists and tags, sharing, or account changes, don't offer Undo (under review; see Open questions). The notice stays on screen for the user's notification duration (see [Personalization](../app/personalization.md)).
 - Undo reverts everything that one action did, and nothing else. For example, completing a task together with its prerequisites is one action (see [Complete a task](complete-task.md)).
 - Undo only reverts the user's own change. If someone else, or another of the user's devices, has since changed the same field, that newer change is kept, and the user is told which parts couldn't be undone.
 - Undoing is itself a change: it is recorded in history and synced, and works offline.
@@ -77,3 +77,10 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes to
 - Given the Undo notice for completing "Buy milk" is showing
 - When the user presses the undo shortcut
 - Then "Buy milk" is incomplete again
+
+## Open questions
+
+- **Undo for actions that aren't task changes.** [Undo over confirmation](../../design-decisions/undo-over-confirmation.md) makes every reversible action act at once and offer Undo, but this spec offers it only for task changes. Options:
+  - **Extend Undo to lists, tags and sharing** (renaming, archiving or recolouring a list or tag, adding or removing a collaborator), but not settings or account changes. Needs their previous values in history, as tasks have.
+  - **Extend it to everything reversible,** settings included. Consistent, but an Undo notice after flipping a setting is noise, since flipping it back is just as quick.
+  - **Keep Undo for task changes only.** Other reversible actions still act at once without confirmation, just without an Undo notice.
