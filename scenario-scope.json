@@ -11,7 +11,8 @@
     "Log out",
     "Log out with unsynced changes",
     "Discard unsynced changes",
-    "Log in again to keep unsynced changes"
+    "Log in again to keep unsynced changes",
+    "Desktop without protected storage"
   ],
   "tasks/create-task.md": ["Create a task with a title", "Title is required", "Title is too long", "Surrounding whitespace is stripped", "Duplicate titles are allowed"],
   "tasks/edit-task.md": ["Rename a task", "Edit notes", "Navigate to a linked task"],
@@ -44,7 +45,7 @@
     "Rejected offline changes are kept",
     "Refused sync shows why"
   ],
-  "app/platforms.md": ["Open in a second tab", "Storage can't be opened"],
+  "app/platforms.md": ["Open in a second tab", "Storage can't be opened", "Open the desktop app twice"],
   "app/version-compatibility.md": ["Outdated app keeps working", "Updating syncs queued changes", "Server too old", "Unknown data is kept"],
   "app/sharing.md": [
     "Share a list",

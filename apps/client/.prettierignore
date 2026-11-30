@@ -1,0 +1,8 @@
+# Android build output and caches inside the generated Capacitor project (not linted).
+src-capacitor/android/app/src/main/assets/
+**/build/
+**/.gradle/
+src-capacitor/android/capacitor-cordova-android-plugins/
+
+# Electron build output.
+dist/electron/

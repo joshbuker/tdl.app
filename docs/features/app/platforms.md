@@ -19,6 +19,7 @@ Attempt #1 ended because it was "web only" and "couldn't compile down to mobile/
 - Same features on every platform, except where a platform can't support one (e.g. scheduled notifications on web).
 - On the web, the app is used in one tab at a time. Another tab says the app is open in another tab, and continues once that tab is closed.
 - If the app can't open its storage on the device (for example, the browser blocks it or the disk is full), it shows a page saying it couldn't start, with the reason and a button to reload. It doesn't run without its storage.
+- On desktop, the app runs once. Opening it again brings the open window forward.
 
 ## Scenarios
 
@@ -50,3 +51,10 @@ Attempt #1 ended because it was "web only" and "couldn't compile down to mobile/
 - When "alice" opens the web app
 - Then it says the app couldn't start, and why
 - And it offers a button to reload
+
+### Open the desktop app twice
+
+- Given "alice" has the desktop app open
+- When she opens it again
+- Then no second window opens
+- And the open window comes to the front

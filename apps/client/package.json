@@ -7,12 +7,13 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "lint": "prettier --write \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore && eslint --fix -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" playwright.config.ts",
-    "lint:check": "prettier --check \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore && eslint -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" playwright.config.ts",
+    "lint": "prettier --write \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore --ignore-path .prettierignore && eslint --fix -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" \"./e2e-electron/**/*.ts\" playwright.config.ts",
+    "lint:check": "prettier --check \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore --ignore-path .prettierignore && eslint -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" \"./e2e-electron/**/*.ts\" playwright.config.ts",
     "dev": "quasar dev",
     "build": "quasar build",
     "typecheck": "vue-tsc --noEmit",
     "postinstall": "quasar prepare --silent",
+    "desktop": "quasar build -m electron --skip-pkg && pnpm -C src-electron exec electron ../dist/electron/UnPackaged",
     "icons": "icongenie generate --mode spa --icon icongenie/icon.png --skip-trim"
   },
   "dependencies": {
@@ -26,7 +27,8 @@
     "quasar": "^2.35.4",
     "vue": "^3.5.22",
     "vue-i18n": "^11.3.0",
-    "vue-router": "^5.0.6"
+    "vue-router": "^5.0.6",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

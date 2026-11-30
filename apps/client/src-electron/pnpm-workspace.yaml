@@ -1,0 +1,10 @@
+# This file exists to force pnpm install deps here, regardless of upper workspaces
+# https://pnpm.io/settings
+#
+# This is its own install root, so it repeats the root's dependency-safety settings
+# (see docs/design-decisions/dependency-safety.md and the root pnpm-workspace.yaml).
+storeDir: ../../../.pnpm-store
+minimumReleaseAge: 10080
+# No allowBuilds: nothing here has an install script. npm's electron downloads its binary the first
+# time it's required, unless ELECTRON_OVERRIDE_DIST_PATH points elsewhere (shell.nix points it at
+# nixpkgs' Electron; CI downloads npm's).

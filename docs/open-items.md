@@ -12,7 +12,7 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
-Build the [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) from its plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
+The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under plan 3) once the homelab is back, the UI/UX research (under "Deferred past the thin slice"), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from plan 2".
@@ -22,12 +22,15 @@ Build the [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) from i
      - The reverse proxy passes websocket upgrades on and keeps `Origin` and `Host` as the browser sent them.
      - The proxy doesn't drop quiet live-update sockets: the server sends no keepalive pings, so a short idle timeout means reconnects and up to 30 s of lag after each drop.
      - `TRUST_PROXY=true` with a proxy that overwrites `X-Forwarded-For`, so the sign-up and sign-in rate limits see real client addresses.
-     - `ORIGIN=https://tdl.app` exactly, with no trailing slash.
+     - `ORIGIN=https://tdl.app` (the server ignores a trailing slash and capital letters).
      - Live edits still arrive within a second or two over the LAN and through the proxy, and the image builds and runs on the VM.
-4. [Android and Electron](superpowers/plans/2026-11-26-thin-slice-4-android-and-electron.md): **next**. Plan written and re-evaluated 2026-11-26, not started; choose subagent-driven (recommended) or native execution when resuming. Covers the Capacitor and Electron SQLite drivers, bearer-token platforms, the Capacitor and Electron Quasar modes, and the phone and desktop parts of the demo checklist. Researched 2026-11-13 (rechecked 2026-11-26: `@capacitor-community/sqlite` 8.1.1, Capacitor 8.6, Electron 45.3.4 in nixpkgs with `node:sqlite` working in it):
+     - The Android app on a real phone over HTTPS at `https://tdl.app`: a release build, so no cleartext.
+     - Real airplane mode on the phone: offline changes, then catching up.
+     - The desktop app built for and running against `https://tdl.app`.
+4. [Android and Electron](superpowers/plans/2026-11-26-thin-slice-4-android-and-electron.md): done and merged into `main` on 2026-11-30 (reviewed, CI green). Task 9 walked the phone and desktop demo locally on 2026-11-29 and 2026-11-30, with the emulator headless and the desktop app driven by Playwright under `xvfb-run` (see [Building the apps](building-the-apps.md)), and every item passed with no fixes: the emulator synced its offline changes 14.5 s after reconnecting; notes edits took about 1.3 s each way between the browser and the desktop app; a revoked emulator showed the login page and emptied its database, and an expired one kept its unsynced changes and synced them after logging in again; with the server stopped, the emulator and the desktop app each linked A and B the opposite way, and about 8 s after the server started both showed both links flagged "In a loop"; and after 200 changes in the browser while the emulator was offline, it showed them all 12.7 s after reconnecting (mostly the socket's backoff), or 2.2 s from a cold start. The full suites passed. The whole-branch review found 1 important and 6 minor issues; one fix round handled them, and the rest are listed below under "Follow-ups from plan 4". Parked review findings are in `.superpowers/sdd/` on the machine that ran them (git-ignored); the deferred ones are listed below under "Follow-ups from plan 4". Covers the Capacitor and Electron SQLite drivers, bearer-token platforms, the Capacitor and Electron Quasar modes, and the phone and desktop parts of the demo checklist. Researched 2026-11-13 (rechecked 2026-11-26: `@capacitor-community/sqlite` 8.1.1, Capacitor 8.6, Electron 45.3.4 in nixpkgs with `node:sqlite` working in it):
    - **Android SQLite:** `@capacitor-community/sqlite` 8.x (MIT, Capacitor 8). `@capgo/capacitor-fast-sql` (MPL-2.0) is the fallback if bridge throughput is a problem. `@capawesome-team/capacitor-sqlite` fails the licence rules (paid), and `jeep-sqlite` is unmaintained since 2024.
    - **Quasar's Capacitor mode** uses Capacitor 8, with `src-capacitor/` as its own pnpm install root. Keep the default `https://localhost` origin.
-   - **Sign-in from the apps:** Better Auth's first-login CSRF check validates `Origin` on sign-in and sign-up even without cookies, so the apps' sign-ins are refused with `INVALID_ORIGIN` until `trustedOrigins` includes `APP_ORIGINS` (plan 4, Task 1). Bearer sign-out sends no cookie and isn't checked.
+   - **Sign-in from the apps:** Better Auth's first-login CSRF check validates `Origin` on sign-in and sign-up even without cookies, so `trustedOrigins` includes `APP_ORIGINS`, and the server checks the origin of every sign-up and sign-in itself, since Better Auth's username sign-in has no check (done in plan 4, Task 1). Bearer sign-out sends no cookie and isn't checked.
    - **Electron:** 45 (Node 24, Chromium 156). SQLite through `node:sqlite` in the main process (release candidate stability), with `better-sqlite3` 13 (MIT, Node-API prebuilds) as the drop-in fallback. Quasar's Electron mode defaults to `@electron/packager`.
 
    Decided for plans 3 and 4:
@@ -134,7 +137,6 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
   - `sync-push.ts` repeats the UUID regex; export `uuidSchema` from `@tdl/sync`.
   - The OpenAPI document shows push items as `{}`. It matters once API access is built.
   - A refinement failure in a pushed operation gives `field: ''`. The UI shows only the code.
-  - CORS origins aren't normalised, while the websocket's are. Normalise them in `loadConfig`.
   - The websocket's 30-minute recheck repeats the tombstone query; share one `isRevoked`.
   - The `/health` exclusion in the web app fallback is dead code. The fallback doesn't answer HEAD, dotted paths get a JSON 404, and no test checks its CSP header.
   - Hashed web app files are served without long cache headers.
@@ -145,7 +147,7 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
 - **Replica and app core:**
   - Each edit while live syncs twice.
   - A background sync can race a wipe.
-  - After the other-user guard, `logOut` signs out the cookie session, which is the other user's. Rare on the web, where one tab holds the app; revisit with plan 4.
+  - On the web, after the other-user guard, `logOut` signs out the cookie session, which is the other user's. Rare, since one tab holds the app. On token platforms the token is the app's own, so signing out with it is right.
   - Logging out gives no feedback if the store fails during the wipe (`MainLayout`).
 - **Task page:**
   - The fields follow the task by value, so a change from elsewhere replaces text being typed. The pending save puts the typed text back, so nothing is lost, but it flickers.
@@ -167,10 +169,42 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
   - A stale local `reports/playwright.json` satisfies `check:scenarios`. CI checks out fresh, so it's unaffected.
   - `startE2eServer` leaks the app if `listen` throws, and picking a free port can race.
 - **For plan 4 (Android and Electron):**
-  - Test CORS `exposedHeaders` with the first token platform: native apps must read `set-auth-token` cross-origin.
-  - Better Auth's `trustedOrigins` for sign-out from Capacitor (see "Next steps").
-  - On token platforms, the token is saved before `me()` succeeds.
-  - `web-driver.test.ts` imports the store contract by relative path. Add a `./testing` export when the Capacitor and Electron drivers need it.
+  - `web-driver.test.ts` imports the store contract by relative path. Still deferred: the Capacitor and Electron drivers' tests use fakes, so a `./testing` export isn't needed yet.
+
+## Follow-ups from plan 4
+
+Minor findings from plan 4's task reviews, deferred. Fix each when its area is next touched.
+
+- `normaliseOrigin` lower-cases the whole value, so a path in `ORIGIN` would be lower-cased too, and `ORIGIN` is also Better Auth's `baseURL`. Reject a non-empty path in the config schema.
+- The trusted-origin set (own origin plus `APP_ORIGINS`) is built in three places: CORS, the auth bridge and the websocket. Share one `trustedOrigins(config)` helper.
+- Better Auth refuses an email sign-in or sign-up from a Node client that sends `sec-fetch-*` headers without an `Origin` (Node's `fetch` does). Production always did; tests now show it. Matters once [API access](features/app/api-access.md) is built.
+- `nodeSqliteDriver` repeats its error wrapping in `exec` and `batch`; a small `toError` helper would remove it.
+- An app-core test turns its test platform into a cookie platform with `Object.defineProperty`. A constructor option would be clearer.
+- `check:scenarios` passes when a reported acceptance test failed: it only catches missing or skipped ones.
+- "Open the desktop app twice" proves the window comes forward only through a counter, because focus can't be observed under xvfb. Wayland compositors may refuse to raise a window, so check it by hand on a Wayland desktop.
+- The desktop test for blocked navigation waits a fixed 500 ms.
+- On a desktop relaunch that asks to log in again (e.g. under `--password-store=basic`), the status shows "Synced" while the "Log in again" dialog is open. After an expiry, Android shows "Logged out" in the same place. Probably because no sync is tried without a token.
+- The sync status shows the last sync's result, so while the server is down it keeps reading "Synced" until the app next tries to sync (a change, or a restart). A closed live-update socket starts no sync.
+- The second-instance counter exists in release builds whenever `TDL_USER_DATA` is set. Harmless, but test-only.
+- `quasar dev -m electron` writes its database to the developer's real user-data folder.
+- A corrupt desktop database opens, then fails its first query with SQLite's own message. It still ends on the "couldn't start" page.
+- `capacitor.settings.gradle` embeds pnpm store paths, so plugin upgrades show diffs there.
+- The licence-check CLI (`tools/licence-check/src/cli.ts`) has no tests beyond finding the nested roots, and `install-apps.ts` and `roots.ts` serve more than the licence check, so they could move to a shared tool.
+- The Android shell includes build tools 35.0.0 as well as 36.0.0, because the generated Gradle plugin needs 35. The guide could say why `aapt2` from 36.0.0 is the override.
+- The headless recipes for `quasar dev -m electron` and `desktop` in [Building the apps](building-the-apps.md) haven't been run as written, and the `mktemp -d` one leaves a folder behind.
+- **Memory-only desktop sessions are never ended.** Without a keyring (or when it refuses to save the token), the desktop app keeps its token in memory only, so each launch asks to log in again and makes a new server session. The previous one's token is gone, but its session stays valid until its 90-day idle expiry, so each launch leaves a stale desktop entry on the devices page. Options:
+  - **Sign out on quit when the token was memory-only:** a best-effort bearer sign-out from the main process on `will-quit`. Fixes the devices page in the usual case; a crash or a quit while offline still leaves one behind.
+  - **Document only:** the stale entries are harmless (nobody holds their tokens), and the user can revoke them from the devices page.
+  - **A shorter expiry for such sessions:** the app tells the server at login that it can't keep the token, and the server gives the session a short idle expiry (e.g. a day). Needs a server change and a way to mark the session.
+- **The web app's wiped data may stay in its database file.** The desktop and Android apps turn on `PRAGMA secure_delete`, so rows deleted on logout or revocation are overwritten. The web app's SQLite Wasm database (`db.worker.ts`, in the origin private file system) doesn't, so deleted rows stay in its free pages until they're reused. Options:
+  - **Turn on `PRAGMA secure_delete` in the worker when it opens the database:** the same as the other platforms, one line, at a small cost on every delete.
+  - **Delete the database file on wipe:** the `opfs-sahpool` VFS can unlink the file (or wipe its pool), and the next login makes a new one. Removes everything, free pages included, but the worker must close and reopen the database.
+  - **Leave it:** the file sits in the browser's profile, which only the browser and the device's user can read, and a lost device's browser data is already readable to whoever has it unlocked.
+- **The Android SDK may download again after garbage collection.** Nix doesn't keep a `nix-shell`'s packages from garbage collection, so `nix-collect-garbage` (or NixOS's automatic `nix.gc`) deletes the several-GB SDK from `nix-shell --arg android true`, and the next Android shell downloads it again. `shell.nix` also follows nixos-unstable without a pin, so the SDK downloads again whenever unstable updates its Android packages. Wait to see whether this is a problem in practice. Options:
+  - **Leave it as it is.** Nothing to maintain. The SDK downloads again after each garbage collection and each Android package update on unstable.
+  - **A GC root in the repository** (a link Nix treats as in use, so garbage collection skips what it points to): the Android shell builds the SDK with `nix-build -o .android/sdk` and sets `ANDROID_HOME` to that link, and `.android/` is git-ignored. It survives garbage collection, and deleting the link frees the space. It still downloads again when unstable's Android packages change.
+  - **A GC root plus a pinned nixpkgs for the Android SDK** (a fixed commit and sha256): the SDK only changes when someone bumps the pin by hand, as `PINS.md` does for Playwright.
+  - **Put the SDK in the developer's dotfiles** (system or Home Manager profile): the profile protects it from garbage collection. But it goes against "install nothing globally", ties the SDK's versions to the machine's nixpkgs rather than the repository's, and every other developer has to repeat the setup.
 
 ## Ideas for later
 
