@@ -60,7 +60,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 
 **Desktop and tablet** (wider than the breakpoint, whatever the device):
 
-- **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me once anything is shared directly, All tasks, Invitations while any are pending); saved filters with +; lists with +; tags; Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
+- **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me once anything is shared directly, All tasks); saved filters with +; lists with +; tags; Invitations (with a count while any are pending), Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
 - **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode).
 - **Quick filters** under the header: list, deadline, priority and next up in one tap, "+ Filter" for the rest, and "Changed · Reset" whenever the preset differs from its defaults.
 
@@ -69,7 +69,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 - **Tab bar:** Today, Inbox, Upcoming, Search, Browse by default. All but Browse can be swapped in Settings for any preset, optionally with a fixed page (e.g. Upcoming on Calendar). A floating + above the tab bar opens the create dialog.
 - **Header:** the preset's name, "List ▾" opening the page switcher as a sheet from the bottom, ⋯, and the bell.
 - **Quick filters** scroll sideways under the header; once one is on, Reset comes first in the row and the tab shows a dot.
-- **Browse** is the sidebar as a page: presets not already tabs, saved filters, lists, tags, Trash, Settings and Edit tabs.
+- **Browse** is the sidebar as a page: presets not already tabs, saved filters, lists, tags, Invitations, Trash, Settings and Edit tabs.
 
 **Home** is Today on the List page. Today hides blocked tasks, so it shows what's next up.
 
@@ -92,7 +92,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
   - **Activity:** who was invited, joined, left, was removed or changed role, and when.
   - Collaborators see it read-only, with Leave at the bottom. An unknown username says "No account with that username".
 - **Shared with me** is a built-in preset, shown once something is shared with you directly.
-- **Invitations page:** each pending invitation says who sent it, the list or task, and the role, with Accept and Decline. Opening an invitation's notification goes here, with that invitation highlighted.
+- **Invitations page:** each pending invitation says who sent it, the list or task, and the role, with Accept and Decline. Opening an invitation's notification goes here, with that invitation highlighted. With none pending, it says so: "No invitations. When someone shares a list or task with you, it shows up here."
 
 ## Plan
 
