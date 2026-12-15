@@ -1,0 +1,130 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .fixes,.notes{color:#c8c8cc}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #66666b;border-radius:4px;padding:2px 8px;background:#26262a;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #3a3a3e;background:#202024;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #55555a;border-radius:12px;padding:1px 9px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .muted{color:#9a9a9f;font-size:12px}
+  .wf .notes-box{border:1px solid #55555a;border-radius:6px;padding:8px 10px;font-size:14px;color:#ececef;background:#1c1c1e;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#8e8e93;font-size:11px;margin-top:4px}
+  .wf .add{color:#7aa2ff;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .wf .attr .k{color:#aeaeb2}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #3a3a3e;border-radius:6px;background:#26262a;font-size:13px}
+  .wf .node{border:1px solid #77777c;border-radius:5px;padding:3px 8px;background:#1c1c1e;white-space:nowrap}
+  .wf .node.me{border:2px solid #dddde0;font-weight:600}
+  .wf .arr{color:#8e8e93}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+<style>
+  .phone{width:270px;height:560px;border:2px solid #55555a;border-radius:22px;overflow:hidden;display:flex;flex-direction:column;background:#111;font:13px/1.35 system-ui,sans-serif;color:#ececef;flex:none}
+  .phone .page{flex:1;background:#151517;position:relative;overflow:hidden}
+  .phone .page .dim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+  .phone .page .under{padding:10px;color:#55555a;line-height:2}
+  .phone .float{position:absolute;left:8px;right:8px;bottom:8px;background:#26262a;border:1px solid #3a3a3e;border-radius:10px;font-size:12px}
+  .phone .float .hd{padding:5px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8e8e93;border-bottom:1px solid #333336}
+  .phone .float .m{display:flex;gap:8px;align-items:center;padding:6px 10px;border-top:1px solid #333336}
+  .phone .float .m:nth-child(2){border-top:0}
+  .phone .sheet{background:#1c1c1e;border-top:1px solid #3a3a3e;border-radius:14px 14px 0 0;padding:8px 10px;display:flex;flex-direction:column;gap:7px}
+  .phone .t{font-size:15px;font-weight:600}
+  .phone .d{font-size:12px;color:#8e8e93;border-top:1px solid #333336;padding-top:5px}
+  .phone .chips{display:flex;gap:5px;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,#000 85%,transparent)}
+  .phone .chip{border:1px solid #55555a;border-radius:12px;padding:1px 8px;font-size:11px;background:#26262a}
+  .phone .tools{display:flex;align-items:center;gap:8px;color:#aeaeb2;font-size:12px}
+  .phone .tools .more{flex:none;width:26px;height:26px;border:1px solid #55555a;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .phone .tools .chips{flex:1;min-width:0;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 85%,transparent)}
+  .phone .send{flex:none;background:#0a84ff;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:700}
+  .phone .kb{height:190px;background:#2a2a2e;border-top:1px solid #3a3a3e;display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:8px 5px;align-content:start}
+  .phone .kb span{background:#3d3d3f;border-radius:4px;height:30px}
+  .phone .kb .wide{grid-column:span 6}
+  .phone .kb .lbl{grid-column:1/-1;background:none;height:auto;text-align:center;color:#77777c;font-size:11px}
+  .phone .bar2{padding:6px 10px;font-size:11px;color:#aeaeb2;border-bottom:1px solid #333336}
+  .tag{color:#7aa2ff;text-decoration:underline;text-decoration-color:#34406a;text-underline-offset:3px}
+  .phones{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .cap{width:270px}
+  .cap h3{margin:0 0 6px;font-size:14px}
+  .cap ul{font-size:12px;color:#c8c8cc;padding-left:18px;margin:8px 0 0}
+</style>
+
+<h2>Create dialog on a phone, round 3</h2>
+<p class="subtitle">A sheet docked above the keyboard, as Todoist does on phones. Half the screen is keyboard, so everything else has to fit in what's left.</p>
+
+<div class="phones">
+
+<div class="cap">
+  <h3>1 · Opened</h3>
+  <div class="phone">
+    <div class="page"><div class="under">Today<br>☐ Buy paint<br>☐ Call mum<br>☐ Book dentist</div><div class="dim"></div></div>
+    <div class="sheet">
+      <div class="t" style="color:#77777c;font-weight:400">Task name</div>
+      <div class="d">Description</div>
+      <div class="tools"><span class="more">⋯</span><div class="chips"><span class="chip">📅 Date</span><span class="chip"># List</span><span class="chip">@ Tags</span><span class="chip">Priority</span><span class="chip">Deadline</span></div><span class="send" style="background:#3d3d3f;color:#77777c">↑</span></div>
+    </div>
+    <div class="kb"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="wide"></span><span></span><span></span><span class="lbl">keyboard</span></div>
+  </div>
+  <ul><li>Two lines plus a row of icons: the smallest it can be. The page stays visible, dimmed, above.</li><li>One line under the description: ⋯ on the left, the main fields scrolling sideways in the middle, ↑ to save on the right. Empty fields show as their name (Date, List, Tags) until set.</li><li>⋯ holds everything else: prerequisite, reminders, repeat, Keep open.</li></ul>
+</div>
+
+<div class="cap">
+  <h3>2 · Typing, with matches</h3>
+  <div class="phone">
+    <div class="page"><div class="under">Today<br>☐ Buy paint<br>☐ Call mum</div><div class="dim"></div>
+      <div class="float">
+        <div class="hd">Existing tasks · 2</div>
+        <div class="m"><span>☐</span><span style="flex:1">Call plumber about the boiler</span></div>
+        <div class="m" style="color:#8e8e93"><span>☑</span><span style="flex:1"><s>Call plumber about leak</s></span></div>
+      </div>
+    </div>
+    <div class="sheet">
+      <div class="t">Call plumber about the dripping tap <span class="tag">tomorrow 3pm</span> <span class="tag">#Home</span></div>
+      <div class="d">Description</div>
+      <div class="tools"><span class="more">⋯</span><div class="chips"><span class="chip">📅 Tomorrow 15:00</span><span class="chip">Home</span><span class="chip">@ Tags</span><span class="chip">Priority</span><span class="chip">Deadline</span></div><span class="send">↑</span></div>
+    </div>
+    <div class="kb"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="wide"></span><span></span><span></span><span class="lbl">keyboard</span></div>
+  </div>
+  <ul><li>Matches float in the dimmed space above the sheet, where the page was, so they don't push the title off screen. At most 3, then "+ 4 more".</li><li>Recognised words are only coloured and underlined, not boxed, so they take no more room than plain text. A long title wraps, up to 3 lines, then scrolls.</li></ul>
+</div>
+
+<div class="cap">
+  <h3>3 · Add prerequisite from task detail</h3>
+  <div class="phone">
+    <div class="page"><div class="under">Paint fence<br>Prerequisites<br>☐ Buy paint</div><div class="dim"></div>
+      <div class="float">
+        <div class="hd">Link an existing task</div>
+        <div class="m"><span style="flex:1">Buy primer for the shed</span><span class="chip">Link</span></div>
+        <div class="m"><span style="flex:1">Buy primer and brushes</span><span class="chip">Link</span></div>
+      </div>
+    </div>
+    <div class="sheet">
+      <div class="bar2" style="margin:-8px -10px 0">Prerequisite of <b>Paint fence</b></div>
+      <div class="t">Buy primer</div>
+      <div class="d">Description</div>
+      <div class="tools"><span class="more">⋯</span><div class="chips"><span class="chip">Home</span><span class="chip">📅 Date</span><span class="chip">@ Tags</span><span class="chip">Priority</span></div><span class="send">↑</span></div>
+    </div>
+    <div class="kb"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="wide"></span><span></span><span></span><span class="lbl">keyboard</span></div>
+  </div>
+  <ul><li>One thin line says what it will be linked to.</li><li>Send (↑) adds it as a new task; Link uses an existing one.</li></ul>
+</div>
+
+</div>
