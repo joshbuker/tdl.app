@@ -63,7 +63,9 @@ pkgs.mkShell {
     export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2"
   ''
   + ''
-
+    # stdenv's setup exports TZ=UTC (for reproducible builds). Drop it so the
+    # shell, and Claude Code started from it, use the system time zone.
+    unset TZ
     if [[ $- == *i* ]]; then
       exec zsh
     fi
