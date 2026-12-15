@@ -1,0 +1,146 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .fixes,.notes{color:#c8c8cc}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #66666b;border-radius:4px;padding:2px 8px;background:#26262a;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #3a3a3e;background:#202024;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #55555a;border-radius:12px;padding:1px 9px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .muted{color:#9a9a9f;font-size:12px}
+  .wf .notes-box{border:1px solid #55555a;border-radius:6px;padding:8px 10px;font-size:14px;color:#ececef;background:#1c1c1e;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#8e8e93;font-size:11px;margin-top:4px}
+  .wf .add{color:#7aa2ff;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .wf .attr .k{color:#aeaeb2}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #3a3a3e;border-radius:6px;background:#26262a;font-size:13px}
+  .wf .node{border:1px solid #77777c;border-radius:5px;padding:3px 8px;background:#1c1c1e;white-space:nowrap}
+  .wf .node.me{border:2px solid #dddde0;font-weight:600}
+  .wf .arr{color:#8e8e93}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+<style>
+  .phone{width:270px;height:560px;border:2px solid #55555a;border-radius:22px;overflow:hidden;display:flex;flex-direction:column;background:#1c1c1e;font:13px/1.35 system-ui,sans-serif;color:#ececef;flex:none}
+  .phone .hdr{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid #333336;font-size:12px;color:#aeaeb2}
+  .phone .hdr .sp{flex:1}
+  .phone .ic{width:26px;height:26px;border:1px solid #3a3a3e;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+  .phone .body{flex:1;overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:10px}
+  .phone .ttl{display:flex;gap:8px;align-items:flex-start;font-size:17px;font-weight:600}
+  .phone .cb{width:16px;height:16px;border:2px solid #9a9a9f;border-radius:50%;flex:none;margin-top:3px}
+  .phone .cb.sm{width:13px;height:13px;border-radius:3px;margin-top:2px}
+  .phone .cb.done{background:#77777c;border-color:#77777c}
+  .phone .warn{font-size:10px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap;font-weight:400;align-self:center}
+  .phone .tagn{font-size:10px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .phone .chips{display:flex;gap:5px;flex-wrap:wrap}
+  .phone .chip{border:1px solid #55555a;border-radius:12px;padding:1px 8px;font-size:11px;background:#26262a;white-space:nowrap}
+  .phone .chip.add{color:#7aa2ff;border-style:dashed}
+  .phone .notes{border:1px solid #3a3a3e;border-radius:6px;padding:6px 8px;font-size:12px;color:#c8c8cc}
+  .phone h5{margin:0;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8e8e93;display:flex}
+  .phone h5 .sp{flex:1}
+  .phone h5 .a{color:#7aa2ff;text-transform:none;letter-spacing:0;font-size:11px}
+  .phone .r{display:flex;gap:7px;align-items:flex-start;font-size:12px;padding:3px 0}
+  .phone .r .x{flex:1}
+  .phone .r .m{color:#8e8e93}
+  .phone .muted{color:#8e8e93}
+  .phone .cmt{border-top:1px solid #333336;padding:7px 10px;display:flex;gap:8px;align-items:center;font-size:12px;color:#77777c}
+  .phone .send{width:26px;height:26px;background:#3d3d3f;color:#77777c;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+  .phone .sheet{background:#26262a;border-top:1px solid #3a3a3e;border-radius:14px 14px 0 0;padding:8px 10px;font-size:12px;line-height:2}
+  .phone .kb{height:170px;background:#2a2a2e;border-top:1px solid #3a3a3e;display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:8px 5px;align-content:start;flex:none}
+  .phone .kb span{background:#3d3d3f;border-radius:4px;height:26px}
+  .phone .kb .wide{grid-column:span 6}
+  .phone .kb .lbl{grid-column:1/-1;background:none;height:auto;text-align:center;color:#77777c;font-size:11px}
+  .phones{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .cap{width:270px}
+  .cap h3{margin:0 0 6px;font-size:14px}
+  .cap ul{font-size:12px;color:#c8c8cc;padding-left:18px;margin:8px 0 0}
+</style>
+
+<h2>Task detail on a phone</h2>
+<p class="subtitle">Full screen, the same order as desktop: notes, subtasks, prerequisites and postrequisites, comments. The desktop sidebar becomes a block of chips under the title.</p>
+
+<div class="phones">
+
+<div class="cap">
+  <h3>1 · Opened from Today</h3>
+  <div class="phone">
+    <div class="hdr"><span class="sp"></span><span class="ic">⤳</span><span class="ic">⋯</span><span class="ic">✕</span></div>
+    <div class="body">
+      <div class="ttl"><span class="cb"></span><span>Paint fence <span class="warn">1 open prerequisite</span></span></div>
+      <div class="chips"><span class="chip">Home</span><span class="chip">@House</span><span class="chip">p2</span><span class="chip">📅 Sat · 2h</span><span class="chip">Due Fri 11 Dec</span><span class="chip add">+ Add</span></div>
+      <div class="notes">Two coats. Check the forecast for two dry days in a row.</div>
+      <div><h5>Subtasks · 1 of 3<span class="sp"></span><span class="a">+ Add</span></h5>
+        <div class="r"><span class="cb sm"></span><span class="x">Sand the rough boards</span></div>
+        <div class="r"><span class="cb sm"></span><span class="x">Mask the gate hinges</span></div>
+        <div class="r m"><span class="cb sm done"></span><span class="x"><s>Move the bench</s></span></div></div>
+      <div><h5>Prerequisites · 1 of 2<span class="sp"></span><span class="a">+ Add</span></h5>
+        <div class="r"><span class="cb"></span><span class="x">Buy paint <span class="tagn">Next up</span></span><span>⋮</span></div>
+        <div class="r m"><span class="cb done"></span><span class="x"><s>Pick a colour</s></span><span>⋮</span></div></div>
+    </div>
+    <div class="cmt">Add a comment…<span style="flex:1"></span><span class="send">↑</span></div>
+  </div>
+  <ul>
+    <li>No Back yet: nothing to go back to. ⤳ is Show in graph; ⋯ holds Copy link, Delete and the rest.</li>
+    <li>Attributes are chips that wrap, set ones only, plus "+ Add" for the rest (deadline, prioritize, repeat, reminders, assignee, attachment).</li>
+    <li>The comment box is pinned to the bottom, as in chat apps; the comments themselves are at the end of the page.</li>
+  </ul>
+</div>
+
+<div class="cap">
+  <h3>2 · After tapping "Buy paint"</h3>
+  <div class="phone">
+    <div class="hdr"><span>‹ Paint fence</span><span class="sp"></span><span class="ic">⤳</span><span class="ic">⋯</span><span class="ic">✕</span></div>
+    <div class="body">
+      <div class="ttl"><span class="cb"></span><span>Buy paint <span class="tagn">Next up</span></span></div>
+      <div class="chips"><span class="chip">Home</span><span class="chip">@Errands</span><span class="chip">Due Fri 11 Dec (from Paint fence)</span><span class="chip add">+ Add</span></div>
+      <div class="notes muted">Add notes…</div>
+      <div><h5>Subtasks<span class="sp"></span><span class="a">+ Add</span></h5></div>
+      <div><h5>Prerequisites<span class="sp"></span><span class="a">+ Add</span></h5></div>
+      <div><h5>Postrequisites · 1<span class="sp"></span><span class="a">+ Add</span></h5>
+        <div class="r"><span class="cb"></span><span class="x">Paint fence <span class="warn">1 open prerequisite</span></span><span>⋮</span></div></div>
+      <div><h5>Comments</h5><div class="muted" style="font-size:12px;padding-top:3px">No comments yet</div></div>
+    </div>
+    <div class="cmt">Add a comment…<span style="flex:1"></span><span class="send">↑</span></div>
+  </div>
+  <ul>
+    <li>Back appears, naming where it goes. The phone's own back gesture does the same; at the first task it closes the dialog.</li>
+    <li>Empty sections stay as one-line headings with "+ Add", so the order never shifts.</li>
+    <li>The implied deadline shows as a chip that names its source.</li>
+  </ul>
+</div>
+
+<div class="cap">
+  <h3>3 · Tapping a chip: a sheet, not a page</h3>
+  <div class="phone">
+    <div class="hdr"><span class="sp"></span><span class="ic">⤳</span><span class="ic">⋯</span><span class="ic">✕</span></div>
+    <div class="body" style="opacity:.35">
+      <div class="ttl"><span class="cb"></span><span>Paint fence</span></div>
+      <div class="chips"><span class="chip">Home</span><span class="chip">@House</span><span class="chip">p2</span><span class="chip">📅 Sat · 2h</span></div>
+      <div class="notes">Two coats. Check the forecast…</div>
+    </div>
+    <div class="sheet"><b>Schedule</b><br>📅 Saturday 12 Dec<br>⏱ 2 hours<br>🕘 No time · <span style="color:#7aa2ff">Set a time</span><br><span style="color:#7aa2ff">Or type: "sat 9am for 2h"</span></div>
+  </div>
+  <ul>
+    <li>Each chip opens a sheet from the bottom with its picker, within thumb reach. Typing a date in words works there too, as the natural-language spec says.</li>
+    <li>Notes edit in place; the keyboard pushes the page up, and the comment box hides while typing notes.</li>
+  </ul>
+</div>
+
+</div>
