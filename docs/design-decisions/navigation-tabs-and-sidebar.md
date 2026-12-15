@@ -6,9 +6,10 @@ Navigation reaches the pages (List, Tree, Graph, Calendar) and presets (Inbox, T
 
 ## Decision
 
-- **Phones:** a bottom tab bar with at most five tabs, the last being a "Browse" tab that reaches everything else (all pages, presets, lists and settings).
+- **Phones:** a bottom tab bar with at most five tabs, the last being a "Browse" tab that reaches everything else (all presets, saved filters, lists, tags, Trash and settings). The defaults are Today, Inbox, Upcoming, Search and Browse. Adding a task is a floating + button above the tab bar, not a tab, since tabs are for going places.
+- **Sidebar order:** Add task and Search; the built-in presets; saved filters; lists; tags; Trash and Settings at the bottom.
 - **Tablets and desktops:** a persistent sidebar with labels, listing pages, presets and lists. The user can collapse it.
-- **The tabs are customizable:** defaults are chosen during visual design, and the user can swap them for any page or preset (e.g. a list or the Graph). They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
+- **The tabs are customizable:** the user can swap them for any page or preset (e.g. a list or the Graph). They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
 - The switch between the two happens at a width breakpoint, not by platform, so a narrow desktop window gets tabs and a tablet gets the sidebar.
 
 ## Alternatives considered

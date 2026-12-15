@@ -1,0 +1,182 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .fixes,.notes{color:#c8c8cc}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #66666b;border-radius:4px;padding:2px 8px;background:#26262a;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #3a3a3e;background:#202024;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #55555a;border-radius:12px;padding:1px 9px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .muted{color:#9a9a9f;font-size:12px}
+  .wf .notes-box{border:1px solid #55555a;border-radius:6px;padding:8px 10px;font-size:14px;color:#ececef;background:#1c1c1e;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#8e8e93;font-size:11px;margin-top:4px}
+  .wf .add{color:#7aa2ff;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .wf .attr .k{color:#aeaeb2}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #3a3a3e;border-radius:6px;background:#26262a;font-size:13px}
+  .wf .node{border:1px solid #77777c;border-radius:5px;padding:3px 8px;background:#1c1c1e;white-space:nowrap}
+  .wf .node.me{border:2px solid #dddde0;font-weight:600}
+  .wf .arr{color:#8e8e93}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+<style>
+  .dk{display:flex;width:760px;max-width:100%;height:420px;border:1px solid #55555a;border-radius:10px;overflow:hidden;background:#1c1c1e;color:#ececef;font:13px/1.4 system-ui,sans-serif}
+  .sb{width:200px;background:#202024;border-right:1px solid #333336;padding:10px 8px;display:flex;flex-direction:column;gap:1px;font-size:12px;overflow:hidden}
+  .sb .act{display:flex;gap:6px;margin-bottom:8px}
+  .sb .act span{flex:1;border:1px solid #3a3a3e;border-radius:6px;padding:4px 6px;text-align:center}
+  .sb .act .pri{background:#0a84ff;border-color:#0a84ff;color:#fff}
+  .sb .i{display:flex;gap:7px;padding:3px 6px;border-radius:5px}
+  .sb .i .n{margin-left:auto;color:#8e8e93}
+  .sb .i.on{background:rgba(10,132,255,.18)}
+  .sb .h{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8e8e93;padding:8px 6px 2px;display:flex}
+  .sb .h .p{margin-left:auto;text-transform:none}
+  .sb .bot{margin-top:auto;border-top:1px solid #333336;padding-top:6px}
+  .mn{flex:1;display:flex;flex-direction:column;min-width:0}
+  .mh{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #333336}
+  .mh .t{font-size:17px;font-weight:600}
+  .seg{display:flex;border:1px solid #3a3a3e;border-radius:6px;overflow:hidden;font-size:11px}
+  .seg span{padding:3px 9px;border-left:1px solid #3a3a3e}
+  .seg span:first-child{border-left:0}
+  .seg .on{background:rgba(10,132,255,.25);color:#fff}
+  .mh .sp{flex:1}
+  .mh .b{border:1px solid #3a3a3e;border-radius:5px;padding:2px 8px;font-size:11px;color:#aeaeb2}
+  .tk{display:flex;gap:9px;align-items:center;padding:7px 14px;border-bottom:1px solid #26262a;font-size:13px}
+  .tk .m{margin-left:auto;color:#8e8e93;font-size:11px}
+  .cb{width:13px;height:13px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .tagn{font-size:10px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff}
+  .phone{width:250px;height:520px;border:2px solid #55555a;border-radius:22px;overflow:hidden;display:flex;flex-direction:column;background:#1c1c1e;font:13px/1.35 system-ui,sans-serif;color:#ececef;flex:none;position:relative}
+  .phone .ph{display:flex;align-items:center;gap:8px;padding:10px 12px 8px}
+  .phone .ph .t{font-size:18px;font-weight:700}
+  .phone .ph .sw{border:1px solid #3a3a3e;border-radius:12px;padding:1px 8px;font-size:11px;color:#aeaeb2}
+  .phone .ph .sp{flex:1}
+  .phone .bd{flex:1;overflow:hidden}
+  .phone .tk{padding:8px 12px}
+  .phone .fab{position:absolute;right:14px;bottom:66px;width:44px;height:44px;border-radius:50%;background:#0a84ff;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+  .phone .tabs{display:flex;border-top:1px solid #333336;background:#202024;padding:6px 0 10px}
+  .phone .tabs span{flex:1;text-align:center;font-size:10px;color:#8e8e93;line-height:1.5}
+  .phone .tabs span b{display:block;font-size:15px;font-weight:400}
+  .phone .tabs .on{color:#7aa2ff}
+  .phone .bh{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8e8e93;padding:9px 12px 3px;display:flex}
+  .phone .bh .p{margin-left:auto;text-transform:none;color:#7aa2ff}
+  .phone .bi{display:flex;gap:8px;padding:6px 12px;font-size:13px}
+  .phone .bi .n{margin-left:auto;color:#8e8e93;font-size:11px}
+  .phone .sheet{position:absolute;left:0;right:0;bottom:0;background:#26262a;border-top:1px solid #3a3a3e;border-radius:14px 14px 0 0;padding:10px 12px 18px;font-size:13px;line-height:2.1}
+  .phone .dim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+  .row2{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start;margin-bottom:26px}
+  .cap h3{margin:0 0 6px;font-size:14px}
+  .cap ul{font-size:12px;color:#c8c8cc;padding-left:18px;margin:8px 0 0;max-width:760px}
+  .cap.p ul{max-width:250px}
+</style>
+
+<h2>Navigation: sidebar on wide screens, tabs on phones, and Browse</h2>
+<p class="subtitle">The header of every page has the preset's name and a page switcher, so preset and page change independently. All proposals; nothing here is agreed yet.</p>
+
+<div class="row2">
+<div class="cap">
+  <h3>Desktop and tablet · Today on the List page</h3>
+  <div class="dk">
+    <div class="sb">
+      <div class="act"><span class="pri">+ Add task</span><span>🔍 Search</span></div>
+      <div class="i"><span>📥</span>Inbox<span class="n">4</span></div>
+      <div class="i on"><span>☀</span>Today<span class="n">6</span></div>
+      <div class="i"><span>📅</span>Upcoming</div>
+      <div class="i"><span>👥</span>Shared with me</div>
+      <div class="i"><span>☰</span>All tasks</div>
+      <div class="h">Saved filters<span class="p">+</span></div>
+      <div class="i"><span>⚡</span>Quick wins</div>
+      <div class="h">Lists<span class="p">+</span></div>
+      <div class="i"><span>#</span>Home<span class="n">12</span></div>
+      <div class="i"><span>#</span>Work<span class="n">31</span></div>
+      <div class="h">Tags</div>
+      <div class="i"><span>@</span>Errands</div>
+      <div class="i"><span>@</span>Phone</div>
+      <div class="bot"><div class="i"><span>🗑</span>Trash</div><div class="i"><span>⚙</span>Settings</div></div>
+    </div>
+    <div class="mn">
+      <div class="mh"><span class="t">Today</span><div class="seg"><span class="on">List</span><span>Calendar</span><span>Tree</span><span>Graph</span></div><span class="sp"></span><span class="b">Filter</span><span class="b">Sort</span><span class="b">⋯</span></div>
+      <div class="tk"><span class="cb"></span>Buy paint <span class="tagn">Next up</span><span class="m">Home · @Errands</span></div>
+      <div class="tk"><span class="cb"></span>Call plumber<span class="m">Home · 15:00</span></div>
+      <div class="tk"><span class="cb"></span>Send invoice<span class="m">Work</span></div>
+      <div class="tk"><span class="cb"></span>Book dentist<span class="m">Inbox</span></div>
+    </div>
+  </div>
+  <ul>
+    <li><b>Sidebar:</b> Add task and Search at the top; built-in presets; saved filters; lists; tags (each tag a built-in preset, like each list); Trash and Settings at the bottom. Collapsible, as decided.</li>
+    <li><b>Page switcher</b> in the header: List, Calendar, Tree, Graph. Switching keeps the preset. Each preset remembers the page last used with it, so Upcoming can live on Calendar and Today on List.</li>
+  </ul>
+</div>
+</div>
+
+<div class="row2">
+<div class="cap p">
+  <h3>Phone · Today</h3>
+  <div class="phone">
+    <div class="ph"><span class="t">Today</span><span class="sw">List ▾</span><span class="sp"></span><span>⋯</span></div>
+    <div class="bd">
+      <div class="tk"><span class="cb"></span>Buy paint <span class="tagn">Next up</span></div>
+      <div class="tk"><span class="cb"></span>Call plumber<span class="m">15:00</span></div>
+      <div class="tk"><span class="cb"></span>Send invoice<span class="m">Work</span></div>
+      <div class="tk"><span class="cb"></span>Book dentist<span class="m">Inbox</span></div>
+    </div>
+    <div class="fab">+</div>
+    <div class="tabs"><span class="on"><b>☀</b>Today</span><span><b>📥</b>Inbox</span><span><b>📅</b>Upcoming</span><span><b>🔍</b>Search</span><span><b>☰</b>Browse</span></div>
+  </div>
+  <ul>
+    <li>Default tabs: Today, Inbox, Upcoming, Search, Browse. All but Browse can be swapped (already decided).</li>
+    <li>The + button sits above the tabs, in thumb reach, and opens the create dialog. Adding isn't a tab: tabs are for going places.</li>
+    <li>"List ▾" is the page switcher.</li>
+  </ul>
+</div>
+
+<div class="cap p">
+  <h3>Phone · page switcher open</h3>
+  <div class="phone">
+    <div class="ph"><span class="t">Today</span><span class="sw">List ▾</span><span class="sp"></span><span>⋯</span></div>
+    <div class="bd"><div class="tk"><span class="cb"></span>Buy paint</div><div class="tk"><span class="cb"></span>Call plumber</div></div>
+    <div class="dim"></div>
+    <div class="sheet"><b>Show Today as</b><br>✓ List<br>Calendar<br>Tree<br>Graph</div>
+  </div>
+  <ul><li>A sheet from the bottom, in thumb reach. Same choice as the desktop header.</li></ul>
+</div>
+
+<div class="cap p">
+  <h3>Phone · Browse</h3>
+  <div class="phone">
+    <div class="ph"><span class="t">Browse</span><span class="sp"></span></div>
+    <div class="bd">
+      <div class="bi"><span>👥</span>Shared with me</div>
+      <div class="bi"><span>☰</span>All tasks</div>
+      <div class="bh">Saved filters<span class="p">+</span></div>
+      <div class="bi"><span>⚡</span>Quick wins</div>
+      <div class="bh">Lists<span class="p">+</span></div>
+      <div class="bi"><span>#</span>Home<span class="n">12</span></div>
+      <div class="bi"><span>#</span>Work<span class="n">31</span></div>
+      <div class="bh">Tags</div>
+      <div class="bi"><span>@</span>Errands</div>
+      <div class="bh">More</div>
+      <div class="bi"><span>🗑</span>Trash</div>
+      <div class="bi"><span>⚙</span>Settings · Edit tabs</div>
+    </div>
+    <div class="tabs"><span><b>☀</b>Today</span><span><b>📥</b>Inbox</span><span><b>📅</b>Upcoming</span><span><b>🔍</b>Search</span><span class="on"><b>☰</b>Browse</span></div>
+  </div>
+  <ul><li>Browse is the sidebar as a page: every preset not already a tab, then saved filters, lists, tags, Trash and Settings.</li></ul>
+</div>
+</div>

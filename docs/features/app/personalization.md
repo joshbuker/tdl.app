@@ -17,7 +17,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. a different default page on a phone).
 - The default page is chosen from the enabled pages.
 - Navigation can be reset to the default set of pages.
-- On phones, the user chooses up to four tabs for the bottom tab bar from the enabled pages and presets (including lists and saved filters). The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
+- On phones, the user chooses up to four tabs for the bottom tab bar from the enabled pages and presets (including lists, tags and saved filters) and Search. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
 - Keyboard shortcuts can be changed (see [Keyboard shortcuts](keyboard-shortcuts.md)).
 - The user can choose a background.
 - The theme is light, dark, or follows the device's setting. Following the device is the default.
