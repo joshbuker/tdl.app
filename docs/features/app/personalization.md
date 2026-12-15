@@ -1,12 +1,12 @@
 # Personalization
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Navigation: tabs on phones, a sidebar on wider screens](../../design-decisions/navigation-tabs-and-sidebar.md), [Pages and presets](../../design-decisions/pages-and-presets.md)
 
 ## Summary
 
-Display preferences: which pages appear in navigation, which tabs the phone's tab bar shows, the default page, theme, text size, time format, background, notification duration, and sounds.
+Display preferences: which pages appear in navigation, which tabs the phone's tab bar shows, what the app opens on, theme, text size, time format, background, notification duration, and sounds.
 
 ## Design intent
 
@@ -14,9 +14,11 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 ## Rules
 
-- Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. a different default page on a phone).
+- Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. opening on a different preset on a phone).
 - Settings has an Account and a This device mode. Account mode, the default each time Settings opens, edits the account's values and notes any setting this device overrides. This device mode marks itself clearly, and shows for each setting whether it follows the account or its own value, with a way to go back to the account's.
-- The default page is chosen from the enabled pages.
+- The user chooses what the app opens on: a preset, and optionally a fixed page for it. Without a fixed page, it opens on the page last used with that preset. The default is Today. Decided 2026-12-15, replacing a single default page, since each preset remembers its own page.
+- Fixed pages, for what the app opens on and for phone tabs, are chosen from the pages shown in navigation.
+- Hiding a page removes it from the page switcher. A preset, tab or start that used it falls back to List. List can't be hidden.
 - Navigation can be reset to the default set of pages.
 - On phones, the user chooses up to four tabs for the bottom tab bar from the presets (including lists, tags and saved filters) and Search. A preset tab can also fix the page it opens on (e.g. Upcoming on Calendar); otherwise it opens on the preset's remembered page. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
 - Keyboard shortcuts can be changed (see [Keyboard shortcuts](keyboard-shortcuts.md)).
@@ -32,22 +34,47 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 ### Settings follow the user
 
-- Given "alice" sets her default page to Calendar on her laptop
+- Given "alice" sets the app to open on her list "Home" on her laptop
 - When she logs in on her phone
-- Then the app opens on Calendar
+- Then the app opens on "Home"
 
 ### Override on one device
 
-- Given "alice"'s default page is Calendar
-- When she sets the default page to List on her phone only
-- Then her phone opens on List
-- And her laptop still opens on Calendar
+- Given "alice"'s app opens on her list "Home"
+- When she sets it to open on Inbox on her phone only
+- Then her phone opens on Inbox
+- And her laptop still opens on "Home"
 
-### Default page must be enabled
+### Open on the last page used
 
-- Given Calendar is not enabled in "alice"'s navigation
-- When she chooses a default page
+- Given "alice"'s app opens on Upcoming, with no fixed page
+- And she last used Upcoming on Calendar
+- When she opens the app
+- Then it shows Upcoming on Calendar
+
+### Open on a fixed page
+
+- Given "alice"'s app opens on Upcoming, fixed to List
+- And she last used Upcoming on Calendar
+- When she opens the app
+- Then it shows Upcoming on List
+
+### Fixed page must be shown
+
+- Given Calendar is hidden in "alice"'s navigation
+- When she chooses a fixed page for what the app opens on, or for a tab
 - Then Calendar is not offered
+
+### Hidden page falls back to List
+
+- Given "alice"'s tab "Upcoming" is fixed to Calendar
+- When she hides Calendar in navigation
+- Then the tab opens Upcoming on List
+
+### List can't be hidden
+
+- When "alice" chooses which pages navigation shows
+- Then List can't be hidden
 
 ### Reset navigation
 

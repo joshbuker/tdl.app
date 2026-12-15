@@ -125,7 +125,7 @@ Wireframe: [Account / This device switch](wireframes/2026-12-15-settings-device-
   - **Account:** username, email, password, two-step login, logged-in devices (from the slice's Devices page), delete account.
   - **Language and region:** language, time zone, 12- or 24-hour time.
   - **Appearance:** theme, text size, background, how long notices stay, sounds.
-  - **Navigation:** pages shown, default page, phone tabs.
+  - **Navigation:** pages shown, what the app opens on, phone tabs.
   - **Notifications:** each kind, for push and the in-app list.
   - **Tasks:** keep the create dialog open, default reminder, expanding repeated tasks in Tree.
   - **Keyboard shortcuts.**

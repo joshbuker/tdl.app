@@ -14,7 +14,8 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 - Every entry point from the screen map is present. Anything not built yet is a placeholder, declared in one place so it can be listed.
 - The built-in presets work: Inbox, Shared with me, All tasks, and one per list. Each remembers its page. Today and Upcoming are placeholders until plan 2 builds dates, and until then the app opens on Inbox (decided 2026-12-15: always-empty presets would pretend to work).
 - The page switcher works, with List as the only real page; Tree, Graph and Calendar are placeholders until plan 5.
-- The Settings page with its categories, the Account | This device switch, and every setting in [Personalization](../../features/app/personalization.md) working: navigation (pages shown, default page, phone tabs, reset), theme, text size, 12- or 24-hour time, background, notice duration and sounds.
+- The Settings page with its categories, the Account | This device switch, and every setting in [Personalization](../../features/app/personalization.md) working: navigation (pages shown, what the app opens on, phone tabs, reset), theme, text size, 12- or 24-hour time, background, notice duration and sounds.
+- What the app opens on: a preset, optionally fixed to a page, chosen like a phone tab (decided 2026-12-15, replacing a single default page; see Personalization). Hiding a page falls back to List, which can't be hidden.
 - Settings sync across the user's devices, offline included; each device can override any setting.
 - Other people are shown by name ("Alice Smith (@alice)", or "Alice Smith" where space is short) wherever the slice says "Someone else" (see [Sharing](../../features/app/sharing.md)).
 - Empty states of all three kinds from the screen map.
