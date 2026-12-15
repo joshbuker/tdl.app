@@ -15,9 +15,9 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 ## Rules
 
 - The graph shows the tasks that match the current preset and quick filters, plus any tasks on a path between two matching tasks, dimmed and marked as outside the filter (as in [Tree view](tree-view.md)).
-- Two layouts, switched by a Free | Layered toggle in the header; each preset remembers its layout along with its page. Wireframe: [graph layouts](../../superpowers/specs/wireframes/2026-12-15-graph-layouts.html).
-  - **Free-floating**, as in #3 (force-directed): nodes push apart, links pull together, and the picture settles into clusters.
-  - **Layered**, left to right: a task's column is one more than the furthest-right column among its incomplete shown prerequisites, and a task with none is in column 1 (so column 1 holds the roots, as in the tree, including tasks in a flagged loop). Completed tasks don't count. Order within a column is chosen to reduce crossing arrows. On phones the columns scroll sideways.
+- Two layouts, switched by a Clusters | Steps toggle in the header; each preset remembers its layout along with its page. Wireframe: [graph layouts](../../superpowers/specs/wireframes/2026-12-15-graph-layouts.html).
+  - **Clusters**, free-floating as in #3 (force-directed): nodes push apart, links pull together, and the picture settles into clusters.
+  - **Steps**, in columns left to right: a task's column is one more than the furthest-right column among its incomplete shown prerequisites, and a task with none is in column 1 (so column 1 holds the roots, as in the tree, including tasks in a flagged loop). Completed tasks don't count. Order within a column is chosen to reduce crossing arrows. On phones the columns scroll sideways.
 - Arrows point from prerequisite to postrequisite.
 - Node size reflects how many incomplete tasks it blocks in total, counting tasks outside the filter too, so a bottleneck looks the same under any preset.
 - Completed, next-up and blocked tasks look different.
@@ -44,15 +44,15 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 - And the preset matches "Buy paint" and "Paint fence" but not "Sand fence"
 - Then all three are drawn, with "Sand fence" dimmed and marked as outside the filter
 
-### Layered layout puts a task right of its furthest prerequisite
+### Steps layout puts a task right of its furthest prerequisite
 
 - Given "A" before "B" before "C", and "D" before "C"
-- When the user switches the graph to layered
+- When the user switches the graph to Steps
 - Then "A" and "D" are in column 1, "B" in column 2 and "C" in column 3
 
 ### Completing a task moves the tasks after it left
 
-- Given "A" before "B", shown layered
+- Given "A" before "B", shown in Steps
 - When "A" is completed
 - Then "B" is in column 1
 
@@ -76,4 +76,4 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 
 ## Open questions
 
-- **What dragging from a node does** in the free-floating layout, where dragging could mean moving the node or linking it. Options: drag moves and long-press then drag links; drag links and nodes can't be moved; a Link mode toggle in the header; or drag from a handle on the node's edge to link.
+- **What dragging from a node does** in the Clusters layout, where dragging could mean moving the node or linking it. Options: drag moves and long-press then drag links; drag links and nodes can't be moved; a Link mode toggle in the header; or drag from a handle on the node's edge to link.

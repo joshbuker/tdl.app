@@ -22,7 +22,7 @@
   svg text{font-family:system-ui,sans-serif}
 </style>
 
-<h2>Graph: free-floating vs layered</h2>
+<h2>Graph: Clusters vs Steps</h2>
 <p class="subtitle">The same 14 tasks drawn both ways, on desktop and on a phone. Preset: All Tasks, so nothing is dimmed. Completed tasks and the redundant link "Pick date → Send invites" are hidden.</p>
 
 <div class="legend">
@@ -32,7 +32,7 @@
   <span>Arrows point from prerequisite to postrequisite</span>
 </div>
 
-<h3>A. Free-floating (force-directed, as in #3)</h3>
+<h3>A. Clusters (free-floating, force-directed, as in #3)</h3>
 <div class="gl-row">
   <div class="dk">
     <div class="bar"><span>☰</span><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="btn">+ Filter</span><span class="sp"></span><span class="btn">☐ Redundant links</span><span class="btn">☐ Completed</span><span class="btn">−</span><span class="btn">+</span><span class="btn">Fit</span></div>
@@ -51,10 +51,10 @@
   <li>On the phone, the simulation fills the tall screen; pinch to zoom and drag to pan.</li>
 </ul>
 
-<h3>B. Layered (left to right)</h3>
+<h3>B. Steps (columns, left to right)</h3>
 <div class="gl-row">
   <div class="dk">
-    <div class="bar"><span>☰</span><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="btn">+ Filter</span><span class="sp"></span><span class="seg"><span class="btn">Free</span><span class="btn on">Layered</span></span><span class="btn">☐ Redundant links</span><span class="btn">☐ Completed</span><span class="btn">−</span><span class="btn">+</span><span class="btn">Fit</span></div>
+    <div class="bar"><span>☰</span><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="btn">+ Filter</span><span class="sp"></span><span class="seg"><span class="btn">Clusters</span><span class="btn on">Steps</span></span><span class="btn">☐ Redundant links</span><span class="btn">☐ Completed</span><span class="btn">−</span><span class="btn">+</span><span class="btn">Fit</span></div>
     <svg id="bD" width="780" height="430"></svg>
   </div>
   <div class="ph">
