@@ -11,7 +11,7 @@ Navigation reaches the pages (List, Tree, Graph, Calendar) and presets (Inbox, T
 - **Shared with me** is a built-in preset, listed after Inbox in the sidebar and Browse only once something has been shared with the user directly.
 - **Notifications:** a bell with an unread count in the header, on phones and wider screens, opens the in-app notification list. Invitations arrive there as notifications, and opening one goes to that invitation on the Invitations page, where it's accepted or declined. The Invitations page is listed in the sidebar and Browse while any invitation is pending.
 - **Tablets and desktops:** a persistent sidebar with labels, listing pages, presets and lists. The user can collapse it.
-- **The tabs are customizable:** the user can swap them for any page or preset (e.g. a list or the Graph). They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
+- **The tabs are customizable:** the user can swap them for any preset (e.g. a list), optionally with a fixed page (e.g. Upcoming on Calendar); a page needs a preset to know which tasks to show. They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
 - The switch between the two happens at a width breakpoint, not by platform, so a narrow desktop window gets tabs and a tablet gets the sidebar.
 
 ## Alternatives considered

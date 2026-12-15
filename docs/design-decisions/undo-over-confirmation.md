@@ -21,4 +21,4 @@ A spec that adds a confirmation says what makes the action irreversible.
 ## Consequences
 
 - Every new reversible action needs an undo path, which usually comes from history.
-- Which non-task actions (lists, tags, sharing, settings) offer Undo is still open; see [Undo](../features/tasks/undo.md).
+- Non-task actions on lists, tags and sharing must either be confirmed first or be undoable; which, or a delayed action applied once its Undo notice is gone, is still open (see [Undo](../features/tasks/undo.md)). Settings don't offer Undo.

@@ -14,7 +14,8 @@ A placeholder tab in #1 and a stub page in #3 ("Calendar goes here", with a note
 
 ## Rules
 
-- The calendar has day, week and month layouts. Day and week show times, and month shows dates only.
+- The calendar has day, week, month and schedule layouts. Day and week show times, and month shows dates only.
+- Schedule is a rolling list grouped by date from today forward, with overdue tasks first under "Earlier". Untimed tasks come first under each date.
 - A task appears on its scheduled date. With a time it appears at that time, and with a duration as a block of that length.
 - A task with a deadline also appears on its deadline date, marked as a deadline. Only explicit deadlines appear: implied deadlines would flood the calendar, and are shown on each task instead (see [Deadlines](../scheduling/deadlines.md)).
 - When a task's scheduled date and deadline fall on the same day, it appears once, showing both.
@@ -22,6 +23,13 @@ A placeholder tab in #1 and a stub page in #3 ("Calendar goes here", with a note
 - Reminders are not shown.
 
 ## Scenarios
+
+### Schedule layout
+
+- Given "Pay rent" was scheduled for yesterday, and "Buy milk" for tomorrow at 10:00 and "Call mum" for tomorrow with no time
+- When the user views the calendar's schedule layout
+- Then "Pay rent" is under "Earlier"
+- And under tomorrow, "Call mum" comes before "Buy milk"
 
 ### Scheduled task with a time and duration
 

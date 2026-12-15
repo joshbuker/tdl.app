@@ -80,7 +80,8 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes to
 
 ## Open questions
 
-- **Undo for actions that aren't task changes.** [Undo over confirmation](../../design-decisions/undo-over-confirmation.md) makes every reversible action act at once and offer Undo, but this spec offers it only for task changes. Options:
-  - **Extend Undo to lists, tags and sharing** (renaming, archiving or recolouring a list or tag, adding or removing a collaborator), but not settings or account changes. Needs their previous values in history, as tasks have.
-  - **Extend it to everything reversible,** settings included. Consistent, but an Undo notice after flipping a setting is noise, since flipping it back is just as quick.
-  - **Keep Undo for task changes only.** Other reversible actions still act at once without confirmation, just without an Undo notice.
+- **Undo for actions that aren't task changes** (lists, tags and sharing: renaming, recolouring or deleting a list or tag, adding or removing a collaborator, changing a role). Decided 2026-12-15: these must not take effect irreversibly with no way back; settings, which are just switched back, are left out. Still open is which of these it is:
+  - **Confirm first,** as for irreversible actions. Simple, but brings back the confirmations [Undo over confirmation](../../design-decisions/undo-over-confirmation.md) set out to avoid.
+  - **Delayed action:** the change shows at once on this device with an Undo notice, and is only applied, and synced, once the notice is gone. Needs an answer for the app closing or going offline while the notice is showing (apply it then, or drop it), and other people and devices see the change only after the delay.
+  - **Undo afterwards,** as for tasks: the change is applied and synced at once, and Undo reverses it. Needs the previous values of lists, tags and grants kept in history, as tasks have. Removing a collaborator would briefly cut their access.
+  - **Per action:** e.g. confirm removing a collaborator, and delay or undo the rest.

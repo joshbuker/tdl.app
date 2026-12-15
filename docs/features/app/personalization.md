@@ -18,7 +18,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Settings has an Account and a This device mode. Account mode, the default each time Settings opens, edits the account's values and notes any setting this device overrides. This device mode marks itself clearly, and shows for each setting whether it follows the account or its own value, with a way to go back to the account's.
 - The default page is chosen from the enabled pages.
 - Navigation can be reset to the default set of pages.
-- On phones, the user chooses up to four tabs for the bottom tab bar from the enabled pages and presets (including lists, tags and saved filters) and Search. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
+- On phones, the user chooses up to four tabs for the bottom tab bar from the presets (including lists, tags and saved filters) and Search. A preset tab can also fix the page it opens on (e.g. Upcoming on Calendar); otherwise it opens on the preset's remembered page. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
 - Keyboard shortcuts can be changed (see [Keyboard shortcuts](keyboard-shortcuts.md)).
 - The user can choose a background.
 - The theme is light, dark, or follows the device's setting. Following the device is the default.
@@ -88,6 +88,12 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Given "alice" has a list "Home"
 - When she replaces the Upcoming tab with "Home"
 - Then her phone's tab bar shows "Home" where Upcoming was, and Upcoming is still reachable from Browse
+
+### Tab with a fixed page
+
+- Given "alice" set a tab to Upcoming on Calendar, and last used Upcoming on List
+- When she taps that tab
+- Then Upcoming opens on Calendar
 
 ### Browse is always there
 
