@@ -17,6 +17,10 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - The tree shows the tasks that match the current preset and quick filters, plus any tasks on a path between two matching tasks. Those connecting tasks are dimmed and marked as outside the filter, so the structure stays true. Under All Tasks nothing is dimmed.
 - Roots are shown tasks with no incomplete prerequisites among the shown tasks. A root that is still blocked by a task outside the filter shows the same badge as elsewhere (e.g. "1 open prerequisite"). Tasks in a flagged loop are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)).
 - Expanding a task shows its postrequisites.
+- Built on Quasar's tree component, as in #3, tidied. Each row is the fold arrow, a small checkbox, then the title, with a count of hidden tasks ("4 after") while collapsed. Quasar's elbow connector lines join each child to its parent. Titles are white, and next-up tasks have a green checkbox. Wireframe: [Quasar tree](../../superpowers/specs/wireframes/2026-12-14-tree-quasar.png) (the tidied version with checkboxes).
+- Rows are at least 24 px tall (WCAG 2.2 AA target size) and taller on phones, for fingers. Quasar's dense rows are about 21 px, so they're padded out.
+- Indent is Quasar's, about 16 px per level. Titles never get cut off: when a deep branch is wider than the screen, the tree scrolls sideways.
+- Ticking a task's checkbox completes it, as anywhere else.
 - A task with several prerequisites appears under each.
 - Reversed: roots are tasks with no incomplete postrequisites, and expanding shows prerequisites.
 - Expanded branches are remembered.
@@ -77,3 +81,9 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - Given "A" is completed
 - Then "A" is not shown in the tree
 - And when the user turns on showing completed tasks, "A" is shown
+
+## Open questions
+
+- **Focus on a task:** make any task the top of the tree, with a trail back up (as Workflowy and Logseq zoom into a branch), from a row's menu or a long press. Options: offer it in v1; add it later; or don't offer it.
+- **Expand a task everywhere it appears** (a setting in #3, never built): a task with several prerequisites appears under each; expanding it in one place could expand it in all of them. Options: expand everywhere; expand each place separately; a setting choosing between them.
+- **Colour each row by its task** (#3's "RGB" toggle, a colour derived from the task so repeats of one task stand out). Options: keep it as a toggle; drop it; replace it with a marker on tasks that appear more than once.
