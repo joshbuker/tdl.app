@@ -10,7 +10,7 @@ The user creates a task by giving it a title, and optionally notes and a list.
 
 ## Design intent
 
-Capture should be fast and low-friction, so details can be filled in later. Every attempt checked for possible duplicates as the title was typed (Slipstream: "Ensure new task is not dupe"), so the user can open an existing task instead of creating a second copy.
+Capture should be fast and low-friction, so details can be filled in later. One create dialog serves both a very quick jot and more detailed capture, such as breaking a task down or typing up a meeting, as in Todoist. It also opens from outside the app (see [Quick add from outside the app](quick-add.md)). Every attempt checked for possible duplicates as the title was typed (Slipstream: "Ensure new task is not dupe"), so the user can open an existing task instead of creating a second copy.
 
 Titles don't have to be unique. #1 and #2 enforced unique titles, but legitimate duplicates exist (the same chore in two projects, sliced tasks, recurring tasks). Showing possible matches while typing catches accidental duplicates without forbidding intended ones.
 
