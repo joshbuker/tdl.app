@@ -21,6 +21,9 @@ The user deletes a task, which moves it to the Trash. Tasks in the Trash can be 
 - A trashed task's links are kept, so restoring it restores its place in the graph. They count in the cycle check like any other link, so restoring a task can never create a cycle.
 - Restoring a task puts it back as it was, including its links.
 - Being in the Trash is a shared state of the task, not a place it moves to. A trashed task is in the Trash for everyone who can see it, and anyone who could delete it can restore it or permanently delete it (see [Sharing](../app/sharing.md)).
+- The Trash page lists trashed items newest first, grouped by when they were trashed (Today, This week, Earlier). Each shows its title, its list, who trashed it and how many days it has left, with Restore. A trashed list is one row with its task count, expandable to show its tasks.
+- Several items can be selected at once, to restore or permanently delete them together.
+- Opening a trashed task shows its detail read-only, with a notice that it's in the Trash, how many days it has left, and Restore.
 - Items in the Trash are permanently deleted 30 days after being trashed. The user can also empty the Trash at any time, which permanently deletes only the items they trashed themselves.
 - If a device that was offline syncs changes to a task that has since been permanently deleted, the changes go to the "couldn't sync" view, like any change the server refuses (see [Offline use](../app/offline.md)). From there the user can copy them into a new task or discard them. The server answers "not found" whether the task was deleted or the user lost access, so it reveals nothing (see [Error contract](../../design-decisions/error-contract.md)).
 - Permanently deleting a task removes its links and its history (see [Task history](task-history.md)). The linked tasks keep the history of those links, showing "a deleted task" in place of the task's title. Doing it by hand (from the Trash, or by emptying the Trash) asks for confirmation first. Linked tasks remain and are not reconnected to each other, so deleting a middle task unblocks what came after it.
@@ -71,6 +74,13 @@ The user deletes a task, which moves it to the Trash. Tasks in the Trash can be 
 - When the laptop syncs
 - Then the changes are shown under "couldn't sync"
 - And the user can copy them into a new task, or discard them
+
+### Open a trashed task
+
+- Given "Buy milk" is in the Trash
+- When the user opens it from the Trash
+- Then its details are shown, and can't be edited
+- And they can restore it from there
 
 ### Trashed tasks don't appear in search
 

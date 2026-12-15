@@ -1,0 +1,93 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc}
+  .wf .sp{flex:1}
+  .wf .cols{display:flex;min-height:360px}
+  .wf .nav{width:150px;background:#202024;border-right:1px solid #3a3a3e;padding:10px;font-size:12px;color:#aeaeb2;display:flex;flex-direction:column;gap:4px}
+  .wf .cats{width:170px;border-right:1px solid #3a3a3e;padding:10px 6px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+  .wf .cats div{padding:4px 8px;border-radius:4px}
+  .wf .cats .on{background:#2f3a55;color:#fff;font-weight:600}
+  .wf .cats .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:8px;background:none}
+  .wf .main{flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .wf h3{margin:0 0 4px;font-size:18px}
+  .wf h4{margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .set{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #2e2e32}
+  .wf .set .k{flex:1}
+  .wf .set .k small{display:block;color:#8e8e93;font-size:11px}
+  .wf .val{border:1px solid #55555a;border-radius:4px;padding:1px 8px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .seg span{border:1px solid #55555a;padding:1px 8px;font-size:12px}
+  .wf .seg span.on{background:#3a4a70}
+  .wf .sw{width:28px;height:15px;border-radius:8px;background:#3a6df0;display:inline-block}
+  .wf .sw.off{background:#55555a}
+  .wf .dots{color:#8e8e93;width:14px;text-align:center}
+  .wf .dev{font-size:11px;border-radius:4px;padding:0 6px;background:#3d2f55;color:#d5c2ff;white-space:nowrap}
+  .wf .menu{position:absolute;right:6px;top:26px;background:#2c2c30;border:1px solid #5a5a60;border-radius:6px;font-size:12px;padding:4px 0;width:170px;box-shadow:0 4px 12px #0008;z-index:2}
+  .wf .menu div{padding:4px 10px}
+  .wf .link{color:#7aa2ff;font-size:12px}
+  .wf table{border-collapse:collapse;font-size:12px;width:100%}
+  .wf td,.wf th{border-bottom:1px solid #2e2e32;padding:4px 6px;text-align:left}
+  .wf th{color:#8e8e93;font-weight:500}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e;margin-bottom:6px}
+  .wf .tabs span{padding:5px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .phone{width:270px;flex:none}
+  .phone .wf{border-radius:22px}
+  .phone .list div{padding:9px 14px;border-bottom:1px solid #2e2e32;display:flex;justify-content:space-between}
+  .phone .list .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;padding:12px 14px 4px;border:none}
+  .phone .tabbar{display:flex;justify-content:space-around;padding:8px 4px;border-top:1px solid #3a3a3e;font-size:11px;color:#aeaeb2;background:#202024}
+  .row2{display:flex;gap:18px;align-items:flex-start;margin:10px 0 26px}
+  .row2 > .wf{flex:1;min-width:0}
+  .cap{font-size:13px;color:#c8c8cc;margin:4px 0}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+
+  .wf .mode{display:flex;border:1px solid #66666b;border-radius:6px;overflow:hidden;font-size:12px;width:max-content}
+  .wf .mode span{padding:3px 12px}
+  .wf .mode .on{background:#3a4a70;color:#fff;font-weight:600}
+  .wf .mode .ondev{background:#4b3a70;color:#fff;font-weight:600}
+  .wf .banner{background:#2b2340;border:1px solid #5b478f;border-radius:6px;padding:6px 10px;font-size:12px;color:#d5c2ff}
+  .wf.devmode{border-color:#7a5fc0}
+  .wf .same{color:#8e8e93;font-size:11px}
+</style>
+<h2>Account / This device switch</h2>
+<p class="subtitle">A switch at the top of Settings chooses what you're editing. Account is the default each time you open Settings.</p>
+
+<div class="row2">
+  <div class="wf"><div class="main">
+    <div class="mode"><span class="on">Account</span><span>This device</span></div>
+    <h3 style="margin-top:8px">Appearance</h3>
+    <div class="set"><div class="k">Theme <small>All your devices</small></div><span class="val">Device ▾</span></div>
+    <div class="set"><div class="k">Text size <small>📱 This device uses 115% instead</small></div><span class="val">100% ▾</span></div>
+    <div class="set"><div class="k">Background</div><span class="val">None ▾</span></div>
+    <h4>Notices and sounds</h4>
+    <div class="set"><div class="k">How long notices stay</div><span class="val">Slow ▾</span></div>
+    <div class="set"><div class="k">Sound when checking a task</div><span class="sw"></span></div>
+  </div></div>
+  <div class="wf devmode"><div class="main">
+    <div class="mode"><span>Account</span><span class="ondev">📱 This device</span></div>
+    <div class="banner">Changes here apply only to <b>Josh's Pixel</b>. Everything else follows your account.</div>
+    <h3>Appearance</h3>
+    <div class="set"><div class="k">Theme <small class="same">Same as account (Device)</small></div><span class="val">Device ▾</span></div>
+    <div class="set"><div class="k">Text size <small>Account: 100%</small></div><span class="val">115% ▾</span><span class="link">Use account</span></div>
+    <div class="set"><div class="k">Background <small class="same">Same as account</small></div><span class="val">None ▾</span></div>
+    <h4>Notices and sounds</h4>
+    <div class="set"><div class="k">How long notices stay <small class="same">Same as account</small></div><span class="val">Slow ▾</span></div>
+    <div class="set"><div class="k">Sound when checking a task <small>Account: on</small></div><span class="sw off"></span><span class="link">Use account</span></div>
+  </div></div>
+  <div class="phone"><div class="wf devmode">
+    <div class="bar">‹ <b>Appearance</b></div>
+    <div class="main" style="padding:10px 14px">
+      <div class="mode"><span>Account</span><span class="ondev">📱 This device</span></div>
+      <div class="set"><div class="k">Theme <small class="same">Same as account</small></div><span class="val">Device ▾</span></div>
+      <div class="set"><div class="k">Text size <small>Account: 100% · <span class="link">Use account</span></small></div><span class="val">115%</span></div>
+      <div class="set"><div class="k">Background <small class="same">Same as account</small></div><span class="val">None ▾</span></div>
+      <div class="set"><div class="k">Sound <small>Account: on · <span class="link">Use account</span></small></div><span class="sw off"></span></div>
+    </div>
+  </div></div>
+</div>
+<ul class="notes">
+  <li><b>Account (left):</b> you edit your account's values, which every device follows. A setting this device overrides says so underneath, so changing it won't seem to do nothing here.</li>
+  <li><b>This device (middle, phone):</b> every setting shows "Same as account" or its own value. Changing one overrides it, and "Use account" drops the override.</li>
+  <li><b>So you don't forget which mode you're in:</b> This device tints the page and shows a banner naming the device, and Settings always opens in Account mode.</li>
+  <li><b>The switch stays at the top</b> of every category, and on phones at the top of each one you open.</li>
+</ul>

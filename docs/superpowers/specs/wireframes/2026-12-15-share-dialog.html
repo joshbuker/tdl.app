@@ -1,0 +1,159 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc}
+  .wf .sp{flex:1}
+  .wf .cols{display:flex;min-height:360px}
+  .wf .nav{width:150px;background:#202024;border-right:1px solid #3a3a3e;padding:10px;font-size:12px;color:#aeaeb2;display:flex;flex-direction:column;gap:4px}
+  .wf .cats{width:170px;border-right:1px solid #3a3a3e;padding:10px 6px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+  .wf .cats div{padding:4px 8px;border-radius:4px}
+  .wf .cats .on{background:#2f3a55;color:#fff;font-weight:600}
+  .wf .cats .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:8px;background:none}
+  .wf .main{flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .wf h3{margin:0 0 4px;font-size:18px}
+  .wf h4{margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .set{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #2e2e32}
+  .wf .set .k{flex:1}
+  .wf .set .k small{display:block;color:#8e8e93;font-size:11px}
+  .wf .val{border:1px solid #55555a;border-radius:4px;padding:1px 8px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .seg span{border:1px solid #55555a;padding:1px 8px;font-size:12px}
+  .wf .seg span.on{background:#3a4a70}
+  .wf .sw{width:28px;height:15px;border-radius:8px;background:#3a6df0;display:inline-block}
+  .wf .sw.off{background:#55555a}
+  .wf .dots{color:#8e8e93;width:14px;text-align:center}
+  .wf .dev{font-size:11px;border-radius:4px;padding:0 6px;background:#3d2f55;color:#d5c2ff;white-space:nowrap}
+  .wf .menu{position:absolute;right:6px;top:26px;background:#2c2c30;border:1px solid #5a5a60;border-radius:6px;font-size:12px;padding:4px 0;width:170px;box-shadow:0 4px 12px #0008;z-index:2}
+  .wf .menu div{padding:4px 10px}
+  .wf .link{color:#7aa2ff;font-size:12px}
+  .wf table{border-collapse:collapse;font-size:12px;width:100%}
+  .wf td,.wf th{border-bottom:1px solid #2e2e32;padding:4px 6px;text-align:left}
+  .wf th{color:#8e8e93;font-weight:500}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e;margin-bottom:6px}
+  .wf .tabs span{padding:5px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .phone{width:270px;flex:none}
+  .phone .wf{border-radius:22px}
+  .phone .list div{padding:9px 14px;border-bottom:1px solid #2e2e32;display:flex;justify-content:space-between}
+  .phone .list .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;padding:12px 14px 4px;border:none}
+  .phone .tabbar{display:flex;justify-content:space-around;padding:8px 4px;border-top:1px solid #3a3a3e;font-size:11px;color:#aeaeb2;background:#202024}
+  .row2{display:flex;gap:18px;align-items:flex-start;margin:10px 0 26px}
+  .row2 > .wf{flex:1;min-width:0}
+  .cap{font-size:13px;color:#c8c8cc;margin:4px 0}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+
+  .dlg{border:2px solid #8e8e93;border-radius:10px;background:#232326;color:#ececef;font:14px/1.4 system-ui,sans-serif;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+  .dlg h3{margin:0;font-size:17px}
+  .dlg .row{display:flex;gap:8px;align-items:center}
+  .dlg .in{flex:1;border:1px solid #66666b;border-radius:5px;padding:4px 8px;color:#8e8e93;background:#1c1c1e}
+  .dlg .val{border:1px solid #55555a;border-radius:4px;padding:1px 8px;font-size:12px;background:#26262a;white-space:nowrap}
+  .dlg .pri{background:#3a6df0;border-radius:4px;padding:2px 10px;font-size:12px;color:#fff}
+  .dlg .person{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #2e2e32}
+  .dlg .av{width:24px;height:24px;border-radius:50%;background:#44444a;display:flex;align-items:center;justify-content:center;font-size:11px;flex:none}
+  .dlg .k{flex:1}
+  .dlg small{display:block;color:#8e8e93;font-size:11px}
+  .dlg .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .dlg .tabs span{padding:5px 12px;font-size:13px;color:#aeaeb2}
+  .dlg .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .dlg h4{margin:6px 0 0;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .dlg .sw{width:28px;height:15px;border-radius:8px;background:#55555a;display:inline-block}
+  .dlg .link{color:#7aa2ff;font-size:12px}
+  .dlg .menu{position:absolute;right:0;top:22px;background:#2c2c30;border:1px solid #5a5a60;border-radius:6px;font-size:12px;padding:4px 0;width:160px;box-shadow:0 4px 12px #0008;z-index:2}
+  .dlg .menu div{padding:3px 10px}
+  .dlg .offer{background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 10px;font-size:12px}
+  .kb{background:#2a2a2e;border-top:1px solid #444;padding:6px;display:grid;grid-template-columns:repeat(10,1fr);gap:3px;font-size:10px;color:#aaa}
+  .kb span{background:#3a3a3e;border-radius:3px;text-align:center;padding:5px 0}
+  .bell{position:relative}
+  .bell .menu2{border:1px solid #5a5a60;border-radius:8px;background:#26262a;width:320px;font-size:12px}
+  .bell .menu2 div.it{padding:7px 10px;border-bottom:1px solid #333}
+</style>
+<h2>Share dialog</h2>
+<p class="subtitle">Opens from the Share button in a list's or a task's header (and the ⋮ menus). Full screen on phones.</p>
+
+<div class="row2">
+  <div class="dlg" style="flex:1">
+    <div class="row"><h3>Share "House"</h3><span class="sp" style="flex:1"></span>✕</div>
+    <div class="tabs"><span class="on">People</span><span>Activity</span></div>
+    <div class="row"><span class="in">Add people by username</span><span class="val">Editor ▾</span><span class="pri">Invite</span></div>
+    <div class="person"><span class="av">A</span><div class="k">alice (you)</div><span style="color:#8e8e93;font-size:12px">Owner</span></div>
+    <div class="person" style="position:relative"><span class="av">B</span><div class="k">bob</div><span class="val">Editor ▾</span>
+      <div class="menu"><div>Editor</div><div>Commenter</div><div>Viewer</div><div style="border-top:1px solid #444">Make owner…</div><div style="color:#ff8a80">Remove</div></div>
+    </div>
+    <div class="person" style="margin-top:84px"><span class="av">C</span><div class="k">carol</div><span class="val">Viewer ▾</span></div>
+    <div class="person"><span class="av">D</span><div class="k">dan <small>Invited, waiting to accept</small></div><span class="val">Commenter ▾</span></div>
+    <h4>Invite link</h4>
+    <div class="row"><div class="k" style="flex:1;font-size:12px">Anyone with an account and this link joins as <span class="val">Viewer ▾</span></div><span class="val">Copy link</span><span class="link">Turn off</span></div>
+    <h4>Options</h4>
+    <div class="row" style="font-size:13px"><div style="flex:1">Editors can share single tasks</div><span class="sw"></span></div>
+  </div>
+
+  <div class="dlg" style="flex:1">
+    <div class="row"><h3>Share "Paint fence"</h3><span style="flex:1"></span>✕</div>
+    <div class="tabs"><span class="on">People</span><span>Activity</span></div>
+    <div class="row"><span class="in" style="color:#ececef">eve</span><span class="val">Editor ▾</span><span class="pri">Invite</span></div>
+    <div class="offer"><b>"Paint fence" waits on "Buy paint"</b>, which eve can't see.<br>
+      <span style="display:flex;gap:8px;margin-top:6px"><span class="pri">Share "Buy paint" too</span><span class="val">Not now</span></span></div>
+    <h4>This task</h4>
+    <div class="person"><span class="av">E</span><div class="k">eve <small>Invited, waiting to accept</small></div><span class="val">Editor ▾</span></div>
+    <h4>Through the list "House"</h4>
+    <div class="person"><span class="av">A</span><div class="k">alice (you)</div><span style="color:#8e8e93;font-size:12px">Owner</span></div>
+    <div class="person"><span class="av">B</span><div class="k">bob</div><span style="color:#8e8e93;font-size:12px">Editor</span></div>
+    <div class="person"><span class="av">C</span><div class="k">carol</div><span style="color:#8e8e93;font-size:12px">Viewer</span></div>
+    <span class="link">Manage the list's sharing →</span>
+    <p style="font-size:11px;color:#8e8e93;margin:0">No invite link for single tasks. Here, Editor means everything but deleting or moving it.</p>
+  </div>
+</div>
+
+<div class="row2">
+  <div class="phone"><div class="wf">
+    <div class="bar">✕ <b>Share "House"</b></div>
+    <div class="dlg" style="border:none;border-radius:0;padding:10px 12px">
+      <div class="row"><span class="in" style="color:#ececef">ca|</span><span class="val">Editor ▾</span></div>
+      <div style="font-size:12px;border:1px solid #444;border-radius:6px">
+        <div style="padding:6px 8px;border-bottom:1px solid #333">carol <small style="display:inline">· shares "Garden" with you</small></div>
+        <div style="padding:6px 8px">Invite "ca" as a username</div>
+      </div>
+      <div class="person"><span class="av">A</span><div class="k">alice (you)</div><span style="font-size:12px;color:#8e8e93">Owner</span></div>
+      <div class="person"><span class="av">B</span><div class="k">bob</div><span class="val">Editor ▾</span></div>
+    </div>
+    <div class="kb"><span>q</span><span>w</span><span>e</span><span>r</span><span>t</span><span>y</span><span>u</span><span>i</span><span>o</span><span>p</span><span>a</span><span>s</span><span>d</span><span>f</span><span>g</span><span>h</span><span>j</span><span>k</span><span>l</span><span>↵</span></div>
+  </div></div>
+
+  <div class="phone"><div class="wf">
+    <div class="bar">✕ <b>Share "House"</b></div>
+    <div class="tabs" style="display:flex;gap:2px;border-bottom:1px solid #3a3a3e;padding:0 8px;font-size:13px"><span style="padding:5px 10px;color:#aeaeb2">People</span><span style="padding:5px 10px;border-bottom:2px solid #ddd;font-weight:600">Activity</span></div>
+    <div class="list" style="font-size:12px">
+      <div>dan was invited by alice <span style="color:#8e8e93">today</span></div>
+      <div>carol joined by link <span style="color:#8e8e93">2 d</span></div>
+      <div>frank left <span style="color:#8e8e93">1 w</span></div>
+      <div>bob became an editor <span style="color:#8e8e93">3 w</span></div>
+    </div>
+  </div></div>
+
+  <div class="bell" style="flex:1">
+    <div class="wf"><div class="bar"><b>Today</b><span class="sp"></span><span>🔔<sup style="background:#d33;border-radius:8px;padding:0 4px;color:#fff">3</sup></span></div>
+    <div style="padding:10px;display:flex;justify-content:flex-end"><div class="menu2">
+      <div class="it" style="color:#8e8e93;font-size:11px;text-transform:uppercase">Notifications · <span style="color:#7aa2ff;text-transform:none">Mark all read</span></div>
+      <div class="it">● <b>alice</b> invited you to "House" as an editor <span style="color:#8e8e93">2 m</span></div>
+      <div class="it">● bob commented on "Paint fence" <span style="color:#8e8e93">5 m</span></div>
+      <div class="it">● carol completed "Fix roof" <span style="color:#8e8e93">1 h</span></div>
+    </div></div></div>
+    <p class="cap">↓ Opening the invitation notification goes to it on the Invitations page:</p>
+    <div class="wf"><div class="cols" style="min-height:0">
+      <div class="nav">Today<br>Inbox<br>Shared with me<br><b style="color:#fff">Invitations · 2</b><br>…</div>
+      <div class="main"><h3>Invitations</h3>
+        <div style="border:2px solid #3a6df0;border-radius:6px;padding:8px 10px;font-size:13px"><b>alice</b> invited you to the list <b>"House"</b> as an editor <span style="color:#8e8e93">· 2 m</span>
+          <div style="display:flex;gap:6px;margin-top:6px"><span style="background:#3a6df0;border-radius:4px;padding:1px 8px;color:#fff;font-size:12px">Accept</span><span style="border:1px solid #555;border-radius:4px;padding:1px 8px;font-size:12px">Decline</span></div></div>
+        <div style="border:1px solid #444;border-radius:6px;padding:8px 10px;font-size:13px"><b>dave</b> shared the task <b>"Book venue"</b> with you as a commenter <span style="color:#8e8e93">· 3 d</span>
+          <div style="display:flex;gap:6px;margin-top:6px"><span style="background:#3a6df0;border-radius:4px;padding:1px 8px;color:#fff;font-size:12px">Accept</span><span style="border:1px solid #555;border-radius:4px;padding:1px 8px;font-size:12px">Decline</span></div></div>
+      </div></div></div>
+    <p class="cap">The chosen invitation is scrolled to and highlighted. "Invitations" shows in the sidebar and Browse only while any are pending (my proposal).</p>
+  </div>
+</div>
+
+<ul class="notes">
+  <li><b>Inviting by username:</b> as you type, it suggests people you already share something with. Any other username is typed in full; an unknown one says "No account with that username", as the slice already does (sign-up reveals taken usernames anyway).</li>
+  <li><b>Role menu:</b> change the role, "Make owner…" (lists only: transfer ownership, after confirming; you become an editor), or Remove. Pending invitations can change role or be cancelled.</li>
+  <li><b>On a task:</b> people with access through its list are shown read-only, with a link to the list's sharing. The prerequisite offer appears right after inviting someone who can't see an open prerequisite.</li>
+  <li><b>Collaborators</b> open the same dialog read-only, with "Leave House" at the bottom.</li>
+  <li><b>Tags:</b> sharing asks which of the list's tags to share too (step after Invite; not drawn).</li>
+</ul>
