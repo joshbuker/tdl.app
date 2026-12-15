@@ -26,7 +26,7 @@ It follows the user's day: **capture** (get a task in fast), **organise** (lists
 
 - A phone layout that's the desktop squeezed down: phones get their own layout for each screen (tabs, full-screen dialogs, sheets in thumb reach).
 - Navigation hidden behind a hamburger menu, as in the slice and #3 ([Navigation](../../design-decisions/navigation-tabs-and-sidebar.md)).
-- Confirmation dialogs for everyday task actions: they are undone instead ([Undo over confirmation](../../design-decisions/undo-over-confirmation.md)). Irreversible actions, such as permanent deletion, ask first. Changes to lists, tags and sharing (e.g. removing a collaborator) are either confirmed first or undoable; which is an open question in [Undo](../../features/tasks/undo.md).
+- Confirmation dialogs for everyday actions: they offer Undo instead, holding the change until the notice is gone ([Undo over confirmation](../../design-decisions/undo-over-confirmation.md)). That covers changes to lists, tags and sharing too, such as removing a collaborator. Irreversible actions, such as permanent deletion, ask first.
 - Revealing anything about tasks a person can't see, anywhere in the UI ([Visibility-scoped graph](../../design-decisions/visibility-scoped-graph.md)).
 
 ## Constraints

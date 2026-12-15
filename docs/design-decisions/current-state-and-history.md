@@ -9,7 +9,7 @@ Sync stores every change as an operation and keeps it (see [Custom sync](custom-
 The server and every device keep two separate things:
 
 - **Current state:** the records that exist now, with their current values. Everything that computes or checks reads only this: next up, the graph rules, access checks, filters, sorts, counts and views.
-- **History:** every accepted operation, kept until its record is permanently deleted (see [Offline first](offline-first.md)). Task history, its "overridden" and "double completion" flags, undo, metrics such as cycle time, catching up devices, and the "couldn't sync" view are built from it.
+- **History:** every accepted operation, kept until its record is permanently deleted (see [Offline first](offline-first.md)). Task history, its "overridden" and "double completion" flags, metrics such as cycle time, catching up devices, and the "couldn't sync" view are built from it.
 
 Current state is always derived from history. A device recomputes it from the operations it holds, and the server updates its current-state tables in the same transaction that stores each operation.
 
