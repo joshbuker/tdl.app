@@ -24,6 +24,8 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - A task with several prerequisites appears under each.
 - Reversed: roots are tasks with no incomplete postrequisites, and expanding shows prerequisites.
 - Expanded branches are remembered.
+- A setting decides whether expanding a task that appears in several places expands it in each place separately (the default) or everywhere at once. #3 had this setting but never built it.
+- A task that appears in more than one place says where else it is (e.g. "also under Fix gate"). This replaces #3's toggle that coloured each row by its task.
 - Completed tasks are hidden by default, with a toggle to show them.
 
 ## Scenarios
@@ -70,6 +72,28 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - Then "B" is a root
 - And "B" shows "1 open prerequisite"
 
+### Expanding a repeated task expands only that place by default
+
+- Given "A" before "C", and "B" before "C", and "C" before "D"
+- And the user expanded "A" and "B"
+- When the user expands "C" under "A"
+- Then "D" is shown under "C" under "A"
+- And "C" under "B" stays collapsed
+
+### Expanding a repeated task everywhere
+
+- Given the setting to expand repeated tasks everywhere is on
+- And "A" before "C", and "B" before "C", and "C" before "D"
+- And the user expanded "A" and "B"
+- When the user expands "C" under "A"
+- Then "D" is shown under "C" under both "A" and "B"
+
+### A repeated task says where else it is
+
+- Given "A" before "C", and "B" before "C"
+- When the user expands "A"
+- Then "C" under "A" says it is also under "B"
+
 ### Expanded branches are remembered
 
 - Given the user expanded "A"
@@ -84,6 +108,4 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 
 ## Open questions
 
-- **Focus on a task:** make any task the top of the tree, with a trail back up (as Workflowy and Logseq zoom into a branch), from a row's menu or a long press. Options: offer it in v1; add it later; or don't offer it.
-- **Expand a task everywhere it appears** (a setting in #3, never built): a task with several prerequisites appears under each; expanding it in one place could expand it in all of them. Options: expand everywhere; expand each place separately; a setting choosing between them.
-- **Colour each row by its task** (#3's "RGB" toggle, a colour derived from the task so repeats of one task stand out). Options: keep it as a toggle; drop it; replace it with a marker on tasks that appear more than once.
+- **Focus on a task** (deferred past v1, 2026-12-14): make any task the top of the tree, with a trail back up (as Workflowy and Logseq zoom into a branch), from a row's menu or a long press. Options: add it in a later release; or don't offer it. Wireframe: [depth and focus](../../superpowers/specs/wireframes/2026-12-14-tree-depth-and-focus.html) (option B).

@@ -1,0 +1,171 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .row-wrap{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;margin:8px 0 6px}
+  .dk{width:780px;max-width:100%;border:1px solid #55555a;border-radius:10px;overflow:hidden;background:#1c1c1e;color:#ececef;font:13px/1.4 system-ui,sans-serif}
+  .ph{width:300px;height:600px;border:1px solid #55555a;border-radius:22px;overflow:hidden;background:#1c1c1e;color:#ececef;font:13px/1.4 system-ui,sans-serif;position:relative;display:flex;flex-direction:column}
+  .cap{font-size:12px;color:#aeaeb2;margin:4px 0 0;max-width:300px}
+  .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:12px;color:#c8c8cc;flex-wrap:wrap}
+  .bar .sp{flex:1}
+  .bar b{color:#ececef;font-size:14px}
+  .btn{border:1px solid #66666b;border-radius:4px;padding:1px 7px;background:#26262a;font-size:11px;white-space:nowrap}
+  .crumbs{padding:6px 12px;font-size:12px;color:#9ab4ff;background:#202430;border-bottom:1px solid #34406a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crumbs .here{color:#ececef;font-weight:600}
+  .tree{flex:1;overflow:hidden;padding:4px 0}
+  .tree.hs{overflow-x:auto}
+  .tree .inner{min-width:100%}
+  .node{display:flex;align-items:center;gap:6px;height:34px;padding-right:10px;white-space:nowrap;border-bottom:1px solid #26262a}
+  .chev{width:14px;color:#9a9a9f;font-size:11px;text-align:center;flex:none}
+  .cb{width:15px;height:15px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .cb.nu{border-color:#5fcf8f}
+  .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .t.nowrapfull{overflow:visible}
+  .cnt{font-size:10px;color:#aeaeb2;border:1px solid #4a4a4e;border-radius:8px;padding:0 5px;flex:none}
+  .also{font-size:10px;color:#f3c97a;flex:none}
+  .guide{position:relative}
+  .focusbtn{font-size:10px;color:#9ab4ff;flex:none;margin-left:auto}
+  .drill{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-bottom:1px solid #2c2c30}
+  .drill .t{flex:1}
+  .drill .go{color:#9a9a9f;font-size:16px}
+  .sec{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8e8e93;padding:8px 12px 2px}
+  .tabs{display:flex;justify-content:space-around;border-top:1px solid #3a3a3e;background:#202024;padding:8px 0 12px;font-size:10px;color:#aeaeb2}
+  .fab{position:absolute;right:14px;bottom:58px;width:42px;height:42px;border-radius:50%;background:#0a84ff;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+  .hsbar{height:6px;margin:0 12px 4px;border-radius:3px;background:#2a2a2e;position:relative}
+  .hsbar i{position:absolute;left:0;top:0;bottom:0;width:58%;background:#66666b;border-radius:3px}
+  .gl-notes{font-size:13px;color:#c8c8cc;margin:4px 0 26px;max-width:1110px}
+  .gl-notes li{margin:2px 0}
+  .menu{position:absolute;left:70px;top:300px;width:190px;background:#2c2c30;border:1px solid #55555a;border-radius:10px;box-shadow:0 6px 24px #000a;font-size:13px;z-index:2}
+  .menu div{padding:9px 12px;border-bottom:1px solid #3a3a3e}
+  .menu div:last-child{border:none}
+  .menu .hl{color:#9ab4ff;font-weight:600}
+</style>
+
+<h2>Tree: deep chains on phones</h2>
+<p class="subtitle">A chain nine steps deep, starting at "Measure fence". "Take photos" also sits under "Fix gate" (a task with several prerequisites appears under each). Preset: All Tasks.</p>
+
+<h3>Desktop, for reference (the same under every option)</h3>
+<div class="row-wrap">
+  <div class="dk">
+    <div class="bar"><span>☰</span><b>Tree ▾</b><span class="btn">All Tasks ▾</span><span class="btn">+ Filter</span><span class="sp"></span><span class="btn">⇄ Reverse</span><span class="btn">☐ Completed</span><span class="btn">Collapse all</span></div>
+    <div class="tree" id="desk"></div>
+  </div>
+</div>
+<ul class="gl-notes">
+  <li>Rows: expand arrow, checkbox, title, and a count of the hidden tasks after it while collapsed. A task that also appears elsewhere says where.</li>
+  <li>The desktop has room for about 25 levels at 20 px each, so depth only bites on phones.</li>
+</ul>
+
+<h3>A. Keep indenting, scroll sideways</h3>
+<div class="row-wrap">
+  <div>
+    <div class="ph">
+      <div class="bar"><b>Tree ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+      <div class="tree" id="pa"></div>
+      <div class="hsbar"><i></i></div>
+      <div class="fab">+</div>
+      <div class="tabs"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+    </div>
+    <p class="cap">20 px per level. From about level 6 the titles are cut off at the right edge; you scroll sideways to read them, and the top levels scroll out of view on the left.</p>
+  </div>
+</div>
+
+<h3>B. Indent shrinks with depth, and any task can be focused</h3>
+<div class="row-wrap">
+  <div>
+    <div class="ph">
+      <div class="bar"><b>Tree ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+      <div class="tree" id="pb"></div>
+      <div class="menu"><div class="hl">⤢ Focus on "Paint fence"</div><div>Open</div><div>Expand all below</div><div>Show in graph</div></div>
+      <div class="fab">+</div>
+      <div class="tabs"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+    </div>
+    <p class="cap">Indent goes 20, 16, 12, 10, then 8 px per level, so level 9 still fits. Long-press a row (or its ⋮ on desktop) for "Focus".</p>
+  </div>
+  <div>
+    <div class="ph">
+      <div class="bar"><b>Tree ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+      <div class="crumbs">⌂ › Measure fence › … › Buy paint › <span class="here">Paint fence</span></div>
+      <div class="tree" id="pb2"></div>
+      <div class="fab">+</div>
+      <div class="tabs"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+    </div>
+    <p class="cap">Focused on "Paint fence": it becomes the top, with full indents again. The trail goes back up; ⌂ returns to the whole tree, and Back does too.</p>
+  </div>
+</div>
+
+<h3>C. One level at a time, like a file browser (phones only)</h3>
+<div class="row-wrap">
+  <div>
+    <div class="ph">
+      <div class="bar"><b>Tree ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+      <div class="sec">Next up</div>
+      <div id="pc1"></div>
+      <div class="fab">+</div>
+      <div class="tabs" style="margin-top:auto"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+    </div>
+    <p class="cap">The top level: the roots, each with the number of tasks after it. Tap the title to open the task, tap › to go in.</p>
+  </div>
+  <div>
+    <div class="ph">
+      <div class="bar"><b>‹</b><b>Paint fence</b><span class="sp"></span><span class="btn">⋮</span></div>
+      <div class="crumbs">⌂ › Measure fence › … › Buy paint › <span class="here">Paint fence</span></div>
+      <div class="sec">After "Paint fence"</div>
+      <div id="pc2"></div>
+      <div class="fab">+</div>
+      <div class="tabs" style="margin-top:auto"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+    </div>
+    <p class="cap">Five levels in: only the tasks directly after "Paint fence" are shown. You see one level at a time, never the shape of the branch.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  // [title, nextUp, children, expanded, also]
+  const N=(t,c,o)=>Object.assign({t,c:c||[]},o||{});
+  const listing=N("List house",[N("Hold open house")],{x:1});
+  const photos=()=>N("Take photos for listing",[N("Write listing description",[listing],{x:1})],{x:1});
+  const paint=N("Paint fence",[photos(),N("Invite neighbours")],{x:1});
+  const root=[
+    N("Measure fence",[N("Get quotes from painters",[N("Choose painter",[N("Buy paint",[paint],{x:1})],{x:1})],{x:1})],{x:1,nu:1}),
+    N("Fix gate",[Object.assign(photos(),{x:0,also:"also under Paint fence"})],{nu:1}),
+    N("Clean gutters",[N("a"),N("b")],{nu:1}),
+    N("Pick date",[N("a"),N("b"),N("c")],{nu:1}),
+    N("Renew passport",[],{nu:1})
+  ];
+  const count=n=>n.c.reduce((a,k)=>a+1+count(k),0);
+  function rows(list,indentFn,depth,out){
+    for(const n of list){
+      out.push({n,depth,ind:indentFn(depth)});
+      if(n.x) rows(n.c,indentFn,depth+1,out);
+    }
+    return out;
+  }
+  function render(id,list,indentFn,opt){
+    opt=opt||{};
+    const host=document.getElementById(id);
+    const inner=document.createElement("div"); inner.className="inner";
+    for(const r of rows(list,indentFn,0,[])){
+      const d=document.createElement("div"); d.className="node";
+      d.style.paddingLeft=(8+r.ind)+"px";
+      const kids=r.n.c.length;
+      d.innerHTML=`<span class="chev">${kids?(r.n.x?"▾":"▸"):""}</span><span class="cb ${r.n.nu?"nu":""}"></span><span class="t ${opt.full?"nowrapfull":""}">${r.n.t}</span>`+
+        (kids&&!r.n.x?`<span class="cnt">${count(r.n)} after</span>`:"")+
+        (r.n.also?`<span class="also">${r.n.also}</span>`:"");
+      if(opt.hl===r.n.t) d.style.background="#2a3550";
+      inner.appendChild(d);
+    }
+    if(opt.hs){ inner.style.width="520px"; host.classList.add("hs"); }
+    host.appendChild(inner);
+  }
+  const lin=d=>d*20;
+  const shrink=d=>{const s=[0,20,36,48,58,66,74,82,90,98,106];return s[Math.min(d,10)];};
+  render("desk",root,lin);
+  render("pa",root,lin,{full:1,hs:1});
+  render("pb",root,shrink,{hl:"Paint fence"});
+  render("pb2",[paint],lin);
+  const host1=document.getElementById("pc1"), host2=document.getElementById("pc2");
+  function drill(host,list){for(const n of list){const d=document.createElement("div");d.className="drill";
+    d.innerHTML=`<span class="cb ${n.nu?"nu":""}"></span><span class="t">${n.t}</span>`+(n.c.length?`<span class="cnt">${count(n)} after</span><span class="go">›</span>`:"");host.appendChild(d);}}
+  drill(host1,root); drill(host2,paint.c);
+})();
+</script>
