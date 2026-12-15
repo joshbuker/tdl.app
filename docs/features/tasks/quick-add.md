@@ -17,7 +17,12 @@ The web app can't capture from outside the browser; inside it, the create shortc
 ## Rules
 
 - On the desktop, a system-wide shortcut opens a small capture window over whatever the user is doing, even when the app's main window is closed. The user can change the shortcut or turn it off (see [Personalization](../app/personalization.md)).
-- On Android, quick add opens from outside the app. Which entry points (a home-screen widget, a quick settings tile, an app shortcut on the launcher icon, sharing text into TDL App) is still open (see [Open items](../open-items.md)).
+- On Android, quick add opens from:
+  - a quick settings tile, in the panel swiped down from the top of the screen;
+  - an "Add task" shortcut, shown when pressing and holding the app's icon;
+  - a one-button home-screen widget;
+  - sharing text or a link into TDL App from another app, which becomes the new task's title.
+- Other launchers can use the "Add task" shortcut wherever they let the user pick an app's shortcut, as Todoist's quick add can. For example, the user sets Niagara Launcher's tap action to open it.
 - The capture window is the create dialog, with natural-language entry and possible duplicates shown while typing (see [Create a task](create-task.md)).
 - New tasks go to the default list (the Inbox to start with) unless a list is typed in the title.
 - Saving a task closes the window and leaves the user where they were. Escape, or tapping outside it, closes it without saving.
@@ -45,6 +50,11 @@ The web app can't capture from outside the browser; inside it, the create shortc
 - When the user quick adds "Call plumber"
 - Then "Call plumber" is in their Inbox on that device
 - And it syncs when the device is back online
+
+### Quick add from a shared link
+
+- When the user shares a web page from their browser to TDL App and saves
+- Then a task titled with the page's title and link is in their Inbox
 
 ### Dismiss quick add
 
