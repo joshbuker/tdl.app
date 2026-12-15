@@ -1,0 +1,56 @@
+# v1 build order
+
+Date: 2026-12-15.
+
+## Intent
+
+Build the rest of v1 after the thin slice, in an order that keeps the app working after every step, avoids rework, and settles each feature's open questions before its code. The author switches from Todoist once all of v1 is built, so the order isn't about being usable sooner. How: [Build v1 feature by feature, with placeholders](../../design-decisions/build-v1-feature-by-feature.md). What the screens look like: the [screen map](2026-12-15-screen-map-design.md).
+
+## Goals
+
+- Every `Release: v1` spec built, in about ten plans, each the size of a slice plan.
+- The app works, and can be demoed, after every plan.
+- The whole shell visible from the first plan, with placeholders for what's not built yet.
+
+## Non-goals
+
+- Fixing each plan's contents now. Each plan starts with its own brainstorming, which may move features between plans.
+- v2 features.
+
+## Anti-goals
+
+- A long stretch of infrastructure with nothing visible.
+- A placeholder still in place at the v1 release.
+
+## Approaches
+
+Chosen by the user on 2026-12-15: **one group of features at a time, end to end** (each plan: spec, tests, domain, sync, screens), with placeholders. Considered and dropped: layer by layer (all the domain and sync, then all the screens), and screen by screen (screens share most features, so plans would overlap). See the decision record for details.
+
+## Every plan
+
+1. Settle the open questions in its specs (asked in batches), and move the specs to Specified.
+2. Write a failing acceptance test per scenario, then build the domain logic, sync and screens.
+3. Replace its placeholders, and mark its specs Implemented.
+4. Review, and merge into `main`.
+
+## The order
+
+Each item is about one plan. Why it sits where it does is in the last column. Already built in the thin slice, and only restyled into the shell: [Lists](../../features/organization/lists.md), [Link tasks](../../features/dependencies/link-tasks.md), [Next up](../../features/dependencies/next-up.md) and [Complete a task](../../features/tasks/complete-task.md); each plan finishes whatever of them the slice left out.
+
+| # | Plan | Specs | Why here |
+| --- | --- | --- | --- |
+| 1 | **The shell** | [Personalization](../../features/app/personalization.md) (navigation, tabs, default page and synced settings with the Account / This device switch), presets and the page switcher from [Filtering and sorting](../../features/views/filtering-and-sorting.md) (Inbox, Today, Upcoming, All tasks, Shared with me, lists), [Edit a task](../../features/tasks/edit-task.md) (task detail as a dialog), [Create a task](../../features/tasks/create-task.md) (the new dialog, without natural language), [Search tasks](../../features/tasks/search-tasks.md) and the command palette, the Undo notice from [Undo](../../features/tasks/undo.md) for the task changes that exist, empty states, and placeholders for everything else | Everything else lands in it. Settings storage is needed by presets remembering their page. |
+| 2 | **Dates** | [Time zone](../../features/account/time-zone.md), [Schedule](../../features/scheduling/schedule.md), [Deadlines](../../features/scheduling/deadlines.md) (with implied deadlines), [Prioritize date](../../features/scheduling/prioritize-date.md), [Priority](../../features/organization/priority.md) | Today and Upcoming need dates to mean anything; most later features show or filter on them. |
+| 3 | **Task contents** | [Subtasks](../../features/tasks/subtasks.md), [Recurring tasks](../../features/scheduling/recurring-tasks.md), [Task history](../../features/tasks/task-history.md), [Delete a task](../../features/tasks/delete-task.md) (the Trash page in full), the rest of [Undo](../../features/tasks/undo.md) | Recurring needs dates and subtasks; history and Undo need the fields they cover. Settles Undo's open question. |
+| 4 | **Organising** | [Tags](../../features/organization/tags.md), [Soft dependencies](../../features/dependencies/soft-dependencies.md), the rest of [Filtering and sorting](../../features/views/filtering-and-sorting.md) (quick filters, sorts, dependency order, saved filters), [Natural-language entry](../../features/tasks/natural-language-entry.md) | Filters and natural language need the fields from plans 2 and 3 to work on. |
+| 5 | **Pages** | [List view](../../features/views/list-view.md) in full, [Tree view](../../features/views/tree-view.md), [Graph view](../../features/views/graph-view.md), [Calendar view](../../features/views/calendar-view.md) | Every page shows dates, tags and filters, so they come once those exist. Picks the graph and calendar libraries. |
+| 6 | **Alerts and capture** | [Reminders](../../features/scheduling/reminders.md), [Notifications](../../features/app/notifications.md) and the bell (reminders and invitations first), [Quick add](../../features/tasks/quick-add.md), [Deep links](../../features/app/deep-links.md) | Native work on Android and desktop, grouped. Notifications are a framework the next plan adds kinds to. |
+| 7 | **Working together** | [Sharing](../../features/app/sharing.md) in full (share dialog, Invitations page, invite links, transfer), [Comments](../../features/tasks/comments.md), [Attachments](../../features/tasks/attachments.md), [Assignment](../../features/organization/assignment.md), and their notifications | Needs notifications, history and the pages to show shared tasks in. Attachments need file storage. |
+| 8 | **Accounts and server** | [Login](../../features/account/login.md) (password reset, devices), [Change password](../../features/account/change-password.md), [Multi-factor authentication](../../features/account/multi-factor-authentication.md), [Sign up](../../features/account/sign-up.md) (modes and invites), [Account details](../../features/account/user-validation.md), [Choose server](../../features/account/choose-server.md), [Language](../../features/account/language.md), [Delete account](../../features/account/delete-account.md), [Admin](../../features/account/admin.md), [Billing](../../features/account/billing.md), [Version compatibility](../../features/app/version-compatibility.md) | Mostly independent of tasks; delete account and admin need sharing to exist. |
+| 9 | **Integrations and data** | [API access](../../features/app/api-access.md), [MCP server](../../features/app/mcp-server.md), [Import and export](../../features/app/import-export.md), [Keyboard shortcuts](../../features/app/keyboard-shortcuts.md) in full | The API and export cover every field, so they come once the fields are final. Shortcuts cover every command. |
+| 10 | **iOS and launch** | [Platforms](../../features/app/platforms.md) (the iOS app), [Offline](../../features/app/offline.md) checked across all four platforms, the deferred homelab check, the release | iOS is the one platform the slice didn't build; it reuses the Capacitor work. Last, so it gets every feature at once. |
+
+## Left to the builder
+
+- Moving a feature to a neighbouring plan when its brainstorming shows a better fit, saying why in that plan.
+- Splitting a plan that turns out too big.
