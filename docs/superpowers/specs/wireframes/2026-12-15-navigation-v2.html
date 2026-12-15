@@ -84,19 +84,27 @@
   .cap h3{margin:0 0 6px;font-size:14px}
   .cap ul{font-size:12px;color:#c8c8cc;padding-left:18px;margin:8px 0 0;max-width:760px}
   .cap.p ul{max-width:250px}
+  .qf{display:flex;gap:6px;align-items:center;padding:7px 14px;border-bottom:1px solid #333336;font-size:11px;flex-wrap:wrap}
+  .qf .c{border:1px solid #55555a;border-radius:12px;padding:1px 9px;color:#c8c8cc}
+  .qf .c.on{background:rgba(10,132,255,.22);border-color:#0a84ff;color:#fff}
+  .qf .c.add{border-style:dashed;color:#7aa2ff}
+  .qf .chg{margin-left:auto;color:#f3c97a}
+  .qf .rs{color:#7aa2ff;text-decoration:underline}
+  .phone .qf{padding:4px 12px 7px;flex-wrap:nowrap;overflow:hidden;mask-image:linear-gradient(90deg,#000 85%,transparent)}
+  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#f3c97a;margin-left:4px;vertical-align:middle}
 </style>
 
-<h2>Navigation: sidebar on wide screens, tabs on phones, and Browse</h2>
-<p class="subtitle">The header of every page has the preset's name and a page switcher, so preset and page change independently. All proposals; nothing here is agreed yet.</p>
+<h2>Navigation, round 2: quick filters and changed presets</h2>
+<p class="subtitle">The header of every page has the preset's name and a page switcher, so preset and page change independently. New: quick filters on top of any preset, and a visible "Changed · Reset" when a preset differs from its defaults.</p>
 
 <div class="row2">
 <div class="cap">
-  <h3>Desktop and tablet · Today on the List page</h3>
+  <h3>Desktop and tablet · the @Phone preset with a quick filter</h3>
   <div class="dk">
     <div class="sb">
       <div class="act"><span class="pri">+ Add task</span><span>🔍 Search</span></div>
       <div class="i"><span>📥</span>Inbox<span class="n">4</span></div>
-      <div class="i on"><span>☀</span>Today<span class="n">6</span></div>
+      <div class="i"><span>☀</span>Today<span class="n">6</span></div>
       <div class="i"><span>📅</span>Upcoming</div>
       <div class="i"><span>👥</span>Shared with me</div>
       <div class="i"><span>☰</span>All tasks</div>
@@ -107,19 +115,20 @@
       <div class="i"><span>#</span>Work<span class="n">31</span></div>
       <div class="h">Tags</div>
       <div class="i"><span>@</span>Errands</div>
-      <div class="i"><span>@</span>Phone</div>
+      <div class="i on"><span>@</span>Phone<span class="dot"></span></div>
       <div class="bot"><div class="i"><span>🗑</span>Trash</div><div class="i"><span>⚙</span>Settings</div></div>
     </div>
     <div class="mn">
-      <div class="mh"><span class="t">Today</span><div class="seg"><span class="on">List</span><span>Calendar</span><span>Tree</span><span>Graph</span></div><span class="sp"></span><span class="b">Filter</span><span class="b">Sort</span><span class="b">⋯</span></div>
-      <div class="tk"><span class="cb"></span>Buy paint <span class="tagn">Next up</span><span class="m">Home · @Errands</span></div>
+      <div class="mh"><span class="t">@Phone</span><div class="seg"><span class="on">List</span><span>Calendar</span><span>Tree</span><span>Graph</span></div><span class="sp"></span><span class="b">Sort</span><span class="b">⋯</span></div>
+      <div class="qf"><span class="c on">List: Home ✕</span><span class="c">Deadline</span><span class="c">Priority</span><span class="c">Next up</span><span class="c add">+ Filter</span><span class="chg">Changed · <span class="rs">Reset</span></span></div>
       <div class="tk"><span class="cb"></span>Call plumber<span class="m">Home · 15:00</span></div>
-      <div class="tk"><span class="cb"></span>Send invoice<span class="m">Work</span></div>
-      <div class="tk"><span class="cb"></span>Book dentist<span class="m">Inbox</span></div>
+      <div class="tk"><span class="cb"></span>Ring the council about the bins<span class="m">Home</span></div>
     </div>
   </div>
   <ul>
     <li><b>Sidebar:</b> Add task and Search at the top; built-in presets; saved filters; lists; tags (each tag a built-in preset, like each list); Trash and Settings at the bottom. Collapsible, as decided.</li>
+    <li><b>Quick filters</b> sit under the header, on top of the preset: one tap adds a list, deadline, priority or next-up filter; "+ Filter" reaches the rest. Here @Phone is narrowed to Home.</li>
+    <li><b>Changed · Reset</b> shows whenever the preset differs from its defaults (a quick filter, a sort or another page); Reset puts it back in one tap. The sidebar marks changed presets with a dot.</li>
     <li><b>Page switcher</b> in the header: List, Calendar, Tree, Graph. Switching keeps the preset. Each preset remembers the page last used with it, so Upcoming can live on Calendar and Today on List.</li>
   </ul>
 </div>
@@ -130,6 +139,7 @@
   <h3>Phone · Today</h3>
   <div class="phone">
     <div class="ph"><span class="t">Today</span><span class="sw">List ▾</span><span class="sp"></span><span>⋯</span></div>
+    <div class="qf"><span class="c">List</span><span class="c">Deadline</span><span class="c">Priority</span><span class="c">Next up</span><span class="c add">+</span></div>
     <div class="bd">
       <div class="tk"><span class="cb"></span>Buy paint <span class="tagn">Next up</span></div>
       <div class="tk"><span class="cb"></span>Call plumber<span class="m">15:00</span></div>
@@ -142,7 +152,7 @@
   <ul>
     <li>Default tabs: Today, Inbox, Upcoming, Search, Browse. All but Browse can be swapped (already decided).</li>
     <li>The + button sits above the tabs, in thumb reach, and opens the create dialog. Adding isn't a tab: tabs are for going places.</li>
-    <li>"List ▾" is the page switcher.</li>
+    <li>"List ▾" is the page switcher. Quick filters scroll sideways under it; once one is on, "Reset" appears first in the row, and the tab shows a dot.</li>
   </ul>
 </div>
 
