@@ -26,6 +26,11 @@ Build the rest of v1 after the thin slice, in an order that keeps the app workin
 
 Chosen by the user on 2026-12-15: **one group of features at a time, end to end** (each plan: spec, tests, domain, sync, screens), with placeholders. Considered and dropped: layer by layer (all the domain and sync, then all the screens), and screen by screen (screens share most features, so plans would overlap). See the decision record for details.
 
+## Constraints
+
+- **The protocol changes freely until v1** (decided 2026-12-15): it stays at one version, and development databases are reset when it changes. Plans 1 to 7 don't bump versions or migrate queued changes; plan 8 builds and tests the compatibility rules ([Protocol versions](../../design-decisions/protocol-versions.md)) before the release.
+- **iOS is an open question** (below).
+
 ## Every plan
 
 1. Settle the open questions in its specs (asked in batches), and move the specs to Specified.
@@ -49,6 +54,13 @@ Each item is about one plan. Why it sits where it does is in the last column. Pa
 | 8 | **Accounts and server** | [Login](../../features/account/login.md) (password reset, devices), [Change password](../../features/account/change-password.md), [Multi-factor authentication](../../features/account/multi-factor-authentication.md), [Sign up](../../features/account/sign-up.md) (modes and invites), [Account details](../../features/account/user-validation.md), [Choose server](../../features/account/choose-server.md), [Language](../../features/account/language.md), [Admin](../../features/account/admin.md), [Billing](../../features/account/billing.md), [Version compatibility](../../features/app/version-compatibility.md) | Mostly independent of tasks; admin needs sharing to exist. |
 | 9 | **Integrations and data** | [Delete account](../../features/account/delete-account.md), [API access](../../features/app/api-access.md), [MCP server](../../features/app/mcp-server.md), [Import and export](../../features/app/import-export.md), [Keyboard shortcuts](../../features/app/keyboard-shortcuts.md) in full | The API and export cover every field, so they come once the fields are final. Shortcuts cover every command. Delete account offers an export first, so it comes with export. |
 | 10 | **iOS and launch** | [Platforms](../../features/app/platforms.md) (the iOS app), [Offline](../../features/app/offline.md) checked across all four platforms, the deferred homelab check, the release | iOS is the one platform the slice didn't build; it reuses the Capacitor work. Last, so it gets every feature at once. |
+
+## Open questions
+
+- **iOS.** Building it needs macOS with Xcode and an Apple developer account (99 US dollars a year), and the user doesn't have them easily. Options:
+  - **A cloud Mac or a macOS CI runner** for builds, plus the developer account, keeping native iOS in v1 (plan 10, or plan 6 alongside Android's native work).
+  - **The web app on iOS in v1,** installed to the home screen, with the native iOS app in v2. Loses widgets, quick add from outside the app and dependable notifications on iOS.
+  - **iOS out of v1 entirely,** recorded in [Launch scope](../../design-decisions/launch-scope.md).
 
 ## Left to the builder
 

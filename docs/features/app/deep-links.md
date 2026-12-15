@@ -15,7 +15,7 @@ From earlier notes (TDL App Features): like Obsidian's links, any part of the ap
 ## Rules
 
 - Every task, list and saved preset has a link that can be copied from it.
-- A link is a web address on the user's server that opens the installed app when there is one, and the web app otherwise.
+- A link is a web address on the user's server. On tdl.app it opens the installed app when there is one, and the web app otherwise. On other servers it opens the web app, which offers "Open in app" through a `tdl://` address the apps register for, since apps can only claim web addresses on domains built into them.
 - Opening a link the user has no access to says only that it can't be opened, revealing nothing about what it points to (see [Sharing](sharing.md)).
 - Opening a link to something in the Trash opens it in the Trash.
 - Links work offline for anything already on the device.

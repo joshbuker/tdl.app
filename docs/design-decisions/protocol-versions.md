@@ -19,6 +19,8 @@ Follow Immich and Bitwarden:
 - **Each updated device migrates its own data**, including queued changes.
 - **A version refusal is never a rejection.** Changes stay queued until the versions are compatible, and the app keeps working on the device.
 
+Until v1 is released, only the author runs TDL, so the protocol stays at one version and changes freely; development databases are reset when it changes. These rules apply from the v1 release on.
+
 The behavior users see is in [Version compatibility](../features/app/version-compatibility.md).
 
 ## Alternatives considered
