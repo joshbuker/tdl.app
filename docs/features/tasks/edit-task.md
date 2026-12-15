@@ -19,7 +19,7 @@ The task detail view is where most editing happens, so it needs to show the task
 - Notes are markdown (CommonMark), shown formatted, with clickable links. They are stored as text, at most 100,000 characters.
 - Every change to a task can be undone (see [Undo](undo.md)).
 - Task detail opens as a dialog over the page the user was on, full screen on phones. Closing it returns to that page as it was.
-- Linked tasks are shown under the headings Prerequisites and Postrequisites, and choosing one opens it in place. A Back button returns along the path the user took, one task at a time. The address changes with the open task, so the browser's back button and links work (see [Deep links](../app/deep-links.md)).
+- Linked tasks are shown under the headings Prerequisites and Postrequisites, and choosing one opens it in place. A Back button returns along the path the user took, one task at a time. It works the same on every platform: it shows only once the user has moved to a linked task, and Close always closes the dialog. The address changes with the open task, so the browser's back button and links work (see [Deep links](../app/deep-links.md)).
 - Done subtasks, prerequisites and postrequisites stay listed, crossed out, as Todoist shows done subtasks.
 - Each linked task has a menu with Open and Unlink.
 - The dialog offers Copy link and Show in graph. Less common actions, such as Delete, are in a ⋯ menu.
