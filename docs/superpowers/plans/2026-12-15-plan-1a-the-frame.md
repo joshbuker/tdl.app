@@ -27,7 +27,7 @@
 ## Review Focus
 
 1. **A synced setting with a value this build doesn't accept** (written by a newer build, or corrupted): the app uses the default for that setting and keeps working. Test in Task 1.
-2. **What the app opens on, or a tab, points at a list that's gone** (deleted, unshared) or at a placeholder preset (Today, Upcoming in 1a): it opens Inbox instead. Test in Task 1.
+2. **What the app opens on points at a list that's gone** (deleted, unshared) or at a placeholder preset (Today, Upcoming in 1a): it opens Inbox instead. A tab pointing at a gone list opens Inbox too, but the Today and Upcoming tabs open their placeholder, as the sidebar's entries do, so the default tab bar doesn't have three tabs all opening Inbox. Tests in Tasks 1 and 6.
 3. **Another user logs in on the same device:** they don't inherit the previous user's device overrides or cached names. Test in Task 5.
 4. **The names endpoint can't be reached** (offline, error): people show as "Someone else", nothing blocks, and names arrive on a later attempt. Test in Task 5.
 5. **Resizing across the breakpoint** (desktop window narrowed, tablet rotated): the route and open preset stay the same; only sidebar and tabs swap. Test in Task 6.
@@ -78,7 +78,7 @@ export interface Settings {
   background: 'default' | 'black' | 'dark-red' | 'photo';
   noticeDuration: 'slow' | 'medium' | 'fast';
   sounds: boolean;
-  presets: Record<string, PresetView>; // keyed by PresetId; from fields `preset.<PresetId>`
+  presets: Record<string, PresetView>; // keyed by PresetId; from fields `preset.<PresetId>.page`, `.showCompleted`, `.showBlocked`
 }
 export const DEFAULT_SETTINGS: Settings;
 export const DEFAULT_PRESET_VIEW: PresetView; // { page: 'list', showCompleted: true, showBlocked: true }
@@ -91,13 +91,13 @@ export function openTarget(choice: { preset: PresetId; page: Page | null }, sett
 
 Defaults: `pagesShown` all four; `start` `{ preset: 'today', page: null }`; `tabs` today, inbox, upcoming (each `page: null`), then `{ kind: 'search' }`; `theme` `'device'`; `textScale` 1; `timeFormat` `'region'`; `background` `'default'`; `noticeDuration` `'slow'`; `sounds` true; `presets` `{}`.
 
-Setting fields are the keys of `Settings` except `presets`, plus `preset.<PresetId>` (value: a `PresetView`). `JsonValue` here is a plain JSON type declared in this module (the domain doesn't depend on `@tdl/sync`).
+Setting fields are the keys of `Settings` except `presets`, plus three per preset: `preset.<PresetId>.page` (a `Page`), `preset.<PresetId>.showCompleted` and `preset.<PresetId>.showBlocked` (booleans). One field each, as the design says, so a page change on one device and a toggle on another never overwrite each other. `JsonValue` here is a plain JSON type declared in this module (the domain doesn't depend on `@tdl/sync`).
 
 - [ ] **Step 1: Write the failing unit tests** in `settings.test.ts`:
   - `validateSetting('theme', 'dark')` is ok; `validateSetting('theme', 'blue')` fails with `{ field: 'theme', code: 'invalid' }`; `validateSetting('nope', 1)` fails with `unknown-field`.
   - `validateSetting('pagesShown', ['calendar'])` fails `invalid` (List can't be hidden); `['list', 'list']` fails (duplicates); `['graph', 'list']` is ok and normalized to canonical order `['list', 'graph']`.
   - `validateSetting('tabs', …)` accepts up to four tabs and rejects five; rejects a tab whose `page` isn't one of `PAGES`.
-  - `validateSetting('preset.list-<uuid>', { page: 'tree', showCompleted: false, showBlocked: true })` is ok; `validateSetting('preset.bogus', …)` fails `unknown-field`.
+  - `validateSetting('preset.list-<uuid>.page', 'tree')` and `validateSetting('preset.inbox.showCompleted', false)` are ok; `'preset.inbox.page'` with `'kanban'` fails `invalid`; `'preset.bogus.page'` and `'preset.inbox.colour'` fail `unknown-field`. `resolveSettings` with only `preset.inbox.page = 'tree'` gives `presetView(s, 'inbox')` `{ page: 'tree', showCompleted: true, showBlocked: true }`.
   - `resolveSettings(new Map([['theme', 'light']]), new Map([['theme', 'dark']])).theme === 'dark'` (override wins); with no override `'light'`; with neither `'device'`.
   - **Review focus 1:** `resolveSettings(new Map([['theme', 'neon'], ['sounds', false]]), new Map())` gives `theme: 'device'` and `sounds: false` (an invalid value falls back to the default for that field only), and an invalid override falls back to the account's value.
   - `shownPages` returns `pagesShown` in `PAGES` order.
@@ -190,11 +190,11 @@ Server rules: content on `settings/<id>` is `ok` only when `id === userId`, else
   Run: `nix-shell --run 'pnpm vitest run packages/sync apps/server/test/push.test.ts apps/server/test/pull.test.ts apps/server/test/acceptance/personalization.acceptance.test.ts'`
   Expected: the new cases FAIL.
 
-- [ ] **Step 5: Implement**: add `'settings'` to `recordRefSchema`; `materialize` initializes `settings: new Map()` and `applyContent` sets `state.settings` for `type === 'settings'`; add `setSetting` beside `setTaskField`; the server rules above. The device store keeps operations as JSON, so it needs no change. The Couldn't sync page names a refused operation by its record's title (`sync-display.ts`); give a refused settings change the label "A setting" (i18n key) instead of the user's ID.
+- [ ] **Step 5: Implement**: add `'settings'` to `recordRefSchema`; `materialize` initializes `settings: new Map()` and `applyContent` sets `state.settings` for `type === 'settings'`; add `setSetting` beside `setTaskField`; the server rules above. The device store keeps operations as JSON, so it needs no change. The Couldn't sync page names a refused operation by its record's title (`sync-display.ts`); give a refused settings change the label "A setting" instead of the user's ID: add `titleKey: string | null` to `RejectedRow` and render it in `CouldntSyncPage.vue` when set.
 
 - [ ] **Step 6: Run to verify they pass**, then the whole sync and server suites: `nix-shell --run 'pnpm vitest run packages/sync packages/device-store apps/server apps/client/src/display'`. Expected: PASS. The OpenAPI snapshot changes, because the pull response's record-type enum gains `settings`: update it and check the diff is only that.
 
-- [ ] **Step 7: Add `Settings follow the user` to `scenario-scope.json`**; typecheck (`DeviceState` gained a field: fix object literals in tests), lint, commit: `git commit -m "Settings records: synced, for their own user only"`.
+- [ ] **Step 7: Add `Settings follow the user` to `scenario-scope.json`**; typecheck (`DeviceState` gained a field: fix object literals in tests, `apps/client/src/display/task-display.test.ts` among them), lint, commit: `git commit -m "Settings records: synced, for their own user only"`.
 
 ### Task 4: The people endpoint
 
@@ -248,12 +248,12 @@ The people cache asks for names whenever the replica's state holds a user ID it 
   - Settings store: an override wins over the account's value; `clearDeviceOverride` falls back to it; an invalid override is refused with field errors; overrides survive reopening the controller on the same `MemoryKeyValue`.
   - **Review focus 3:** after `logOut()` and logging in as another user on the same key-value store, `deviceOverride('theme')` is undefined and `person(<previous collaborator>)` is null.
   - People cache: a grant to bob in the state triggers one `people([bob])` request, then `person(bob)` returns him; a second state change doesn't ask again.
-  - `firstSync(5000)` resolves at once for a replica that held data when opened, after the first pull for an empty one, and after the timeout when the pull fails (offline).
+  - `firstSync(5000)` resolves at once for a replica that held data when opened; for an empty one, when its first sync attempt ends, whether it succeeded or failed (offline makes it end at once); when the session has ended and `goLive` doesn't sync; and after the timeout when a pull never answers.
   - **Review focus 4:** with `people` rejecting (offline), `person(bob)` stays null, no error escapes, and no request repeats until the next state change; once it succeeds, `person(bob)` is set and listeners fire.
 
 - [ ] **Step 2: Run to verify they fail**: `nix-shell --run 'pnpm vitest run packages/app-core'`. Expected: new cases FAIL.
 
-- [ ] **Step 3: Implement** `SettingsStore` and `PeopleCache` as classes the controller owns. `KeyValue` is async but the getters above are sync, so each keeps an in-memory copy: load both in `open(me)`, after the existing different-user `keyValue.clear()` and before `setState({ kind: 'ready', … })`, and reset them in `wipe()`. (`openStorage()` is memoized and never closed, and `close()` runs at the start of every `open()`, so neither is the place for this.) `firstSync` is for the home redirect on a brand-new device (Task 6), so that a fresh login opens where the account says instead of always on Inbox.
+- [ ] **Step 3: Implement** `SettingsStore` and `PeopleCache` as classes the controller owns. `KeyValue` is async but the getters above are sync, so each keeps an in-memory copy: load both in `open(me)`, after the existing different-user `keyValue.clear()` and before `setState({ kind: 'ready', … })`, and reset them in `wipe()`. (`openStorage()` is memoized and never closed, and `close()` also runs from `wipe()` and after every `Replica.open`, so neither is the place for this.) `firstSync`'s promise is created in `open()`, since it's asked for as soon as the state is ready, before `goLive` starts syncing. It is for the home redirect on a brand-new device (Task 6), so that a fresh login opens where the account says instead of always on Inbox.
 
 - [ ] **Step 4: Run to verify they pass.** Expected: PASS.
 
@@ -284,7 +284,8 @@ export function isAvailablePreset(preset: PresetId, lists: ReadonlyMap<Id, unkno
 // shell/navigation.ts
 export function presetPath(preset: PresetId, page: Page): string;   // `/presets/${preset}/${page}`
 export function startPath(settings: Settings, lists: ReadonlyMap<Id, unknown>): string;
-export function tabPath(tab: Tab, settings: Settings, lists: ReadonlyMap<Id, unknown>): string; // search tab → '/placeholder/search' in 1a
+export function tabPath(tab: Tab, settings: Settings, lists: ReadonlyMap<Id, unknown>): string; // search tab → '/placeholder/search' in 1a; Today and Upcoming → their `/presets/<id>/<page>` (the placeholder); a gone list → Inbox
+export function homePath(controller: Pick<AppController, 'settings' | 'state'>): string; // startPath with the lists read from controller.state() at call time
 export interface SidebarEntry { key: string; labelKey: string | null; label: string | null; path: string; placeholder: boolean }
 export function sidebarSections(settings: Settings, lists: Iterable<{ id: Id; title: string }>): { presets: SidebarEntry[]; savedFilters: SidebarEntry[]; lists: SidebarEntry[]; tags: SidebarEntry[]; bottom: SidebarEntry[] };
 export function browseEntries(settings: Settings, lists: Iterable<{ id: Id; title: string }>): SidebarEntry[]; // the sidebar minus presets already in the tabs, plus Edit tabs
@@ -292,11 +293,18 @@ export function browseEntries(settings: Settings, lists: Iterable<{ id: Id; titl
 
 Routes: `/` redirects to `startPath`; `/presets/:presetId/:page` goes to `PresetPage`, which in this task shows the slice's `ListPage` for Inbox (the default list) and list presets, and `PlaceholderPage` for everything else (Task 7 replaces it); `/lists/:listId` redirects to `/presets/list-<id>/<remembered page>` unconditionally, without `isAvailablePreset`, so a list accepted moments ago and not yet synced isn't bounced to Inbox; `/browse`; `/placeholder/:key`; the slice's `tasks/:taskId`, `couldnt-sync`, `invitations`, `settings/devices` (until Task 8), `login`, `signup` stay.
 
-The home redirect needs the controller: `redirectFor(state, to)` gains a third parameter `home: () => string` (and `createAuthGuard` and `followState`, and their callers in `boot/app.ts`, pass `() => startPath(controller.settings(), lists)`). Before redirecting home on login, the guard awaits `controller.firstSync(5000)` (Task 5), so a brand-new device opens where the account says; the page shows the existing spinner meanwhile.
+The home redirect needs the controller. New signatures, with `boot/app.ts` passing `() => homePath(controller)` and `() => controller.firstSync(5000)`:
+- `redirectFor(state, to, home: () => string)`;
+- `createAuthGuard(state, home: () => string, firstSync: () => Promise<void>)`;
+- `followState(state, currentRoute, go, home: () => string, firstSync: () => Promise<void>)`.
+
+Logging in moves off `/login` through `followState`, not the guard (see the comment in `LoginPage.vue`), so both await `firstSync()` before a home redirect; `followState` then re-reads `currentRoute()` and the state and recomputes `redirectFor`, so a user who has already moved on during the first sync stays put (`e2e/login-pages.test.ts`, "moving on after signing up/logging in, during the first sync, stays put"). The page shows the existing spinner meanwhile. A brand-new device thus opens where the account says. Update `guards.test.ts`: "logging in on the login page goes to the default list" now awaits `firstSync` instead of one `nextTick()`, and "waits while the app is open in another tab" expects `/presets/inbox/list`.
+
+The `/lists/:listId` redirect needs the remembered page from `controller.settings()`, so it lives in the guard, after its existing wait for the starting state, not as a static `redirect:` in `routes.ts`.
 
 The layout follows the screen map's "The app shell": sidebar order + Add task and Search; Inbox, Today, Upcoming, Shared with me, All tasks; saved filters; lists (with the slice's "New list" input moved here); tags; Invitations (with its count), Trash, Settings. Header: the preset's name, the page switcher (List, Calendar, Tree, Graph, limited to `shownPages`), Sort (placeholder), ⋯, the sync status (the slice's `SyncStatus`, at every width: tests find it as "Sync status"), and the bell (placeholder). The header's preset name is the page's only heading naming the preset (an `h1`); page bodies, `ListPage` included, don't repeat it, so `getByRole('heading', { name: 'Inbox' })` still finds exactly one. The sidebar is a `QDrawer` with `:breakpoint="599"` (its default, 1023, would hide it between 600 and 1023 px, where the tab bar doesn't show either; the Electron window is 1000 px wide). Phones: tab bar from `settings().tabs` plus Browse; the + button above it (placeholder in 1a, 1b makes it the create dialog). The slice's user menu goes; its Devices and Log out entries move to the header's ⋯ menu (Devices still opening `/settings/devices`), and Task 8 adds both to Settings → Account. Each placeholder, used, opens `PlaceholderPage`, which says the feature isn't built yet (and which plan builds it) and offers a way back.
 
-- [ ] **Step 1: Write the failing unit tests**: `PLACEHOLDERS` keys snapshot (so adding or removing one is a visible diff); `isAvailablePreset('today', …) === false`; `startPath(DEFAULT_SETTINGS, lists)` is `/presets/inbox/list` (Today is a placeholder); a start on `list-<id>` with the list present gives `/presets/list-<id>/list`; `sidebarSections` order as above, with Today and Upcoming marked `placeholder: true`; `browseEntries` omits presets that are tabs and always ends with Settings.
+- [ ] **Step 1: Write the failing unit tests**: `tabPath` for the default Today tab is `/presets/today/list`, and for a tab on a gone list `/presets/inbox/list`; `PLACEHOLDERS` keys snapshot (so adding or removing one is a visible diff); `isAvailablePreset('today', …) === false`; `startPath(DEFAULT_SETTINGS, lists)` is `/presets/inbox/list` (Today is a placeholder); a start on `list-<id>` with the list present gives `/presets/list-<id>/list`; `sidebarSections` order as above, with Today and Upcoming marked `placeholder: true`; `browseEntries` omits presets that are tabs and always ends with Settings.
 
 - [ ] **Step 2: Run to verify they fail**: `nix-shell --run 'pnpm vitest run apps/client/src/shell'`. Expected: FAIL.
 
@@ -316,8 +324,8 @@ The layout follows the screen map's "The app shell": sidebar order + Add task an
 ### Task 7: Preset pages
 
 **Files:**
-- Create: `apps/client/src/pages/PresetPage.vue`, `apps/client/src/components/TaskListView.vue`, `apps/client/src/components/EmptyState.vue`, `apps/client/src/display/preset-display.ts`, `apps/client/src/display/preset-display.test.ts`, `apps/client/e2e/presets.acceptance.test.ts`
-- Modify: `apps/client/src/display/task-display.ts`, `apps/client/src/router/routes.ts`, `apps/client/src/i18n/en-US.json`, `scenario-scope.json`; remove `apps/client/src/pages/ListPage.vue` once `PresetPage` covers it
+- Create: `apps/client/src/components/TaskListView.vue`, `apps/client/src/components/EmptyState.vue`, `apps/client/src/display/preset-display.ts`, `apps/client/src/display/preset-display.test.ts`, `apps/client/e2e/presets.acceptance.test.ts`
+- Modify: `apps/client/src/pages/PresetPage.vue` (from Task 6), `apps/client/src/display/task-display.ts`, `apps/client/src/router/routes.ts`, `apps/client/src/i18n/en-US.json`, `scenario-scope.json`; remove `apps/client/src/pages/ListPage.vue` once `PresetPage` covers it
 
 **Interfaces:**
 - Consumes: `presetTasks`, `spansLists`, `presetView` (Tasks 1–2); `AppController.setAccountSetting` (Task 5); `PLACEHOLDERS`, `presetPath` (Task 6).
@@ -336,9 +344,9 @@ export interface PresetPageView {
 export function presetPageView(state: DeviceState, me: Me, preset: Exclude<PresetId, 'today' | 'upcoming'>, view: PresetView): PresetPageView;
 ```
 
-`PresetPage` shows `TaskListView` for `page === 'list'` and `PlaceholderPage` for the others; Today and Upcoming show their placeholder on every page. Switching page in the header saves it as `preset.<id>.page` with `setAccountSetting`. The ⋯ menu has "Show completed tasks" and "Show blocked tasks" toggles, saved the same way. Empty states: "nothing there" with a message per preset (Inbox: "Your Inbox is empty. New tasks land here until you sort them into lists.", with the "New task" input focused), and "filtered" saying how many tasks are hidden, with Reset, which restores `showCompleted` and `showBlocked` to their defaults. A shared list's header says who shares it (the owner's short label, from Task 10; "Someone else" until then).
+`PresetPage` shows `TaskListView` for `page === 'list'` and `PlaceholderPage` for the others; Today and Upcoming show their placeholder on every page. Switching page in the header saves `preset.<id>.page` with `setAccountSetting`. The ⋯ menu has "Show completed tasks" and "Show blocked tasks" toggles, saving `preset.<id>.showCompleted` and `preset.<id>.showBlocked`. From `ListPage`, which this task removes, two things move: the Share button goes to the header for list presets when `listControls(...).share`, opening `ShareDialog` (its `left` event goes to `/`); the "New task" input and its error alert go to `PresetPage`, adding to `addToListId` and shown only when it isn't null. The tests that click Share (`e2e/fixtures.ts` `invite`, `sharing.acceptance.test.ts`, `sharing-pages.test.ts`, `offline.acceptance.test.ts`) must keep passing unchanged. Empty states: "nothing there" with a message per preset (Inbox: "Your Inbox is empty. New tasks land here until you sort them into lists.", with the "New task" input focused), and "filtered" saying how many tasks are hidden, with Reset, which restores `showCompleted` and `showBlocked` to their defaults. A shared list's header says who shares it (the owner's short label, from Task 10; "Someone else" until then).
 
-- [ ] **Step 1: Write the failing unit tests** for `presetPageView`: `content` is `loading` for a list not in the state before the first sync, and `not-found` after it; Inbox's title key and `addToListId === me.defaultListId`; a list preset's title is the list's; All tasks rows carry `list` when tasks span two lists and not when they're all in one; `empty` is `nothing` with no tasks, and `filtered` with `hiddenCount: 1` when the only task is completed and `showCompleted` is false.
+- [ ] **Step 1: Write the failing unit tests** for `presetPageView`: `content` is `loading` for a list not in the state before the first sync, and `not-found` after it; Inbox's title key and `addToListId === me.defaultListId`; a list preset's title is the list's; All tasks rows carry `list` when tasks span two lists and not when they're all in one; `empty` is `nothing` with no tasks, and `filtered` with `hiddenCount: 1` when the only task is completed and `showCompleted` is false. In `presets.acceptance.test.ts` (not a scenario test), switching Inbox to Calendar and reloading opens Inbox on Calendar's placeholder, so the remembered page persists.
 
 - [ ] **Step 2: Write the failing acceptance test** `Tasks show their list across lists` (`describe('Filtering and sorting')`, Playwright): "Buy milk" in "Groceries", "Paint fence" in "House"; on All tasks each row shows its list's name.
 
@@ -398,7 +406,7 @@ The page follows the screen map's Settings section. Desktop: categories on the l
 
 **Files:**
 - Create: `apps/client/src/shell/appearance.ts` (+ test), `apps/client/src/shell/sounds.ts` (+ test), `apps/client/src/assets/background.webp`, `apps/client/src/assets/sounds/task-checked.wav`, `apps/client/src/assets/sounds/task-unchecked.wav`, `apps/client/e2e/appearance.acceptance.test.ts`
-- Modify: `apps/client/src/components/settings/AppearanceSettings.vue`, `apps/client/src/boot/app.ts` (apply appearance on start and on change), `TaskListView.vue` and `TaskPage.vue` (both complete tasks, so both play sounds), `apps/client/src-electron/app-protocol.ts` (`contentType` gains `.webp` → `image/webp` and `.wav` → `audio/wav`, with a test case: it serves with `nosniff`), `apps/client/src/i18n/en-US.json`, `scenario-scope.json`
+- Modify: `apps/client/src/components/settings/AppearanceSettings.vue`, `apps/client/src/boot/app.ts` (apply appearance on start and on change), `TaskListView.vue` and `TaskPage.vue` (both complete tasks, so both play sounds), `apps/client/src-electron/app-protocol.ts` (`contentType` gains `.webp` → `image/webp` and `.wav` → `audio/wav`, with a test case: it serves with `nosniff`), `apps/client/src-electron/electron-main.ts` (add `stream: true` to the `tdl` scheme's privileges, which media elements on custom schemes need), `apps/client/src/i18n/en-US.json`, `scenario-scope.json`
 
 **Interfaces:**
 - Produces:
@@ -467,7 +475,7 @@ The share dialog uses the full label, history and the shared list's header the s
 ### Task 11: Docs, Electron and the full check
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-11-11-sync-protocol-design.md` (the `settings` record kind and `POST /api/people`), `docs/superpowers/specs/2026-12-15-plan-1a-frame-design.md` (the third empty-state kind moves to plan 5; "Errors stay until dismissed" waits for notices in plan 1b), `docs/superpowers/specs/2026-12-15-v1-build-order-design.md` (the same, in plan 5's row), `docs/open-items.md` (plan 1a done; next is plan 1b), `docs/features/views/filtering-and-sorting.md` (unchanged status: partly built), `apps/client/e2e-electron/desktop.acceptance.test.ts` (selectors only, if the shell moved them)
+- Modify: `docs/superpowers/specs/2026-11-11-sync-protocol-design.md` (the `settings` record kind and `POST /api/people`), `docs/superpowers/specs/2026-12-15-plan-1a-frame-design.md` (the third empty-state kind moves to plan 5; "Errors stay until dismissed" waits for notices in plan 1b), `docs/superpowers/specs/2026-12-15-v1-build-order-design.md` (the same, in plan 5's row), `docs/open-items.md` (plan 1a done; next is plan 1b), `apps/client/e2e-electron/desktop.acceptance.test.ts` (selectors only, if the shell moved them)
 - Create: `docs/design-decisions/synced-settings.md` (context, decision, the two alternatives from the design, consequences: overrides lost on logout, one record per user, no create operation)
 
 - [ ] **Step 1: Write the docs above.**
@@ -476,6 +484,6 @@ The share dialog uses the full label, history and the shared list's header the s
   Run: `nix-shell --run 'pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e && pnpm test:electron && pnpm check:scenarios && pnpm check:licences'`
   Expected: every step passes; `check:scenarios` reports no missing or skipped scenarios, and its count has grown by the 19 scenarios this plan scopes (13 Personalization, 5 Filtering and sorting, 1 Sharing).
 
-- [ ] **Step 3: Walk the shell in a browser** at desktop and 390 px widths (`pnpm --filter @tdl/client dev` against a local server, or the Compose stack): every sidebar, tab, Browse, header and Settings entry either works or opens a placeholder naming its plan; `PLACEHOLDERS` lists exactly those placeholders.
+- [ ] **Step 3: Walk the shell in a browser** at desktop and 390 px widths (`pnpm --filter @tdl/client dev` against a local server, or the Compose stack): every sidebar, tab, Browse, header and Settings entry either works or opens a placeholder naming its plan; `PLACEHOLDERS` lists exactly those placeholders. In the Electron build (`pnpm test:electron`'s build, or `quasar dev -m electron` with the display variables unset as in `docs/building-the-apps.md`, never on the user's screen), check that the background photo shows and a completion sound plays (e.g. a Playwright script asserting the audio element reaches `ended` without an error).
 
 - [ ] **Step 4: Commit:** `git commit -m "Docs: synced settings and the people endpoint; plan 1a done"`.
