@@ -21,6 +21,9 @@ Titles don't have to be unique. #1 and #2 enforced unique titles, but legitimate
 - While the title is typed, matching existing tasks are shown, and choosing one opens it instead of creating a new task. Completed tasks are included after incomplete ones, marked as completed. Trashed tasks are not included.
 - Titles do not have to be unique.
 - New tasks are incomplete.
+- The dialog opens as one empty box: the title, in a larger font, above a line and the description (notes) in a smaller one, as in Todoist. Enter adds the task; Tab or Shift+Enter moves to the description.
+- Once the user types, chips show the list, dates, tags and other details picked out of the title (see [Natural-language entry](natural-language-entry.md)), and can be set by tapping too. Matching existing tasks are listed below them.
+- Adding a subtask, prerequisite or postrequisite from a task opens the same dialog, already linked to that task and set to its list. There, choosing a matching task links it instead of opening it (see [Link tasks](../dependencies/link-tasks.md)).
 - After creating a task, the create dialog either stays open and cleared for the next task, or closes, depending on the user's setting. The default is to stay open.
 
 ## Scenarios

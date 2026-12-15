@@ -1,0 +1,105 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .fixes,.notes{color:#c8c8cc}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #66666b;border-radius:4px;padding:2px 8px;background:#26262a;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #3a3a3e;background:#202024;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #55555a;border-radius:12px;padding:1px 9px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .muted{color:#9a9a9f;font-size:12px}
+  .wf .notes-box{border:1px solid #55555a;border-radius:6px;padding:8px 10px;font-size:14px;color:#ececef;background:#1c1c1e;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#8e8e93;font-size:11px;margin-top:4px}
+  .wf .add{color:#7aa2ff;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .wf .attr .k{color:#aeaeb2}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #3a3a3e;border-radius:6px;background:#26262a;font-size:13px}
+  .wf .node{border:1px solid #77777c;border-radius:5px;padding:3px 8px;background:#1c1c1e;white-space:nowrap}
+  .wf .node.me{border:2px solid #dddde0;font-weight:600}
+  .wf .arr{color:#8e8e93}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+<style>
+  .box{border:1px solid #55555a;border-radius:8px;background:#1c1c1e}
+  .box .t{padding:10px 12px 8px;font-size:17px;font-weight:600;color:#ececef}
+  .box .d{padding:8px 12px 10px;border-top:1px solid #3a3a3e;font-size:13px;color:#aeaeb2;min-height:18px}
+  .box .ph{color:#77777c;font-weight:400}
+  .matches{border:1px solid #3a3a3e;border-radius:6px;font-size:13px}
+  .matches .m{display:flex;gap:8px;align-items:center;padding:5px 10px;border-top:1px solid #333336}
+  .matches .m:first-of-type{border-top:0}
+  .matches .hd{padding:5px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#8e8e93;border-bottom:1px solid #333336}
+</style>
+
+<h2>Create dialog, round 2</h2>
+<p class="subtitle">The proposal's chips, #3's search results for existing tasks, and Todoist's title and description in one box.</p>
+
+<div class="split" style="align-items:flex-start">
+<div class="mockup" style="flex:1">
+  <div class="mockup-header">Creating a task</div>
+  <div class="mockup-body">
+  <div class="wf" style="border:0;background:transparent">
+    <div class="main" style="padding:0">
+      <div class="box">
+        <div class="t">Call plumber <span class="tag">tomorrow 3pm</span> <span class="tag">#Home</span></div>
+        <div class="d">Ask about the leak under the sink</div>
+      </div>
+      <div class="row" style="flex-wrap:wrap;gap:6px"><span class="chip">📅 Tomorrow 15:00</span><span class="chip">Home</span><span class="chip">Priority</span><span class="chip">Deadline</span><span class="chip">+ Prerequisite</span><span class="chip">⋯</span></div>
+      <div class="matches">
+        <div class="hd">Existing tasks · 2</div>
+        <div class="m"><span class="cb sm"></span><span style="flex:1">Call plumber about the boiler</span><span class="muted">Home</span></div>
+        <div class="m muted"><span class="cb sm" style="background:#77777c"></span><span style="flex:1"><s>Call plumber about leak</s></span><span class="muted">done · Home</span></div>
+      </div>
+      <div class="row"><span class="muted">☑ Keep open for the next task</span><span style="flex:1"></span><span class="btn">Cancel</span><span class="btn">Add</span></div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>One box: the title on top in a larger font, a line, then the description (notes) in a smaller one. Enter adds; Tab or Shift+Enter moves to the description, as #3's Enter-to-notes did.</li>
+    <li>Existing tasks matching the title are listed under the chips, open ones first. Choosing one opens it instead of creating a copy.</li>
+    <li>Opened empty, only the box and the buttons show; chips and matches appear once you type.</li>
+  </ul>
+  </div>
+</div>
+
+<div class="mockup" style="flex:1">
+  <div class="mockup-header">Adding a prerequisite from task detail</div>
+  <div class="mockup-body">
+  <div class="wf" style="border:0;background:transparent">
+    <div class="bar" style="border-radius:6px">Add prerequisite to <b>Paint fence</b></div>
+    <div class="main" style="padding:10px 0 0">
+      <div class="box">
+        <div class="t">Buy primer <span class="tag">#Home</span></div>
+        <div class="d"><span class="ph">Description</span></div>
+      </div>
+      <div class="row" style="flex-wrap:wrap;gap:6px"><span class="chip">Home</span><span class="chip">Before: Paint fence ✕</span><span class="chip">⋯</span></div>
+      <div class="matches">
+        <div class="hd">Link an existing task · 2</div>
+        <div class="m"><span class="cb sm"></span><span style="flex:1">Buy primer for the shed</span><span class="btn">Link</span></div>
+        <div class="m"><span class="cb sm"></span><span style="flex:1">Buy primer and brushes</span><span class="btn">Link</span></div>
+      </div>
+      <div class="row"><span class="muted">☑ Keep open</span><span style="flex:1"></span><span class="btn">Cancel</span><span class="btn">Add as new</span></div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>Here a match is linked as the prerequisite rather than opened, like #3's search dialog, but in the same create dialog.</li>
+  </ul>
+  </div>
+</div>
+</div>
