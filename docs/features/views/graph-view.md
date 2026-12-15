@@ -22,7 +22,13 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 - Node size reflects how many incomplete tasks it blocks in total, counting tasks outside the filter too, so a bottleneck looks the same under any preset.
 - Completed, next-up and blocked tasks look different.
 - Clicking a node opens the task.
-- Dragging from one node to another makes the first a prerequisite of the second. The same rules apply as anywhere else, and rejections are explained (see [Link tasks](../dependencies/link-tasks.md)).
+- Dragging the background, or a plain drag anywhere, pans the view. Dragging a node is a separate, deliberate gesture: on phones a long press starts it; on desktop, see the open question.
+- A drag mode in the header decides what dragging a node does. More modes may be added later.
+  - **Move**: moves the node (Clusters only, since Steps places every node itself).
+  - **Add postrequisite**: dropping it on another task makes that task a postrequisite of the dragged one.
+  - **Add prerequisite**: dropping it on another task makes that task a prerequisite of the dragged one.
+- Links made by dragging follow the same rules as anywhere else, and rejections are explained (see [Link tasks](../dependencies/link-tasks.md)).
+- Non-dragging alternative (see [Accessibility](../../design-decisions/accessibility-wcag-aa.md)): linking is also available from the task's prerequisites and postrequisites, and from the node's own menu.
 - Redundant links are hidden by default. A toggle shows them, marked as redundant.
 
 ## Scenarios
@@ -56,16 +62,34 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 - When "A" is completed
 - Then "B" is in column 1
 
-### Link by dragging
+### Link by dragging, adding a postrequisite
 
-- Given "Buy paint" and "Paint fence" are shown and not linked
-- When the user drags from "Buy paint" to "Paint fence"
+- Given "Buy paint" and "Paint fence" are shown and not linked, and the drag mode is "Add postrequisite"
+- When the user drags "Buy paint" onto "Paint fence"
 - Then "Buy paint" is a prerequisite of "Paint fence"
+
+### Link by dragging, adding a prerequisite
+
+- Given "Buy paint" and "Paint fence" are shown and not linked, and the drag mode is "Add prerequisite"
+- When the user drags "Paint fence" onto "Buy paint"
+- Then "Buy paint" is a prerequisite of "Paint fence"
+
+### Move a node by dragging
+
+- Given the Clusters layout and the drag mode is "Move"
+- When the user drags "Buy paint" to an empty spot
+- Then "Buy paint" stays where it was dropped, and no link is made
+
+### A plain drag pans
+
+- Given any drag mode
+- When the user drags across the graph without starting a node drag (a quick drag on a phone)
+- Then the view pans, and no node moves or links
 
 ### Dragging follows the link rules
 
-- Given "A" before "B"
-- When the user drags from "B" to "A"
+- Given "A" before "B", and the drag mode is "Add postrequisite"
+- When the user drags "B" onto "A"
 - Then no link is made, and the user is told it would create a cycle
 
 ### Show redundant links
@@ -76,4 +100,6 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 
 ## Open questions
 
-- **What dragging from a node does** in the Clusters layout, where dragging could mean moving the node or linking it. Options: drag moves and long-press then drag links; drag links and nodes can't be moved; a Link mode toggle in the header; or drag from a handle on the node's edge to link.
+- **How a node drag starts on desktop**, since a plain click and drag pans. Options: a handle that appears on a node on hover and on keyboard focus; holding a modifier key while dragging; both.
+- **Whether moved nodes stay put** in Clusters (pinned until reset, as in many graph tools) or drift again as the picture resettles.
+- **Which drag mode is chosen by default**, and whether it is remembered per preset or per device.
