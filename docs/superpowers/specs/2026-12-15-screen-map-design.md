@@ -134,6 +134,14 @@ Wireframe: [Account / This device switch](wireframes/2026-12-15-settings-device-
   - **Server:** which server you're on, and a link to billing on its website.
   - **Administration** (admins only): accounts, sign-up and invites, billing and trials, limits and push, admin log ([Admin](../../features/account/admin.md)).
 
+## Empty states
+
+Every page says when it's empty, so empty never looks broken. Wireframe: [empty states](wireframes/2026-12-15-empty-states.html). Three kinds:
+
+- **Nothing there:** says what belongs here and offers the next step (e.g. "Your Inbox is empty. New tasks land here until you sort them into lists", with + Add task; Trash: "Nothing in the Trash. Deleted items stay here for 30 days").
+- **Filters hide everything:** says how many tasks are hidden, with Reset filters.
+- **Nothing for this page to draw:** a dismissible hint over the page while its tasks are there but it has nothing to show, e.g. on Graph and Tree when no tasks are linked ("Drag from a task's handle onto another", or long-press on phones), and on Calendar when nothing is scheduled in the range shown. It goes once there's something to show, or when dismissed (remembered per device).
+
 ## Moving between screens
 
 | From | To | How |
@@ -151,5 +159,5 @@ Wireframe: [Account / This device switch](wireframes/2026-12-15-settings-device-
 ## Left to the builder
 
 - Exact breakpoints, spacing and Quasar components, within the constraints above.
-- Empty states for each page, following the Trash's ("Nothing in the Trash. Deleted items stay here for 30 days.").
+- The wording of each page's empty states, within the three kinds above.
 - How the slice's existing screens (login, sign-up, couldn't sync, couldn't start, devices, invitations) are restyled into this shell.

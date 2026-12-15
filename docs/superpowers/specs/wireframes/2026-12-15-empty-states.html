@@ -1,0 +1,99 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc}
+  .wf .sp{flex:1}
+  .wf .cols{display:flex;min-height:360px}
+  .wf .nav{width:150px;background:#202024;border-right:1px solid #3a3a3e;padding:10px;font-size:12px;color:#aeaeb2;display:flex;flex-direction:column;gap:4px}
+  .wf .cats{width:170px;border-right:1px solid #3a3a3e;padding:10px 6px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+  .wf .cats div{padding:4px 8px;border-radius:4px}
+  .wf .cats .on{background:#2f3a55;color:#fff;font-weight:600}
+  .wf .cats .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:8px;background:none}
+  .wf .main{flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .wf h3{margin:0 0 4px;font-size:18px}
+  .wf h4{margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .set{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #2e2e32}
+  .wf .set .k{flex:1}
+  .wf .set .k small{display:block;color:#8e8e93;font-size:11px}
+  .wf .val{border:1px solid #55555a;border-radius:4px;padding:1px 8px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .seg span{border:1px solid #55555a;padding:1px 8px;font-size:12px}
+  .wf .seg span.on{background:#3a4a70}
+  .wf .sw{width:28px;height:15px;border-radius:8px;background:#3a6df0;display:inline-block}
+  .wf .sw.off{background:#55555a}
+  .wf .dots{color:#8e8e93;width:14px;text-align:center}
+  .wf .dev{font-size:11px;border-radius:4px;padding:0 6px;background:#3d2f55;color:#d5c2ff;white-space:nowrap}
+  .wf .menu{position:absolute;right:6px;top:26px;background:#2c2c30;border:1px solid #5a5a60;border-radius:6px;font-size:12px;padding:4px 0;width:170px;box-shadow:0 4px 12px #0008;z-index:2}
+  .wf .menu div{padding:4px 10px}
+  .wf .link{color:#7aa2ff;font-size:12px}
+  .wf table{border-collapse:collapse;font-size:12px;width:100%}
+  .wf td,.wf th{border-bottom:1px solid #2e2e32;padding:4px 6px;text-align:left}
+  .wf th{color:#8e8e93;font-weight:500}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e;margin-bottom:6px}
+  .wf .tabs span{padding:5px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .phone{width:270px;flex:none}
+  .phone .wf{border-radius:22px}
+  .phone .list div{padding:9px 14px;border-bottom:1px solid #2e2e32;display:flex;justify-content:space-between}
+  .phone .list .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;padding:12px 14px 4px;border:none}
+  .phone .tabbar{display:flex;justify-content:space-around;padding:8px 4px;border-top:1px solid #3a3a3e;font-size:11px;color:#aeaeb2;background:#202024}
+  .row2{display:flex;gap:18px;align-items:flex-start;margin:10px 0 26px}
+  .row2 > .wf{flex:1;min-width:0}
+  .cap{font-size:13px;color:#c8c8cc;margin:4px 0}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+
+  .canvas{position:relative;height:300px;background:#18181a;background-image:radial-gradient(#2c2c30 1px,transparent 1px);background-size:16px 16px}
+  .nd{position:absolute;border:1px solid #8e8e93;border-radius:6px;padding:3px 9px;font-size:12px;background:#232326;white-space:nowrap}
+  .nd.next{border-color:#4caf50}
+  .hint{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#1d2333;border:1px solid #34406a;border-radius:8px;padding:8px 12px;font-size:12px;color:#c8d4ff;width:78%;text-align:center}
+  .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100%;color:#aeaeb2;text-align:center;font-size:13px;padding:0 20px}
+  .empty .ic{font-size:34px;opacity:.6}
+  .empty b{color:#ececef;font-size:15px}
+  .pbtn{background:#3a6df0;border-radius:5px;padding:3px 12px;color:#fff;font-size:12px}
+  .gbtn{border:1px solid #66666b;border-radius:5px;padding:3px 12px;font-size:12px}
+  .hdr{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px}
+  .hdr .seg span{border:1px solid #55555a;padding:1px 7px;font-size:11px}
+  .hdr .seg .on{background:#3a4a70}
+</style>
+<h2>Empty states on the Graph page</h2>
+<p class="subtitle">The graph shows every task in the preset, linked or not. So "empty" comes in three kinds, each with its own message.</p>
+
+<h3>1. Tasks, but none linked yet (what my example meant)</h3>
+<div class="row2">
+  <div class="wf" style="flex:1">
+    <div class="hdr"><b>Inbox</b><span class="sp" style="flex:1"></span><span class="seg"><span>List</span><span>Calendar</span><span>Tree</span><span class="on">Graph</span></span><span class="seg"><span class="on">Clusters</span><span>Steps</span></span><span>Drag: Add postrequisite ▾</span></div>
+    <div class="canvas">
+      <div class="nd next" style="left:12%;top:18%">Buy paint</div>
+      <div class="nd next" style="left:55%;top:12%">Paint fence</div>
+      <div class="nd next" style="left:30%;top:42%">Call plumber</div>
+      <div class="nd next" style="left:70%;top:40%">Book dentist</div>
+      <div class="nd next" style="left:8%;top:62%">Send invoice</div>
+      <div class="hint">These tasks aren't linked yet, so they float on their own.<br><b>Drag from a task's handle onto another</b> to say which comes first, or use Prerequisites in a task's detail. <span style="color:#7aa2ff">Dismiss</span></div>
+    </div>
+  </div>
+  <div class="phone"><div class="wf">
+    <div class="bar"><b>Inbox</b><span class="sp"></span>Graph ▾ ⋯</div>
+    <div class="canvas" style="height:300px">
+      <div class="nd next" style="left:10%;top:10%">Buy paint</div>
+      <div class="nd next" style="left:50%;top:22%">Paint fence</div>
+      <div class="nd next" style="left:18%;top:36%">Call plumber</div>
+      <div class="nd next" style="left:48%;top:48%">Book dentist</div>
+      <div class="hint" style="width:84%">Nothing linked yet. <b>Long-press a task and drag it onto another</b> to link them. <span style="color:#7aa2ff">Dismiss</span></div>
+    </div>
+    <div class="tabbar"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><b>Browse</b></div>
+  </div></div>
+</div>
+<p class="cap">A hint over the canvas, not a blank page: the tasks are there, they just have no arrows. It goes away once there's a link, or when dismissed (remembered per device).</p>
+
+<h3>2. No tasks in the preset · 3. Filters hide everything</h3>
+<div class="row2">
+  <div class="wf" style="flex:1">
+    <div class="hdr"><b>Inbox</b><span class="sp" style="flex:1"></span><span>Graph</span></div>
+    <div class="canvas" style="height:200px"><div class="empty"><span class="ic">📥</span><b>Your Inbox is empty</b>New tasks land here until you sort them into lists.<span class="pbtn">+ Add task</span></div></div>
+  </div>
+  <div class="wf" style="flex:1">
+    <div class="hdr"><b>@Phone</b><span class="sp" style="flex:1"></span><span>Graph</span></div>
+    <div style="padding:6px 12px;font-size:12px;border-bottom:1px solid #333">List: Home ✕ · Deadline ✕ · <span style="color:#7aa2ff">Changed · Reset</span></div>
+    <div class="canvas" style="height:174px"><div class="empty"><span class="ic">🔍</span><b>No tasks match these filters</b>3 tasks in @Phone are hidden by them.<span class="gbtn">Reset filters</span></div></div>
+  </div>
+</div>
+<p class="cap">The same three kinds apply on every page: nothing there at all (says what belongs here, offers Add task), filters hiding everything (says how many are hidden, offers Reset), and a page-specific hint where the page has nothing to draw (no links on Graph and Tree, nothing scheduled in Calendar's range).</p>
