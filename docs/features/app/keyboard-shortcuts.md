@@ -10,7 +10,7 @@ Single-key shortcuts for common actions, and a command palette that finds and ru
 
 ## Design intent
 
-From #3: `q` to create a task and `/` to search. #1 to #3 had no command palette. The palette (Ctrl+K, or Cmd+K on macOS) gives one place to find every action without learning its shortcut, and teaches the shortcuts by showing them next to each command. It acts on what the user is looking at: "Add task" while viewing a list adds to that list. It serves keyboard users on the web and desktop; on phones it's reachable from the app's menu but isn't the main way in.
+From #3: `q` to create a task and `/` to search. #1 to #3 had no command palette. The palette (Ctrl+K, or Cmd+K on macOS) gives one place to find every action without learning its shortcut, and teaches the shortcuts by showing them next to each command. It acts on what the user is looking at: "Add task" while viewing a list adds to that list. Search and the palette are one box, as in Todoist's "Search and commands": `/` and Ctrl+K open the same thing, so there is one place to look and one screen to design for phones and desktop. (#3 had a task search dialog on `/` and no palette.) On phones the box is the search button, and commands appear when what's typed matches one.
 
 ## Rules
 
@@ -19,8 +19,8 @@ From #3: `q` to create a task and `/` to search. #1 to #3 had no command palette
 - The user can change any shortcut. Shortcuts are stored on the account with other settings, and can be reset to the defaults (see [Personalization](personalization.md)).
 - There is a shortcut to undo the most recent change to a task (see [Undo](../tasks/undo.md)).
 - The full list of default shortcuts is decided during UI design.
-- Ctrl+K (Cmd+K on macOS) opens the command palette from anywhere, including while typing in a text field.
-- The palette lists commands (actions and pages) and matching tasks and lists, best match first. Matching tolerates typos, as search does (see [Search tasks](../tasks/search-tasks.md)).
+- Ctrl+K (Cmd+K on macOS) opens the command palette from anywhere, including while typing in a text field. `/` opens the same palette when no text field is focused.
+- The palette is also search (see [Search tasks](../tasks/search-tasks.md)). It lists matching tasks and lists first, then commands (actions and pages), best match first within each. Matching tolerates typos, as search does (see [Search tasks](../tasks/search-tasks.md)).
 - Opened empty, the palette shows recently used commands and recently opened tasks.
 - Each command shows its shortcut, if it has one.
 - Commands act on the current context: the open list, or the selected task.

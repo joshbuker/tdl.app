@@ -10,7 +10,7 @@ The user searches tasks by title, opens a result, or creates a new task from the
 
 ## Design intent
 
-Search was in every attempt and doubles as duplicate detection on create. #3 used fuzzy matching with an adaptive delay to stay responsive. #1 had to turn live search off because it was too slow on mobile.
+Search was in every attempt and doubles as duplicate detection on create. #3 used fuzzy matching with an adaptive delay to stay responsive. #1 had to turn live search off because it was too slow on mobile. Search and the command palette are one box (see [Keyboard shortcuts](../app/keyboard-shortcuts.md)).
 
 ## Rules
 
