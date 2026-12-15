@@ -1,0 +1,125 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .gl-row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;margin:8px 0 6px}
+  .dk{width:780px;max-width:100%;border:1px solid #55555a;border-radius:10px;overflow:hidden;background:#1c1c1e;color:#ececef;font:13px/1.4 system-ui,sans-serif}
+  .ph{width:300px;border:1px solid #55555a;border-radius:22px;overflow:hidden;background:#1c1c1e;color:#ececef;font:13px/1.4 system-ui,sans-serif;position:relative}
+  .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:12px;color:#c8c8cc;flex-wrap:wrap}
+  .bar .sp{flex:1}
+  .bar b{color:#ececef;font-size:14px}
+  .btn{border:1px solid #66666b;border-radius:4px;padding:1px 7px;background:#26262a;font-size:11px;white-space:nowrap}
+  .btn.on{background:#3a4a6e;border-color:#6d86c4;color:#e5ecff}
+  .seg{display:inline-flex}
+  .seg .btn{border-radius:0}.seg .btn:first-child{border-radius:4px 0 0 4px}.seg .btn:last-child{border-radius:0 4px 4px 0}
+  .tabs{display:flex;justify-content:space-around;border-top:1px solid #3a3a3e;background:#202024;padding:8px 0 12px;font-size:10px;color:#aeaeb2}
+  .tabs .on{color:#ececef;font-weight:600}
+  .fab{position:absolute;right:14px;bottom:58px;width:42px;height:42px;border-radius:50%;background:#0a84ff;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+  .scrollhint{position:absolute;right:0;top:44px;bottom:48px;width:28px;background:linear-gradient(90deg,transparent,#1c1c1e);pointer-events:none}
+  .legend{display:flex;gap:14px;font-size:12px;color:#c8c8cc;align-items:center;margin:4px 0 14px;flex-wrap:wrap}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin-right:4px}
+  .gl-notes{font-size:13px;color:#c8c8cc;margin:4px 0 26px;max-width:1110px}
+  .gl-notes li{margin:2px 0}
+  svg text{font-family:system-ui,sans-serif}
+</style>
+
+<h2>Graph: free-floating vs layered</h2>
+<p class="subtitle">The same 14 tasks drawn both ways, on desktop and on a phone. Preset: All Tasks, so nothing is dimmed. Completed tasks and the redundant link "Pick date → Send invites" are hidden.</p>
+
+<div class="legend">
+  <span><span class="dot" style="background:#2f6f4f;border:2px solid #5fcf8f"></span>Next up</span>
+  <span><span class="dot" style="background:#2c2c30;border:2px solid #8e8e93"></span>Blocked</span>
+  <span>Bigger circle = blocks more incomplete tasks in total</span>
+  <span>Arrows point from prerequisite to postrequisite</span>
+</div>
+
+<h3>A. Free-floating (force-directed, as in #3)</h3>
+<div class="gl-row">
+  <div class="dk">
+    <div class="bar"><span>☰</span><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="btn">+ Filter</span><span class="sp"></span><span class="btn">☐ Redundant links</span><span class="btn">☐ Completed</span><span class="btn">−</span><span class="btn">+</span><span class="btn">Fit</span></div>
+    <svg id="aD" width="780" height="430"></svg>
+  </div>
+  <div class="ph">
+    <div class="bar"><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+    <svg id="aP" width="300" height="470"></svg>
+    <div class="fab">+</div>
+    <div class="tabs"><span class="on">Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+  </div>
+</div>
+<ul class="gl-notes">
+  <li>Related tasks cluster together (the house sale and the party), and isolated tasks like "Renew passport" drift to the edge. Bottlenecks ("Buy paint", "Sand fence", "Paint fence") show by size, but the <em>order</em> of steps has to be traced arrow by arrow.</li>
+  <li>The picture settles differently after each change, so tasks move around. Nodes can be dragged to tidy them, which competes with dragging to link (an open question).</li>
+  <li>On the phone, the simulation fills the tall screen; pinch to zoom and drag to pan.</li>
+</ul>
+
+<h3>B. Layered (left to right)</h3>
+<div class="gl-row">
+  <div class="dk">
+    <div class="bar"><span>☰</span><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="btn">+ Filter</span><span class="sp"></span><span class="seg"><span class="btn">Free</span><span class="btn on">Layered</span></span><span class="btn">☐ Redundant links</span><span class="btn">☐ Completed</span><span class="btn">−</span><span class="btn">+</span><span class="btn">Fit</span></div>
+    <svg id="bD" width="780" height="430"></svg>
+  </div>
+  <div class="ph">
+    <div class="bar"><b>Graph ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+    <svg id="bP" width="300" height="470"></svg>
+    <div class="scrollhint"></div>
+    <div class="fab">+</div>
+    <div class="tabs"><span class="on">Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+  </div>
+</div>
+<ul class="gl-notes">
+  <li>Column 1 is everything you can do now; each step right is one step further from being startable. "List house" is three steps away; "Get quote from agent" jumps straight to it with a long arrow.</li>
+  <li>Branches and merges stack vertically: "Paint fence" waits on two tasks, "Take photos" on three, and "Book venue" unlocks two.</li>
+  <li>Layout is stable (same graph, same picture), so nodes don't need dragging, and dragging from a node always means linking. Separate projects don't separate visually; they sit in the same columns.</li>
+  <li>On the phone, the columns scroll sideways; the faded right edge shows there's more.</li>
+</ul>
+
+<script>
+(function(){
+  // name, total incomplete tasks it blocks, next up?
+  const T = {
+    buy:["Buy paint",4,1], sand:["Sand fence",4,1], gut:["Clean gutters",2,1], gate:["Fix gate",2,1],
+    quote:["Get quote from agent",1,1], date:["Pick date",3,1], pass:["Renew passport",0,1],
+    paint:["Paint fence",3,0], venue:["Book venue",2,0],
+    invite:["Invite neighbours",0,0], photos:["Take photos for listing",1,0], send:["Send invites",0,0], cake:["Order cake",0,0],
+    list:["List house",0,0]
+  };
+  const E = [["buy","paint"],["sand","paint"],["paint","invite"],["paint","photos"],["gut","photos"],["gate","photos"],["photos","list"],["quote","list"],["date","venue"],["venue","send"],["venue","cake"]];
+  const r = (k,s)=> (6+5*Math.sqrt(T[k][1]))*(s||1);
+
+  const free = {buy:[150,110],sand:[140,250],paint:[255,185],invite:[225,330],photos:[380,170],gut:[355,60],gate:[460,275],list:[490,110],quote:[600,55],date:[620,240],venue:[685,305],send:[595,350],cake:[705,385],pass:[70,385]};
+  const freeP = {buy:[70,70],sand:[170,55],paint:[120,135],invite:[45,205],gut:[240,125],gate:[240,220],photos:[150,230],list:[105,310],quote:[40,375],date:[250,295],venue:[195,350],send:[130,415],cake:[205,430],pass:[250,40]};
+
+  const cols = [["buy","sand","gut","gate","quote","date","pass"],["paint","venue"],["invite","photos","send","cake"],["list"]];
+  const ys = {buy:40,sand:95,gut:150,gate:205,quote:260,date:315,pass:375, paint:68,venue:315, invite:40,photos:160,send:290,cake:350, list:190};
+  const lay = {}; cols.forEach((c,i)=>c.forEach(k=>lay[k]=[80+i*200, ys[k]+5]));
+  const layP = {}; cols.forEach((c,i)=>c.forEach(k=>layP[k]=[40+i*135, 30+ys[k]*1.07]));
+
+  const NS="http://www.w3.org/2000/svg";
+  function el(svg,tag,a,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt)e.textContent=txt;svg.appendChild(e);return e;}
+
+  function draw(id,pos,opt){
+    const svg=document.getElementById(id), s=opt.s||1, fs=opt.fs||12;
+    const defs=el(svg,"defs",{}); const m=el(defs,"marker",{id:id+"m",viewBox:"0 0 10 10",refX:"9",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto-start-reverse"});
+    el(m,"path",{d:"M0,0 L10,5 L0,10 z",fill:"#9a9aa0"});
+    for(const [a,b] of E){
+      const [x1,y1]=pos[a],[x2,y2]=pos[b], ra=r(a,s), rb=r(b,s);
+      if(opt.curve){
+        const sx=x1+ra, ex=x2-rb-2, dx=(ex-sx)/2;
+        el(svg,"path",{d:`M${sx},${y1} C${sx+dx},${y1} ${ex-dx},${y2} ${ex},${y2}`,fill:"none",stroke:"#77777d","stroke-width":1.4,"marker-end":`url(#${id}m)`});
+      } else {
+        const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy),ux=dx/d,uy=dy/d;
+        el(svg,"line",{x1:x1+ux*ra,y1:y1+uy*ra,x2:x2-ux*(rb+2),y2:y2-uy*(rb+2),stroke:"#77777d","stroke-width":1.4,"marker-end":`url(#${id}m)`});
+      }
+    }
+    for(const k in pos){
+      const [x,y]=pos[k], rr=r(k,s), nu=T[k][2];
+      el(svg,"circle",{cx:x,cy:y,r:rr,fill:nu?"#2f6f4f":"#2c2c30",stroke:nu?"#5fcf8f":"#8e8e93","stroke-width":2});
+      let label=T[k][0]; if(opt.max && label.length>opt.max) label=label.slice(0,opt.max-1)+"…";
+      el(svg,"text",{x:x,y:y+rr+fs+1,"text-anchor":"middle",fill:"#dcdce0","font-size":fs},label);
+    }
+  }
+  draw("aD",free,{});
+  draw("aP",freeP,{s:0.8,fs:10,max:16});
+  draw("bD",lay,{curve:1});
+  draw("bP",layP,{curve:1,s:0.8,fs:10,max:15});
+})();
+</script>
