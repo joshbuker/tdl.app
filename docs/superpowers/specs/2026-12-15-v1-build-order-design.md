@@ -1,6 +1,6 @@
 # v1 build order
 
-Date: 2026-12-15.
+Date: 2026-12-15. Approved by the user on 2026-12-15.
 
 ## Intent
 
