@@ -1,0 +1,116 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc}
+  .wf .sp{flex:1}
+  .wf .cols{display:flex;min-height:360px}
+  .wf .nav{width:150px;background:#202024;border-right:1px solid #3a3a3e;padding:10px;font-size:12px;color:#aeaeb2;display:flex;flex-direction:column;gap:4px}
+  .wf .cats{width:170px;border-right:1px solid #3a3a3e;padding:10px 6px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+  .wf .cats div{padding:4px 8px;border-radius:4px}
+  .wf .cats .on{background:#2f3a55;color:#fff;font-weight:600}
+  .wf .cats .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:8px;background:none}
+  .wf .main{flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .wf h3{margin:0 0 4px;font-size:18px}
+  .wf h4{margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .set{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #2e2e32}
+  .wf .set .k{flex:1}
+  .wf .set .k small{display:block;color:#8e8e93;font-size:11px}
+  .wf .val{border:1px solid #55555a;border-radius:4px;padding:1px 8px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .seg span{border:1px solid #55555a;padding:1px 8px;font-size:12px}
+  .wf .seg span.on{background:#3a4a70}
+  .wf .sw{width:28px;height:15px;border-radius:8px;background:#3a6df0;display:inline-block}
+  .wf .sw.off{background:#55555a}
+  .wf .dots{color:#8e8e93;width:14px;text-align:center}
+  .wf .dev{font-size:11px;border-radius:4px;padding:0 6px;background:#3d2f55;color:#d5c2ff;white-space:nowrap}
+  .wf .menu{position:absolute;right:6px;top:26px;background:#2c2c30;border:1px solid #5a5a60;border-radius:6px;font-size:12px;padding:4px 0;width:170px;box-shadow:0 4px 12px #0008;z-index:2}
+  .wf .menu div{padding:4px 10px}
+  .wf .link{color:#7aa2ff;font-size:12px}
+  .wf table{border-collapse:collapse;font-size:12px;width:100%}
+  .wf td,.wf th{border-bottom:1px solid #2e2e32;padding:4px 6px;text-align:left}
+  .wf th{color:#8e8e93;font-weight:500}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e;margin-bottom:6px}
+  .wf .tabs span{padding:5px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .phone{width:270px;flex:none}
+  .phone .wf{border-radius:22px}
+  .phone .list div{padding:9px 14px;border-bottom:1px solid #2e2e32;display:flex;justify-content:space-between}
+  .phone .list .hd{color:#8e8e93;font-size:11px;text-transform:uppercase;padding:12px 14px 4px;border:none}
+  .phone .tabbar{display:flex;justify-content:space-around;padding:8px 4px;border-top:1px solid #3a3a3e;font-size:11px;color:#aeaeb2;background:#202024}
+  .row2{display:flex;gap:18px;align-items:flex-start;margin:10px 0 26px}
+  .row2 > .wf{flex:1;min-width:0}
+  .cap{font-size:13px;color:#c8c8cc;margin:4px 0}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+
+  .tr{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid #2e2e32;font-size:13px}
+  .tr .t{flex:1;min-width:0}
+  .tr small{display:block;color:#8e8e93;font-size:11px}
+  .tr .sq{width:14px;height:14px;border:2px solid #8e8e93;border-radius:3px;flex:none}
+  .tr .sq.on{background:#3a6df0;border-color:#3a6df0}
+  .tr.sel{background:#1f2a44}
+  .grp{color:#8e8e93;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:8px}
+  .rb{border:1px solid #66666b;border-radius:4px;padding:1px 8px;font-size:12px;white-space:nowrap}
+  .danger{color:#ff8a80;border-color:#7a3b38}
+  .days{font-size:11px;color:#c8c8cc;white-space:nowrap}
+  .days.low{color:#f3c97a}
+  .selbar{display:flex;gap:8px;align-items:center;background:#2f3a55;padding:6px 10px;border-radius:6px;font-size:12px}
+  .ban{background:#3a2e14;border:1px solid #6b5320;color:#f3c97a;border-radius:6px;padding:7px 10px;font-size:13px;display:flex;gap:8px;align-items:center}
+</style>
+<h2>Trash</h2>
+<p class="subtitle">Newest first, grouped by when trashed. A trashed list is one row you can expand. Select several for bulk actions.</p>
+
+<div class="row2">
+  <div class="wf"><div class="cols">
+    <div class="nav">Today<br>Inbox<br>…<br>Lists<br>Tags<br><br><b style="color:#fff">Trash</b><br>Settings</div>
+    <div class="main">
+      <div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1">Trash</h3><span class="rb danger">Empty Trash</span></div>
+      <p style="margin:0;font-size:11px;color:#8e8e93">Items are deleted for good after 30 days. Empty Trash removes only what you trashed (3 items).</p>
+      <div class="selbar"><b>2 selected</b><span style="flex:1"></span><span class="rb">Restore</span><span class="rb danger">Delete permanently</span><span>✕</span></div>
+      <div class="grp">Today</div>
+      <div class="tr sel"><span class="sq on"></span><div class="t">Buy milk <small>Inbox · trashed by you</small></div><span class="days">30 days left</span><span class="rb">Restore</span><span>⋮</span></div>
+      <div class="tr sel"><span class="sq on"></span><div class="t">Call plumber <small>House · trashed by bob</small></div><span class="days">30 days left</span><span class="rb">Restore</span><span>⋮</span></div>
+      <div class="grp">This week</div>
+      <div class="tr"><span class="sq"></span><div class="t">▾ <b>Groceries</b> <span style="font-size:11px;border:1px solid #555;border-radius:4px;padding:0 4px">list · 12 tasks</span> <small>trashed by you</small></div><span class="days">26 days left</span><span class="rb">Restore list</span><span>⋮</span></div>
+      <div class="tr" style="padding-left:34px"><div class="t">Eggs <small>Restoring this restores "Groceries" too</small></div><span class="rb">Restore</span></div>
+      <div class="tr" style="padding-left:34px"><div class="t">Bread</div><span class="rb">Restore</span></div>
+      <div class="tr" style="padding-left:34px;color:#8e8e93">… 10 more</div>
+      <div class="grp">Earlier</div>
+      <div class="tr"><span class="sq"></span><div class="t">Paint fence <small>House · trashed by alice</small></div><span class="days low">3 days left</span><span class="rb">Restore</span><span>⋮</span></div>
+      <div class="tr" style="color:#8e8e93"><span class="sq" style="opacity:.4"></span><div class="t">Old roof quote <small>House · trashed by alice · you can view, not restore</small></div><span class="days">12 days left</span></div>
+    </div>
+  </div></div>
+
+  <div class="phone"><div class="wf">
+    <div class="bar"><b>Trash</b><span class="sp"></span><span>⋮</span></div>
+    <div class="main" style="padding:6px 10px;gap:0">
+      <div class="grp">Today</div>
+      <div class="tr"><div class="t">Buy milk <small>Inbox · you · 30 d left</small></div><span class="rb">Restore</span></div>
+      <div class="tr"><div class="t">Call plumber <small>House · bob · 30 d left</small></div><span class="rb">Restore</span></div>
+      <div class="grp">This week</div>
+      <div class="tr"><div class="t">▸ <b>Groceries</b> · list, 12 <small>you · 26 d left</small></div><span class="rb">Restore</span></div>
+      <div class="grp">Earlier</div>
+      <div class="tr"><div class="t">Paint fence <small>House · alice · <span style="color:#f3c97a">3 d left</span></small></div><span class="rb">Restore</span></div>
+      <p style="font-size:11px;color:#8e8e93">⋮ holds Empty Trash. Long-press a row to start selecting.</p>
+    </div>
+    <div class="tabbar"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><b>Browse</b></div>
+  </div></div>
+
+  <div class="phone"><div class="wf">
+    <div class="bar">✕ <b>Paint fence</b></div>
+    <div class="main" style="padding:10px 12px">
+      <div class="ban">🗑 In the Trash · 3 days left<span style="flex:1"></span><span class="rb" style="color:#ececef">Restore</span></div>
+      <div style="font-size:18px;font-weight:600;color:#aeaeb2">Paint fence</div>
+      <div style="font-size:12px;color:#8e8e93">House · Sat 21 Dec · #outside</div>
+      <div style="border:1px solid #3a3a3e;border-radius:6px;padding:8px;font-size:13px;color:#aeaeb2">Two coats, the white from the shed.</div>
+      <div class="grp">Prerequisites</div>
+      <div style="font-size:13px;color:#aeaeb2">○ Buy paint</div>
+      <p style="font-size:11px;color:#8e8e93">Read-only: no editing, checkbox or comment box until restored.</p>
+    </div>
+  </div></div>
+</div>
+<ul class="notes">
+  <li><b>Row ⋮:</b> Open, Delete permanently (asks first).</li>
+  <li><b>Items you can see but not restore</b> (you're a viewer) are shown dimmed, without Restore or a checkbox. My proposal; the spec already says only people who could delete an item can restore it.</li>
+  <li><b>Days left</b> turns amber in the last week.</li>
+  <li><b>Empty Trash</b> confirms with how many items it will remove, and says that items others trashed stay.</li>
+  <li><b>An empty Trash</b> says "Nothing in the Trash. Deleted items stay here for 30 days."</li>
+</ul>
