@@ -5,3 +5,7 @@
 # (see docs/design-decisions/dependency-safety.md and the root pnpm-workspace.yaml).
 storeDir: ../../../.pnpm-store
 minimumReleaseAge: 10080
+# Urgent security fix: 8.7.1 moves to tar 8 (GHSA advisories against tar 7). Remove once
+# @capacitor/cli 8.7.1 is 7 days old (after 2026-12-18).
+minimumReleaseAgeExclude:
+  - '@capacitor/cli@8.7.1'

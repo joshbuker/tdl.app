@@ -42,6 +42,10 @@ The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: al
    - **Desktop origin:** the window loads the app from a private `tdl://app` scheme, so it has a real origin instead of `null`.
    - **Session tokens:** OS-protected storage: the Android Keystore through `@aparajita/capacitor-secure-storage` (MIT, about 559,000 downloads a week, AES-GCM with a Keystore key; chosen over `capacitor-secure-storage-plugin`, which is as popular but encrypts with RSA and PKCS#1 v1.5 padding and is still 0.x), and Electron's `safeStorage` on desktop.
 
+### Release-age exceptions to remove
+
+- **`@capacitor/cli@8.7.1`** is let through the 7-day release-age gate in `apps/client/src-capacitor/pnpm-workspace.yaml` (added 2026-12-15): it's the first Capacitor 8 CLI on tar 8, which fixes high-severity tar advisories. Remove the `minimumReleaseAgeExclude` entry after 2026-12-18.
+
 ### Screen map and core flows: in progress
 
 Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document mapping every screen and how you move between them, walking capture, organise, plan, do and review, with each screen's actions and controls, before more features are built. Agreed so far:
