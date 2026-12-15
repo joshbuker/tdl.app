@@ -26,5 +26,5 @@ A spec that adds a confirmation says what makes the action irreversible.
 
 - Other people and the user's other devices see a change only after the Undo notice's duration.
 - Undo needs no history and no concurrent-edit detection; it works the same offline.
-- What happens to held changes when the app closes, while typing, and when actions follow each other quickly is open in [Undo](../features/tasks/undo.md).
+- Only one change is held at a time; a new action applies it. Typing isn't held and has no Undo notice. A held change survives the app closing and is applied on next open, with a warning on closing where the platform allows. Details in [Undo](../features/tasks/undo.md).
 - Settings don't offer Undo.

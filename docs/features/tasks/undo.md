@@ -1,6 +1,6 @@
 # Undo
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Undo over confirmation](../../design-decisions/undo-over-confirmation.md), [Complete a task](complete-task.md), [Delete a task](delete-task.md), [Edit a task](edit-task.md), [Task history](task-history.md), [Personalization](../app/personalization.md)
 
@@ -23,6 +23,9 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 - Choosing Undo cancels everything that one action did, and nothing else. For example, completing a task together with its prerequisites is one action (see [Complete a task](complete-task.md)). The device shows things as they were, and nothing is synced or recorded in history.
 - Other people and the user's other devices see a change only once it's applied.
 - Holding and undoing work offline: an applied change waits in the outbox as usual.
+- Only one change is held at a time: a new action applies the held one at once, and its notice replaces the old one.
+- Typing in a title or notes shows no Undo notice and isn't held: text saves as it's typed, the text box's own undo (Ctrl+Z) works while editing, and history covers it afterwards.
+- Closing the app while a change is held warns that it hasn't been applied yet, where the platform allows (closing a browser tab or the desktop window). If the app closes anyway, or is closed in a way that can't be warned about (e.g. swiped away on a phone), the held change is kept on the device and applied the next time the app opens.
 - A shortcut undoes the most recent change while its notice is showing (see [Keyboard shortcuts](../app/keyboard-shortcuts.md)).
 
 ## Scenarios
@@ -62,6 +65,31 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 - When "alice" removes "bob" and chooses Undo
 - Then "bob" never loses access to "Home"
 
+### A new action applies the held one
+
+- Given "alice" and "bob" share the list "Home"
+- When "alice" completes "Buy milk", then completes "Buy eggs"
+- Then "bob" sees "Buy milk" complete without waiting for the notice
+- And Undo now cancels only completing "Buy eggs"
+
+### No Undo for typing
+
+- When the user types new notes for "Paint fence"
+- Then no Undo notice is shown
+
+### Held change kept when the app closes
+
+- Given the user completed "Buy milk" and its Undo notice is showing
+- When the app is closed without a warning
+- And the user opens it again
+- Then "Buy milk" is complete, and the change syncs
+
+### Warned when closing with a held change
+
+- Given the user completed "Buy milk" in the web app and its Undo notice is showing
+- When they close the tab
+- Then they are warned that a change hasn't been applied yet
+
 ### No Undo for settings
 
 - When the user changes their theme
@@ -81,15 +109,4 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 
 ## Open questions
 
-Consequences of holding changes, decided 2026-12-15:
-
-- **The app closes, or is killed, while a notice is showing.** Options:
-  - **Apply held changes at once** when the app closes or goes to the background, as email apps still send. Safe only if the platform gives the app time to save; a browser tab or a killed app may not.
-  - **Keep held changes on the device and apply them on next launch.** Nothing is lost, but other people see the change late.
-  - **Drop them,** as if Undo had been chosen. Simple, but loses changes the user meant.
-- **Typing in a title or notes.** Holding every edit delays what collaborators see while someone types, and a notice per keystroke is noise. Options:
-  - **One notice when the field loses focus** (or after a pause in typing), holding the edit until then.
-  - **No Undo notice for typing:** text saves as now, with the text box's own undo (Ctrl+Z) while editing, and history afterwards.
-- **A second action while a notice is showing.** Options:
-  - **The new action applies the earlier one,** so only one change is ever held and one notice shows, as in Todoist.
-  - **Each action is held separately,** with notices stacking. Undo cancels the newest; a held change that a later one depends on (e.g. a new task you then link) is applied first.
+None.

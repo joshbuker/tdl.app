@@ -17,7 +17,7 @@ The task detail view is where most editing happens, so it needs to show the task
 - Changes are saved without a separate Save step.
 - Moving a task to another list needs edit access to both lists, and only the task's owner can move it to a list with a different owner (see [Sharing](../app/sharing.md)).
 - Notes are markdown (CommonMark), shown formatted, with clickable links. They are stored as text, at most 100,000 characters.
-- Every change to a task can be undone (see [Undo](undo.md)).
+- Every change to a task can be undone (see [Undo](undo.md)), except typing in the title or notes, which the text box's own undo covers while editing.
 - Task detail opens as a dialog over the page the user was on, full screen on phones. Closing it returns to that page as it was.
 - Linked tasks are shown under the headings Prerequisites and Postrequisites, and choosing one opens it in place. A Back button returns along the path the user took, one task at a time. It works the same on every platform: it shows only once the user has moved to a linked task, and Close always closes the dialog. The address changes with the open task, so the browser's back button and links work (see [Deep links](../app/deep-links.md)).
 - On phones, task detail fills the screen. The attributes are chips under the title that wrap, showing only those that are set, plus "+ Add" for the rest. Tapping a chip opens its picker in a sheet from the bottom. Empty sections stay as one-line headings with "+ Add", so the order never shifts. The comment box is pinned to the bottom of the screen. The phone's back gesture works like Back, and closes the dialog from the first task.
