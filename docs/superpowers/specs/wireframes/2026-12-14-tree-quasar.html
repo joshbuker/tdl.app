@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tree</title>
+<link rel="stylesheet" href="../../../../apps/client/node_modules/quasar/dist/quasar.prod.css">
+<style>
+  body{background:#141416;color:#ececef;font-family:system-ui,sans-serif;margin:0;padding:24px 32px}
+  h2{margin:0 0 4px;font-size:24px;font-weight:600}
+  h3{margin:22px 0 6px;font-size:17px;font-weight:600}
+  .sub{color:#9a9aa0;font-size:14px;margin:0 0 10px;max-width:1100px}
+  .row-wrap{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+  .ph{width:300px;height:640px;border:1px solid #55555a;border-radius:22px;overflow:hidden;background:#1c1c1e;position:relative;display:flex;flex-direction:column}
+  .dk{width:640px;height:640px;border:1px solid #55555a;border-radius:10px;overflow:hidden;background:#1c1c1e;display:flex;flex-direction:column}
+  .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:12px;color:#c8c8cc}
+  .bar .sp{flex:1}.bar b{color:#ececef;font-size:14px}
+  .btn{border:1px solid #66666b;border-radius:4px;padding:1px 7px;background:#26262a;font-size:11px;white-space:nowrap}
+  .scroll{flex:1;overflow:auto;padding:4px 8px 60px}
+  .scroll .q-tree{display:inline-block;min-width:100%}
+  .q-tree__node-header-content{white-space:nowrap}
+  .card3{background:#1d1d1df6}
+  .tabs{display:flex;justify-content:space-around;border-top:1px solid #3a3a3e;background:#202024;padding:8px 0 12px;font-size:10px;color:#aeaeb2}
+  .fab{position:absolute;right:14px;bottom:58px;width:42px;height:42px;border-radius:50%;background:#0a84ff;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+  .cap{font-size:12px;color:#aeaeb2;margin:4px 0 0;max-width:300px}
+  .dkcap{max-width:640px}
+  .nu .q-checkbox__bg{border-color:#5fcf8f !important}
+  .t-tidy{color:#ececef;font-size:13px}
+  .cnt{font-size:9px;color:#8e8e93;border:1px solid #4a4a4e;border-radius:6px;padding:0 4px;margin-left:6px}
+</style>
+</head>
+<body class="body--dark">
+<div id="app">
+  <h2>Tree</h2>
+  <p class="sub">Quasar's tree component, tidied. Open this file in a browser after <code>pnpm install</code> in <code>apps/client</code>: it loads Quasar and Vue from there.</p>
+  <div class="row-wrap">
+    <div>
+      <div class="ph">
+        <div class="bar"><b>Tree ▾</b><span class="btn">All Tasks ▾</span><span class="sp"></span><span class="btn">⋮</span></div>
+        <div class="scroll">
+          <q-tree :nodes="nodes" node-key="key" v-model:expanded="exp2" dense dark color="grey-7">
+            <template #default-header="p">
+              <q-checkbox dense size="sm" v-model="p.node.done" color="green-5" dark :class="p.node.nu ? 'nu' : ''" class="q-mr-sm"></q-checkbox>
+              <span class="t-tidy">{{ p.node.label }}</span><span v-if="p.node.cnt" class="cnt">{{ p.node.cnt }}</span>
+            </template>
+          </q-tree>
+        </div>
+        <div class="fab">+</div>
+        <div class="tabs"><span>Today</span><span>Inbox</span><span>Upcoming</span><span>Search</span><span>Browse</span></div>
+      </div>
+      <p class="cap">Each row: the fold arrow, a small checkbox (green for next up), then the title, with a count of hidden tasks while collapsed. Quasar's elbow lines join each child to its parent. Scrolls sideways where titles don't fit.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../../../../apps/client/node_modules/vue/dist/vue.global.prod.js"></script>
+<script src="../../../../apps/client/node_modules/quasar/dist/quasar.umd.prod.js"></script>
+<script src="../../../../apps/client/node_modules/quasar/dist/icon-set/svg-material-icons.umd.prod.js"></script>
+<script>
+  const chain=["Measure fence","Get quotes from three painters","Choose painter and pay deposit","Buy paint and primer","Paint fence and gate","Declutter living room","Stage living room","Take photos for listing","Write listing description","List house with agent","Hold open house","Review offers with agent"];
+  let k=0;
+  function build(){
+    let leaf={key:"c11",label:chain[11],done:false,children:[]};
+    let cur=leaf;
+    for(let i=10;i>=0;i--){
+      const n={key:"c"+i,label:chain[i],done:false,nu:i===0,children:[cur]};
+      if(i===5) n.children.push({key:"bp",label:"Book photographer",done:false,children:[]});
+      cur=n;
+    }
+    return [cur,
+      {key:"fg",label:"Fix gate latch",nu:true,cnt:"4 after",done:false,children:[{key:"fg1",label:"x",children:[]}]},
+      {key:"cg",label:"Clean gutters",nu:true,cnt:"2 after",done:false,children:[{key:"cg1",label:"y",children:[]}]},
+      {key:"rp",label:"Renew passport",nu:true,done:false,children:[]}];
+  }
+  const all=[...Array(12).keys()].map(i=>"c"+i);
+  const app=Vue.createApp({data:()=>({nodes:build(),exp2:all.slice()})});
+  app.use(Quasar,{config:{dark:true},iconSet:Quasar.iconSet.svgMaterialIcons});
+  app.mount("#app");
+</script>
+</body>
+</html>
