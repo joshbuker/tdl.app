@@ -1,6 +1,6 @@
 # Screen map: every v1 screen and how you move between them
 
-Date: 2026-12-15. Built up in brainstorming sessions from 2026-11-30 to 2026-12-15.
+Date: 2026-12-15. Built up in brainstorming sessions from 2026-11-30 to 2026-12-15. Approved by the user on 2026-12-15.
 
 ## Intent
 
