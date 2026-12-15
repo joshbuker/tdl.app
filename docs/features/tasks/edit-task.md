@@ -10,7 +10,7 @@ The user opens a task to see and change its details: title, notes, list, dates, 
 
 ## Design intent
 
-The task detail view is where most editing happens, so it needs to show the task's place in the graph (its prerequisites and postrequisites) and allow moving between linked tasks without closing it. #3 saved notes automatically after a pause in typing, and #1 saved each field as it changed.
+The task detail view is where most editing happens, so it needs to show the task's place in the graph (its prerequisites and postrequisites) and allow moving between linked tasks without closing it. #3 saved notes automatically after a pause in typing, and #1 saved each field as it changed. All three earlier attempts showed task detail as a dialog over the current page (full screen on phones), and #3 let the user walk the chain by choosing a linked task, which swapped the dialog to it; both are kept. The labels say prerequisites and postrequisites, as #3 did, not "waiting on" or "unlocks".
 
 ## Rules
 
@@ -18,17 +18,21 @@ The task detail view is where most editing happens, so it needs to show the task
 - Moving a task to another list needs edit access to both lists, and only the task's owner can move it to a list with a different owner (see [Sharing](../app/sharing.md)).
 - Notes are markdown (CommonMark), shown formatted, with clickable links. They are stored as text, at most 100,000 characters.
 - Every change to a task can be undone (see [Undo](undo.md)).
-- Linked tasks are shown, and choosing one opens it in place.
-- A task with prerequisites shows its progress: how many of the tasks it waits on, directly or through others, are done, and how many are next up. So a final task (e.g. "Kitchen remodel done") works as a project's progress view. Only tasks the user can see are counted (see [Sharing](../app/sharing.md)).
+- Task detail opens as a dialog over the page the user was on, full screen on phones. Closing it returns to that page as it was.
+- Linked tasks are shown under the headings Prerequisites and Postrequisites, and choosing one opens it in place. A Back button returns along the path the user took, one task at a time. The address changes with the open task, so the browser's back button and links work (see [Deep links](../app/deep-links.md)).
+- Done subtasks, prerequisites and postrequisites stay listed, crossed out, as Todoist shows done subtasks.
+- Each linked task has a menu with Open and Unlink.
+- The dialog offers Copy link and Show in graph. Less common actions, such as Delete, are in a ⋯ menu.
+- A task with prerequisites shows its progress: how many of its prerequisites, directly or through others, are done, and how many are next up. So a final task (e.g. "Kitchen remodel done") works as a project's progress view. Only tasks the user can see are counted (see [Sharing](../app/sharing.md)).
 - Every date field is editable, grouped in one Dates section: the schedule (date, time and duration, see [Schedule](../scheduling/schedule.md)), deadline (see [Deadlines](../scheduling/deadlines.md)), prioritize date (see [Prioritize date](../scheduling/prioritize-date.md)), recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)) and reminders (see [Reminders](../scheduling/reminders.md)).
 - The implied deadline is shown read-only, naming the task it comes from.
 - Tapping anywhere on a date or time field opens its picker. In 12-hour format, pickers show AM and PM clearly (see [Personalization](../app/personalization.md)).
 
 ## Scenarios
 
-### Progress of what a task waits on
+### Progress of a task's prerequisites
 
-- Given "Kitchen remodel done" waits on 12 tasks, directly or through others, and 7 of them are done
+- Given "Kitchen remodel done" has 12 prerequisites, directly or through others, and 7 of them are done
 - When the user opens "Kitchen remodel done"
 - Then it shows 7 of 12 done, and how many of the rest are next up
 
@@ -54,3 +58,22 @@ The task detail view is where most editing happens, so it needs to show the task
 - Given "A" is a prerequisite of "B" and "B" is open
 - When the user chooses "A" from the prerequisites
 - Then "A" is shown
+
+### Go back along the chain
+
+- Given "A" is a prerequisite of "B", and "B" is a prerequisite of "C"
+- And "C" is open, and the user chose "B" and then "A"
+- When the user chooses Back
+- Then "B" is shown, and choosing Back again shows "C"
+
+### Closing returns to the page
+
+- Given the user opened "B" from the Today list and then chose its prerequisite "A"
+- When the user closes the task detail
+- Then the Today list is shown as it was
+
+### Done linked tasks stay visible
+
+- Given "A" and "B" are prerequisites of "C", and "A" is done
+- When the user opens "C"
+- Then both are listed under Prerequisites, with "A" crossed out

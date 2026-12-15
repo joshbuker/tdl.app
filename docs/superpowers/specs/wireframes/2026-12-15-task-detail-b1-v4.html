@@ -1,0 +1,121 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .fixes,.notes{color:#c8c8cc}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #66666b;border-radius:4px;padding:2px 8px;background:#26262a;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #3a3a3e;background:#202024;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #55555a;border-radius:12px;padding:1px 9px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .muted{color:#9a9a9f;font-size:12px}
+  .wf .notes-box{border:1px solid #55555a;border-radius:6px;padding:8px 10px;font-size:14px;color:#ececef;background:#1c1c1e;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#8e8e93;font-size:11px;margin-top:4px}
+  .wf .add{color:#7aa2ff;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .wf .attr .k{color:#aeaeb2}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #3a3a3e;border-radius:6px;background:#26262a;font-size:13px}
+  .wf .node{border:1px solid #77777c;border-radius:5px;padding:3px 8px;background:#1c1c1e;white-space:nowrap}
+  .wf .node.me{border:2px solid #dddde0;font-weight:600}
+  .wf .arr{color:#8e8e93}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+<h2>Task detail, B1 round 4</h2>
+<p class="subtitle">Your answers applied: prerequisites and postrequisites, Back along the chain, no Previous and Next, done tasks crossed out but listed, a menu on each linked task.</p>
+
+<div class="split" style="align-items:flex-start">
+<div class="mockup" style="flex:2">
+  <div class="mockup-header">Desktop: a dialog over the page you were on</div>
+  <div class="mockup-body">
+  <div class="wf">
+    <div class="bar"><span class="btn">‹ Back to Sell old brushes</span><span class="sp"></span><span class="btn">Copy link</span><span class="btn">Show in graph</span><span class="btn">⋯</span><span class="btn">✕</span></div>
+    <div class="cols">
+      <div class="main">
+        <div class="title"><span class="cb"></span>Paint fence <span class="warn">1 open prerequisite</span></div>
+        <div class="notes-box">Two coats. Check the forecast for two dry days in a row.<span class="hint">Notes · markdown</span></div>
+        <div>
+          <div class="row"><h4 style="flex:1">Subtasks · 1 of 3 done</h4><span class="add">+ Add subtask</span></div>
+          <div class="row" style="margin-top:6px"><span class="cb sm"></span>Sand the rough boards</div>
+          <div class="row"><span class="cb sm"></span>Mask the gate hinges</div>
+          <div class="row muted"><span class="cb sm" style="background:#77777c"></span><s>Move the bench</s></div>
+        </div>
+        <div>
+          <div class="row"><h4 style="flex:1">Prerequisites · 1 of 2 done</h4><span class="add">+ Add prerequisite</span></div>
+          <div class="row" style="margin-top:6px"><span class="cb"></span><span style="flex:1">Buy paint <span class="tag">Next up</span></span><span class="btn">⋮</span></div>
+          <div class="row muted"><span class="cb" style="background:#77777c"></span><span style="flex:1"><s>Pick a colour</s></span><span class="btn">⋮</span></div>
+        </div>
+        <div>
+          <div class="row"><h4 style="flex:1">Postrequisites</h4><span class="add">+ Add postrequisite</span></div>
+          <div class="row" style="margin-top:6px"><span class="cb"></span><span style="flex:1">Sell old brushes <span class="warn">1 open prerequisite</span></span><span class="btn">⋮</span></div>
+          <div class="wf" style="border-width:1px;max-width:200px;margin-left:auto;margin-top:4px">
+            <div style="padding:6px 10px;font-size:12px;line-height:1.8">Open<br>Unlink</div>
+          </div>
+        </div>
+        <div>
+          <div class="row"><h4 style="flex:1">Activity</h4><span class="muted">☐ Show changes</span></div>
+          <div class="muted" style="margin-top:6px">alice · 2 days ago · "Use the grey from last time"</div>
+          <div class="notes-box" style="min-height:0;color:#8e8e93">Add a comment…</div>
+        </div>
+      </div>
+      <div class="side">
+        <h4>Organise</h4>
+        <div class="attr"><span class="k">List</span><span class="v">Home</span></div>
+        <div class="attr"><span class="k">Tags</span><span class="v">@House</span></div>
+        <div class="attr"><span class="k">Priority</span><span class="v">p2</span></div>
+        <div class="attr"><span class="k">Assignee</span><span class="add">+ Add</span></div>
+        <h4 class="grp">Dates</h4>
+        <div class="attr"><span class="k">Schedule</span><span class="v">Sat · 2h</span></div>
+        <div class="attr"><span class="k">Deadline</span><span class="v">Fri 11 Dec</span></div>
+        <div class="attr"><span class="k">Prioritize</span><span class="add">+ Add</span></div>
+        <div class="attr"><span class="k">Repeat</span><span class="add">+ Add</span></div>
+        <div class="attr"><span class="k">Reminders</span><span class="add">+ Add</span></div>
+        <div class="row" style="margin-top:6px"><span class="add">+ Attachment</span></div>
+      </div>
+    </div>
+  </div>
+  </div>
+</div>
+
+<div class="mockup" style="flex:1;max-width:300px">
+  <div class="mockup-header">Phone: full screen</div>
+  <div class="mockup-body">
+  <div class="wf">
+    <div class="bar"><span class="btn">‹ Back</span><span class="sp"></span><span class="btn">Show in graph</span><span class="btn">⋯</span><span class="btn">✕</span></div>
+    <div class="main">
+      <div class="title" style="font-size:18px"><span class="cb"></span>Paint fence</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px"><span class="chip">Home</span><span class="chip">@House</span><span class="chip">Sat · 2h</span><span class="chip">Due Fri</span><span class="chip">+</span></div>
+      <div class="notes-box">Two coats. Check the forecast…</div>
+      <div><h4>Subtasks · 1 of 3 done</h4></div>
+      <div><h4>Prerequisites · 1 of 2 done</h4>
+        <div class="row" style="margin-top:6px"><span class="cb"></span><span style="flex:1">Buy paint</span>⋮</div>
+        <div class="row muted"><span class="cb" style="background:#77777c"></span><span style="flex:1"><s>Pick a colour</s></span>⋮</div></div>
+      <div><h4>Postrequisites</h4><div class="row" style="margin-top:6px"><span class="cb"></span><span style="flex:1">Sell old brushes</span>⋮</div></div>
+      <div><h4>Activity</h4></div>
+    </div>
+  </div>
+  </div>
+</div>
+</div>
+
+<ul class="fixes" style="margin-top:16px">
+  <li><b>Back</b> names the task it returns to on desktop. On phones the first Back after opening closes the dialog. Copy link sits under ⋯ on phones.</li>
+  <li><b>The blocked badge</b> now reads "1 open prerequisite" instead of "Waiting on 1".</li>
+  <li><b>Still open:</b> whether prerequisites and postrequisites stay under the notes (as here) or get their own column, as in #3.</li>
+</ul>
