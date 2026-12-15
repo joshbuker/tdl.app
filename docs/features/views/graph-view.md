@@ -23,8 +23,8 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 - Completed, next-up and blocked tasks look different.
 - Clicking a node opens the task.
 - Dragging the background, or a plain drag anywhere, pans the view. Dragging a node is a separate, deliberate gesture: on phones a long press starts it; on desktop, dragging a handle that appears on the node on hover and on keyboard focus (at least 24 px, per WCAG 2.2), or holding Shift while dragging the node. Shift is used because Alt and Super drags move windows on Linux desktops.
-- A drag mode in the header decides what dragging a node does. More modes may be added later.
-  - **Move**: moves the node (Clusters only, since Steps places every node itself).
+- A drag mode in the header decides what dragging a node does. It starts as Add postrequisite and is remembered per device. More modes may be added later.
+  - **Move**: moves the node (Clusters only, since Steps places every node itself). As in Obsidian's graph, a moved node isn't pinned: its neighbours follow it, and the picture resettles when it's let go.
   - **Add postrequisite**: dropping it on another task makes that task a postrequisite of the dragged one.
   - **Add prerequisite**: dropping it on another task makes that task a prerequisite of the dragged one.
 - Links made by dragging follow the same rules as anywhere else, and rejections are explained (see [Link tasks](../dependencies/link-tasks.md)).
@@ -78,8 +78,8 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 ### Move a node by dragging
 
 - Given the Clusters layout and the drag mode is "Move"
-- When the user drags "Buy paint" to an empty spot
-- Then "Buy paint" stays where it was dropped, and no link is made
+- When the user drags "Buy paint" to an empty spot and lets go
+- Then no link is made, and the picture resettles around "Buy paint"
 
 ### Shift-drag on desktop
 
@@ -104,8 +104,3 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 - Given "A" before "B" before "C", and a redundant link "A" before "C"
 - Then the "A" to "C" link is not drawn
 - And when the user turns on redundant links, it is drawn, marked as redundant
-
-## Open questions
-
-- **Whether moved nodes stay put** in Clusters (pinned until reset, as in many graph tools) or drift again as the picture resettles.
-- **Which drag mode is chosen by default**, and whether it is remembered per preset or per device.
