@@ -15,6 +15,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 ## Rules
 
 - Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. a different default page on a phone).
+- Settings has an Account and a This device mode. Account mode, the default each time Settings opens, edits the account's values and notes any setting this device overrides. This device mode marks itself clearly, and shows for each setting whether it follows the account or its own value, with a way to go back to the account's.
 - The default page is chosen from the enabled pages.
 - Navigation can be reset to the default set of pages.
 - On phones, the user chooses up to four tabs for the bottom tab bar from the enabled pages and presets (including lists, tags and saved filters) and Search. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
