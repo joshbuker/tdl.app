@@ -1,6 +1,6 @@
 # Plan 1a: the frame
 
-Date: 2026-12-15. Approved by the user on 2026-12-15.
+Date: 2026-12-15. Draft, waiting for the user's review.
 
 ## Intent
 
