@@ -60,7 +60,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 
 **Desktop and tablet** (wider than the breakpoint, whatever the device):
 
-- **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me once anything is shared directly, All tasks); saved filters with +; lists with +; tags; Invitations (with a count while any are pending), Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
+- **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me, All tasks); saved filters with +; lists with +; tags; Invitations (with a count while any are pending), Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
 - **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode).
 - **Quick filters** under the header: list, deadline, priority and next up in one tap, "+ Filter" for the rest, and "Changed · Reset" whenever the preset differs from its defaults.
 
@@ -91,7 +91,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
   - **People:** a username box (suggesting people you already share with) with a role and Invite; everyone with access, each with a role menu (Editor, Commenter, Viewer, "Make owner…" for lists, Remove); pending invitations marked "Invited, waiting to accept"; on lists, the invite link with its role, Copy link and Turn off, and the "Editors can share single tasks" switch. On a single task, people with access through its list are listed read-only, with a link to the list's sharing, and inviting someone who can't see an open prerequisite offers to share it too. Sharing also asks which tags to share.
   - **Activity:** who was invited, joined, left, was removed or changed role, and when.
   - Collaborators see it read-only, with Leave at the bottom. An unknown username says "No account with that username".
-- **Shared with me** is a built-in preset, shown once something is shared with you directly.
+- **Shared with me** is a built-in preset, always shown.
 - **Invitations page:** each pending invitation says who sent it, the list or task, and the role, with Accept and Decline. Opening an invitation's notification goes here, with that invitation highlighted. With none pending, it says so: "No invitations. When someone shares a list or task with you, it shows up here."
 
 ## Plan

@@ -8,7 +8,7 @@ Navigation reaches the pages (List, Tree, Graph, Calendar) and presets (Inbox, T
 
 - **Phones:** a bottom tab bar with at most five tabs, the last being a "Browse" tab that reaches everything else (all presets, saved filters, lists, tags, Trash and settings). The defaults are Today, Inbox, Upcoming, Search and Browse. Adding a task is a floating + button above the tab bar, not a tab, since tabs are for going places.
 - **Sidebar order:** Add task and Search; the built-in presets; saved filters; lists; tags; Invitations, Trash and Settings at the bottom. Invitations is always there, with a count while any are pending.
-- **Shared with me** is a built-in preset, listed after Inbox in the sidebar and Browse only once something has been shared with the user directly.
+- **Shared with me** is a built-in preset, always listed after Inbox in the sidebar and Browse, so it never seems to be missing.
 - **Notifications:** a bell with an unread count in the header, on phones and wider screens, opens the in-app notification list. Invitations arrive there as notifications, and opening one goes to that invitation on the Invitations page, where it's accepted or declined. The Invitations page is always listed in the sidebar and Browse, so it's never missing when someone says they've sent an invitation.
 - **Tablets and desktops:** a persistent sidebar with labels, listing pages, presets and lists. The user can collapse it.
 - **The tabs are customizable:** the user can swap them for any preset (e.g. a list), optionally with a fixed page (e.g. Upcoming on Calendar); a page needs a preset to know which tasks to show. They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
