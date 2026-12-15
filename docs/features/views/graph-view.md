@@ -22,13 +22,24 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 - Node size reflects how many incomplete tasks it blocks in total, counting tasks outside the filter too, so a bottleneck looks the same under any preset.
 - Completed, next-up and blocked tasks look different.
 - Clicking a node opens the task.
-- Dragging the background, or a plain drag anywhere, pans the view. Dragging a node is a separate, deliberate gesture: on phones a long press starts it; on desktop, dragging a handle that appears on the node on hover and on keyboard focus (at least 24 px, per WCAG 2.2), or holding Shift while dragging the node. Shift is used because Alt and Super drags move windows on Linux desktops.
-- A drag mode in the header decides what dragging a node does. It starts as Add postrequisite and is remembered per device. More modes may be added later.
-  - **Move**: moves the node (Clusters only, since Steps places every node itself). As in Obsidian's graph, a moved node isn't pinned: its neighbours follow it, and the picture resettles when it's let go.
-  - **Add postrequisite**: dropping it on another task makes that task a postrequisite of the dragged one.
-  - **Add prerequisite**: dropping it on another task makes that task a prerequisite of the dragged one.
+- Dragging:
+
+  | | Desktop | Phone |
+  |---|---|---|
+  | Drag the background | Pan | Pan |
+  | Drag a node's body | Move it (Clusters); pan (Steps) | Pan, so fingers landing on nodes don't get in the way |
+  | Drag the node's handle, or Shift-drag its body | Link, in the drag mode's direction | No handles |
+  | Long press, then drag | Not used | What the drag mode says |
+  | Click or tap | Open the task | Open the task |
+
+  - The handle appears on a node on hover and on keyboard focus, and is at least 24 px (WCAG 2.2). Shift is used because Alt and Super drags move windows on Linux desktops.
+  - Moving is only possible in Clusters, since Steps places every node itself. As in Obsidian's graph, a moved node isn't pinned: its neighbours follow it, and the picture resettles when it's let go.
+- A drag mode in the header sets what a link drag does. It starts as Add postrequisite and is remembered per device. More modes may be added later.
+  - **Add postrequisite**: dropping on another task makes that task a postrequisite of the dragged one.
+  - **Add prerequisite**: dropping on another task makes that task a prerequisite of the dragged one.
+  - **Move** (phones only, Clusters only): a long press then drag moves the node. On desktop, dragging a node's body always moves it, so the mode isn't needed there.
 - Links made by dragging follow the same rules as anywhere else, and rejections are explained (see [Link tasks](../dependencies/link-tasks.md)).
-- Keyboard: with a node focused, M moves it with the arrow keys and L links it to a task chosen by search, following the drag mode's direction. Exact keys to be settled with [Keyboard shortcuts](../app/keyboard-shortcuts.md).
+- Keyboard: with a node focused, L links it to a task chosen by search, following the drag mode's direction. There's no keyboard move, since moves are temporary. Exact keys to be settled with [Keyboard shortcuts](../app/keyboard-shortcuts.md).
 - Non-dragging alternative (see [Accessibility](../../design-decisions/accessibility-wcag-aa.md)): linking is also available from the task's prerequisites and postrequisites, and from the node's own menu.
 - Redundant links are hidden by default. A toggle shows them, marked as redundant.
 
@@ -66,31 +77,49 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 ### Link by dragging, adding a postrequisite
 
 - Given "Buy paint" and "Paint fence" are shown and not linked, and the drag mode is "Add postrequisite"
-- When the user drags "Buy paint" onto "Paint fence"
+- When the user drags the handle of "Buy paint" onto "Paint fence"
 - Then "Buy paint" is a prerequisite of "Paint fence"
 
 ### Link by dragging, adding a prerequisite
 
 - Given "Buy paint" and "Paint fence" are shown and not linked, and the drag mode is "Add prerequisite"
-- When the user drags "Paint fence" onto "Buy paint"
+- When the user drags the handle of "Paint fence" onto "Buy paint"
 - Then "Buy paint" is a prerequisite of "Paint fence"
 
-### Move a node by dragging
-
-- Given the Clusters layout and the drag mode is "Move"
-- When the user drags "Buy paint" to an empty spot and lets go
-- Then no link is made, and the picture resettles around "Buy paint"
-
-### Shift-drag on desktop
+### Shift-drag links on desktop
 
 - Given the drag mode is "Add postrequisite"
-- When the user holds Shift and drags "Buy paint" onto "Paint fence"
+- When the user holds Shift and drags the body of "Buy paint" onto "Paint fence"
 - Then "Buy paint" is a prerequisite of "Paint fence"
 
-### A plain drag pans
+### Move a node on desktop
 
-- Given any drag mode
-- When the user drags across the graph without starting a node drag (a quick drag on a phone)
+- Given the Clusters layout on desktop, in any drag mode
+- When the user drags the body of "Buy paint" to an empty spot and lets go
+- Then no link is made, and the picture resettles around "Buy paint"
+
+### Move a node on a phone
+
+- Given the Clusters layout on a phone, and the drag mode is "Move"
+- When the user long-presses "Buy paint" and drags it to an empty spot
+- Then no link is made, and the picture resettles around "Buy paint"
+
+### Link on a phone
+
+- Given a phone, and the drag mode is "Add postrequisite"
+- When the user long-presses "Buy paint" and drags it onto "Paint fence"
+- Then "Buy paint" is a prerequisite of "Paint fence"
+
+### A drag on a phone pans
+
+- Given a phone, in any drag mode
+- When the user drags across the graph without a long press, starting on a node
+- Then the view pans, and no node moves or links
+
+### Dragging a node in Steps pans
+
+- Given the Steps layout on desktop
+- When the user drags the body of "Buy paint"
 - Then the view pans, and no node moves or links
 
 ### Dragging follows the link rules
