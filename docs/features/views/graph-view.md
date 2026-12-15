@@ -14,8 +14,9 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 
 ## Rules
 
+- The graph shows the tasks that match the current preset and quick filters, plus any tasks on a path between two matching tasks, dimmed and marked as outside the filter (as in [Tree view](tree-view.md)).
 - Arrows point from prerequisite to postrequisite.
-- Node size reflects how many incomplete tasks it blocks in total.
+- Node size reflects how many incomplete tasks it blocks in total, counting tasks outside the filter too, so a bottleneck looks the same under any preset.
 - Completed, next-up and blocked tasks look different.
 - Clicking a node opens the task.
 - Dragging from one node to another makes the first a prerequisite of the second. The same rules apply as anywhere else, and rejections are explained (see [Link tasks](../dependencies/link-tasks.md)).
@@ -33,6 +34,12 @@ Partly built in #3 as a force-directed graph. Nodes were sized by how many tasks
 
 - Given "A" blocks 5 tasks and "C" blocks none
 - Then "A" is drawn larger than "C"
+
+### Tasks between matching tasks are drawn dimmed
+
+- Given "Buy paint" before "Sand fence" before "Paint fence"
+- And the preset matches "Buy paint" and "Paint fence" but not "Sand fence"
+- Then all three are drawn, with "Sand fence" dimmed and marked as outside the filter
 
 ### Link by dragging
 

@@ -14,7 +14,8 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 
 ## Rules
 
-- Roots are tasks with no incomplete prerequisites. Tasks in a flagged loop are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)).
+- The tree shows the tasks that match the current preset and quick filters, plus any tasks on a path between two matching tasks. Those connecting tasks are dimmed and marked as outside the filter, so the structure stays true. Under All Tasks nothing is dimmed.
+- Roots are shown tasks with no incomplete prerequisites among the shown tasks. A root that is still blocked by a task outside the filter shows the same badge as elsewhere (e.g. "1 open prerequisite"). Tasks in a flagged loop are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)).
 - Expanding a task shows its postrequisites.
 - A task with several prerequisites appears under each.
 - Reversed: roots are tasks with no incomplete postrequisites, and expanding shows prerequisites.
@@ -50,6 +51,20 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 
 - Given "alice" can see a flagged loop between "A" and "B"
 - Then "A" and "B" are both roots, marked as part of the loop
+
+### Tasks between matching tasks are shown dimmed
+
+- Given "Buy paint" before "Sand fence" before "Paint fence"
+- And the preset matches "Buy paint" and "Paint fence" but not "Sand fence"
+- When the user expands "Buy paint" and then "Sand fence"
+- Then "Sand fence" is shown under "Buy paint", dimmed and marked as outside the filter
+- And "Paint fence" is shown under "Sand fence"
+
+### A blocked root shows its open prerequisites
+
+- Given "A" before "B", and the preset matches "B" but not "A"
+- Then "B" is a root
+- And "B" shows "1 open prerequisite"
 
 ### Expanded branches are remembered
 
