@@ -1,0 +1,164 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .brand-logo{filter:none}
+  .fixes,.notes{color:#c8c8cc}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc;flex-wrap:wrap}
+  .wf .sp{flex:1}
+  .wf .btn{border:1px solid #66666b;border-radius:4px;padding:2px 8px;background:#26262a;font-size:12px;white-space:nowrap}
+  .wf .cols{display:flex}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .wf .side{width:220px;border-left:1px solid #3a3a3e;background:#202024;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .wf h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#aeaeb2}
+  .wf .title{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600;flex-wrap:wrap}
+  .wf .cb{width:18px;height:18px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .wf .cb.sm{width:14px;height:14px;border-radius:3px}
+  .wf .row{display:flex;gap:8px;align-items:center}
+  .wf .chip{border:1px solid #55555a;border-radius:12px;padding:1px 9px;font-size:12px;background:#26262a;white-space:nowrap}
+  .wf .muted{color:#9a9a9f;font-size:12px}
+  .wf .notes-box{border:1px solid #55555a;border-radius:6px;padding:8px 10px;font-size:14px;color:#ececef;background:#1c1c1e;min-height:44px}
+  .wf .notes-box .hint{display:block;color:#8e8e93;font-size:11px;margin-top:4px}
+  .wf .add{color:#7aa2ff;font-size:13px;white-space:nowrap}
+  .wf .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .wf .attr .k{color:#aeaeb2}
+  .wf .attr .v{font-weight:600;text-align:right}
+  .wf .grp{margin-top:6px}
+  .wf .tag{font-size:11px;border-radius:4px;padding:0 5px;background:#24345e;color:#b9ccff;white-space:nowrap}
+  .wf .warn{font-size:11px;border-radius:4px;padding:0 5px;background:#4a3510;color:#f3c97a;white-space:nowrap}
+  .wf .tabs{display:flex;gap:2px;border-bottom:1px solid #3a3a3e}
+  .wf .tabs span{padding:6px 12px;font-size:13px;color:#aeaeb2}
+  .wf .tabs .on{border-bottom:2px solid #dddde0;color:#ececef;font-weight:600}
+  .wf .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border:1px solid #3a3a3e;border-radius:6px;background:#26262a;font-size:13px}
+  .wf .node{border:1px solid #77777c;border-radius:5px;padding:3px 8px;background:#1c1c1e;white-space:nowrap}
+  .wf .node.me{border:2px solid #dddde0;font-weight:600}
+  .wf .arr{color:#8e8e93}
+  .notes{font-size:13px;color:#c8c8cc;margin:6px 0 0}
+  .notes li{margin:2px 0}
+  .fixes{font-size:13px;background:#1d2333;border:1px solid #34406a;border-radius:6px;padding:8px 12px;margin:0 0 16px}
+  .fixes li{margin:2px 0}
+</style>
+<style>
+  .pal{width:520px;max-width:100%;border:1px solid #55555a;border-radius:10px;background:#1c1c1e;color:#ececef;font:13px/1.4 system-ui,sans-serif;overflow:hidden}
+  .pal .in{padding:12px 14px;font-size:16px;border-bottom:1px solid #3a3a3e;display:flex;gap:8px;align-items:center}
+  .pal .in .ph{color:#77777c}
+  .pal .grp{padding:6px 14px 2px;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8e8e93}
+  .pal .it{display:flex;gap:9px;align-items:center;padding:6px 14px}
+  .pal .it.sel{background:rgba(10,132,255,.18)}
+  .pal .it .x{flex:1}
+  .pal .k{font-size:11px;border:1px solid #55555a;border-radius:4px;padding:0 5px;color:#aeaeb2}
+  .pal .m{color:#8e8e93;font-size:12px}
+  .pal .ft{display:flex;gap:12px;padding:7px 14px;border-top:1px solid #3a3a3e;font-size:11px;color:#8e8e93}
+  .pal .hl{color:#7aa2ff}
+  .cbx{width:13px;height:13px;border:2px solid #9a9a9f;border-radius:50%;flex:none}
+  .cbx.done{background:#77777c;border-color:#77777c}
+  .phone{width:270px;height:560px;border:2px solid #55555a;border-radius:22px;overflow:hidden;display:flex;flex-direction:column;background:#1c1c1e;font:13px/1.35 system-ui,sans-serif;color:#ececef;flex:none}
+  .phone .top{display:flex;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid #333336}
+  .phone .field{flex:1;border:1px solid #3a3a3e;border-radius:18px;padding:5px 11px;font-size:13px}
+  .phone .field .ph{color:#77777c}
+  .phone .list{flex:1;overflow:hidden}
+  .phone .grp{padding:7px 12px 2px;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8e8e93}
+  .phone .it{display:flex;gap:9px;align-items:center;padding:7px 12px;font-size:13px}
+  .phone .it .x{flex:1}
+  .phone .m{color:#8e8e93;font-size:11px}
+  .phone .hl{color:#7aa2ff}
+  .phone .tog{padding:6px 12px;font-size:11px;color:#aeaeb2;display:flex;gap:6px;border-bottom:1px solid #333336}
+  .phone .tog span{border:1px solid #55555a;border-radius:12px;padding:0 8px}
+  .phone .kb{height:170px;background:#2a2a2e;border-top:1px solid #3a3a3e;display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:8px 5px;align-content:start;flex:none}
+  .phone .kb span{background:#3d3d3f;border-radius:4px;height:26px}
+  .phone .kb .wide{grid-column:span 6}
+  .phone .kb .lbl{grid-column:1/-1;background:none;height:auto;text-align:center;color:#77777c;font-size:11px}
+  .row2{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-bottom:28px}
+  .cap h3{margin:0 0 6px;font-size:14px}
+  .cap ul{font-size:12px;color:#c8c8cc;padding-left:18px;margin:8px 0 0;max-width:520px}
+</style>
+
+<h2>Search and commands: one box</h2>
+<p class="subtitle">Desktop and tablet on top, phone underneath. <code>/</code> or Ctrl+K opens it on desktop; the search button opens it on phones.</p>
+
+<div class="row2">
+<div class="cap">
+  <h3>Desktop · opened empty</h3>
+  <div class="pal">
+    <div class="in">🔍 <span class="ph">Search tasks, lists and commands…</span></div>
+    <div class="grp">Recent tasks</div>
+    <div class="it sel"><span class="cbx"></span><span class="x">Paint fence</span><span class="m">Home</span></div>
+    <div class="it"><span class="cbx"></span><span class="x">Call plumber</span><span class="m">Home</span></div>
+    <div class="grp">Recent commands</div>
+    <div class="it"><span class="x">Add task</span><span class="k">q</span></div>
+    <div class="it"><span class="x">Go to Today</span><span class="k">g t</span></div>
+    <div class="ft"><span>↑↓ move</span><span>↵ open</span><span>Esc close</span><span style="flex:1"></span><span>☐ Include done</span></div>
+  </div>
+  <ul><li>A centred box over the page, like the create dialog. Recent tasks and commands until you type.</li></ul>
+</div>
+
+<div class="cap">
+  <h3>Desktop · typing "paint"</h3>
+  <div class="pal">
+    <div class="in">🔍 paint</div>
+    <div class="grp">Tasks · 3</div>
+    <div class="it sel"><span class="cbx"></span><span class="x"><span class="hl">Paint</span> fence</span><span class="m">Home</span></div>
+    <div class="it"><span class="cbx"></span><span class="x">Buy <span class="hl">paint</span></span><span class="m">Home · Next up</span></div>
+    <div class="it"><span class="cbx"></span><span class="x">Sell old brushes</span><span class="m">notes: "…old <span class="hl">paint</span> tins"</span></div>
+    <div class="grp">Lists</div>
+    <div class="it"><span class="x"># <span class="hl">Paint</span>ing projects</span></div>
+    <div class="grp">Commands</div>
+    <div class="it"><span class="x">Add task "paint"</span><span class="k">q</span></div>
+    <div class="ft"><span>↑↓ move</span><span>↵ open</span><span>Esc close</span><span style="flex:1"></span><span>☐ Include done</span></div>
+  </div>
+  <ul><li>Tasks, then lists, then commands. A notes match shows the bit of the notes that matched.</li><li>Enter opens the task's detail dialog (and Back from there returns here). "Add task" with the typed text is always last, for when nothing fits.</li></ul>
+</div>
+</div>
+
+<div class="row2">
+<div class="cap">
+  <h3>Phone · opened</h3>
+  <div class="phone">
+    <div class="top"><span>‹</span><div class="field"><span class="ph">Search…</span></div></div>
+    <div class="tog"><span>☐ Include done</span></div>
+    <div class="list">
+      <div class="grp">Recent</div>
+      <div class="it"><span class="cbx"></span><span class="x">Paint fence</span><span class="m">Home</span></div>
+      <div class="it"><span class="cbx"></span><span class="x">Call plumber</span><span class="m">Home</span></div>
+      <div class="it"><span class="cbx"></span><span class="x">Book dentist</span><span class="m">Inbox</span></div>
+    </div>
+    <div class="kb"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="wide"></span><span></span><span></span><span class="lbl">keyboard</span></div>
+  </div>
+  <ul style="max-width:270px"><li>Full screen, the field at the top, keyboard up straight away. Recent tasks only: no recent commands on phones.</li></ul>
+</div>
+
+<div class="cap">
+  <h3>Phone · typing "paint"</h3>
+  <div class="phone">
+    <div class="top"><span>‹</span><div class="field">paint</div></div>
+    <div class="tog"><span>☐ Include done</span></div>
+    <div class="list">
+      <div class="grp">Tasks · 3</div>
+      <div class="it"><span class="cbx"></span><span class="x"><span class="hl">Paint</span> fence</span><span class="m">Home</span></div>
+      <div class="it"><span class="cbx"></span><span class="x">Buy <span class="hl">paint</span></span><span class="m">Home</span></div>
+      <div class="it"><span class="cbx"></span><span class="x">Sell old brushes</span><span class="m">in notes</span></div>
+      <div class="grp">Lists</div>
+      <div class="it"><span class="x"># <span class="hl">Paint</span>ing projects</span></div>
+    </div>
+    <div class="kb"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="wide"></span><span></span><span></span><span class="lbl">keyboard</span></div>
+  </div>
+  <ul style="max-width:270px"><li>Same order. Commands show only when they match what's typed ("today", "settings"); "Add task 'paint'" is reached by scrolling, below the results.</li><li>Scrolling the results drops the keyboard to show more.</li></ul>
+</div>
+
+<div class="cap">
+  <h3>Phone · typing "settings"</h3>
+  <div class="phone">
+    <div class="top"><span>‹</span><div class="field">settings</div></div>
+    <div class="tog"><span>☐ Include done</span></div>
+    <div class="list">
+      <div class="grp">Tasks</div>
+      <div class="it m" style="font-size:12px">No matching tasks</div>
+      <div class="grp">Commands</div>
+      <div class="it"><span class="x">Open <span class="hl">Settings</span></span></div>
+      <div class="it"><span class="x">Notification <span class="hl">settings</span></span></div>
+      <div class="it" style="color:#7aa2ff"><span class="x">+ Add task "settings"</span></div>
+    </div>
+    <div class="kb"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="wide"></span><span></span><span></span><span class="lbl">keyboard</span></div>
+  </div>
+  <ul style="max-width:270px"><li>Shortcut keys are hidden on phones, since there's no keyboard to press them on.</li></ul>
+</div>
+</div>

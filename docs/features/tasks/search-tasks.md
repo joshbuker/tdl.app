@@ -19,6 +19,10 @@ Search was in every attempt and doubles as duplicate detection on create. #3 use
 - Results update as the user types without making typing lag.
 - If nothing fits, the search text can become a new task.
 - Completed tasks can be included or left out.
+- Results are grouped: tasks, then lists, then commands. A match in a task's notes shows the part of the notes that matched.
+- Choosing a task opens its detail dialog; Back from there returns to the search.
+- Opened empty, it shows recently opened tasks (and on desktop, recent commands).
+- On phones it fills the screen with the keyboard up, commands appear only when what's typed matches one, and shortcut keys aren't shown.
 
 ## Scenarios
 
