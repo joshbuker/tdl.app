@@ -1,6 +1,6 @@
 # Plan 1a: the frame
 
-Date: 2026-12-15. Draft, not yet approved.
+Date: 2026-12-15. Approved by the user on 2026-12-15.
 
 ## Intent
 
@@ -64,6 +64,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 - **Resolving a setting** on a device: its override if there is one, else the account's value, else the default. This lives in a framework-independent module with unit tests.
 - **The Settings page** follows the screen map: categories (Account, Language and region, Appearance, Navigation, Notifications, Tasks, Keyboard shortcuts, Integrations, Import and export, Server; Administration only for admins). Rows from Personalization work; every other row is a placeholder, except those the slice already has (the Devices page moves under Account).
 - **Background** (decided 2026-12-15): a few built-in colours, plus the author's own photo from #3 (`historical-versions/web.tdl.app/src/assets/background.jpg`, taken by the author, who holds full rights). Copy it into the app, resized for the screen and recompressed (the original is 3840×2880, 1.7 MB), with its metadata stripped. Uploading your own picture is not in v1 for now.
+- **Sounds** (decided 2026-12-15): #3's `task_checked.wav` and `task_unchecked.wav` (`historical-versions/web.tdl.app/src/assets/`), recorded and edited by the author, who holds full rights. Copy them into the app, converted to a smaller format if that keeps them clear.
 - **The Account | This device switch** opens on Account every time. In This device mode the page is clearly marked and names the device; each setting shows "Same as account" or its own value with the account's beneath and "Use account". Wireframe: [settings device switch](wireframes/2026-12-15-settings-device-switch.html) (the switch and indicators were agreed, not the look).
 
 ### Presets and pages
