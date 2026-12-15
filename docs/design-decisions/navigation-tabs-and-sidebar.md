@@ -9,7 +9,7 @@ Navigation reaches the pages (List, Tree, Graph, Calendar) and presets (Inbox, T
 - **Phones:** a bottom tab bar with at most five tabs, the last being a "Browse" tab that reaches everything else (all presets, saved filters, lists, tags, Trash and settings). The defaults are Today, Inbox, Upcoming, Search and Browse. Adding a task is a floating + button above the tab bar, not a tab, since tabs are for going places.
 - **Sidebar order:** Add task and Search; the built-in presets; saved filters; lists; tags; Trash and Settings at the bottom.
 - **Shared with me** is a built-in preset, listed after Inbox in the sidebar and Browse only once something has been shared with the user directly.
-- **Notifications:** a bell with an unread count in the header, on phones and wider screens, opens the in-app notification list. Pending invitations are pinned at its top with Accept and Decline, so there's no separate Invitations page.
+- **Notifications:** a bell with an unread count in the header, on phones and wider screens, opens the in-app notification list. Invitations arrive there as notifications, and opening one goes to that invitation on the Invitations page, where it's accepted or declined. The Invitations page is listed in the sidebar and Browse while any invitation is pending.
 - **Tablets and desktops:** a persistent sidebar with labels, listing pages, presets and lists. The user can collapse it.
 - **The tabs are customizable:** the user can swap them for any page or preset (e.g. a list or the Graph). They're stored with the other settings (see [Personalization](../features/app/personalization.md)).
 - The switch between the two happens at a width breakpoint, not by platform, so a narrow desktop window gets tabs and a tablet gets the sidebar.
@@ -21,6 +21,6 @@ Navigation reaches the pages (List, Tree, Graph, Calendar) and presets (Inbox, T
 
 ## Consequences
 
-- The slice's drawer layout is replaced when the UI is next reworked, and its Invitations page moves into the bell's list.
+- The slice's drawer layout is replaced when the UI is next reworked. Its Invitations page stays.
 - Quasar has no bottom-bar component: it's a `QFooter` with `QTabs`, and the tab bar must stay clear of the phone's gesture area and never hide a focused control (see [Accessibility: WCAG 2.2 AA](accessibility-wcag-aa.md)).
 - Tab customization adds settings and scenarios to Personalization.
