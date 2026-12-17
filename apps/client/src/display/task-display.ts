@@ -1,4 +1,4 @@
-import { buildGraph, findLoops, nextUpTaskIds, redundantLinkIds, type Id } from '@tdl/domain';
+import { buildGraph, findLoops, redundantLinkIds, type Id } from '@tdl/domain';
 import { HLC_PATTERN, type DeviceState, type HistoryEntry } from '@tdl/sync';
 
 // What the list and task pages show, worked out from the replica's state. The rules (next up,
@@ -14,6 +14,8 @@ export interface TaskRow {
   title: string;
   completed: boolean;
   nextUp: boolean;
+  /** The task's list, shown when a page's tasks span several lists; otherwise null. */
+  list: { id: Id; title: string } | null;
 }
 
 export interface LinkRow {
@@ -52,25 +54,6 @@ export function listRows(state: DeviceState): ListRow[] {
 
 function graphOf(state: DeviceState) {
   return buildGraph(state.tasks.values(), state.links.values());
-}
-
-/** The list's tasks: incomplete first, then in the order they were created. */
-export function taskRows(state: DeviceState, listId: Id): TaskRow[] {
-  const nextUp = nextUpTaskIds(graphOf(state));
-  return [...state.tasks.values()]
-    .filter((task) => task.listId === listId)
-    .sort(
-      (a, b) =>
-        Number(a.completedAt !== null) - Number(b.completedAt !== null) ||
-        byText(a.createdAt, b.createdAt) ||
-        byText(a.id, b.id),
-    )
-    .map((task) => ({
-      id: task.id,
-      title: task.title,
-      completed: task.completedAt !== null,
-      nextUp: nextUp.has(task.id),
-    }));
 }
 
 /** The task's prerequisites and postrequisites, each flagged if it is part of a loop or redundant. */

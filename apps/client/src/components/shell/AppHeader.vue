@@ -13,6 +13,9 @@
     <template v-else>
       <!-- The page's only heading naming the preset: page bodies don't repeat it. -->
       <h1 v-if="name !== null" class="text-h6 q-my-none q-mx-sm ellipsis">{{ name }}</h1>
+      <span v-if="header.sharedBy !== null" class="text-caption ellipsis">
+        {{ $t('list.sharedBy', { who: $t('share.someone') }) }}
+      </span>
       <!-- Phones: the page switcher is a sheet from the bottom, in thumb reach. -->
       <q-btn
         v-if="phone"
@@ -30,9 +33,20 @@
           :key="page"
           :to="presetPath(current.preset, page)"
           :label="$t(`pages.${page}`)"
+          @click="savePage(page)"
         />
       </q-tabs>
       <q-space />
+      <q-btn
+        v-if="header.shareListId !== null"
+        flat
+        dense
+        no-caps
+        icon="share"
+        :label="phone ? undefined : $t('list.share')"
+        :aria-label="$t('list.share')"
+        @click="openShare(header.shareListId)"
+      />
       <q-btn
         v-if="!phone"
         flat
@@ -48,6 +62,22 @@
     <q-btn v-if="ready" flat round dense icon="more_vert" :aria-label="$t('layout.more')">
       <q-menu>
         <q-list>
+          <template v-if="toggles !== null">
+            <q-item
+              v-for="toggle in toggles"
+              :key="toggle.property"
+              clickable
+              role="menuitemcheckbox"
+              :aria-checked="String(toggle.checked)"
+              @click="setToggle(toggle.property, !toggle.checked)"
+            >
+              <q-item-section>{{ toggle.label }}</q-item-section>
+              <q-item-section side>
+                <q-icon :name="toggle.checked ? 'check_box' : 'check_box_outline_blank'" />
+              </q-item-section>
+            </q-item>
+            <q-separator />
+          </template>
           <q-item v-close-popup clickable role="menuitem" to="/settings/devices">
             <q-item-section>{{ $t('layout.devices') }}</q-item-section>
           </q-item>
@@ -84,6 +114,7 @@
             clickable
             :active="page === current.page"
             :to="presetPath(current.preset, page)"
+            @click="savePage(page)"
           >
             <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
             <q-item-section v-if="page === current.page" side>
@@ -93,30 +124,42 @@
         </q-list>
       </q-card>
     </q-dialog>
+    <ShareDialog
+      v-if="shareTarget !== null"
+      v-model="sharing"
+      :target="shareTarget"
+      @left="goHome"
+    />
   </q-toolbar>
 </template>
 
 <script setup lang="ts">
-import { shownPages } from '@tdl/domain';
+import { presetView, shownPages, type Id, type Page, type ShareTarget } from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
-import { useSettings } from '@/composables/useApp.ts';
+import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { presetHeaderView, type PresetHeaderView } from '@/display/preset-display.ts';
 import { parsePresetRoute, presetLabel, presetPath } from '@/shell/navigation.ts';
-import { placeholderPath } from '@/shell/placeholders.ts';
+import { isPlaceholderPreset, placeholderPath } from '@/shell/placeholders.ts';
 
-// The header of every page: on a preset's page, the preset's name and the page switcher (List,
-// Calendar, Tree, Graph, as shown in the settings), and Sort; everywhere, the sync status, ⋯ and
-// the bell.
+// The header of every page: on a preset's page, the preset's name (and who shares it, for a
+// list), the page switcher (List, Calendar, Tree, Graph, as shown in the settings), Share for a
+// list, Sort, and in ⋯ whether to show completed and blocked tasks; everywhere, the sync status, ⋯
+// and the bell.
 const props = defineProps<{ ready: boolean; lists: ReadonlyMap<string, { title: string }> }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
 
 const $q = useQuasar();
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const settings = useSettings();
+const { state, controller } = useApp();
+const device = useDevice();
 
 const phone = computed(() => $q.screen.lt.sm);
 const switching = ref(false);
@@ -135,4 +178,48 @@ const name = computed(() => {
   const label = presetLabel(current.value.preset, props.lists);
   return label.labelKey === null ? label.label : t(label.labelKey);
 });
+
+const header = computed((): PresetHeaderView => {
+  if (current.value === null || state.value.kind !== 'ready' || device.value === null) {
+    return { shareListId: null, sharedBy: null };
+  }
+  return presetHeaderView(device.value, state.value.me, current.value.preset);
+});
+
+/** Switching page remembers it for the preset. */
+function savePage(page: Page): void {
+  if (current.value === null) return;
+  const { preset } = current.value;
+  if (presetView(settings.value, preset).page === page) return;
+  void controller.setAccountSetting(`preset.${preset}.page`, page);
+}
+
+/** Show completed and blocked tasks, for presets with tasks to show. */
+const toggles = computed(() => {
+  if (current.value === null || isPlaceholderPreset(current.value.preset)) return null;
+  const view = presetView(settings.value, current.value.preset);
+  return [
+    { property: 'showCompleted', label: t('layout.showCompleted'), checked: view.showCompleted },
+    { property: 'showBlocked', label: t('layout.showBlocked'), checked: view.showBlocked },
+  ] as const;
+});
+
+function setToggle(property: 'showCompleted' | 'showBlocked', value: boolean): void {
+  if (current.value === null) return;
+  void controller.setAccountSetting(`preset.${current.value.preset}.${property}`, value);
+}
+
+// The dialog keeps its list while open, so leaving it (which removes the list) can finish.
+const sharing = ref(false);
+const shareTarget = ref<ShareTarget | null>(null);
+
+function openShare(listId: Id): void {
+  shareTarget.value = { kind: 'list', id: listId };
+  sharing.value = true;
+}
+
+/** After leaving the list, it is gone from the device: go to the user's own tasks. */
+async function goHome(): Promise<void> {
+  await router.push('/');
+}
 </script>

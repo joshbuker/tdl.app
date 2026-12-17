@@ -37,6 +37,14 @@
     "title": "Devices",
     "unknownDevice": "Unknown device"
   },
+  "empty": {
+    "all": "You have no tasks yet. Tasks from all your lists show up here.",
+    "filtered": "1 task here is hidden. | {count} tasks here are hidden.",
+    "inbox": "Your Inbox is empty. New tasks land here until you sort them into lists.",
+    "list": "This list has no tasks yet.",
+    "reset": "Reset",
+    "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here."
+  },
   "errors": {
     "already-shared": "This is already shared with them.",
     "bad-request": "The app sent a request the server couldn't read.",
@@ -103,6 +111,8 @@
     "newList": "New list",
     "page": "Page",
     "showAs": "Show {preset} as",
+    "showBlocked": "Show blocked tasks",
+    "showCompleted": "Show completed tasks",
     "sidebar": "Sidebar",
     "tabs": "Tabs"
   },
@@ -110,7 +120,8 @@
     "complete": "Complete {title}",
     "newTask": "New task",
     "nextUp": "Next up",
-    "share": "Share"
+    "share": "Share",
+    "sharedBy": "Shared by {who}"
   },
   "logOut": {
     "discard": "Discard and log out",

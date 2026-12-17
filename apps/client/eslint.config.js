@@ -83,7 +83,8 @@ export default defineConfigWithVueTs(
     rules: {
       '@intlify/vue-i18n/no-missing-keys': 'error',
       // Keys built from codes (errors.<code>, status.<status>, share.roles.<role>, presets.<preset>,
-      // pages.<page>, and couldntSync.setting, named by sync-display.ts) are checked by
+      // pages.<page>, empty.<preset> named by preset-display.ts, and couldntSync.setting, named by
+      // sync-display.ts) are checked by
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
@@ -96,6 +97,7 @@ export default defineConfigWithVueTs(
             '/^couldntSync\\.setting$/',
             '/^presets\\./',
             '/^pages\\./',
+            '/^empty\\.(inbox|shared|all|list)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
             '/^placeholders\\.(quickFilters|settings\\..+)$/',
           ],

@@ -1,0 +1,71 @@
+import { acceptInvitation, addTask, createList, expect, invite, test } from './fixtures.ts';
+
+// Preset pages beyond the scenarios (see presets.acceptance.test.ts).
+test.describe('preset pages', () => {
+  test('a preset remembers its page', async ({ page, signUp }) => {
+    await signUp(page, 'presets-remember');
+    await page.getByRole('tab', { name: 'Calendar' }).click();
+    await expect(page).toHaveURL('/presets/inbox/calendar');
+
+    // The app opens on Inbox (Today is a placeholder), on the page Inbox last used.
+    await page.goto('/');
+    await expect(page).toHaveURL('/presets/inbox/calendar');
+    await expect(page.getByText("Calendar isn't built yet. Plan 5 builds it.")).toBeVisible();
+  });
+
+  test("an address that names no preset or page isn't found", async ({ page, signUp }) => {
+    await signUp(page, 'presets-unknown');
+    for (const path of ['/presets/someday/list', '/presets/inbox/board']) {
+      await page.goto(path);
+      await expect(page.getByRole('alert')).toHaveText("This doesn't exist, or you can't see it.");
+    }
+  });
+
+  test("a shared list's header says who shares it", async ({ browser, page, signUp }) => {
+    const bobContext = await browser.newContext();
+    const bob = await bobContext.newPage();
+    await signUp(bob, 'presets-shared-bob');
+    await signUp(page, 'presets-shared-alice');
+    await createList(page, 'House');
+    await expect(page.getByText('Shared by')).toHaveCount(0);
+    await invite(page, 'presets-shared-bob', 'Viewer');
+    await acceptInvitation(bob, 'presets-shared-alice');
+
+    await expect(bob.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
+    await expect(bob.getByText('Shared by Someone else')).toBeVisible();
+    await bobContext.close();
+  });
+
+  test('an empty Inbox says what belongs there, ready for a new task', async ({ page, signUp }) => {
+    await signUp(page, 'presets-empty');
+    await expect(
+      page.getByText('Your Inbox is empty. New tasks land here until you sort them into lists.'),
+    ).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'New task' })).toBeFocused();
+  });
+
+  test('hiding completed tasks says how many are hidden, and Reset shows them', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'presets-filtered');
+    await addTask(page, 'Buy milk');
+    await page.getByRole('checkbox', { name: 'Complete Buy milk' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Complete Buy milk' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    await page.getByRole('button', { name: 'More' }).click();
+    const showCompleted = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
+    await expect(showCompleted).toHaveAttribute('aria-checked', 'true');
+    await showCompleted.click();
+    await expect(showCompleted).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
+    await expect(page.getByText('1 task here is hidden.')).toBeVisible();
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
+  });
+});

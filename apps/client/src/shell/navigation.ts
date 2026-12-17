@@ -88,31 +88,20 @@ export function parsePresetRoute(
   return { preset: presetId as PresetId, page: page as Page };
 }
 
-/**
- * What a preset's page shows, for now: the slice's list page for Inbox (the default list) and each
- * list on List, and a placeholder for the rest. (Plan 1a's preset pages replace this.)
- */
+/** What a preset's page shows: its tasks (List, for presets with a filter), or a placeholder. */
 export type PresetContent =
-  | { kind: 'list'; listId: Id }
+  | { kind: 'preset'; preset: Exclude<PresetId, 'today' | 'upcoming'> }
   | { kind: 'placeholder'; placeholder: Placeholder }
-  | { kind: 'loading' }
   | { kind: 'not-found' };
 
-export function presetContent(
-  presetId: string,
-  page: string,
-  defaultListId: Id | null,
-): PresetContent {
+export function presetContent(presetId: string, page: string): PresetContent {
   const route = parsePresetRoute(presetId, page);
   if (route === null) return { kind: 'not-found' };
   if (isPlaceholderPreset(route.preset)) {
     return { kind: 'placeholder', placeholder: PLACEHOLDERS[route.preset] };
   }
   if (route.page !== 'list') return { kind: 'placeholder', placeholder: PLACEHOLDERS[route.page] };
-  if (defaultListId === null) return { kind: 'loading' };
-  const listId = route.preset === 'inbox' ? defaultListId : listIdOfPreset(route.preset);
-  if (listId !== null) return { kind: 'list', listId };
-  return { kind: 'placeholder', placeholder: { labelKey: `presets.${route.preset}`, plan: '1a' } };
+  return { kind: 'preset', preset: route.preset };
 }
 
 /** A preset on the page it remembers (List if that page is hidden), whether or not it's available. */

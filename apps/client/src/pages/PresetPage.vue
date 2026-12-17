@@ -1,31 +1,103 @@
 <template>
   <PlaceholderPage v-if="shown.kind === 'placeholder'" v-bind="shown.placeholder" in-preset />
-  <ListPage v-else-if="shown.kind === 'list'" :list-id="shown.listId" />
-  <q-page v-else-if="shown.kind === 'not-found'" padding>
+  <q-page v-else-if="shown.kind === 'not-found' || view?.content === 'not-found'" padding>
     <div role="alert">{{ $t('errors.not-found') }}</div>
   </q-page>
-  <q-page v-else padding class="flex flex-center">
+  <q-page v-else-if="view === null || view.content === 'loading'" padding class="flex flex-center">
     <q-spinner size="lg" color="primary" role="progressbar" :aria-label="$t('page.loading')" />
+  </q-page>
+  <q-page v-else padding>
+    <!-- The header names the preset, and offers Share for a list (AppHeader). -->
+    <q-form v-if="view.addToListId !== null" @submit="addTask">
+      <q-input
+        ref="newTaskInput"
+        v-model="newTask"
+        :label="$t('list.newTask')"
+        :error="newTaskError !== null"
+        :error-message="newTaskError === null ? undefined : $t(newTaskError)"
+      />
+    </q-form>
+    <EmptyState v-if="view.empty !== null" :empty="view.empty" @reset="resetToggles" />
+    <TaskListView v-else :rows="view.rows" />
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useApp } from '@/composables/useApp.ts';
-import ListPage from '@/pages/ListPage.vue';
+import { DEFAULT_PRESET_VIEW, presetView } from '@tdl/domain';
+import type { QInput } from 'quasar';
+import { computed, nextTick, ref, watch } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
+import TaskListView from '@/components/TaskListView.vue';
+import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { presetPageView } from '@/display/preset-display.ts';
+import { errorKey } from '@/forms/account-forms.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { presetContent } from '@/shell/navigation.ts';
 
-// A preset on a page. For now Inbox and each list show the slice's list page, and everything else
-// a placeholder.
+// A preset on a page: its tasks on List, and a placeholder on the pages not built yet. Today and
+// Upcoming are placeholders on every page until plan 2.
 const props = defineProps<{ presetId: string; page: string }>();
-const { state } = useApp();
+const { state, controller } = useApp();
+const device = useDevice();
+const settings = useSettings();
 
-const shown = computed(() =>
-  presetContent(
-    props.presetId,
-    props.page,
-    state.value.kind === 'ready' ? state.value.me.defaultListId : null,
-  ),
+const shown = computed(() => presetContent(props.presetId, props.page));
+
+const view = computed(() => {
+  if (shown.value.kind !== 'preset') return null;
+  if (state.value.kind !== 'ready' || device.value === null) return null;
+  const { preset } = shown.value;
+  return presetPageView(device.value, state.value.me, preset, presetView(settings.value, preset));
+});
+
+const newTask = ref('');
+const newTaskError = ref<string | null>(null);
+const newTaskInput = ref<QInput | null>(null);
+
+watch(
+  () => props.presetId,
+  () => {
+    newTask.value = '';
+    newTaskError.value = null;
+  },
 );
+
+// With nothing here, the next step is adding a task.
+watch(
+  () => view.value?.empty?.kind === 'nothing' && view.value.addToListId !== null,
+  async (ready) => {
+    if (!ready) return;
+    await nextTick();
+    newTaskInput.value?.focus();
+  },
+  { immediate: true },
+);
+
+async function addTask(): Promise<void> {
+  const listId = view.value?.addToListId ?? null;
+  if (state.value.kind !== 'ready' || listId === null) return;
+  const title = newTask.value;
+  const result = await state.value.replica.createTask(listId, title);
+  if (!result.ok) {
+    newTaskError.value = errorKey(result.errors[0]?.code ?? 'unknown');
+    return;
+  }
+  newTaskError.value = null;
+  // Keep anything typed while the task was being added.
+  if (newTask.value === title) newTask.value = '';
+}
+
+/** Shows completed and blocked tasks again, as by default. */
+async function resetToggles(): Promise<void> {
+  if (shown.value.kind !== 'preset') return;
+  const { preset } = shown.value;
+  await controller.setAccountSetting(
+    `preset.${preset}.showCompleted`,
+    DEFAULT_PRESET_VIEW.showCompleted,
+  );
+  await controller.setAccountSetting(
+    `preset.${preset}.showBlocked`,
+    DEFAULT_PRESET_VIEW.showBlocked,
+  );
+}
 </script>

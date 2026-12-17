@@ -54,30 +54,29 @@ describe('parsePresetRoute', () => {
 });
 
 describe('presetContent', () => {
-  test('Inbox and lists show their list on the List page', () => {
-    expect(presetContent('inbox', 'list', 'inbox-id')).toEqual({
-      kind: 'list',
-      listId: 'inbox-id',
-    });
-    expect(presetContent('list-house-id', 'list', 'inbox-id')).toEqual({
-      kind: 'list',
-      listId: 'house-id',
-    });
+  test('Inbox, Shared with me, All tasks and lists show their tasks on the List page', () => {
+    for (const preset of ['inbox', 'shared', 'all', 'list-house-id'] as const) {
+      expect(presetContent(preset, 'list')).toEqual({ kind: 'preset', preset });
+    }
   });
 
   test('other pages, Today and Upcoming are placeholders', () => {
-    expect(presetContent('inbox', 'graph', 'inbox-id')).toEqual({
+    expect(presetContent('inbox', 'graph')).toEqual({
       kind: 'placeholder',
       placeholder: { labelKey: 'pages.graph', plan: '5' },
     });
-    expect(presetContent('today', 'list', 'inbox-id')).toEqual({
+    expect(presetContent('today', 'list')).toEqual({
       kind: 'placeholder',
       placeholder: { labelKey: 'presets.today', plan: '2' },
+    });
+    expect(presetContent('upcoming', 'calendar')).toEqual({
+      kind: 'placeholder',
+      placeholder: { labelKey: 'presets.upcoming', plan: '2' },
     });
   });
 
   test('an unknown preset or page is not found', () => {
-    expect(presetContent('someday', 'list', 'inbox-id')).toEqual({ kind: 'not-found' });
+    expect(presetContent('someday', 'list')).toEqual({ kind: 'not-found' });
   });
 });
 

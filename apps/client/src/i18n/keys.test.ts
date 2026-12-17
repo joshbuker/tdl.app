@@ -8,6 +8,7 @@ import {
 import { pushResultSchema, type ReplicaStatus } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 
+import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import enUS from './en-US.json';
 
 // Codes from unions that exist only as types are listed as object keys: `satisfies Record<…>`
@@ -86,6 +87,7 @@ const status: Record<string, string> = enUS.status;
 const roleNames: Record<string, string> = enUS.share.roles;
 const presetNames: Record<string, string> = enUS.presets;
 const pageNames: Record<string, string> = enUS.pages;
+const emptyMessages: Record<string, string> = enUS.empty;
 
 describe('translation keys', () => {
   test.each([
@@ -109,6 +111,10 @@ describe('translation keys', () => {
 
   test.each(PAGES)('pages.%s exists', (page) => {
     expect(pageNames[page]).toBeTypeOf('string');
+  });
+
+  test.each(Object.values(EMPTY_MESSAGE_KEYS))('%s exists', (key) => {
+    expect(emptyMessages[key.replace(/^empty\./, '')]).toBeTypeOf('string');
   });
 
   test.each(replicaStatuses)('status.%s exists', (replicaStatus) => {
