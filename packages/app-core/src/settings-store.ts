@@ -14,17 +14,24 @@ const isObject = (value: JsonValue | null): value is { [key: string]: JsonValue 
 export class SettingsStore {
   private overrides = new Map<string, JsonValue>();
   private keyValue: KeyValue | null = null;
+  /** Counts loads and resets, so a load or write of an earlier session is dropped. */
+  private generation = 0;
+  /** The latest write, so writes happen in order. */
+  private writing: Promise<void> = Promise.resolve();
   private resolved: { account: ReadonlyMap<string, unknown>; overrides: ReadonlyMap<string, unknown>; settings: Settings } | null = null;
 
   /** Replaces what is in memory with what `keyValue` holds. */
   async load(keyValue: KeyValue): Promise<void> {
+    const generation = ++this.generation;
     const stored = await keyValue.get(DEVICE_SETTINGS_KEY);
+    if (generation !== this.generation) return;
     this.keyValue = keyValue;
     this.overrides = new Map(isObject(stored) ? Object.entries(stored) : []);
   }
 
   /** Forgets everything in memory (the stored values are cleared with the rest of the key-value store). */
   reset(): void {
+    this.generation += 1;
     this.keyValue = null;
     this.overrides = new Map();
   }
@@ -45,22 +52,31 @@ export class SettingsStore {
   async set(field: string, value: unknown): Promise<Validated<void>> {
     const valid = validateSetting(field, value);
     if (!valid.ok) return valid;
-    await this.save(new Map(this.overrides).set(field, valid.value));
+    await this.change((overrides) => overrides.set(field, valid.value));
     return { ok: true, value: undefined };
   }
 
   async clear(field: string): Promise<void> {
     if (!this.overrides.has(field)) return;
-    const next = new Map(this.overrides);
-    next.delete(field);
-    await this.save(next);
+    await this.change((overrides) => overrides.delete(field));
   }
 
-  private async save(next: Map<string, JsonValue>): Promise<void> {
+  /**
+   * Applies `edit` to a copy of the latest overrides at once, so overlapping changes all count,
+   * then stores them. Writes go one after another, each of what is in memory by then.
+   */
+  private async change(edit: (overrides: Map<string, JsonValue>) => unknown): Promise<void> {
     const keyValue = this.keyValue;
     if (keyValue === null) throw new Error('not-loaded');
-    await keyValue.set(DEVICE_SETTINGS_KEY, Object.fromEntries(next));
-    // Only if still the same session: a reset or reload meanwhile leaves its own values in place.
-    if (this.keyValue === keyValue) this.overrides = next;
+    const next = new Map(this.overrides);
+    edit(next);
+    this.overrides = next;
+    const generation = this.generation;
+    const write = this.writing.then(async () => {
+      // A reset or reload meanwhile has its own values: nothing of this session is written.
+      if (generation === this.generation) await keyValue.set(DEVICE_SETTINGS_KEY, Object.fromEntries(this.overrides));
+    });
+    this.writing = write.catch(() => undefined);
+    await write;
   }
 }

@@ -609,7 +609,6 @@ describe('AppController', () => {
   });
 });
 
-
 /** Seeds a confirmed grant from `me` to `userId`, so the replica's state names that user (and holds data). */
 async function grantTo(platform: TestPlatform, me: Me, userId: string): Promise<void> {
   await platform.store.appendConfirmed(
@@ -632,9 +631,14 @@ const personOf = (username: string) => ({ id: newId(), username, givenName: user
 
 /** What `promise` did within a moment: it resolved, or was still pending. */
 const settling = (promise: Promise<void>): Promise<'resolved' | 'pending'> =>
-  Promise.race([promise.then(() => 'resolved' as const), new Promise<'pending'>((resolve) => setTimeout(() => {
+  Promise.race([
+    promise.then(() => 'resolved' as const),
+    new Promise<'pending'>((resolve) =>
+      setTimeout(() => {
         resolve('pending');
-      }, 30))]);
+      }, 30),
+    ),
+  ]);
 
 describe('AppController settings', () => {
   test('a device override wins over the account value, and clearing it falls back', async () => {
@@ -719,6 +723,9 @@ describe('AppController settings', () => {
     });
 
     expect(await controller.logOut('discard')).toEqual({ kind: 'done' });
+    // While logged out, before anyone logs in again.
+    expect(controller.deviceOverride('theme')).toBeUndefined();
+    expect(controller.person(carol.id)).toBeNull();
     server.on('GET /api/me', { status: 200, body: bob });
     await controller.logIn('bob', 'secret');
 
@@ -737,17 +744,15 @@ describe('AppController people', () => {
     await grantTo(platform, alice, bob.id);
     const server = new FakeFetch().on('POST /api/people', { status: 200, body: { people: [bob] } }).on('GET /api/me', { status: 200, body: alice });
     const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
-    let changes = 0;
-    controller.onChange(() => (changes += 1));
     await controller.start();
-
     await vi.waitFor(() => {
       expect(controller.person(bob.id)).toEqual(bob);
     });
-    // The list owner (the user) is asked for in the same or a following request; bob only once.
+
+    // A later state change doesn't ask for bob again.
     await ready(controller).replica.createList('House');
-    expect(server.callsTo('POST /api/people').filter((call) => (JSON.parse(call.init.body ?? '') as { ids: string[] }).ids.includes(bob.id))).toHaveLength(1);
-    expect(changes).toBeGreaterThan(0);
+    const askedForBob = server.callsTo('POST /api/people').filter((call) => (JSON.parse(call.init.body ?? '') as { ids: string[] }).ids.includes(bob.id));
+    expect(askedForBob).toHaveLength(1);
   });
 
   test('offline, person stays null, nothing escapes, and the request is not repeated until the next state change', async () => {
@@ -773,14 +778,16 @@ describe('AppController people', () => {
 
     server.online = true;
     server.on('POST /api/people', { status: 200, body: { people: [bob] } });
-    let changes = 0;
-    controller.onChange(() => (changes += 1));
+    // The request goes out on the next state change; the answer arrives later, and listeners hear it.
+    const seen: (string | null)[] = [];
+    controller.onChange(() => seen.push(controller.person(bob.id)?.username ?? null));
     await ready(controller).replica.createList('House');
 
     await vi.waitFor(() => {
       expect(controller.person(bob.id)).toEqual(bob);
     });
-    expect(changes).toBeGreaterThan(0);
+    expect(seen.at(-1)).toBe('bob');
+    expect(seen).toContain(null);
     expect(onError).not.toHaveBeenCalled();
   });
 
@@ -908,5 +915,40 @@ describe('AppController firstSync', () => {
 
     await controller.logOut('discard');
     expect(await settling(first)).toBe('resolved');
+  });
+
+  test("a previous user's sync ending doesn't resolve the next user's firstSync", async () => {
+    const alice = meOf('alice');
+    const bob = meOf('bob');
+    const platform = await storedPlatform(alice);
+    platform.mode = 'ok';
+    let releaseAlice: () => void = () => undefined;
+    platform.pullGate = new Promise<void>((resolve) => (releaseAlice = resolve));
+    const server = new FakeFetch()
+      .on('GET /api/me', { status: 200, body: alice })
+      .on('POST /api/auth/sign-out', { status: 200, body: { success: true } })
+      .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'bob-token' } });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    const started = controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+
+    await controller.logOut('discard');
+    let releaseBob: () => void = () => undefined;
+    platform.pullGate = new Promise<void>((resolve) => (releaseBob = resolve));
+    server.on('GET /api/me', { status: 200, body: bob });
+    const loggingIn = controller.logIn('bob', 'secret');
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+    const first = controller.firstSync(5000);
+
+    releaseAlice();
+    await started;
+    expect(await settling(first)).toBe('pending');
+    releaseBob();
+    expect(await settling(first)).toBe('resolved');
+    await loggingIn;
   });
 });

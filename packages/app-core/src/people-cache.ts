@@ -95,8 +95,9 @@ export class PeopleCache {
     const generation = this.generation;
     const ids = [...this.wanted].slice(0, BATCH_SIZE);
     this.inFlight = true;
-    this.options
-      .ask(ids)
+    // `Promise.resolve().then`, so a synchronous throw from `ask` is a failed request too.
+    Promise.resolve()
+      .then(() => this.options.ask(ids))
       .then(
         (answered) => this.answered(generation, ids, answered),
         (error: unknown) => {

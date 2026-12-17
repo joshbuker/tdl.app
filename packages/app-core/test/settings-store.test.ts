@@ -61,4 +61,29 @@ describe('SettingsStore', () => {
     await keyValue.set('device-settings', ['theme']);
     expect((await loaded(keyValue)).store.get('theme')).toBeUndefined();
   });
+
+  test('overlapping changes to different fields all count, in memory and stored', async () => {
+    const { store, keyValue } = await loaded();
+    await Promise.all([store.set('theme', 'dark'), store.set('sounds', false)]);
+    expect(store.get('theme')).toBe('dark');
+    expect(store.get('sounds')).toBe(false);
+    expect(await keyValue.get('device-settings')).toEqual({ theme: 'dark', sounds: false });
+  });
+
+  test('a reset while a load or a write is pending is not undone by it', async () => {
+    const keyValue = new MemoryKeyValue();
+    await keyValue.set('device-settings', { theme: 'dark' });
+    const store = new SettingsStore();
+    const loading = store.load(keyValue);
+    store.reset();
+    await loading;
+    expect(store.get('theme')).toBeUndefined();
+
+    await store.load(keyValue);
+    const setting = store.set('theme', 'light');
+    store.reset();
+    await setting;
+    expect(store.get('theme')).toBeUndefined();
+    expect(await keyValue.get('device-settings')).toEqual({ theme: 'dark' });
+  });
 });

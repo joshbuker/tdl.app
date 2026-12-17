@@ -52,6 +52,7 @@ describe('PeopleCache', () => {
 
     cache.observe(stateWith([], [bob.id]));
     cache.request([carol.id]);
+    await Promise.resolve();
     expect(ask).toHaveBeenCalledTimes(1);
     release([bob]);
 
@@ -98,6 +99,26 @@ describe('PeopleCache', () => {
     });
     expect(changed).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  test('a synchronous throw from ask is a failed request, and the next call asks again', async () => {
+    const bob = person('bob');
+    const ask = vi
+      .fn<(ids: Id[]) => Promise<Person[]>>()
+      .mockImplementationOnce(() => {
+        throw new TypeError('sync boom');
+      })
+      .mockResolvedValue([bob]);
+    const { cache, onError } = await setup(ask);
+
+    cache.request([bob.id]);
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+    cache.request([bob.id]);
+    await vi.waitFor(() => {
+      expect(cache.get(bob.id)).toEqual(bob);
+    });
   });
 
   test('an unexpected failure goes to onError', async () => {

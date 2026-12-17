@@ -321,10 +321,12 @@ export class AppController {
       return;
     }
     this.stopLive = state.replica.startLive();
+    // This session's resolver: `open` replaces the field when another user logs in meanwhile.
+    const settle = this.settleFirstSync;
     try {
       await state.replica.sync().catch(this.onError);
     } finally {
-      this.settleFirstSync();
+      settle();
     }
   }
 
