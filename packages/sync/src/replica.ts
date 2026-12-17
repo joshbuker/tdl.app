@@ -565,7 +565,8 @@ export class Replica {
   }
 
   private recompute(): void {
-    this.current = materialize(this.merged());
+    // Settings are private to their user: a settings operation on any other ID is ignored.
+    this.current = materialize([...this.merged()].filter((op) => op.record.type !== 'settings' || op.record.id === this.userId));
     this.notify();
   }
 }

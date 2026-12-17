@@ -260,6 +260,38 @@ describe('pull', () => {
     expect(await reaches(carol)).toBe(false);
   });
 
+  describe("a record whose ID is alice's user ID", () => {
+    // A settings record's ID is its user's ID, which collaborators can learn. Another kind of record
+    // made with that ID must not bring the settings history along when it becomes visible.
+    const settingsReaches = async (token: string, settingsOp: Operation) =>
+      (await pullAll(token, 0)).entries.some((e) => e.kind === 'op' && e.op.id === settingsOp.id);
+
+    test('a list made with it and shared does not carry her settings operations', async () => {
+      const eve = await signUp(server.app, 'eve');
+      const frank = await signUp(server.app, 'frank');
+      const { userId: frankId } = await me(frank);
+      const aliceSetting = set('settings', aliceId, 'theme', 'dark');
+      await accepted(alice, [aliceSetting]);
+      await accepted(eve, [createList(aliceId)]);
+      await serverOp([grantOp(newId(), frankId, { kind: 'list', id: aliceId })]);
+      expect(await settingsReaches(frank, aliceSetting)).toBe(false);
+    });
+
+    test('a task made with it and moved into a shared list does not carry her settings operations', async () => {
+      const gina = await signUp(server.app, 'gina');
+      const hank = await signUp(server.app, 'hank');
+      const { defaultListId: ginaInbox } = await me(gina);
+      const { userId: hankId } = await me(hank);
+      const shared = newId();
+      const aliceSetting = set('settings', aliceId, 'theme', 'light');
+      await accepted(alice, [aliceSetting]);
+      await accepted(gina, [createList(shared), createTask(aliceId, ginaInbox)]);
+      await serverOp([grantOp(newId(), hankId, { kind: 'list', id: shared })]);
+      await accepted(gina, [moveTask(aliceId, shared)]);
+      expect(await settingsReaches(hank, aliceSetting)).toBe(false);
+    });
+  });
+
   test('a negative cursor is invalid', async () => {
     const response = await server.app.inject({ url: '/api/sync/pull?after=-1', headers: auth(alice) });
     expect(response.statusCode).toBe(422);

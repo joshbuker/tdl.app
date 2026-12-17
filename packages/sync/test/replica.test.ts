@@ -158,6 +158,13 @@ describe('Replica', () => {
       expect(replica.state().settings.get('theme')).toBe('dark');
     });
 
+    test("another user's settings operations in the feed do not change the settings", async () => {
+      const server = world();
+      server.seed(setField('settings', bob, 'theme', 'dark', at(9, 'b'), bob));
+      const { replica } = await device(server);
+      expect(replica.state().settings.size).toBe(0);
+    });
+
     test('an invalid setting is refused and emits nothing', async () => {
       const { replica } = await device(world());
       expect(await replica.setSetting('theme', 'neon')).toMatchObject({ ok: false });
