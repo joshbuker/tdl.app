@@ -56,5 +56,6 @@
     "Hidden blocker",
     "Loop only another user can see",
     "Remove a collaborator"
-  ]
+  ],
+  "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks"]
 }
