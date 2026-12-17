@@ -94,7 +94,7 @@ test('pages not opened since the app loaded open offline', async ({ context, pag
   await context.setOffline(true);
   await page.getByRole('link', { name: 'Paint fence', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
-  await page.getByRole('button', { name: 'pages-offline' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Devices' }).click();
   await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible();
 });

@@ -1,4 +1,5 @@
 import type { AppController, AppState } from '@tdl/app-core';
+import type { Settings } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import {
   computed,
@@ -78,4 +79,16 @@ export function startApp(
     };
   });
   return state;
+}
+
+/**
+ * The effective settings (see `AppController.settings`), followed as they change: the controller
+ * notifies, and `startApp` triggers the state, on every change.
+ */
+export function useSettings(): ComputedRef<Settings> {
+  const { state, controller } = useApp();
+  return computed(() => {
+    void state.value;
+    return controller.settings();
+  });
 }

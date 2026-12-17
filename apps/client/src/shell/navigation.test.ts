@@ -1,0 +1,328 @@
+import type { AppController, AppState } from '@tdl/app-core';
+import { DEFAULT_SETTINGS, type Settings, type Tab } from '@tdl/domain';
+import { describe, expect, test } from 'vitest';
+import enUS from '../i18n/en-US.json';
+import {
+  browseEntries,
+  homePath,
+  navigationLists,
+  parsePresetRoute,
+  presetLabel,
+  presetContent,
+  presetPath,
+  rememberedPath,
+  sidebarSections,
+  startPath,
+  tabEntries,
+  tabPath,
+  type SidebarEntry,
+} from './navigation.ts';
+
+const house = { id: 'house-id', title: 'House' };
+const work = { id: 'work-id', title: 'Work' };
+const lists = new Map([
+  [house.id, house],
+  [work.id, work],
+]);
+
+function settingsWith(changes: Partial<Settings>): Settings {
+  return { ...DEFAULT_SETTINGS, ...changes };
+}
+
+const keys = (entries: SidebarEntry[]): string[] => entries.map((e) => e.key);
+
+describe('presetPath', () => {
+  test('names the preset and the page', () => {
+    expect(presetPath('list-house-id', 'tree')).toBe('/presets/list-house-id/tree');
+  });
+});
+
+describe('parsePresetRoute', () => {
+  test('a built-in preset or a list, on a page', () => {
+    expect(parsePresetRoute('inbox', 'list')).toEqual({ preset: 'inbox', page: 'list' });
+    expect(parsePresetRoute('list-house-id', 'graph')).toEqual({
+      preset: 'list-house-id',
+      page: 'graph',
+    });
+  });
+
+  test('anything else names nothing', () => {
+    expect(parsePresetRoute('someday', 'list')).toBeNull();
+    expect(parsePresetRoute('list-', 'list')).toBeNull();
+    expect(parsePresetRoute('inbox', 'board')).toBeNull();
+  });
+});
+
+describe('presetContent', () => {
+  test('Inbox and lists show their list on the List page', () => {
+    expect(presetContent('inbox', 'list', 'inbox-id')).toEqual({
+      kind: 'list',
+      listId: 'inbox-id',
+    });
+    expect(presetContent('list-house-id', 'list', 'inbox-id')).toEqual({
+      kind: 'list',
+      listId: 'house-id',
+    });
+  });
+
+  test('other pages, Today and Upcoming are placeholders', () => {
+    expect(presetContent('inbox', 'graph', 'inbox-id')).toEqual({
+      kind: 'placeholder',
+      placeholder: { labelKey: 'pages.graph', plan: '5' },
+    });
+    expect(presetContent('today', 'list', 'inbox-id')).toEqual({
+      kind: 'placeholder',
+      placeholder: { labelKey: 'presets.today', plan: '2' },
+    });
+  });
+
+  test('an unknown preset or page is not found', () => {
+    expect(presetContent('someday', 'list', 'inbox-id')).toEqual({ kind: 'not-found' });
+  });
+});
+
+describe('rememberedPath', () => {
+  test("opens a preset on the page it remembers, if it's shown", () => {
+    const settings = settingsWith({
+      presets: { inbox: { page: 'graph', showCompleted: true, showBlocked: true } },
+    });
+    expect(rememberedPath('inbox', settings)).toBe('/presets/inbox/graph');
+    expect(rememberedPath('inbox', { ...settings, pagesShown: ['list'] })).toBe(
+      '/presets/inbox/list',
+    );
+  });
+});
+
+describe('startPath', () => {
+  test('by default opens Inbox, since Today is a placeholder', () => {
+    expect(startPath(DEFAULT_SETTINGS, lists)).toBe('/presets/inbox/list');
+  });
+
+  test('opens a list that is on the device', () => {
+    const settings = settingsWith({ start: { preset: 'list-house-id', page: null } });
+    expect(startPath(settings, lists)).toBe('/presets/list-house-id/list');
+  });
+
+  test('a list that is gone opens Inbox', () => {
+    const settings = settingsWith({ start: { preset: 'list-gone-id', page: null } });
+    expect(startPath(settings, lists)).toBe('/presets/inbox/list');
+  });
+
+  test('a fixed page is used', () => {
+    const settings = settingsWith({ start: { preset: 'all', page: 'tree' } });
+    expect(startPath(settings, lists)).toBe('/presets/all/tree');
+  });
+});
+
+describe('tabPath', () => {
+  test('the default Today tab opens its placeholder preset', () => {
+    expect(tabPath(DEFAULT_SETTINGS.tabs[0] as Tab, DEFAULT_SETTINGS, lists)).toBe(
+      '/presets/today/list',
+    );
+  });
+
+  test('Upcoming fixed on Calendar opens there', () => {
+    const tab: Tab = { kind: 'preset', preset: 'upcoming', page: 'calendar' };
+    expect(tabPath(tab, DEFAULT_SETTINGS, lists)).toBe('/presets/upcoming/calendar');
+  });
+
+  test('a tab on a gone list opens Inbox', () => {
+    const tab: Tab = { kind: 'preset', preset: 'list-gone-id', page: null };
+    expect(tabPath(tab, DEFAULT_SETTINGS, lists)).toBe('/presets/inbox/list');
+  });
+
+  test('the Search tab opens its placeholder', () => {
+    expect(tabPath({ kind: 'search' }, DEFAULT_SETTINGS, lists)).toBe('/placeholder/search');
+  });
+});
+
+describe('homePath', () => {
+  test('reads the lists from the controller when called', () => {
+    let state: AppState = { kind: 'starting' };
+    const settings = settingsWith({ start: { preset: 'list-house-id', page: null } });
+    const controller = {
+      settings: () => settings,
+      state: () => state,
+    } as unknown as Pick<AppController, 'settings' | 'state'>;
+    expect(homePath(controller)).toBe('/presets/inbox/list');
+
+    state = {
+      kind: 'ready',
+      replica: { state: () => ({ lists }) },
+    } as unknown as AppState;
+    expect(homePath(controller)).toBe('/presets/list-house-id/list');
+  });
+});
+
+describe('presetLabel', () => {
+  test('a built-in preset has a translation key', () => {
+    expect(presetLabel('shared', lists)).toEqual({ labelKey: 'presets.shared', label: null });
+  });
+
+  test("a list preset has the list's title, or nothing until it is on the device", () => {
+    expect(presetLabel('list-house-id', lists)).toEqual({ labelKey: null, label: 'House' });
+    expect(presetLabel('list-gone-id', lists)).toEqual({ labelKey: null, label: null });
+  });
+});
+
+describe('navigationLists', () => {
+  test("by title, without the default list, which is Inbox's", () => {
+    const inbox = { id: 'inbox-id', title: 'Inbox' };
+    const all = new Map([
+      [work.id, work],
+      [inbox.id, inbox],
+      [house.id, house],
+    ]);
+    expect(navigationLists(all, 'inbox-id')).toEqual([house, work]);
+  });
+});
+
+describe('sidebarSections', () => {
+  const sections = sidebarSections(DEFAULT_SETTINGS, [work, house]);
+
+  test('lists the built-in presets in order, Today and Upcoming as placeholders', () => {
+    expect(keys(sections.presets)).toEqual(['inbox', 'today', 'upcoming', 'shared', 'all']);
+    expect(sections.presets.filter((e) => e.placeholder).map((e) => e.key)).toEqual([
+      'today',
+      'upcoming',
+    ]);
+    expect(sections.presets[0]).toEqual({
+      key: 'inbox',
+      labelKey: 'presets.inbox',
+      label: null,
+      path: '/presets/inbox/list',
+      placeholder: false,
+    });
+  });
+
+  test('saved filters and tags are placeholders', () => {
+    expect(sections.savedFilters).toEqual([
+      {
+        key: 'savedFilters',
+        labelKey: 'nav.newSavedFilter',
+        label: null,
+        path: '/placeholder/savedFilters',
+        placeholder: true,
+      },
+    ]);
+    expect(sections.tags.map((e) => [e.key, e.path, e.placeholder])).toEqual([
+      ['tags', '/placeholder/tags', true],
+    ]);
+  });
+
+  test('lists by title, each opening on its remembered page', () => {
+    const settings = settingsWith({
+      presets: { 'list-work-id': { page: 'tree', showCompleted: true, showBlocked: true } },
+    });
+    expect(sidebarSections(settings, [work, house]).lists).toEqual([
+      {
+        key: 'list-house-id',
+        labelKey: null,
+        label: 'House',
+        path: '/presets/list-house-id/list',
+        placeholder: false,
+      },
+      {
+        key: 'list-work-id',
+        labelKey: null,
+        label: 'Work',
+        path: '/presets/list-work-id/tree',
+        placeholder: false,
+      },
+    ]);
+  });
+
+  test('ends with Invitations, Trash and Settings', () => {
+    expect(sections.bottom.map((e) => [e.key, e.path, e.placeholder])).toEqual([
+      ['invitations', '/invitations', false],
+      ['trash', '/placeholder/trash', true],
+      ['settings', '/settings', false],
+    ]);
+  });
+});
+
+describe('tabEntries', () => {
+  test('the default tabs, then Browse', () => {
+    const entries = tabEntries(DEFAULT_SETTINGS, lists);
+    expect(entries.map((e) => [e.labelKey, e.path, e.placeholder])).toEqual([
+      ['presets.today', '/presets/today/list', true],
+      ['presets.inbox', '/presets/inbox/list', false],
+      ['presets.upcoming', '/presets/upcoming/list', true],
+      ['nav.search', '/placeholder/search', true],
+      ['nav.browse', '/browse', false],
+    ]);
+  });
+
+  test("a list tab has the list's title, and a gone list's tab is Inbox", () => {
+    const settings = settingsWith({
+      tabs: [
+        { kind: 'preset', preset: 'list-house-id', page: null },
+        { kind: 'preset', preset: 'list-gone-id', page: null },
+      ],
+    });
+    const entries = tabEntries(settings, lists);
+    expect(entries.map((e) => [e.labelKey, e.label, e.path])).toEqual([
+      [null, 'House', '/presets/list-house-id/list'],
+      ['presets.inbox', null, '/presets/inbox/list'],
+      ['nav.browse', null, '/browse'],
+    ]);
+  });
+
+  test('two tabs on the same preset keep distinct keys', () => {
+    const settings = settingsWith({
+      tabs: [
+        { kind: 'preset', preset: 'inbox', page: 'list' },
+        { kind: 'preset', preset: 'inbox', page: 'tree' },
+      ],
+    });
+    const entries = tabEntries(settings, lists);
+    expect(new Set(keys(entries)).size).toBe(entries.length);
+  });
+});
+
+describe('browseEntries', () => {
+  test('leaves out the presets that are tabs, and always ends with Settings', () => {
+    expect(keys(browseEntries(DEFAULT_SETTINGS, [house]))).toEqual([
+      'shared',
+      'all',
+      'savedFilters',
+      'list-house-id',
+      'tags',
+      'invitations',
+      'trash',
+      'editTabs',
+      'settings',
+    ]);
+  });
+
+  test('a preset that is no longer a tab is listed', () => {
+    const settings = settingsWith({ tabs: [{ kind: 'search' }] });
+    expect(keys(browseEntries(settings, [])).slice(0, 5)).toEqual([
+      'inbox',
+      'today',
+      'upcoming',
+      'shared',
+      'all',
+    ]);
+    expect(keys(browseEntries(settings, [])).at(-1)).toBe('settings');
+  });
+});
+
+describe('labels', () => {
+  test('every translated label exists', () => {
+    const settings = settingsWith({ tabs: [...DEFAULT_SETTINGS.tabs] });
+    const entries = [
+      ...Object.values(sidebarSections(settings, [house])).flat(),
+      ...browseEntries(settingsWith({ tabs: [] }), [house]),
+      ...tabEntries(settings, lists),
+    ];
+    const nav: Record<string, string> = enUS.nav;
+    const presets: Record<string, string> = enUS.presets;
+    for (const { labelKey } of entries) {
+      if (labelKey === null) continue;
+      const [namespace, key] = labelKey.split('.');
+      const messages = namespace === 'nav' ? nav : namespace === 'presets' ? presets : {};
+      expect(messages[key ?? ''], labelKey).toBeTypeOf('string');
+    }
+  });
+});

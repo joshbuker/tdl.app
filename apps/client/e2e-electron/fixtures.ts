@@ -20,8 +20,8 @@ export const SERVER_URL = `http://127.0.0.1:${String(ELECTRON_E2E_PORT)}`;
 /** The password `signUp` gives every user. */
 export const PASSWORD = 'correct horse battery staple';
 
-/** Where a logged-in user lands: their default list (the desktop app's router uses the hash). */
-export const defaultListUrl = /#\/lists\/[0-9a-f-]+$/;
+/** Where a logged-in user lands: by default, Inbox on the List page (the desktop app's router uses the hash). */
+export const defaultListUrl = /#\/presets\/inbox\/list$/;
 
 const clientDir = fileURLToPath(new URL('..', import.meta.url));
 

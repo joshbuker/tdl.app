@@ -9,6 +9,9 @@
   "app": {
     "name": "TDL App"
   },
+  "browse": {
+    "title": "Browse"
+  },
   "couldntStart": {
     "message": "Something stopped TDL App from opening your tasks on this device. Often it's the storage: the browser may be blocking it (for example in a private window), or the disk may be full.",
     "reason": "Reason: {reason}",
@@ -93,11 +96,14 @@
   },
   "layout": {
     "devices": "Devices",
-    "invitations": "Invitations",
     "lists": "Lists",
     "logOut": "Log out",
-    "menu": "Menu",
-    "newList": "New list"
+    "more": "More",
+    "navigation": "Navigation",
+    "newList": "New list",
+    "page": "Page",
+    "sidebar": "Sidebar",
+    "tabs": "Tabs"
   },
   "list": {
     "complete": "Complete {title}",
@@ -119,6 +125,21 @@
     "title": "Log in",
     "toSignUp": "Create an account"
   },
+  "nav": {
+    "addTask": "Add task",
+    "browse": "Browse",
+    "editTabs": "Edit tabs",
+    "invitations": "Invitations",
+    "newSavedFilter": "New saved filter",
+    "newTag": "New tag",
+    "notifications": "Notifications",
+    "savedFilters": "Saved filters",
+    "search": "Search",
+    "settings": "Settings",
+    "sort": "Sort",
+    "tags": "Tags",
+    "trash": "Trash"
+  },
   "notFound": {
     "home": "Go to my tasks",
     "message": "This page doesn't exist."
@@ -128,6 +149,43 @@
   },
   "page": {
     "loading": "Loading"
+  },
+  "pages": {
+    "calendar": "Calendar",
+    "graph": "Graph",
+    "list": "List",
+    "tree": "Tree"
+  },
+  "placeholders": {
+    "back": "Go back",
+    "message": "{feature} isn't built yet. Plan {plan} builds it.",
+    "notFound": "There's nothing here.",
+    "quickFilters": "Quick filters",
+    "settings": {
+      "account": {
+        "delete": "Delete account",
+        "password": "Change password",
+        "profile": "Username and email",
+        "twoStep": "Two-step login"
+      },
+      "admin": "Administration",
+      "importExport": "Import and export",
+      "integrations": "Integrations",
+      "language": "Language",
+      "notifications": "Notification settings",
+      "server": "Server",
+      "shortcuts": "Keyboard shortcuts",
+      "tasks": "Task settings",
+      "timeZone": "Time zone"
+    },
+    "title": "Not built yet"
+  },
+  "presets": {
+    "all": "All tasks",
+    "inbox": "Inbox",
+    "shared": "Shared with me",
+    "today": "Today",
+    "upcoming": "Upcoming"
   },
   "sessionEnded": {
     "logOut": "Log out",

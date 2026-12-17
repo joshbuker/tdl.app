@@ -1,17 +1,15 @@
 <template>
   <q-page padding>
     <template v-if="list !== null">
-      <div class="row items-center q-gutter-sm">
-        <h1 class="text-h5">{{ list.title }}</h1>
-        <q-btn
-          v-if="controls.share"
-          flat
-          no-caps
-          icon="share"
-          :label="$t('list.share')"
-          @click="sharing = true"
-        />
-      </div>
+      <!-- The header names the list (AppHeader). -->
+      <q-btn
+        v-if="controls.share"
+        flat
+        no-caps
+        icon="share"
+        :label="$t('list.share')"
+        @click="sharing = true"
+      />
       <q-form v-if="controls.addTasks" @submit="addTask">
         <q-input
           v-model="newTask"

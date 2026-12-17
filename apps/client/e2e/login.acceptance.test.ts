@@ -33,7 +33,7 @@ test.describe('Login', () => {
     await openNewTask(phone, 'Paint fence');
 
     // When she revokes her phone from her laptop's settings
-    await page.getByRole('button', { name: 'revoke-lost' }).click();
+    await page.getByRole('button', { name: 'More' }).click();
     await page.getByRole('menuitem', { name: 'Devices' }).click();
     await expect(page).toHaveURL('/settings/devices');
     await expect(page.getByText('This device')).toBeVisible();

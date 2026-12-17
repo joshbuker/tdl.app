@@ -1,4 +1,10 @@
-import type { FieldError, LinkRejection, Role } from '@tdl/domain';
+import {
+  PAGES,
+  type BuiltInPreset,
+  type FieldError,
+  type LinkRejection,
+  type Role,
+} from '@tdl/domain';
 import { pushResultSchema, type ReplicaStatus } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 
@@ -44,6 +50,14 @@ const roles = Object.keys({
   viewer: true,
 } satisfies Record<Role, true>);
 
+const builtInPresets = Object.keys({
+  inbox: true,
+  today: true,
+  upcoming: true,
+  shared: true,
+  all: true,
+} satisfies Record<BuiltInPreset, true>);
+
 const pushRejectionCodes = pushResultSchema.options[1].shape.code.options;
 
 // `ApiError.code` is a plain string: these are the codes the server's routes send
@@ -70,6 +84,8 @@ const apiErrorCodes = [
 const errors: Record<string, string> = enUS.errors;
 const status: Record<string, string> = enUS.status;
 const roleNames: Record<string, string> = enUS.share.roles;
+const presetNames: Record<string, string> = enUS.presets;
+const pageNames: Record<string, string> = enUS.pages;
 
 describe('translation keys', () => {
   test.each([
@@ -85,6 +101,14 @@ describe('translation keys', () => {
 
   test.each(roles)('share.roles.%s exists', (role) => {
     expect(roleNames[role]).toBeTypeOf('string');
+  });
+
+  test.each(builtInPresets)('presets.%s exists', (preset) => {
+    expect(presetNames[preset]).toBeTypeOf('string');
+  });
+
+  test.each(PAGES)('pages.%s exists', (page) => {
+    expect(pageNames[page]).toBeTypeOf('string');
   });
 
   test.each(replicaStatuses)('status.%s exists', (replicaStatus) => {

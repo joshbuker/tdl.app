@@ -104,7 +104,7 @@ test('an expired session no longer works', async ({ page, signUp, expireSession 
 
 test('logging out from the menu ends on the login page', async ({ page, signUp }) => {
   await signUp(page, 'pages-log-out');
-  await page.getByRole('button', { name: 'pages-log-out' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/login');
   await page.goto('/');

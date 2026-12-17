@@ -1,64 +1,36 @@
 <template>
   <q-layout view="hHh lpR fFf">
     <q-header elevated>
-      <q-toolbar>
-        <q-btn
-          v-if="ready !== null"
-          flat
-          round
-          dense
-          icon="menu"
-          :aria-label="$t('layout.menu')"
-          @click="drawerOpen = !drawerOpen"
-        />
-        <q-toolbar-title>{{ $t('app.name') }}</q-toolbar-title>
-        <SyncStatus class="q-mr-md" />
-        <q-btn
-          v-if="ready !== null"
-          flat
-          round
-          dense
-          icon="mail"
-          to="/invitations"
-          :aria-label="$t('layout.invitations')"
-        >
-          <q-badge v-if="invitations.length > 0" color="negative" floating>
-            {{ invitations.length }}
-          </q-badge>
-        </q-btn>
-        <q-btn-dropdown v-if="ready !== null" flat no-caps :label="ready.me.username">
-          <q-list>
-            <q-item v-close-popup clickable role="menuitem" to="/settings/devices">
-              <q-item-section>{{ $t('layout.devices') }}</q-item-section>
-            </q-item>
-            <q-item v-close-popup clickable role="menuitem" @click="startLogOut">
-              <q-item-section>{{ $t('layout.logOut') }}</q-item-section>
-            </q-item>
-          </q-list>
-        </q-btn-dropdown>
-      </q-toolbar>
+      <AppHeader
+        :ready="ready !== null"
+        :lists="listsById"
+        @toggle-sidebar="sidebarOpen = !sidebarOpen"
+        @log-out="startLogOut"
+      />
     </q-header>
 
-    <q-drawer v-if="ready !== null" v-model="drawerOpen" show-if-above bordered>
-      <q-list>
-        <q-item-label header>{{ $t('layout.lists') }}</q-item-label>
-        <q-item v-for="list in lists" :key="list.id" :to="`/lists/${list.id}`">
-          <q-item-section>{{ list.title }}</q-item-section>
-        </q-item>
-      </q-list>
-      <q-form class="q-px-md" @submit="createList">
-        <q-input
-          v-model="newList"
-          dense
-          :label="$t('layout.newList')"
-          :error="newListError !== null"
-          :error-message="newListError === null ? undefined : $t(newListError)"
-        />
-      </q-form>
+    <!-- Wide screens: the sidebar. Its breakpoint matches the phone layout's ($q.screen.lt.sm), so
+    one of the two always shows. -->
+    <q-drawer
+      v-if="ready !== null && !phone"
+      v-model="sidebarOpen"
+      show-if-above
+      bordered
+      :breakpoint="599"
+    >
+      <AppSidebar :lists="lists" />
     </q-drawer>
+
+    <!-- Phones: the tab bar, and + above it. -->
+    <q-footer v-if="ready !== null && phone" bordered class="bg-white">
+      <AppTabBar :lists="listsById" />
+    </q-footer>
 
     <q-page-container>
       <router-view />
+      <q-page-sticky v-if="ready !== null && phone" position="bottom-right" :offset="[18, 18]">
+        <AddTaskButton fab />
+      </q-page-sticky>
     </q-page-container>
 
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
@@ -67,26 +39,39 @@
 </template>
 
 <script setup lang="ts">
+import { useQuasar } from 'quasar';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
-import SyncStatus from '@/components/SyncStatus.vue';
+import AddTaskButton from '@/components/shell/AddTaskButton.vue';
+import AppHeader from '@/components/shell/AppHeader.vue';
+import AppSidebar from '@/components/shell/AppSidebar.vue';
+import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
-import { listRows } from '@/display/task-display.ts';
-import { errorKey } from '@/forms/account-forms.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
+import { navigationLists } from '@/shell/navigation.ts';
 
+// The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
+// shows depends on the width alone, and the open preset and page live in the URL, so resizing
+// across the breakpoint keeps the user where they are.
 const { state, controller } = useApp();
 const router = useRouter();
+const $q = useQuasar();
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
+const phone = computed(() => $q.screen.lt.sm);
 const device = useDevice();
-const lists = computed(() => (device.value === null ? [] : listRows(device.value)));
+const listsById = computed(() => device.value?.lists ?? new Map<string, { title: string }>());
+const lists = computed(() =>
+  ready.value === null ? [] : navigationLists(listsById.value, ready.value.me.defaultListId),
+);
+
+const sidebarOpen = ref(false);
 
 // The invitations count: asked for once logged in, and again on each navigation.
-const { invitations, refresh: refreshInvitations } = useInvitations(controller);
+const { refresh: refreshInvitations } = useInvitations(controller);
 watch(
   [() => ready.value?.me.userId, () => router.currentRoute.value.fullPath],
   () => void refreshInvitations(),
@@ -103,22 +88,5 @@ async function startLogOut(): Promise<void> {
 
 async function discard(): Promise<void> {
   warning.value = await logOut(controller, 'discard');
-}
-
-const drawerOpen = ref(false);
-const newList = ref('');
-const newListError = ref<string | null>(null);
-
-async function createList(): Promise<void> {
-  if (ready.value === null) return;
-  const title = newList.value;
-  const result = await ready.value.replica.createList(title);
-  if (!result.ok) {
-    newListError.value = errorKey(result.errors[0]?.code ?? 'unknown');
-    return;
-  }
-  if (newList.value === title) newList.value = '';
-  newListError.value = null;
-  await router.push(`/lists/${result.value}`);
 }
 </script>

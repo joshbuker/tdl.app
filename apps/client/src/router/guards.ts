@@ -4,21 +4,26 @@ import type { AppViewState } from '../composables/useApp.ts';
 /**
  * The part of a route the guard reads: `meta.public` marks the pages open without logging in,
  * `meta.guest` those only for logged-out users (login and sign-up), and `meta.home` the home page,
- * which shows the user's default list.
+ * which goes where the app opens. `meta.listRedirect` marks `/lists/:listId`, the slice's address
+ * of a list, which goes to the list's preset.
  */
 export interface GuardedRoute {
   meta: Record<PropertyKey, unknown>;
+  params?: Record<string, unknown>;
 }
 
 /**
  * Where a navigation must go instead, or null to let it through. Pages other than login require
- * being logged in, and a logged-in user who opens the login or sign-up page is taken to their tasks.
+ * being logged in, and a logged-in user who opens the home page, or the login or sign-up page, is
+ * taken where the app opens (`home`).
  */
-export function redirectFor(state: AppViewState, to: GuardedRoute): string | null {
+export function redirectFor(
+  state: AppViewState,
+  to: GuardedRoute,
+  home: () => string,
+): string | null {
   if (state.kind === 'logged-out' && to.meta.public !== true) return '/login';
-  if (state.kind === 'ready' && (to.meta.home === true || to.meta.guest === true)) {
-    return `/lists/${state.me.defaultListId}`;
-  }
+  if (state.kind === 'ready' && (to.meta.home === true || to.meta.guest === true)) return home();
   return null;
 }
 
@@ -29,10 +34,16 @@ function undecided(state: AppViewState): boolean {
 
 /**
  * A navigation guard. While the app is starting (or open in another tab), it waits for the app to
- * know whether the user is logged in, so nothing redirects on a guess.
+ * know whether the user is logged in, so nothing redirects on a guess. Before going home it waits
+ * for the first sync (`firstSync` never hangs), so a new device opens where the account says.
+ * `/lists/:listId` goes to `listPath(listId)` without checking the list is on the device: one
+ * accepted moments ago may not have synced yet.
  */
 export function createAuthGuard(
   state: ShallowRef<AppViewState>,
+  home: () => string,
+  firstSync: () => Promise<void>,
+  listPath: (listId: string) => string,
 ): (to: GuardedRoute) => Promise<string | true> {
   return async (to) => {
     if (undecided(state.value)) {
@@ -44,23 +55,40 @@ export function createAuthGuard(
         });
       });
     }
-    return redirectFor(state.value, to) ?? true;
+    if (state.value.kind === 'ready' && to.meta.listRedirect === true) {
+      return listPath(String(to.params?.listId));
+    }
+    if (redirectFor(state.value, to, home) === null) return true;
+    if (state.value.kind === 'ready') await firstSync();
+    return redirectFor(state.value, to, home) ?? true;
   };
 }
 
 /**
  * Moves the user when the state changes under the current page, which the guard (run only on
- * navigation) doesn't see: e.g. logging out, or a revoked session, goes to the login page. Changes
- * while the app starts are left to the guard, which is still deciding the first navigation.
+ * navigation) doesn't see: e.g. logging out, or a revoked session, goes to the login page, and
+ * logging in on the login page goes home. Going home waits for the first sync, then decides
+ * again, so a user who has moved on meanwhile stays put. Changes while the app starts are left to
+ * the guard, which is still deciding the first navigation.
  */
 export function followState(
   state: ShallowRef<AppViewState>,
   currentRoute: () => GuardedRoute,
   go: (path: string) => void,
+  home: () => string,
+  firstSync: () => Promise<void>,
 ): WatchStopHandle {
   return watch(state, (current, previous) => {
     if (undecided(previous) || undecided(current)) return;
-    const to = redirectFor(current, currentRoute());
-    if (to !== null) go(to);
+    const to = redirectFor(current, currentRoute(), home);
+    if (to === null) return;
+    if (current.kind !== 'ready') {
+      go(to);
+      return;
+    }
+    void firstSync().then(() => {
+      const again = redirectFor(state.value, currentRoute(), home);
+      if (again !== null) go(again);
+    });
   });
 }
