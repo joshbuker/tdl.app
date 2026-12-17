@@ -1,6 +1,6 @@
 import type { AccessData, Grant, Id, Link, List, Task } from '@tdl/domain';
 import { compareHlc } from './hlc.ts';
-import type { ContentChange, MetaChange, Operation } from './operations.ts';
+import type { ContentChange, JsonValue, MetaChange, Operation } from './operations.ts';
 
 export type AuthoredOperation = Operation & { authorId: Id };
 
@@ -9,6 +9,8 @@ export interface DeviceState {
   tasks: Map<Id, Task & { createdAt: string }>;
   links: Map<Id, Link & { createdAt: string }>;
   grants: Map<Id, Grant>;
+  /** The user's account settings, by field. */
+  settings: Map<string, JsonValue>;
 }
 
 export interface HistoryEntry {
@@ -87,6 +89,8 @@ function applyContent(state: DeviceState, op: Operation, { field, value }: Conte
     if (list === undefined) return;
     if (field === 'title' && typeof value === 'string') list.title = value;
     else if (field === 'editorsCanShare' && typeof value === 'boolean') list.editorsCanShare = value;
+  } else if (type === 'settings') {
+    state.settings.set(field, value);
   } else if (type === 'link') {
     const link = state.links.get(id);
     if (link === undefined) return;
@@ -97,11 +101,12 @@ function applyContent(state: DeviceState, op: Operation, { field, value }: Conte
 
 /**
  * Pure. Metadata applies in HLC order; each content field takes its highest-HLC operation, so the
- * result does not depend on arrival order. Content for records with no create operation is ignored.
+ * result does not depend on arrival order. Content for records with no create operation is ignored,
+ * except settings, which have none.
  */
 export function materialize(ops: Iterable<AuthoredOperation>): DeviceState {
   const sorted = [...ops].sort(byHlc);
-  const state: DeviceState = { lists: new Map(), tasks: new Map(), links: new Map(), grants: new Map() };
+  const state: DeviceState = { lists: new Map(), tasks: new Map(), links: new Map(), grants: new Map(), settings: new Map() };
   const removed = new Set<Id>();
   for (const op of sorted) {
     if (op.meta !== null) applyMeta(state, removed, op, op.meta);

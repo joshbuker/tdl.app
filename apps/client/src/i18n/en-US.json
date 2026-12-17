@@ -22,6 +22,7 @@
     "discardTitle": "Discard the change to {title}",
     "empty": "Nothing here: every change has synced.",
     "message": "The server refused these changes. They stay on this device until you copy them into your own tasks as a new task, or discard them.",
+    "setting": "A setting",
     "title": "Couldn't sync"
   },
   "devices": {

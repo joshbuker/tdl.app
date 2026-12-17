@@ -1,5 +1,5 @@
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
-import { validateField, type FieldError } from '@tdl/domain';
+import { validateField, validateSetting, type FieldError } from '@tdl/domain';
 import { operationSchema, pushRequestSchema, pushResponseSchema, type Operation, type PushResult } from '@tdl/sync';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -99,7 +99,8 @@ async function priorResult(tx: Tx, op: Operation, session: SessionInfo): Promise
 /** The isolated content-validation step (v2 encrypts content and drops it). */
 function validateContent(op: Operation): FieldError[] {
   if (op.content === null || op.record.type === 'grant') return [];
-  const result = validateField(op.record.type, op.content.field, op.content.value);
+  const result =
+    op.record.type === 'settings' ? validateSetting(op.content.field, op.content.value) : validateField(op.record.type, op.content.field, op.content.value);
   return result.ok ? [] : result.errors;
 }
 

@@ -3,7 +3,7 @@ import { createClock, type FeedEntry, type JsonValue, type Operation, type PushR
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { writeServerOps } from '../src/sync/apply.ts';
-import { auth, protocol, signUp } from './auth-helpers.ts';
+import { auth, bearerOf, logIn, protocol, signUp } from './auth-helpers.ts';
 import { testApp } from './db.ts';
 
 const clock = createClock('device', () => Date.now());
@@ -21,7 +21,7 @@ const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { 
 const createLink = (linkId: Id, prerequisiteId: Id, postrequisiteId: Id) =>
   op({ type: 'link', id: linkId }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId } });
 const removeLink = (linkId: Id) => op({ type: 'link', id: linkId }, { meta: { kind: 'removeLink' } });
-const set = (type: 'list' | 'task' | 'link', id: Id, field: string, value: JsonValue) => op({ type, id }, { content: { field, value } });
+const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) => op({ type, id }, { content: { field, value } });
 
 const describeEntry = (entry: FeedEntry): string => (entry.kind === 'op' ? `op ${entry.op.id}` : `forget ${entry.record.type} ${entry.record.id}`);
 const forget = (record: RecordRef) => `forget ${record.type} ${record.id}`;
@@ -246,6 +246,18 @@ describe('pull', () => {
     const current = sessions.find((s) => s.current);
     expect(current?.lastSyncedAt).toEqual(expect.any(String));
     expect(before.length).toBe(sessions.length);
+  });
+
+  test("a settings operation reaches the author's other sessions and no other user's feed", async () => {
+    const aliceLaptop = bearerOf((await logIn(server.app, 'alice', undefined, 'laptop')).headers);
+    const change = set('settings', aliceId, 'theme', 'dark');
+    await accepted(alice, [change]);
+    const reaches = async (token: string) => (await pullAll(token, 0)).entries.some((e) => e.kind === 'op' && e.op.id === change.id);
+    expect(await reaches(aliceLaptop)).toBe(true);
+    expect(await reaches(alice)).toBe(true);
+    // Bob and carol share lists with alice.
+    expect(await reaches(bob)).toBe(false);
+    expect(await reaches(carol)).toBe(false);
   });
 
   test('a negative cursor is invalid', async () => {

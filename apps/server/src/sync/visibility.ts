@@ -45,8 +45,10 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
 /** The users whose view `op` can change: a moved task's audiences before and after, or a grant's grantee. */
 export function affectedUsers(op: Operation, before: AccessData, after: AccessData, links: readonly LinkEnds[]): Id[] {
   switch (op.meta?.kind) {
-    case 'moveTask':
-      return [...new Set([...audienceOf(before, links, op.record), ...audienceOf(after, links, op.record)])];
+    case 'moveTask': {
+      const moved = { type: 'task', id: op.record.id } as const;
+      return [...new Set([...audienceOf(before, links, moved), ...audienceOf(after, links, moved)])];
+    }
     case 'grant':
       return [op.meta.userId];
     case 'revokeGrant': {

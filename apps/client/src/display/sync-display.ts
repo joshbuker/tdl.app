@@ -53,6 +53,8 @@ export interface RejectedRow {
    * else its ID.
    */
   title: string;
+  /** When set, the translation key of the name to show instead of `title` (a settings record has no title). */
+  titleKey: string | null;
   /** Why it was refused: the first field error's key, or the rejection's. */
   errorKey: string;
   /** Whether it can be copied into the user's lists as a new task. */
@@ -64,11 +66,21 @@ export function rejectedRows(state: DeviceState, rejected: readonly RejectedOp[]
   return rejected.map((refused) => {
     const { op, code, errors } = refused;
     const { type, id } = op.record;
+    if (type === 'settings') {
+      return {
+        opId: op.id,
+        title: '',
+        titleKey: 'couldntSync.setting',
+        errorKey: errorKey(errors?.[0]?.code ?? code),
+        copyable: false,
+      };
+    }
     const record =
       type === 'task' ? state.tasks.get(id) : type === 'list' ? state.lists.get(id) : undefined;
     return {
       opId: op.id,
       title: record?.title ?? refused.title ?? id,
+      titleKey: null,
       errorKey: errorKey(errors?.[0]?.code ?? code),
       copyable: rejectedTaskContent(refused) !== null,
     };

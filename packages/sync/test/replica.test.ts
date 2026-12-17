@@ -147,6 +147,25 @@ describe('Replica', () => {
     });
   });
 
+  describe('settings', () => {
+    test('setSetting emits one content operation on the user\'s settings record, and shows at once', async () => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      expect(await replica.setSetting('theme', 'dark')).toEqual({ ok: true, value: undefined });
+      const pending = replica.pending();
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toMatchObject({ record: { type: 'settings', id: alice }, meta: null, content: { field: 'theme', value: 'dark' } });
+      expect(replica.state().settings.get('theme')).toBe('dark');
+    });
+
+    test('an invalid setting is refused and emits nothing', async () => {
+      const { replica } = await device(world());
+      expect(await replica.setSetting('theme', 'neon')).toMatchObject({ ok: false });
+      expect(replica.pending()).toEqual([]);
+      expect(replica.state().settings.size).toBe(0);
+    });
+  });
+
   describe('validation', () => {
     test('a blank title is required and nothing is pending', async () => {
       const { replica } = await device(world());

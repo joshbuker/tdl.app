@@ -26,6 +26,9 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
     return { access, links: [], exists: access.lists.has(id) };
   }
 
+  // Settings have no access data: only their own user may change them, which `authorize` decides.
+  if (type === 'settings') return { access: empty(), links: [], exists: false };
+
   if (type === 'task') {
     const listIds = op.meta?.kind === 'createTask' || op.meta?.kind === 'moveTask' ? [op.meta.listId] : [];
     const access = await collect(tx, { listIds, taskIds: [id] });

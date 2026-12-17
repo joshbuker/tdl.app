@@ -14,7 +14,7 @@ const uuidSchema: z.ZodType<Id> = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const hlcSchema = z.string().regex(HLC_PATTERN);
 
 export const recordRefSchema = z.object({
-  type: z.enum(['list', 'task', 'link', 'grant']),
+  type: z.enum(['list', 'task', 'link', 'grant', 'settings']),
   id: uuidSchema,
 });
 export type RecordRef = z.infer<typeof recordRefSchema>;

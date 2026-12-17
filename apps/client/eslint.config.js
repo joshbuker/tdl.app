@@ -82,13 +82,19 @@ export default defineConfigWithVueTs(
   {
     rules: {
       '@intlify/vue-i18n/no-missing-keys': 'error',
-      // Keys built from codes (errors.<code>, status.<status>, share.roles.<role>) are checked by
+      // Keys built from codes (errors.<code>, status.<status>, share.roles.<role>, and
+      // couldntSync.setting, named by sync-display.ts) are checked by
       // src/i18n/keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
           extensions: ['.ts', '.vue'],
-          ignores: ['/^errors\\./', '/^status\\./', '/^share\\.roles\\./'],
+          ignores: [
+            '/^errors\\./',
+            '/^status\\./',
+            '/^share\\.roles\\./',
+            '/^couldntSync\\.setting$/',
+          ],
         },
       ],
     },

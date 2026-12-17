@@ -8,6 +8,7 @@ import {
   roleAllows,
   validateField,
   validateListInput,
+  validateSetting,
   validateTaskInput,
   type FieldError,
   type Id,
@@ -195,6 +196,13 @@ export class Replica {
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;
     await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })]);
+    return done;
+  }
+
+  async setSetting(field: string, value: unknown): Promise<Validated<void>> {
+    const valid = validateSetting(field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })]);
     return done;
   }
 

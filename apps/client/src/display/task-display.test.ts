@@ -21,6 +21,7 @@ function stateOf(
     tasks: new Map(),
     links: new Map(),
     grants: new Map(),
+    settings: new Map(),
   };
   for (const [i, t] of tasks.entries()) {
     state.tasks.set(t.id, {

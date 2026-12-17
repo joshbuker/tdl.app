@@ -6,7 +6,7 @@
     <q-list v-if="rows.length > 0" separator>
       <q-item v-for="row in rows" :key="row.opId">
         <q-item-section>
-          <q-item-label>{{ row.title }}</q-item-label>
+          <q-item-label>{{ nameOf(row) }}</q-item-label>
           <q-item-label caption>{{ $t(row.errorKey) }}</q-item-label>
         </q-item-section>
         <q-item-section side class="row no-wrap">
@@ -15,14 +15,14 @@
             flat
             color="primary"
             :label="$t('couldntSync.copy')"
-            :aria-label="$t('couldntSync.copyTitle', { title: row.title })"
+            :aria-label="$t('couldntSync.copyTitle', { title: nameOf(row) })"
             @click="copy(row.opId)"
           />
           <q-btn
             flat
             color="negative"
             :label="$t('couldntSync.discard')"
-            :aria-label="$t('couldntSync.discardTitle', { title: row.title })"
+            :aria-label="$t('couldntSync.discardTitle', { title: nameOf(row) })"
             @click="discard(row.opId)"
           />
         </q-item-section>
@@ -35,8 +35,9 @@
 <script setup lang="ts">
 import { copyRejected } from '@tdl/app-core';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useApp } from '@/composables/useApp.ts';
-import { rejectedRows } from '@/display/sync-display.ts';
+import { rejectedRows, type RejectedRow } from '@/display/sync-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 
 const { state } = useApp();
@@ -49,6 +50,9 @@ const rows = computed(() =>
 );
 
 const error = ref<string | null>(null);
+
+const { t } = useI18n();
+const nameOf = (row: RejectedRow): string => (row.titleKey === null ? row.title : t(row.titleKey));
 
 /** Copies the change into the user's default list as a new task, and drops it from here. */
 async function copy(opId: string): Promise<void> {

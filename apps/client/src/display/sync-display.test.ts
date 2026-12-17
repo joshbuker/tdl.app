@@ -100,9 +100,15 @@ describe('rejectedRows', () => {
       { op: op('c', { type: 'link', id: 'link-1' }), code: 'some-new-code' as never, at: hlc },
     ];
     expect(rejectedRows(state, rejected)).toEqual([
-      { opId: 'a', title: 'Paint fence', errorKey: 'errors.forbidden', copyable: true },
-      { opId: 'b', title: 'House', errorKey: 'errors.not-found', copyable: false },
-      { opId: 'c', title: 'link-1', errorKey: 'errors.unknown', copyable: false },
+      {
+        opId: 'a',
+        title: 'Paint fence',
+        titleKey: null,
+        errorKey: 'errors.forbidden',
+        copyable: true,
+      },
+      { opId: 'b', title: 'House', titleKey: null, errorKey: 'errors.not-found', copyable: false },
+      { opId: 'c', title: 'link-1', titleKey: null, errorKey: 'errors.unknown', copyable: false },
     ]);
   });
 
@@ -121,8 +127,34 @@ describe('rejectedRows', () => {
       },
     ];
     expect(rejectedRows(stateWith([]), rejected)).toEqual([
-      { opId: 'a', title: 'Paint fence', errorKey: 'errors.not-found', copyable: true },
-      { opId: 'b', title: 'task-2', errorKey: 'errors.not-found', copyable: false },
+      {
+        opId: 'a',
+        title: 'Paint fence',
+        titleKey: null,
+        errorKey: 'errors.not-found',
+        copyable: true,
+      },
+      { opId: 'b', title: 'task-2', titleKey: null, errorKey: 'errors.not-found', copyable: false },
+    ]);
+  });
+
+  test('a refused settings change is named "A setting", not by the user ID', () => {
+    const rejected: RejectedOp[] = [
+      {
+        op: op('a', { type: 'settings', id: 'user-1' }),
+        code: 'invalid',
+        errors: [{ field: 'theme', code: 'invalid' }],
+        at: hlc,
+      },
+    ];
+    expect(rejectedRows(stateWith([]), rejected)).toEqual([
+      {
+        opId: 'a',
+        title: '',
+        titleKey: 'couldntSync.setting',
+        errorKey: 'errors.invalid',
+        copyable: false,
+      },
     ]);
   });
 
