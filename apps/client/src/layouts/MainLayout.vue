@@ -10,15 +10,10 @@
     </q-header>
 
     <!-- Wide screens: the sidebar. Its breakpoint matches the phone layout's ($q.screen.lt.sm), so
-    one of the two always shows. -->
-    <q-drawer
-      v-if="ready !== null && !phone"
-      v-model="sidebarOpen"
-      show-if-above
-      bordered
-      :breakpoint="599"
-    >
-      <AppSidebar :lists="lists" />
+    one of the two always shows. Not shown on phones, it remounts when the window widens again:
+    `sidebarOpen` lives here, so a collapsed sidebar stays collapsed. -->
+    <q-drawer v-if="ready !== null && !phone" v-model="sidebarOpen" bordered :breakpoint="599">
+      <AppSidebar />
     </q-drawer>
 
     <!-- Phones: the tab bar, and + above it. -->
@@ -27,7 +22,10 @@
     </q-footer>
 
     <q-page-container>
-      <router-view />
+      <!-- On phones, room below the page for the + button, so it never covers a control. -->
+      <div :class="{ 'room-for-add': ready !== null && phone }">
+        <router-view />
+      </div>
       <q-page-sticky v-if="ready !== null && phone" position="bottom-right" :offset="[18, 18]">
         <AddTaskButton fab />
       </q-page-sticky>
@@ -51,7 +49,6 @@ import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
-import { navigationLists } from '@/shell/navigation.ts';
 
 // The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
 // shows depends on the width alone, and the open preset and page live in the URL, so resizing
@@ -64,11 +61,8 @@ const ready = computed(() => (state.value.kind === 'ready' ? state.value : null)
 const phone = computed(() => $q.screen.lt.sm);
 const device = useDevice();
 const listsById = computed(() => device.value?.lists ?? new Map<string, { title: string }>());
-const lists = computed(() =>
-  ready.value === null ? [] : navigationLists(listsById.value, ready.value.me.defaultListId),
-);
 
-const sidebarOpen = ref(false);
+const sidebarOpen = ref(true);
 
 // The invitations count: asked for once logged in, and again on each navigation.
 const { refresh: refreshInvitations } = useInvitations(controller);
@@ -90,3 +84,10 @@ async function discard(): Promise<void> {
   warning.value = await logOut(controller, 'discard');
 }
 </script>
+
+<style scoped>
+/* The + button: 56 px, 18 px from the bottom. Inside the page's own height (border-box). */
+.room-for-add :deep(.q-page) {
+  padding-bottom: 80px;
+}
+</style>

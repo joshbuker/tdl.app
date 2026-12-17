@@ -5,7 +5,7 @@
         v-for="tab in tabs"
         :key="tab.key"
         :to="tab.path"
-        :icon="icon(tab)"
+        :icon="tab.icon"
         :label="tab.labelKey === null ? (tab.label ?? '') : $t(tab.labelKey)"
       />
     </q-tabs>
@@ -15,27 +15,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSettings } from '@/composables/useApp.ts';
-import { tabEntries, type SidebarEntry } from '@/shell/navigation.ts';
+import { tabEntries } from '@/shell/navigation.ts';
 
 // The phone's tab bar (MainLayout puts it in the footer): the tabs from the settings, then Browse.
 const props = defineProps<{ lists: ReadonlyMap<string, { title: string }> }>();
 const settings = useSettings();
 
 const tabs = computed(() => tabEntries(settings.value, props.lists));
-
-const ICONS: Record<string, string> = {
-  'presets.inbox': 'inbox',
-  'presets.today': 'today',
-  'presets.upcoming': 'date_range',
-  'presets.shared': 'group',
-  'presets.all': 'list',
-  'nav.search': 'search',
-  'nav.browse': 'menu',
-};
-
-function icon(tab: SidebarEntry): string {
-  return (tab.labelKey === null ? undefined : ICONS[tab.labelKey]) ?? 'tag';
-}
 </script>
 
 <style scoped>

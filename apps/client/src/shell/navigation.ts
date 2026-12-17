@@ -32,6 +32,8 @@ export interface SidebarEntry {
   path: string;
   /** Opens a "not built yet" page. */
   placeholder: boolean;
+  /** A Material icon name. */
+  icon: string;
 }
 
 export interface SidebarSections {
@@ -45,6 +47,27 @@ export interface SidebarSections {
 interface ListName {
   id: Id;
   title: string;
+}
+
+const ICONS: Record<string, string> = {
+  inbox: 'inbox',
+  today: 'today',
+  upcoming: 'date_range',
+  shared: 'group',
+  all: 'list',
+  search: 'search',
+  savedFilters: 'add',
+  tags: 'add',
+  invitations: 'mail',
+  trash: 'delete',
+  editTabs: 'tab',
+  settings: 'settings',
+  browse: 'menu',
+};
+
+/** The icon of a preset or other entry. Lists have one icon until plan 1b gives them their own. */
+function iconOf(key: string): string {
+  return ICONS[key] ?? 'tag';
 }
 
 const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
@@ -157,7 +180,14 @@ export function navigationLists(
 }
 
 function placeholderEntry(key: PlaceholderKey, labelKey: string): SidebarEntry {
-  return { key, labelKey, label: null, path: placeholderPath(key), placeholder: true };
+  return {
+    key,
+    labelKey,
+    label: null,
+    path: placeholderPath(key),
+    placeholder: true,
+    icon: iconOf(key),
+  };
 }
 
 function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
@@ -167,6 +197,7 @@ function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
     label: null,
     path: rememberedPath(preset, settings),
     placeholder: isPlaceholderPreset(preset),
+    icon: iconOf(preset),
   };
 }
 
@@ -183,6 +214,7 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
         label: title,
         path: rememberedPath(preset, settings),
         placeholder: false,
+        icon: iconOf(preset),
       };
     }),
     tags: [placeholderEntry('tags', 'nav.newTag')],
@@ -193,6 +225,7 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
         label: null,
         path: '/invitations',
         placeholder: false,
+        icon: iconOf('invitations'),
       },
       placeholderEntry('trash', 'nav.trash'),
       {
@@ -201,6 +234,7 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
         label: null,
         path: '/settings',
         placeholder: false,
+        icon: iconOf('settings'),
       },
     ],
   };
@@ -218,6 +252,7 @@ export function browseSections(settings: Settings, lists: Iterable<ListName>): S
     label: null,
     path: '/settings/navigation',
     placeholder: false,
+    icon: iconOf('editTabs'),
   };
   return {
     ...sections,
@@ -248,7 +283,14 @@ export function tabEntries(
     const key = `tab-${String(index)}`;
     if (tab.kind === 'search') {
       const path = placeholderPath('search');
-      return { key, labelKey: 'nav.search', label: null, path, placeholder: true };
+      return {
+        key,
+        labelKey: 'nav.search',
+        label: null,
+        path,
+        placeholder: true,
+        icon: iconOf('search'),
+      };
     }
     // Named after the preset it opens: Inbox, for a list that's gone.
     const { preset, page } = tabTarget(tab, settings, lists);
@@ -257,6 +299,7 @@ export function tabEntries(
       ...presetLabel(preset, lists),
       path: presetPath(preset, page),
       placeholder: isPlaceholderPreset(preset),
+      icon: iconOf(preset),
     };
   });
   const browse: SidebarEntry = {
@@ -265,6 +308,7 @@ export function tabEntries(
     label: null,
     path: '/browse',
     placeholder: false,
+    icon: iconOf('browse'),
   };
   return [...tabs, browse];
 }

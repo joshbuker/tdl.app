@@ -69,6 +69,13 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL('/presets/today/list');
     await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
     await expect(page.getByText("Today isn't built yet. Plan 2 builds it.")).toBeVisible();
+
+    // The page switcher is a sheet from the bottom.
+    await page.getByRole('button', { name: 'List' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Show Today as' });
+    await sheet.getByRole('link', { name: 'Tree' }).click();
+    await expect(page).toHaveURL('/presets/today/tree');
+    await expect(sheet).toBeHidden();
   });
 });
 
@@ -96,4 +103,15 @@ test('resizing across the breakpoint keeps the page, swapping sidebar and tabs',
   await expect(tabs).toBeHidden();
   await expect(page).toHaveURL(houseUrl);
   await expect(heading).toBeVisible();
+
+  // A collapsed sidebar stays collapsed across the swap.
+  await page.getByRole('button', { name: 'Sidebar' }).click();
+  await expect(sidebar).toBeHidden();
+  await page.setViewportSize(PHONE);
+  await expect(tabs).toBeVisible();
+  await page.setViewportSize(DESKTOP);
+  await expect(tabs).toBeHidden();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole('button', { name: 'Sidebar' }).click();
+  await expect(sidebar).toBeVisible();
 });

@@ -102,6 +102,7 @@
     "navigation": "Navigation",
     "newList": "New list",
     "page": "Page",
+    "showAs": "Show {preset} as",
     "sidebar": "Sidebar",
     "tabs": "Tabs"
   },

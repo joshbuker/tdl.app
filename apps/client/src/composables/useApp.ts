@@ -1,5 +1,5 @@
 import type { AppController, AppState } from '@tdl/app-core';
-import type { Settings } from '@tdl/domain';
+import type { Id, Settings } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import {
   computed,
@@ -10,6 +10,7 @@ import {
   type InjectionKey,
   type ShallowRef,
 } from 'vue';
+import { navigationLists } from '../shell/navigation.ts';
 
 /**
  * What the UI shows: the app core's state, that the app is open in another tab, or that it
@@ -91,4 +92,15 @@ export function useSettings(): ComputedRef<Settings> {
     void state.value;
     return controller.settings();
   });
+}
+
+/** The lists the sidebar and Browse show (see `navigationLists`): none until the app is ready. */
+export function useNavigationLists(): ComputedRef<{ id: Id; title: string }[]> {
+  const { state } = useApp();
+  const device = deviceOf(state);
+  return computed(() =>
+    device.value === null || state.value.kind !== 'ready'
+      ? []
+      : navigationLists(device.value.lists, state.value.me.defaultListId),
+  );
 }

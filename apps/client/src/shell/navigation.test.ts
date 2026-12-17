@@ -192,6 +192,7 @@ describe('sidebarSections', () => {
       label: null,
       path: '/presets/inbox/list',
       placeholder: false,
+      icon: 'inbox',
     });
   });
 
@@ -203,6 +204,7 @@ describe('sidebarSections', () => {
         label: null,
         path: '/placeholder/savedFilters',
         placeholder: true,
+        icon: 'add',
       },
     ]);
     expect(sections.tags.map((e) => [e.key, e.path, e.placeholder])).toEqual([
@@ -221,6 +223,7 @@ describe('sidebarSections', () => {
         label: 'House',
         path: '/presets/list-house-id/list',
         placeholder: false,
+        icon: 'tag',
       },
       {
         key: 'list-work-id',
@@ -228,6 +231,7 @@ describe('sidebarSections', () => {
         label: 'Work',
         path: '/presets/list-work-id/tree',
         placeholder: false,
+        icon: 'tag',
       },
     ]);
   });
@@ -244,12 +248,12 @@ describe('sidebarSections', () => {
 describe('tabEntries', () => {
   test('the default tabs, then Browse', () => {
     const entries = tabEntries(DEFAULT_SETTINGS, lists);
-    expect(entries.map((e) => [e.labelKey, e.path, e.placeholder])).toEqual([
-      ['presets.today', '/presets/today/list', true],
-      ['presets.inbox', '/presets/inbox/list', false],
-      ['presets.upcoming', '/presets/upcoming/list', true],
-      ['nav.search', '/placeholder/search', true],
-      ['nav.browse', '/browse', false],
+    expect(entries.map((e) => [e.labelKey, e.path, e.placeholder, e.icon])).toEqual([
+      ['presets.today', '/presets/today/list', true, 'today'],
+      ['presets.inbox', '/presets/inbox/list', false, 'inbox'],
+      ['presets.upcoming', '/presets/upcoming/list', true, 'date_range'],
+      ['nav.search', '/placeholder/search', true, 'search'],
+      ['nav.browse', '/browse', false, 'menu'],
     ]);
   });
 

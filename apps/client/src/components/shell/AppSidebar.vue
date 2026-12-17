@@ -18,14 +18,14 @@
 import { computed } from 'vue';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import NavigationList from '@/components/shell/NavigationList.vue';
-import { useSettings } from '@/composables/useApp.ts';
+import { useNavigationLists, useSettings } from '@/composables/useApp.ts';
 import { sidebarSections } from '@/shell/navigation.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
 
 // The sidebar on wide screens (MainLayout puts it in a drawer): + Add task and Search, then the
 // presets, saved filters, lists, tags, and Invitations, Trash and Settings.
-const props = defineProps<{ lists: { id: string; title: string }[] }>();
+const lists = useNavigationLists();
 const settings = useSettings();
 
-const sections = computed(() => sidebarSections(settings.value, props.lists));
+const sections = computed(() => sidebarSections(settings.value, lists.value));
 </script>

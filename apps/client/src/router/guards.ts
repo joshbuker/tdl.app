@@ -78,6 +78,9 @@ export function followState(
   home: () => string,
   firstSync: () => Promise<void>,
 ): WatchStopHandle {
+  // Set while waiting for the first sync before going home: the replica changes many times
+  // meanwhile, and one wait is enough.
+  let waiting = false;
   return watch(state, (current, previous) => {
     if (undecided(previous) || undecided(current)) return;
     const to = redirectFor(current, currentRoute(), home);
@@ -86,7 +89,10 @@ export function followState(
       go(to);
       return;
     }
+    if (waiting) return;
+    waiting = true;
     void firstSync().then(() => {
+      waiting = false;
       const again = redirectFor(state.value, currentRoute(), home);
       if (again !== null) go(again);
     });

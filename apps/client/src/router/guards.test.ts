@@ -171,6 +171,30 @@ describe('followState', () => {
     expect(went).toEqual([HOME]);
   });
 
+  test('changes during the first sync go home once', async () => {
+    const state = shallowRef<AppViewState>({ kind: 'logged-out' });
+    const sync = heldSync();
+    const went: string[] = [];
+    followState(
+      state,
+      () => loginPage,
+      (path) => went.push(path),
+      home,
+      sync.firstSync,
+    );
+    state.value = ready;
+    await nextTick();
+    triggerRef(state);
+    await nextTick();
+    triggerRef(state);
+    await nextTick();
+
+    sync.end();
+    await sync.firstSync();
+    await nextTick();
+    expect(went).toEqual([HOME]);
+  });
+
   test('moving on during the first sync stays put', async () => {
     const state = shallowRef<AppViewState>({ kind: 'logged-out' });
     const sync = heldSync();

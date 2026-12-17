@@ -10,20 +10,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import NavigationList from '@/components/shell/NavigationList.vue';
-import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
-import { browseSections, navigationLists } from '@/shell/navigation.ts';
+import { useNavigationLists, useSettings } from '@/composables/useApp.ts';
+import { browseSections } from '@/shell/navigation.ts';
 
 // The sidebar as a page, for phones: presets that aren't tabs, saved filters, lists, tags,
 // Invitations, Trash, Edit tabs and Settings.
-const { state } = useApp();
-const device = useDevice();
+const lists = useNavigationLists();
 const settings = useSettings();
 
-const sections = computed(() => {
-  const lists =
-    device.value === null || state.value.kind !== 'ready'
-      ? []
-      : navigationLists(device.value.lists, state.value.me.defaultListId);
-  return browseSections(settings.value, lists);
-});
+const sections = computed(() => browseSections(settings.value, lists.value));
 </script>

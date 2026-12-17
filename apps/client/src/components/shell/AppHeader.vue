@@ -13,21 +13,17 @@
     <template v-else>
       <!-- The page's only heading naming the preset: page bodies don't repeat it. -->
       <h1 v-if="name !== null" class="text-h6 q-my-none q-mx-sm ellipsis">{{ name }}</h1>
-      <q-btn-dropdown v-if="phone" flat dense no-caps :label="$t(`pages.${current.page}`)">
-        <q-list>
-          <q-item
-            v-for="page in pages"
-            :key="page"
-            v-close-popup
-            clickable
-            role="menuitem"
-            :active="page === current.page"
-            :to="presetPath(current.preset, page)"
-          >
-            <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
-          </q-item>
-        </q-list>
-      </q-btn-dropdown>
+      <!-- Phones: the page switcher is a sheet from the bottom, in thumb reach. -->
+      <q-btn
+        v-if="phone"
+        flat
+        dense
+        no-caps
+        icon-right="arrow_drop_down"
+        :label="$t(`pages.${current.page}`)"
+        aria-haspopup="dialog"
+        @click="switching = true"
+      />
       <q-tabs v-else dense no-caps shrink class="q-mx-sm" :aria-label="$t('layout.page')">
         <q-route-tab
           v-for="page in pages"
@@ -70,13 +66,40 @@
       :aria-label="$t('nav.notifications')"
       :to="placeholderPath('notifications')"
     />
+    <q-dialog
+      v-if="current !== null"
+      v-model="switching"
+      position="bottom"
+      aria-labelledby="page-switcher-title"
+    >
+      <q-card>
+        <q-card-section id="page-switcher-title" class="text-subtitle1">
+          {{ $t('layout.showAs', { preset: name ?? '' }) }}
+        </q-card-section>
+        <q-list>
+          <q-item
+            v-for="page in pages"
+            :key="page"
+            v-close-popup
+            clickable
+            :active="page === current.page"
+            :to="presetPath(current.preset, page)"
+          >
+            <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
+            <q-item-section v-if="page === current.page" side>
+              <q-icon name="check" />
+            </q-item-section>
+          </q-item>
+        </q-list>
+      </q-card>
+    </q-dialog>
   </q-toolbar>
 </template>
 
 <script setup lang="ts">
 import { shownPages } from '@tdl/domain';
 import { useQuasar } from 'quasar';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import SyncStatus from '@/components/SyncStatus.vue';
@@ -96,6 +119,7 @@ const route = useRoute();
 const settings = useSettings();
 
 const phone = computed(() => $q.screen.lt.sm);
+const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
 
 /** The preset and page open, on a preset's page. */

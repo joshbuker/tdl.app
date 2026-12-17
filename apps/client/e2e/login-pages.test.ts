@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { createList, defaultListUrl, expect, logIn, openNewTask, test } from './fixtures.ts';
+import { createList, defaultListUrl, expect, openNewTask, test } from './fixtures.ts';
 
 // The login and sign-up pages, beyond the spec's scenarios.
 
@@ -8,23 +8,32 @@ test('signing up ends logged in on the default list', async ({ page, signUp }) =
   await expect(page.getByRole('textbox', { name: 'Username or email' })).toBeHidden();
 });
 
+/** How long the first pull is held back: long enough to move on before it ends. */
+const HOLD_MS = 3000;
+
 /** Holds the device's first pull back, so its first sync ends a while after it is logged in. */
 async function holdFirstPull(page: Page): Promise<void> {
   let held = false;
   await page.route('**/api/sync/pull**', async (route) => {
     if (!held) {
       held = true;
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
     }
     await route.continue();
   });
 }
 
-/** Opens a new list, then checks that nothing takes the user back once the first sync is over. */
-async function staysOnNewList(page: Page): Promise<void> {
+/**
+ * While the first sync is still held back (the app waits for it before going home, so the page is
+ * still `from`), opens a new list from the sidebar. Then checks that nothing takes the user back
+ * once the first sync is over.
+ */
+async function staysOnNewList(page: Page, from: string): Promise<void> {
+  await expect(page.getByRole('textbox', { name: 'New list' })).toBeVisible();
+  await expect(page).toHaveURL(from);
   await createList(page, 'House');
   const houseUrl = page.url();
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(HOLD_MS + 1000);
   await expect(page).toHaveURL(houseUrl);
   await expect(page.getByRole('heading', { name: 'House' })).toBeVisible();
 }
@@ -39,8 +48,7 @@ test('moving on after signing up, during the first sync, stays put', async ({ pa
   await page.getByLabel('Family name').fill('Sync');
   await page.getByRole('checkbox', { name: 'I accept the terms of service' }).click();
   await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(page).toHaveURL(defaultListUrl);
-  await staysOnNewList(page);
+  await staysOnNewList(page, '/signup');
 });
 
 test('moving on after logging in, during the first sync, stays put', async ({
@@ -51,8 +59,11 @@ test('moving on after logging in, during the first sync, stays put', async ({
   await signUp(page, 'pages-slow-login');
   const fresh = await browser.newPage();
   await holdFirstPull(fresh);
-  await logIn(fresh, 'pages-slow-login');
-  await staysOnNewList(fresh);
+  await fresh.goto('/login');
+  await fresh.getByRole('textbox', { name: 'Username or email' }).fill('pages-slow-login');
+  await fresh.getByLabel('Password').fill('correct horse battery staple');
+  await fresh.getByRole('button', { name: 'Log in' }).click();
+  await staysOnNewList(fresh, '/login');
   await fresh.close();
 });
 
