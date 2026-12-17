@@ -18,6 +18,8 @@ class TestPlatform implements Platform {
   readonly transports: HttpTransportOptions[] = [];
   /** Push calls made by any transport. */
   pushes = 0;
+  /** While set, pulls wait for it (and fail if it rejects). */
+  pullGate: Promise<void> | null = null;
 
   openStore() {
     return Promise.resolve({ replicaStore: this.store, keyValue: this.keyValue });
@@ -49,7 +51,8 @@ class TestPlatform implements Platform {
       pull: () => {
         const error = fail();
         const page: PullPage = { entries: [], cursor: 0, more: false };
-        return error === null ? Promise.resolve(page) : Promise.reject(error);
+        if (error !== null) return Promise.reject(error);
+        return this.pullGate === null ? Promise.resolve(page) : this.pullGate.then(() => page);
       },
       subscribe: () => () => undefined,
       serverVersion: () => null,
@@ -606,3 +609,304 @@ describe('AppController', () => {
   });
 });
 
+
+/** Seeds a confirmed grant from `me` to `userId`, so the replica's state names that user (and holds data). */
+async function grantTo(platform: TestPlatform, me: Me, userId: string): Promise<void> {
+  await platform.store.appendConfirmed(
+    [
+      {
+        id: newId(),
+        hlc: '000000000000001:000000:node',
+        record: { type: 'grant', id: newId() },
+        meta: { kind: 'grant', userId, target: { kind: 'list', id: newId() }, role: 'editor' },
+        content: null,
+        seq: 1,
+        authorId: me.userId,
+      },
+    ],
+    1,
+  );
+}
+
+const personOf = (username: string) => ({ id: newId(), username, givenName: username, familyName: 'Example' });
+
+/** What `promise` did within a moment: it resolved, or was still pending. */
+const settling = (promise: Promise<void>): Promise<'resolved' | 'pending'> =>
+  Promise.race([promise.then(() => 'resolved' as const), new Promise<'pending'>((resolve) => setTimeout(() => {
+        resolve('pending');
+      }, 30))]);
+
+describe('AppController settings', () => {
+  test('a device override wins over the account value, and clearing it falls back', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    let changes = 0;
+    controller.onChange(() => (changes += 1));
+
+    expect(await controller.setAccountSetting('theme', 'light')).toEqual({ ok: true, value: undefined });
+    expect(controller.accountSetting('theme')).toBe('light');
+    expect(controller.settings().theme).toBe('light');
+    expect(controller.deviceOverride('theme')).toBeUndefined();
+
+    const before = changes;
+    expect(await controller.setDeviceOverride('theme', 'dark')).toEqual({ ok: true, value: undefined });
+    expect(changes).toBeGreaterThan(before);
+    expect(controller.settings().theme).toBe('dark');
+    expect(controller.deviceOverride('theme')).toBe('dark');
+    expect(controller.accountSetting('theme')).toBe('light');
+
+    const beforeClear = changes;
+    await controller.clearDeviceOverride('theme');
+    expect(changes).toBeGreaterThan(beforeClear);
+    expect(controller.settings().theme).toBe('light');
+    expect(controller.deviceOverride('theme')).toBeUndefined();
+  });
+
+  test('an invalid override or account setting is refused with field errors', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+
+    expect(await controller.setDeviceOverride('theme', 'neon')).toEqual({ ok: false, errors: [{ field: 'theme', code: 'invalid' }] });
+    expect(await controller.setAccountSetting('theme', 'neon')).toMatchObject({ ok: false });
+    expect(controller.deviceOverride('theme')).toBeUndefined();
+    expect(ready(controller).replica.pending()).toEqual([]);
+  });
+
+  test('overrides survive reopening the controller on the same key-value store', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const first = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await first.start();
+    await first.setDeviceOverride('theme', 'dark');
+    first.close();
+
+    const second = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await second.start();
+    expect(second.deviceOverride('theme')).toBe('dark');
+    expect(second.settings().theme).toBe('dark');
+  });
+
+  test('without a session, settings are the defaults and changes are refused', async () => {
+    const controller = new AppController({ baseUrl: BASE_URL, platform: new TestPlatform(), fetch: new FakeFetch().fetch });
+    expect(controller.settings().theme).toBeDefined();
+    await expect(controller.setDeviceOverride('theme', 'dark')).rejects.toThrow('not-ready');
+    await expect(controller.setAccountSetting('theme', 'dark')).rejects.toThrow('not-ready');
+  });
+
+  test("after logging out and in as another user, the first user's overrides and names are gone", async () => {
+    const alice = meOf('alice');
+    const bob = meOf('bob');
+    const carol = personOf('carol');
+    const platform = await storedPlatform(alice);
+    await grantTo(platform, alice, carol.id);
+    const server = new FakeFetch()
+      .on('POST /api/people', { status: 200, body: { people: [carol] } })
+      .on('POST /api/auth/sign-out', { status: 200, body: { success: true } })
+      .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'bob-token' } })
+      .on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    await controller.setDeviceOverride('theme', 'dark');
+    await vi.waitFor(() => {
+      expect(controller.person(carol.id)).toEqual(carol);
+    });
+
+    expect(await controller.logOut('discard')).toEqual({ kind: 'done' });
+    server.on('GET /api/me', { status: 200, body: bob });
+    await controller.logIn('bob', 'secret');
+
+    expect(ready(controller).me).toEqual(bob);
+    expect(controller.deviceOverride('theme')).toBeUndefined();
+    expect(controller.settings().theme).not.toBe('dark');
+    expect(controller.person(carol.id)).toBeNull();
+  });
+});
+
+describe('AppController people', () => {
+  test('a grant to bob asks for him once, then he is known and listeners fire', async () => {
+    const alice = meOf('alice');
+    const bob = personOf('bob');
+    const platform = await storedPlatform(alice);
+    await grantTo(platform, alice, bob.id);
+    const server = new FakeFetch().on('POST /api/people', { status: 200, body: { people: [bob] } }).on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    let changes = 0;
+    controller.onChange(() => (changes += 1));
+    await controller.start();
+
+    await vi.waitFor(() => {
+      expect(controller.person(bob.id)).toEqual(bob);
+    });
+    // The list owner (the user) is asked for in the same or a following request; bob only once.
+    await ready(controller).replica.createList('House');
+    expect(server.callsTo('POST /api/people').filter((call) => (JSON.parse(call.init.body ?? '') as { ids: string[] }).ids.includes(bob.id))).toHaveLength(1);
+    expect(changes).toBeGreaterThan(0);
+  });
+
+  test('offline, person stays null, nothing escapes, and the request is not repeated until the next state change', async () => {
+    const alice = meOf('alice');
+    const bob = personOf('bob');
+    const platform = await storedPlatform(alice);
+    await grantTo(platform, alice, bob.id);
+    const server = new FakeFetch();
+    server.online = false;
+    const onError = vi.fn();
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch, onError });
+    await controller.start();
+    // One request on opening and one when the sync's status change comes in; then it settles.
+    await vi.waitFor(() => {
+      expect(server.callsTo('POST /api/people').length).toBeGreaterThan(0);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const asked = server.callsTo('POST /api/people').length;
+    expect(asked).toBeLessThanOrEqual(2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(server.callsTo('POST /api/people')).toHaveLength(asked);
+    expect(controller.person(bob.id)).toBeNull();
+
+    server.online = true;
+    server.on('POST /api/people', { status: 200, body: { people: [bob] } });
+    let changes = 0;
+    controller.onChange(() => (changes += 1));
+    await ready(controller).replica.createList('House');
+
+    await vi.waitFor(() => {
+      expect(controller.person(bob.id)).toEqual(bob);
+    });
+    expect(changes).toBeGreaterThan(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test('requestPeople asks for names, e.g. of history authors', async () => {
+    const alice = meOf('alice');
+    const dave = personOf('dave');
+    const platform = await storedPlatform(alice);
+    const server = new FakeFetch().on('POST /api/people', { status: 200, body: { people: [dave] } });
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    server.online = true;
+
+    controller.requestPeople([dave.id]);
+    await vi.waitFor(() => {
+      expect(controller.person(dave.id)).toEqual(dave);
+    });
+  });
+});
+
+describe('AppController firstSync', () => {
+  test('resolves at once for a replica that held data when opened', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    await grantTo(platform, alice, newId());
+    platform.mode = 'ok';
+    platform.pullGate = new Promise(() => undefined);
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    void controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+
+    expect(await settling(controller.firstSync(5000))).toBe('resolved');
+  });
+
+  test('for an empty replica, resolves when the first sync attempt succeeds', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.mode = 'ok';
+    let release: () => void = () => undefined;
+    platform.pullGate = new Promise<void>((resolve) => (release = resolve));
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    const started = controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+
+    const first = controller.firstSync(5000);
+    expect(await settling(first)).toBe('pending');
+    release();
+    expect(await settling(first)).toBe('resolved');
+    await started;
+  });
+
+  test('for an empty replica, resolves when the first sync attempt fails, and at once when offline', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.mode = 'ok';
+    let fail: (error: Error) => void = () => undefined;
+    platform.pullGate = new Promise<void>((_, reject) => (fail = reject));
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    const started = controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+    const first = controller.firstSync(5000);
+    expect(await settling(first)).toBe('pending');
+    fail(new NetworkError());
+    expect(await settling(first)).toBe('resolved');
+    await started;
+
+    const offline = await storedPlatform(alice);
+    const offlineServer = new FakeFetch();
+    offlineServer.online = false;
+    const other = new AppController({ baseUrl: BASE_URL, platform: offline, fetch: offlineServer.fetch });
+    await other.start();
+    expect(await settling(other.firstSync(5000))).toBe('resolved');
+  });
+
+  test('resolves when the session has ended and goLive does not sync', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    const server = new FakeFetch().on('GET /api/me', { status: 401, body: { code: 'session-expired' } });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+
+    expect(ready(controller).sessionEnded).toBe(true);
+    expect(await settling(controller.firstSync(5000))).toBe('resolved');
+  });
+
+  test('resolves after the timeout when a pull never answers', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.mode = 'ok';
+    platform.pullGate = new Promise(() => undefined);
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    void controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+
+    const started = Date.now();
+    await controller.firstSync(50);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(40);
+  });
+
+  test('resolves when the user logs out meanwhile', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.mode = 'ok';
+    platform.pullGate = new Promise(() => undefined);
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice }).on('POST /api/auth/sign-out', { status: 200, body: { success: true } });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    void controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+    const first = controller.firstSync(5000);
+    expect(await settling(first)).toBe('pending');
+
+    await controller.logOut('discard');
+    expect(await settling(first)).toBe('resolved');
+  });
+});

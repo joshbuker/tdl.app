@@ -1,0 +1,64 @@
+import { describe, expect, test } from 'vitest';
+import { MemoryKeyValue } from '../src/platform.ts';
+import { SettingsStore } from '../src/settings-store.ts';
+
+const loaded = async (keyValue = new MemoryKeyValue()): Promise<{ store: SettingsStore; keyValue: MemoryKeyValue }> => {
+  const store = new SettingsStore();
+  await store.load(keyValue);
+  return { store, keyValue };
+};
+
+describe('SettingsStore', () => {
+  test('an override wins over the account value, and clearing it falls back', async () => {
+    const { store } = await loaded();
+    const account = new Map([['theme', 'light']]);
+    expect(store.effective(account).theme).toBe('light');
+
+    expect(await store.set('theme', 'dark')).toEqual({ ok: true, value: undefined });
+    expect(store.effective(account).theme).toBe('dark');
+
+    await store.clear('theme');
+    expect(store.effective(account).theme).toBe('light');
+    expect(store.get('theme')).toBeUndefined();
+  });
+
+  test('an invalid override is refused with field errors and changes nothing', async () => {
+    const { store, keyValue } = await loaded();
+    expect(await store.set('theme', 'neon')).toEqual({ ok: false, errors: [{ field: 'theme', code: 'invalid' }] });
+    expect(await store.set('nonsense', 1)).toMatchObject({ ok: false });
+    expect(store.get('theme')).toBeUndefined();
+    expect(await keyValue.get('device-settings')).toBeNull();
+  });
+
+  test('overrides are stored, and a new store on the same key-value store loads them', async () => {
+    const { store, keyValue } = await loaded();
+    await store.set('theme', 'dark');
+    expect(await keyValue.get('device-settings')).toEqual({ theme: 'dark' });
+
+    const reopened = await loaded(keyValue);
+    expect(reopened.store.get('theme')).toBe('dark');
+  });
+
+  test('reset forgets the overrides in memory', async () => {
+    const { store } = await loaded();
+    await store.set('theme', 'dark');
+    store.reset();
+    expect(store.get('theme')).toBeUndefined();
+    await expect(store.set('theme', 'dark')).rejects.toThrow('not-loaded');
+  });
+
+  test('the effective settings are the same object until an input changes', async () => {
+    const { store } = await loaded();
+    const account = new Map<string, unknown>();
+    const first = store.effective(account);
+    expect(store.effective(account)).toBe(first);
+    await store.set('theme', 'dark');
+    expect(store.effective(account)).not.toBe(first);
+  });
+
+  test('stored junk loads as no overrides', async () => {
+    const keyValue = new MemoryKeyValue();
+    await keyValue.set('device-settings', ['theme']);
+    expect((await loaded(keyValue)).store.get('theme')).toBeUndefined();
+  });
+});

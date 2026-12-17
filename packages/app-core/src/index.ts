@@ -3,3 +3,5 @@ export { AppController, type AppControllerOptions, type AppState, type LogOutRes
 export { MemoryKeyValue, type KeyValue, type Platform } from './platform.ts';
 export { ApiError, ServerApi, type Invitation, type Me, type ServerApiOptions, type SessionView, type ShareRole, type ShareTarget } from './server-api.ts';
 export { copyRejected, rejectedTaskContent, type CopiedTask } from './rejected.ts';
+export { PeopleCache, type PeopleCacheOptions } from './people-cache.ts';
+export { SettingsStore } from './settings-store.ts';

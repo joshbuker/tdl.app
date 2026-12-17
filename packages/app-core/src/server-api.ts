@@ -19,7 +19,7 @@ export class ApiError extends Error {
 
 // The response shapes of the server's routes (apps/server/src/routes).
 const meSchema = z.object({ userId: z.uuid(), username: z.string(), defaultListId: z.uuid() });
-const personSchema = z.object({ id: z.uuid(), username: z.string(), givenName: z.string(), familyName: z.string() });
+export const personSchema = z.object({ id: z.uuid(), username: z.string(), givenName: z.string(), familyName: z.string() });
 const targetSchema = z.object({ kind: z.enum(['list', 'task']), id: z.uuid() });
 const roleSchema = z.enum(['editor', 'commenter', 'viewer']);
 const invitationSchema = z.object({ id: z.uuid(), inviter: z.object({ username: z.string() }), target: targetSchema, role: roleSchema });
