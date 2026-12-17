@@ -45,8 +45,10 @@
             map-options
             :label="$t('settings.navigation.startPage')"
             :options="pageItems"
-            :model-value="shownFixedPage(value.page, modeSettings) ?? LAST"
-            @update:model-value="(page: Page | 'last') => save({ ...value, page: fromItem(page) })"
+            :model-value="fixedPageValue(shownFixedPage(value.page, modeSettings))"
+            @update:model-value="
+              (page: FixedPageValue) => save({ ...value, page: fixedPageFromValue(page) })
+            "
           />
         </div>
       </template>
@@ -88,13 +90,17 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SettingRow from '@/components/settings/SettingRow.vue';
 import TabEditor from '@/components/settings/TabEditor.vue';
-import { useApp, useDevice, useNavigationLists, useSettings } from '@/composables/useApp.ts';
+import { useApp, useDevice, useNavigationLists } from '@/composables/useApp.ts';
 import {
+  fixedPageFromValue,
   fixedPageOptions,
+  fixedPageValue,
   presetOptions,
-  settingRowView,
+  settingsInMode,
   shownFixedPage,
+  usedPresets,
   withPageShown,
+  type FixedPageValue,
   type SettingsMode,
 } from '@/display/settings-display.ts';
 import { resetNavigationChanges, saveSettings } from '@/forms/setting-changes.ts';
@@ -103,19 +109,15 @@ import { presetLabel } from '@/shell/navigation.ts';
 // Navigation settings: the pages shown, what the app opens on, the phone's tabs, and Reset.
 const props = defineProps<{ mode: SettingsMode }>();
 
-const LAST = 'last' as const;
-
 const { t } = useI18n();
 const { state, controller } = useApp();
-const settings = useSettings();
 const device = useDevice();
 const lists = useNavigationLists();
 
-/** The settings as this mode edits them: in Account mode, with the account's pages shown. */
+/** The settings as this mode edits them (see settingsInMode); read again on every change. */
 const modeSettings = computed((): Settings => {
   void state.value;
-  const pagesShown = settingRowView(props.mode, 'pagesShown', controller).value as Page[];
-  return { ...settings.value, pagesShown };
+  return settingsInMode(props.mode, controller);
 });
 
 function presetName(preset: PresetId): string {
@@ -125,7 +127,10 @@ function presetName(preset: PresetId): string {
 }
 
 const presetItems = computed(() =>
-  presetOptions(lists.value).map((preset) => ({ value: preset, label: presetName(preset) })),
+  presetOptions(lists.value, usedPresets(modeSettings.value)).map((preset) => ({
+    value: preset,
+    label: presetName(preset),
+  })),
 );
 
 const pageName = (page: Page | null): string =>
@@ -133,12 +138,10 @@ const pageName = (page: Page | null): string =>
 
 const pageItems = computed(() =>
   fixedPageOptions(modeSettings.value).map((page) => ({
-    value: page ?? LAST,
+    value: fixedPageValue(page),
     label: pageName(page),
   })),
 );
-
-const fromItem = (page: Page | 'last'): Page | null => (page === LAST ? null : page);
 
 const formatPages = (pages: Page[]): string => pages.map((page) => pageName(page)).join(', ');
 

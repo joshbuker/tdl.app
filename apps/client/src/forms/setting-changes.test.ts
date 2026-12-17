@@ -76,6 +76,35 @@ describe('saveSettings', () => {
   });
 });
 
+describe('Reset navigation in each mode', () => {
+  const controller = () => ({
+    setAccountSetting: vi.fn().mockResolvedValue(ok),
+    setDeviceOverride: vi.fn().mockResolvedValue(ok),
+    clearDeviceOverride: vi.fn().mockResolvedValue(undefined),
+  });
+  const defaults = [
+    ['pagesShown', DEFAULT_SETTINGS.pagesShown],
+    ['start', DEFAULT_SETTINGS.start],
+    ['tabs', DEFAULT_SETTINGS.tabs],
+  ];
+
+  test("This device mode writes the defaults as this device's own values", async () => {
+    const c = controller();
+    expect(await saveSettings(c, 'device', resetNavigationChanges())).toBeNull();
+    expect(c.setDeviceOverride.mock.calls).toEqual(defaults);
+    expect(c.setAccountSetting).not.toHaveBeenCalled();
+    expect(c.clearDeviceOverride).not.toHaveBeenCalled();
+  });
+
+  test("Account mode resets the account, leaving this device's own values in place", async () => {
+    const c = controller();
+    expect(await saveSettings(c, 'account', resetNavigationChanges())).toBeNull();
+    expect(c.setAccountSetting.mock.calls).toEqual(defaults);
+    expect(c.setDeviceOverride).not.toHaveBeenCalled();
+    expect(c.clearDeviceOverride).not.toHaveBeenCalled();
+  });
+});
+
 describe('followAccount', () => {
   test("drops this device's own value", async () => {
     const clearDeviceOverride = vi.fn().mockResolvedValue(undefined);

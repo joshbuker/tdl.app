@@ -141,9 +141,39 @@ export function shownFixedPage(page: Page | null, settings: Settings): Page | nu
 
 const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 
-/** The presets to open on or put in a tab: the built-in ones, then the lists given. */
-export function presetOptions(lists: readonly { id: Id }[]): PresetId[] {
-  return [...BUILT_IN_PRESETS, ...lists.map((l) => listPresetId(l.id))];
+/**
+ * The presets to open on or put in a tab: the built-in ones, then the lists given, then any preset
+ * in `used` that isn't among them (e.g. a list no longer on the device), so a select can name it.
+ */
+export function presetOptions(
+  lists: readonly { id: Id }[],
+  used: readonly PresetId[] = [],
+): PresetId[] {
+  const options: PresetId[] = [...BUILT_IN_PRESETS, ...lists.map((l) => listPresetId(l.id))];
+  return [...options, ...new Set(used.filter((p) => !options.includes(p)))];
+}
+
+/** The presets what the app opens on and the tabs use. */
+export function usedPresets(settings: Pick<Settings, 'start' | 'tabs'>): PresetId[] {
+  return [
+    settings.start.preset,
+    ...settings.tabs.flatMap((tab) => (tab.kind === 'preset' ? [tab.preset] : [])),
+  ];
+}
+
+/**
+ * The settings as a mode edits them: in Account mode, the effective settings with the account's
+ * pages shown, start and tabs; in This device mode, the effective settings.
+ */
+export function settingsInMode(mode: SettingsMode, controller: SettingsReader): Settings {
+  const settings = controller.settings();
+  if (mode === 'device') return settings;
+  return {
+    ...settings,
+    pagesShown: accountValueOf('pagesShown', controller) as Settings['pagesShown'],
+    start: accountValueOf('start', controller) as Settings['start'],
+    tabs: accountValueOf('tabs', controller) as Settings['tabs'],
+  };
 }
 
 const TAB_SLOTS = 4;
@@ -158,6 +188,33 @@ export function withTabSlot(tabs: readonly Tab[], index: number, tab: Tab | null
   return tabSlots(tabs)
     .map((slot, i) => (i === index ? tab : slot))
     .filter((slot): slot is Tab => slot !== null);
+}
+
+/** A tab slot's choice in its select: 'none' (empty), 'search', or a preset's ID. */
+export type TabSlotValue = 'none' | 'search' | PresetId;
+
+export function tabSlotValue(slot: Tab | null): TabSlotValue {
+  if (slot === null) return 'none';
+  return slot.kind === 'search' ? 'search' : slot.preset;
+}
+
+/** The tab a slot holds once `value` is chosen. A preset keeps the slot's fixed page, if it had one. */
+export function tabFromSlotValue(slot: Tab | null, value: TabSlotValue): Tab | null {
+  if (value === 'none') return null;
+  if (value === 'search') return { kind: 'search' };
+  const page = slot?.kind === 'preset' ? slot.page : null;
+  return { kind: 'preset', preset: value, page };
+}
+
+/** A fixed page in its select: 'last' is "Last used" (null). A select can't hold null. */
+export type FixedPageValue = Page | 'last';
+
+export function fixedPageValue(page: Page | null): FixedPageValue {
+  return page ?? 'last';
+}
+
+export function fixedPageFromValue(value: FixedPageValue): Page | null {
+  return value === 'last' ? null : value;
 }
 
 export interface DeviceDescription {

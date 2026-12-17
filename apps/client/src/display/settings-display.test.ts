@@ -4,13 +4,19 @@ import { PLACEHOLDERS } from '../shell/placeholders.ts';
 import {
   CATEGORY_PLACEHOLDERS,
   deviceDescription,
+  fixedPageFromValue,
+  fixedPageValue,
   fixedPageOptions,
   presetOptions,
   SETTINGS_CATEGORIES,
   settingRowView,
   settingsCategories,
+  settingsInMode,
   shownFixedPage,
+  tabFromSlotValue,
   tabSlots,
+  tabSlotValue,
+  usedPresets,
   withPageShown,
   withTabSlot,
 } from './settings-display.ts';
@@ -130,6 +136,85 @@ describe('presetOptions', () => {
       'list-home',
       'list-work',
     ]);
+  });
+});
+
+describe('presetOptions with presets in use', () => {
+  test("a preset in use that isn't otherwise offered comes last, once", () => {
+    const used = usedPresets({
+      start: { preset: 'list-gone', page: null },
+      tabs: [
+        { kind: 'preset', preset: 'list-gone', page: null },
+        { kind: 'search' },
+        { kind: 'preset', preset: 'inbox', page: null },
+      ],
+    });
+    expect(used).toEqual(['list-gone', 'list-gone', 'inbox']);
+    expect(presetOptions([{ id: 'home' }], used)).toEqual([
+      'inbox',
+      'today',
+      'upcoming',
+      'shared',
+      'all',
+      'list-home',
+      'list-gone',
+    ]);
+  });
+});
+
+describe('settingsInMode', () => {
+  const account = { pagesShown: ['list', 'tree'], start: home, tabs: [{ kind: 'search' }] };
+  const overrides = { pagesShown: ['list'], start: inbox, tabs: [] };
+
+  test("Account mode edits the account's navigation", () => {
+    const settings = settingsInMode('account', controllerWith(account, overrides));
+    expect(settings.pagesShown).toEqual(['list', 'tree']);
+    expect(settings.start).toEqual(home);
+    expect(settings.tabs).toEqual([{ kind: 'search' }]);
+  });
+
+  test("This device mode edits this device's", () => {
+    const settings = settingsInMode('device', controllerWith(account, overrides));
+    expect(settings.pagesShown).toEqual(['list']);
+    expect(settings.start).toEqual(inbox);
+    expect(settings.tabs).toEqual([]);
+  });
+});
+
+describe('tab slot values', () => {
+  const upcomingOnCalendar: Tab = { kind: 'preset', preset: 'upcoming', page: 'calendar' };
+
+  test('an empty slot, Search, or a preset', () => {
+    expect(tabSlotValue(null)).toBe('none');
+    expect(tabSlotValue({ kind: 'search' })).toBe('search');
+    expect(tabSlotValue(upcomingOnCalendar)).toBe('upcoming');
+  });
+
+  test('choosing a preset keeps the fixed page; Search and none drop it', () => {
+    expect(tabFromSlotValue(upcomingOnCalendar, 'list-home')).toEqual({
+      kind: 'preset',
+      preset: 'list-home',
+      page: 'calendar',
+    });
+    expect(tabFromSlotValue({ kind: 'search' }, 'inbox')).toEqual({
+      kind: 'preset',
+      preset: 'inbox',
+      page: null,
+    });
+    expect(tabFromSlotValue(null, 'inbox')).toEqual({
+      kind: 'preset',
+      preset: 'inbox',
+      page: null,
+    });
+    expect(tabFromSlotValue(upcomingOnCalendar, 'search')).toEqual({ kind: 'search' });
+    expect(tabFromSlotValue(upcomingOnCalendar, 'none')).toBeNull();
+  });
+
+  test('"Last used" is null', () => {
+    expect(fixedPageValue(null)).toBe('last');
+    expect(fixedPageValue('tree')).toBe('tree');
+    expect(fixedPageFromValue('last')).toBeNull();
+    expect(fixedPageFromValue('graph')).toBe('graph');
   });
 });
 

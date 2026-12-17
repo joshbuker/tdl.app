@@ -228,6 +228,7 @@
       "unknown": "Unknown browser"
     },
     "deviceBanner": "This device: {device}",
+    "deviceBannerAccount": "Account settings are the same on every device: changes here apply to your whole account.",
     "deviceBannerNote": "Changes here apply only to this device. Everything else follows your account.",
     "mode": {
       "account": "Account",

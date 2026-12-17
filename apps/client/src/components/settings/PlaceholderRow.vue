@@ -1,5 +1,7 @@
 <template>
-  <q-item disable>
+  <!-- Disabled for assistive technology; not dimmed, so the note stays readable. -->
+  <q-item aria-disabled="true">
+    <q-item-section side><q-icon name="block" /></q-item-section>
     <q-item-section>
       <q-item-label>{{ $t(placeholder.labelKey) }}</q-item-label>
       <q-item-label caption>

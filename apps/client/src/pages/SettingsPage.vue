@@ -46,12 +46,19 @@
             :options="modeOptions"
           />
         </div>
-        <q-banner v-if="mode === 'device'" rounded class="bg-deep-purple-1 q-mb-sm">
-          <template #avatar><q-icon name="smartphone" color="deep-purple" /></template>
+        <q-banner v-if="mode === 'device'" rounded class="q-mb-sm">
+          <template #avatar><q-icon name="smartphone" color="primary" /></template>
           <div class="text-weight-bold">
             {{ $t('settings.deviceBanner', { device: deviceName }) }}
           </div>
-          <div>{{ $t('settings.deviceBannerNote') }}</div>
+          <!-- Account's rows belong to the account, so they're the same in both modes. -->
+          <div>
+            {{
+              shown === 'account'
+                ? $t('settings.deviceBannerAccount')
+                : $t('settings.deviceBannerNote')
+            }}
+          </div>
         </q-banner>
         <h2 id="settings-category" class="text-h6 q-my-sm">
           {{ $t(`settings.categories.${shown}`) }}

@@ -74,6 +74,7 @@ test.describe('Settings page', () => {
       .getByRole('listitem')
       .filter({ hasText: "Server isn't built yet. Plan 8 builds it." });
     await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute('aria-disabled', 'true');
     // Shown, but nothing in it can be used.
     await expect(row.getByRole('button')).toHaveCount(0);
     await expect(row.getByRole('link')).toHaveCount(0);

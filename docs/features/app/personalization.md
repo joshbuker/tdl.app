@@ -127,3 +127,10 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 - When "alice" chooses her phone's tabs
 - Then she can't remove Browse
+
+## Open questions
+
+- What "Reset navigation" does to this device's own values. Today, in This device mode it writes the defaults as this device's own values, and in Account mode it resets the account and leaves this device's own values in place. Options:
+  - In This device mode, Reset clears this device's own values instead, so the device follows the account again.
+  - In Account mode, Reset also clears this device's own values of pages shown, what the app opens on and the tabs.
+  - Keep it as it is.
