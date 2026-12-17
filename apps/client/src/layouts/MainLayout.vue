@@ -38,7 +38,7 @@
 
 <script setup lang="ts">
 import { useQuasar } from 'quasar';
-import { computed, ref, watch } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
@@ -48,6 +48,7 @@ import AppSidebar from '@/components/shell/AppSidebar.vue';
 import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
+import { logOutKey } from '@/composables/useLogOut.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
 
 // The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
@@ -79,6 +80,8 @@ const warning = ref<UnsyncedWarning | null>(null);
 async function startLogOut(): Promise<void> {
   warning.value = await logOut(controller);
 }
+
+provide(logOutKey, startLogOut);
 
 async function discard(): Promise<void> {
   warning.value = await logOut(controller, 'discard');

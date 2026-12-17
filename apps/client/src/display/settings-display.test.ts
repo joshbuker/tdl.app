@@ -1,0 +1,230 @@
+import { DEFAULT_SETTINGS, resolveSettings, type Settings, type Tab } from '@tdl/domain';
+import { describe, expect, test } from 'vitest';
+import { PLACEHOLDERS } from '../shell/placeholders.ts';
+import {
+  CATEGORY_PLACEHOLDERS,
+  deviceDescription,
+  fixedPageOptions,
+  presetOptions,
+  SETTINGS_CATEGORIES,
+  settingRowView,
+  settingsCategories,
+  shownFixedPage,
+  tabSlots,
+  withPageShown,
+  withTabSlot,
+} from './settings-display.ts';
+
+function settingsWith(changes: Partial<Settings>): Settings {
+  return { ...DEFAULT_SETTINGS, ...changes };
+}
+
+/** A controller holding these account values and this device's overrides. */
+function controllerWith(account: Record<string, unknown>, overrides: Record<string, unknown>) {
+  const accountMap = new Map(Object.entries(account));
+  const overrideMap = new Map(Object.entries(overrides));
+  return {
+    accountSetting: (field: string) => accountMap.get(field),
+    deviceOverride: (field: string) => overrideMap.get(field),
+    settings: () => resolveSettings(accountMap, overrideMap),
+  };
+}
+
+const home = { preset: 'list-home', page: null };
+const inbox = { preset: 'inbox', page: 'tree' };
+
+describe('settingRowView', () => {
+  test("account mode shows the account's value, noting no override", () => {
+    expect(settingRowView('account', 'start', controllerWith({ start: home }, {}))).toEqual({
+      value: home,
+      overriddenHere: false,
+      followsAccount: true,
+      accountValue: home,
+    });
+  });
+
+  test("account mode shows the account's value, noting this device's override", () => {
+    const view = settingRowView(
+      'account',
+      'start',
+      controllerWith({ start: home }, { start: inbox }),
+    );
+    expect(view.value).toEqual(home);
+    expect(view.overriddenHere).toBe(true);
+  });
+
+  test('device mode without an override follows the account', () => {
+    expect(settingRowView('device', 'start', controllerWith({ start: home }, {}))).toEqual({
+      value: home,
+      overriddenHere: false,
+      followsAccount: true,
+      accountValue: home,
+    });
+  });
+
+  test("device mode with an override shows it, with the account's value beneath", () => {
+    expect(
+      settingRowView('device', 'start', controllerWith({ start: home }, { start: inbox })),
+    ).toEqual({ value: inbox, overriddenHere: true, followsAccount: false, accountValue: home });
+  });
+
+  test("with no account value, or one this build doesn't accept, the account's value is the default", () => {
+    for (const account of [{}, { start: 'someday' }]) {
+      const view = settingRowView('account', 'start', controllerWith(account, {}));
+      expect(view.value).toEqual(DEFAULT_SETTINGS.start);
+      expect(view.accountValue).toEqual(DEFAULT_SETTINGS.start);
+    }
+  });
+});
+
+describe('withPageShown', () => {
+  test('turns a page off or on, keeping the switcher order', () => {
+    expect(withPageShown(['list', 'calendar', 'graph'], 'calendar', false)).toEqual([
+      'list',
+      'graph',
+    ]);
+    expect(withPageShown(['list', 'graph'], 'tree', true)).toEqual(['list', 'tree', 'graph']);
+  });
+
+  test('List stays shown', () => {
+    expect(withPageShown(['list'], 'list', false)).toEqual(['list']);
+  });
+});
+
+describe('fixedPageOptions', () => {
+  test('"Last used", then the pages shown', () => {
+    expect(fixedPageOptions(DEFAULT_SETTINGS)).toEqual([null, 'list', 'calendar', 'tree', 'graph']);
+  });
+
+  test('a hidden page is not offered', () => {
+    expect(fixedPageOptions(settingsWith({ pagesShown: ['list', 'tree', 'graph'] }))).toEqual([
+      null,
+      'list',
+      'tree',
+      'graph',
+    ]);
+  });
+});
+
+describe('shownFixedPage', () => {
+  test('a hidden fixed page shows as List, where it falls back', () => {
+    const settings = settingsWith({ pagesShown: ['list', 'tree'] });
+    expect(shownFixedPage('calendar', settings)).toBe('list');
+    expect(shownFixedPage('tree', settings)).toBe('tree');
+    expect(shownFixedPage(null, settings)).toBeNull();
+  });
+});
+
+describe('presetOptions', () => {
+  test('the built-in presets, then the lists in the order given', () => {
+    const lists = [
+      { id: 'home', title: 'Home' },
+      { id: 'work', title: 'Work' },
+    ];
+    expect(presetOptions(lists)).toEqual([
+      'inbox',
+      'today',
+      'upcoming',
+      'shared',
+      'all',
+      'list-home',
+      'list-work',
+    ]);
+  });
+});
+
+describe('tab slots', () => {
+  const tabs = DEFAULT_SETTINGS.tabs;
+
+  test('always four, empty ones last', () => {
+    expect(tabSlots(tabs)).toEqual(tabs);
+    expect(tabSlots([{ kind: 'search' }])).toEqual([{ kind: 'search' }, null, null, null]);
+  });
+
+  test('replacing a slot keeps the others in place, without changing the tabs given', () => {
+    const home: Tab = { kind: 'preset', preset: 'list-home', page: null };
+    expect(withTabSlot(tabs, 2, home)).toEqual([tabs[0], tabs[1], home, tabs[3]]);
+    expect(tabs[2]).toEqual({ kind: 'preset', preset: 'upcoming', page: null });
+  });
+
+  test('emptying a slot removes its tab', () => {
+    expect(withTabSlot(tabs, 0, null)).toEqual([tabs[1], tabs[2], tabs[3]]);
+  });
+});
+
+describe('categories', () => {
+  test("the screen map's order, Administration last and only for admins", () => {
+    const keys = SETTINGS_CATEGORIES.map((c) => c.key);
+    expect(keys).toEqual([
+      'account',
+      'language',
+      'appearance',
+      'navigation',
+      'notifications',
+      'tasks',
+      'shortcuts',
+      'integrations',
+      'importExport',
+      'server',
+      'admin',
+    ]);
+    expect(settingsCategories(false).map((c) => c.key)).not.toContain('admin');
+    expect(settingsCategories(true).map((c) => c.key)).toContain('admin');
+  });
+
+  test('every Settings placeholder is a row of exactly one category', () => {
+    const rows = Object.values(CATEGORY_PLACEHOLDERS).flat();
+    const settingsPlaceholders = Object.keys(PLACEHOLDERS).filter((k) => k.startsWith('settings.'));
+    expect([...rows].sort()).toEqual([...settingsPlaceholders].sort());
+    expect(new Set(rows).size).toBe(rows.length);
+  });
+});
+
+describe('deviceDescription', () => {
+  const firefoxOnLinux = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+  const chromeOnAndroid =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
+  const edgeOnWindows =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0';
+  const safariOnIphone =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const electronOnMac =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) tdl-client/0.0.1 Chrome/140.0.0.0 Electron/45.4.1 Safari/537.36';
+
+  test('a browser names itself and its system', () => {
+    expect(deviceDescription('web', firefoxOnLinux)).toEqual({
+      key: 'settings.device.browser',
+      params: { browser: 'Firefox', os: 'Linux' },
+    });
+    expect(deviceDescription('web', chromeOnAndroid).params).toEqual({
+      browser: 'Chrome',
+      os: 'Android',
+    });
+    expect(deviceDescription('web', edgeOnWindows).params).toEqual({
+      browser: 'Edge',
+      os: 'Windows',
+    });
+    expect(deviceDescription('web', safariOnIphone).params).toEqual({
+      browser: 'Safari',
+      os: 'iOS',
+    });
+  });
+
+  test('the desktop and Android apps give their platform', () => {
+    expect(deviceDescription('electron', electronOnMac)).toEqual({
+      key: 'settings.device.desktop',
+      params: { os: 'macOS' },
+    });
+    expect(deviceDescription('capacitor', chromeOnAndroid)).toEqual({
+      key: 'settings.device.android',
+      params: {},
+    });
+  });
+
+  test("a browser it doesn't know", () => {
+    expect(deviceDescription('web', 'curl/8.0')).toEqual({
+      key: 'settings.device.unknown',
+      params: {},
+    });
+  });
+});

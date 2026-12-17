@@ -35,9 +35,10 @@ test.describe('Login', () => {
     // When she revokes her phone from her laptop's settings
     await page.getByRole('button', { name: 'More' }).click();
     await page.getByRole('menuitem', { name: 'Devices' }).click();
-    await expect(page).toHaveURL('/settings/devices');
-    await expect(page.getByText('This device')).toBeVisible();
-    const revoke = page.getByRole('button', { name: /^Revoke / });
+    await expect(page).toHaveURL('/settings/account');
+    const devices = page.getByRole('region', { name: 'Devices' });
+    await expect(devices.getByText('This device')).toBeVisible();
+    const revoke = devices.getByRole('button', { name: /^Revoke / });
     await expect(revoke).toHaveCount(1);
     await revoke.click();
     await expect(revoke).toHaveCount(0);

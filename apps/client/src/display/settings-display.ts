@@ -1,0 +1,200 @@
+import type { AppController } from '@tdl/app-core';
+import {
+  DEFAULT_SETTINGS,
+  listPresetId,
+  PAGES,
+  shownPages,
+  validateSetting,
+  type BuiltInPreset,
+  type Id,
+  type Page,
+  type PresetId,
+  type Settings,
+  type Tab,
+} from '@tdl/domain';
+import type { AppMode } from '../platform/select.ts';
+import type { PlaceholderKey } from '../shell/placeholders.ts';
+
+// What the Settings page shows: its categories, and for each setting row, the value its control
+// shows and the notes beside it, in Account or This device mode.
+
+/** Account mode edits what every device follows; This device mode edits this device's own values. */
+export type SettingsMode = 'account' | 'device';
+
+/** A setting Settings shows as one row (presets' remembered pages are changed outside Settings). */
+export type SettingField = Exclude<keyof Settings, 'presets'>;
+
+export type SettingsCategoryKey =
+  | 'account'
+  | 'language'
+  | 'appearance'
+  | 'navigation'
+  | 'notifications'
+  | 'tasks'
+  | 'shortcuts'
+  | 'integrations'
+  | 'importExport'
+  | 'server'
+  | 'admin';
+
+export interface SettingsCategory {
+  key: SettingsCategoryKey;
+  labelKey: string;
+  adminOnly?: true;
+}
+
+/** The screen map's categories, in its order. */
+export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
+  { key: 'account', labelKey: 'settings.categories.account' },
+  { key: 'language', labelKey: 'settings.categories.language' },
+  { key: 'appearance', labelKey: 'settings.categories.appearance' },
+  { key: 'navigation', labelKey: 'settings.categories.navigation' },
+  { key: 'notifications', labelKey: 'settings.categories.notifications' },
+  { key: 'tasks', labelKey: 'settings.categories.tasks' },
+  { key: 'shortcuts', labelKey: 'settings.categories.shortcuts' },
+  { key: 'integrations', labelKey: 'settings.categories.integrations' },
+  { key: 'importExport', labelKey: 'settings.categories.importExport' },
+  { key: 'server', labelKey: 'settings.categories.server' },
+  { key: 'admin', labelKey: 'settings.categories.admin', adminOnly: true },
+];
+
+/** The categories a user sees: Administration only for admins. */
+export function settingsCategories(isAdmin: boolean): SettingsCategory[] {
+  return SETTINGS_CATEGORIES.filter((c) => isAdmin || c.adminOnly !== true);
+}
+
+/**
+ * The rows of each category that aren't built yet, shown disabled. Account's go around its
+ * devices list and Log out (see AccountSettings), so they're listed in its order.
+ */
+export const CATEGORY_PLACEHOLDERS: Record<SettingsCategoryKey, readonly PlaceholderKey[]> = {
+  account: [
+    'settings.account.profile',
+    'settings.account.password',
+    'settings.account.twoStep',
+    'settings.account.delete',
+  ],
+  language: ['settings.language', 'settings.timeZone'],
+  appearance: [],
+  navigation: [],
+  notifications: ['settings.notifications'],
+  tasks: ['settings.tasks'],
+  shortcuts: ['settings.shortcuts'],
+  integrations: ['settings.integrations'],
+  importExport: ['settings.importExport'],
+  server: ['settings.server'],
+  admin: ['settings.admin'],
+};
+
+export interface SettingRowView {
+  /** What the row's control shows. */
+  value: unknown;
+  /** Account mode: this device has its own value ("This device uses its own value"). */
+  overriddenHere: boolean;
+  /** This device mode: the device has no value of its own ("Same as account"). */
+  followsAccount: boolean;
+  /** This device mode: shown beneath when the device has its own value, with "Use account". */
+  accountValue: unknown;
+}
+
+type SettingsReader = Pick<AppController, 'accountSetting' | 'deviceOverride' | 'settings'>;
+
+/** The account's value of a setting: the default when there is none, or none this build accepts. */
+function accountValueOf(field: SettingField, controller: SettingsReader): unknown {
+  const stored = controller.accountSetting(field);
+  if (stored !== undefined) {
+    const valid = validateSetting(field, stored);
+    if (valid.ok) return valid.value;
+  }
+  return DEFAULT_SETTINGS[field];
+}
+
+export function settingRowView(
+  mode: SettingsMode,
+  field: SettingField,
+  controller: SettingsReader,
+): SettingRowView {
+  const accountValue = accountValueOf(field, controller);
+  const overridden = controller.deviceOverride(field) !== undefined;
+  return {
+    value: mode === 'account' ? accountValue : controller.settings()[field],
+    overriddenHere: overridden,
+    followsAccount: !overridden,
+    accountValue,
+  };
+}
+
+/** The pages shown after turning `page` on or off, in the switcher's order. List always stays. */
+export function withPageShown(pages: readonly Page[], page: Page, shown: boolean): Page[] {
+  return PAGES.filter((p) => p === 'list' || (p === page ? shown : pages.includes(p)));
+}
+
+/** The fixed pages to choose from, for what the app opens on and for a tab: null is "Last used". */
+export function fixedPageOptions(settings: Settings): (Page | null)[] {
+  return [null, ...shownPages(settings)];
+}
+
+/** A fixed page as its select shows it: a hidden page as List, where it falls back. */
+export function shownFixedPage(page: Page | null, settings: Settings): Page | null {
+  return page === null || shownPages(settings).includes(page) ? page : 'list';
+}
+
+const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
+
+/** The presets to open on or put in a tab: the built-in ones, then the lists given. */
+export function presetOptions(lists: readonly { id: Id }[]): PresetId[] {
+  return [...BUILT_IN_PRESETS, ...lists.map((l) => listPresetId(l.id))];
+}
+
+const TAB_SLOTS = 4;
+
+/** The phone's four tab slots, empty ones (null) last. */
+export function tabSlots(tabs: readonly Tab[]): (Tab | null)[] {
+  return Array.from({ length: TAB_SLOTS }, (_, i) => tabs[i] ?? null);
+}
+
+/** New tabs, with slot `index` replaced (null empties it). The tabs given are left as they are. */
+export function withTabSlot(tabs: readonly Tab[], index: number, tab: Tab | null): Tab[] {
+  return tabSlots(tabs)
+    .map((slot, i) => (i === index ? tab : slot))
+    .filter((slot): slot is Tab => slot !== null);
+}
+
+export interface DeviceDescription {
+  /** An i18n key under `settings.device`. */
+  key: string;
+  params: Record<string, string>;
+}
+
+// Checked in order: Edge and Opera also say Chrome, Chrome also says Safari, Android also says Linux.
+const BROWSERS: readonly [RegExp, string][] = [
+  [/Edg(e|A|iOS)?\//, 'Edge'],
+  [/OPR\//, 'Opera'],
+  [/Firefox\/|FxiOS\//, 'Firefox'],
+  [/Chrome\/|CriOS\//, 'Chrome'],
+  [/Safari\//, 'Safari'],
+];
+
+const SYSTEMS: readonly [RegExp, string][] = [
+  [/Android/, 'Android'],
+  [/iPhone|iPad|iPod/, 'iOS'],
+  [/Windows/, 'Windows'],
+  [/CrOS/, 'ChromeOS'],
+  [/Macintosh|Mac OS X/, 'macOS'],
+  [/Linux/, 'Linux'],
+];
+
+const firstMatch = (table: readonly [RegExp, string][], text: string): string | null =>
+  table.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+
+/** How This device mode names the device: the browser and system, or the app's platform. */
+export function deviceDescription(mode: AppMode, userAgent: string): DeviceDescription {
+  const os = firstMatch(SYSTEMS, userAgent);
+  if (mode === 'capacitor') return { key: 'settings.device.android', params: {} };
+  if (mode === 'electron' && os !== null) return { key: 'settings.device.desktop', params: { os } };
+  const browser = firstMatch(BROWSERS, userAgent);
+  if (mode === 'web' && browser !== null && os !== null) {
+    return { key: 'settings.device.browser', params: { browser, os } };
+  }
+  return { key: 'settings.device.unknown', params: {} };
+}

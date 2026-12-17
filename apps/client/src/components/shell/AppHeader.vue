@@ -78,7 +78,7 @@
             </q-item>
             <q-separator />
           </template>
-          <q-item v-close-popup clickable role="menuitem" to="/settings/devices">
+          <q-item v-close-popup clickable role="menuitem" to="/settings/account">
             <q-item-section>{{ $t('layout.devices') }}</q-item-section>
           </q-item>
           <q-item v-close-popup clickable role="menuitem" @click="emit('log-out')">

@@ -9,6 +9,7 @@ import { pushResultSchema, type ReplicaStatus } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
+import { SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import enUS from './en-US.json';
 
 // Codes from unions that exist only as types are listed as object keys: `satisfies Record<…>`
@@ -88,6 +89,8 @@ const roleNames: Record<string, string> = enUS.share.roles;
 const presetNames: Record<string, string> = enUS.presets;
 const pageNames: Record<string, string> = enUS.pages;
 const emptyMessages: Record<string, string> = enUS.empty;
+const categoryNames: Record<string, string> = enUS.settings.categories;
+const deviceNames: Record<string, string> = enUS.settings.device;
 
 describe('translation keys', () => {
   test.each([
@@ -115,6 +118,15 @@ describe('translation keys', () => {
 
   test.each(Object.values(EMPTY_MESSAGE_KEYS))('%s exists', (key) => {
     expect(emptyMessages[key.replace(/^empty\./, '')]).toBeTypeOf('string');
+  });
+
+  test.each(SETTINGS_CATEGORIES.map((c) => c.labelKey))('%s exists', (key) => {
+    expect(categoryNames[key.replace(/^settings\.categories\./, '')]).toBeTypeOf('string');
+  });
+
+  // The keys deviceDescription gives.
+  test.each(['browser', 'desktop', 'android', 'unknown'])('settings.device.%s exists', (key) => {
+    expect(deviceNames[key]).toBeTypeOf('string');
   });
 
   test.each(replicaStatuses)('status.%s exists', (replicaStatus) => {

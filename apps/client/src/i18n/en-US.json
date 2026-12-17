@@ -205,6 +205,59 @@
     "submit": "Log in",
     "title": "Log in again"
   },
+  "settings": {
+    "back": "Back to Settings",
+    "categories": {
+      "account": "Account",
+      "admin": "Administration",
+      "appearance": "Appearance",
+      "importExport": "Import and export",
+      "integrations": "Integrations",
+      "language": "Language and region",
+      "navigation": "Navigation",
+      "notifications": "Notifications",
+      "server": "Server",
+      "shortcuts": "Keyboard shortcuts",
+      "tasks": "Tasks"
+    },
+    "categoriesLabel": "Settings categories",
+    "device": {
+      "android": "Android app",
+      "browser": "{browser} on {os}",
+      "desktop": "Desktop app on {os}",
+      "unknown": "Unknown browser"
+    },
+    "deviceBanner": "This device: {device}",
+    "deviceBannerNote": "Changes here apply only to this device. Everything else follows your account.",
+    "mode": {
+      "account": "Account",
+      "device": "This device",
+      "label": "Edit settings for"
+    },
+    "navigation": {
+      "browseNote": "Always the last tab, so everything else stays in reach",
+      "choice": "{preset} on {page}",
+      "lastUsed": "Last used",
+      "noTab": "No tab",
+      "pagesShown": "Pages shown",
+      "reset": "Reset navigation",
+      "start": "Open the app on",
+      "startPage": "Page to open on",
+      "tab": "Tab {n}",
+      "tabPage": "Tab {n} page",
+      "tabs": "Phone tabs",
+      "unknownList": "A list that isn't on this device"
+    },
+    "notFound": "There's no such settings category.",
+    "row": {
+      "accountValue": "Account: {value}",
+      "overriddenHere": "This device uses its own value.",
+      "sameAsAccount": "Same as account",
+      "useAccount": "Use account",
+      "useAccountFor": "Use account for {setting}"
+    },
+    "title": "Settings"
+  },
   "share": {
     "close": "Close",
     "collaborators": "People with access",

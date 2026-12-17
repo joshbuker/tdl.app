@@ -2,13 +2,13 @@ import type { RouteRecordRaw } from 'vue-router';
 import MainLayout from '@/layouts/MainLayout.vue';
 import BrowsePage from '@/pages/BrowsePage.vue';
 import CouldntSyncPage from '@/pages/CouldntSyncPage.vue';
-import DevicesPage from '@/pages/DevicesPage.vue';
 import ErrorNotFound from '@/pages/ErrorNotFound.vue';
 import IndexPage from '@/pages/IndexPage.vue';
 import InvitationsPage from '@/pages/InvitationsPage.vue';
 import LoginPage from '@/pages/LoginPage.vue';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import PresetPage from '@/pages/PresetPage.vue';
+import SettingsPage from '@/pages/SettingsPage.vue';
 import SignUpPage from '@/pages/SignUpPage.vue';
 import TaskPage from '@/pages/TaskPage.vue';
 import { isPlaceholderKey, PLACEHOLDERS } from '@/shell/placeholders.ts';
@@ -38,9 +38,15 @@ const routes: RouteRecordRaw[] = [
       { path: 'tasks/:taskId', component: TaskPage, props: true },
       { path: 'couldnt-sync', component: CouldntSyncPage },
       { path: 'invitations', component: InvitationsPage },
-      { path: 'settings/devices', component: DevicesPage },
-      // Until the Settings page exists, its other addresses open Devices.
-      { path: 'settings/:category?', redirect: '/settings/devices' },
+      // The slice's Devices page is now part of Settings → Account.
+      { path: 'settings/devices', redirect: '/settings/account' },
+      {
+        path: 'settings/:category?',
+        component: SettingsPage,
+        props: (route) => ({
+          category: typeof route.params.category === 'string' ? route.params.category : null,
+        }),
+      },
       // Only for logged-out users: the guard takes a logged-in user to their tasks.
       { path: 'login', component: LoginPage, meta: { public: true, guest: true } },
       { path: 'signup', component: SignUpPage, meta: { public: true, guest: true } },

@@ -1,6 +1,6 @@
 <template>
-  <q-page padding>
-    <h1 class="text-h5">{{ $t('devices.title') }}</h1>
+  <section aria-labelledby="devices-heading">
+    <h3 id="devices-heading" class="text-subtitle1 q-my-sm">{{ $t('devices.title') }}</h3>
     <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
     <q-list separator>
       <q-item v-for="session in sessions" :key="session.id">
@@ -29,7 +29,7 @@
         </q-item-section>
       </q-item>
     </q-list>
-  </q-page>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -39,6 +39,8 @@ import { useI18n } from 'vue-i18n';
 import { useApp } from '@/composables/useApp.ts';
 import { formErrors } from '@/forms/account-forms.ts';
 
+// The devices logged in to the account, each but this one with Revoke: a section of Settings →
+// Account.
 const { controller } = useApp();
 const { t, locale } = useI18n();
 const sessions = ref<SessionView[]>([]);

@@ -36,7 +36,19 @@
     "Completing a prerequisite unblocks",
     "Marking a prerequisite incomplete blocks again"
   ],
-  "app/personalization.md": ["Open on the last page used", "Open on a fixed page", "Hidden page falls back to List", "Tab with a fixed page", "Settings follow the user"],
+  "app/personalization.md": [
+    "Open on the last page used",
+    "Open on a fixed page",
+    "Hidden page falls back to List",
+    "Tab with a fixed page",
+    "Settings follow the user",
+    "Override on one device",
+    "Fixed page must be shown",
+    "List can't be hidden",
+    "Reset navigation",
+    "Choose a phone tab",
+    "Browse is always there"
+  ],
   "app/offline.md": [
     "Create offline",
     "Link offline",
