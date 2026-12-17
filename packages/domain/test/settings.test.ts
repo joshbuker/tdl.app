@@ -12,7 +12,7 @@ import {
 
 const LIST_ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
 const listPreset = `list-${LIST_ID}` as PresetId;
-const none = new Map<string, unknown>();
+const none: ReadonlyMap<string, unknown> = new Map();
 const resolve = (account: [string, unknown][] = [], overrides: [string, unknown][] = []): Settings =>
   resolveSettings(new Map(account), new Map(overrides));
 
@@ -73,7 +73,7 @@ describe('validateSetting', () => {
 
 describe('resolveSettings', () => {
   test('defaults when nothing is stored', () => {
-    expect(resolveSettings(none as ReadonlyMap<string, unknown>, none)).toEqual(DEFAULT_SETTINGS);
+    expect(resolveSettings(none, none)).toEqual(DEFAULT_SETTINGS);
     expect(resolve().theme).toBe('device');
     expect(DEFAULT_SETTINGS.tabs).toEqual([
       { kind: 'preset', preset: 'today', page: null },
@@ -81,6 +81,16 @@ describe('resolveSettings', () => {
       { kind: 'preset', preset: 'upcoming', page: null },
       { kind: 'search' },
     ]);
+  });
+
+  test('the defaults cannot be changed through a resolved value', () => {
+    const s = resolve();
+    expect(() => s.pagesShown.push('list')).toThrow(TypeError);
+    expect(() => s.tabs.pop()).toThrow(TypeError);
+    expect(() => { s.start.preset = 'inbox'; }).toThrow(TypeError);
+    expect(() => { presetView(s, 'inbox').page = 'tree'; }).toThrow(TypeError);
+    expect(resolve()).toEqual(DEFAULT_SETTINGS);
+    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: true, showBlocked: true });
   });
 
   test('an override wins over the account value', () => {

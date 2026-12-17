@@ -31,9 +31,18 @@ export interface Settings {
 /** A plain JSON value (the domain does not depend on @tdl/sync). */
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
-export const DEFAULT_PRESET_VIEW: PresetView = { page: 'list', showCompleted: true, showBlocked: true };
+/** Freezes a value and everything inside it, so shared defaults can't be changed by a caller. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
 
-export const DEFAULT_SETTINGS: Settings = {
+export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: true, showBlocked: true });
+
+export const DEFAULT_SETTINGS: Settings = deepFreeze({
   pagesShown: [...PAGES],
   start: { preset: 'today', page: null },
   tabs: [
@@ -49,7 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   noticeDuration: 'slow',
   sounds: true,
   presets: {},
-};
+});
 
 const BUILT_IN_PRESETS: readonly string[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 const MAX_TABS = 4;
