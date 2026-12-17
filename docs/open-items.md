@@ -83,6 +83,14 @@ Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document 
   - **Feed IDs that never repeat across restores**, e.g. starting each server start above the highest ID ever issued, kept outside the database. Devices still need to detect the gap to re-send lost changes.
   - **Document it only:** after a restore, every device signs out, clears its local data and signs in again. Changes made after the backup are lost.
 
+- **Automated tests for the Android app**, decided before plan 6 (Alerts and capture), when the Android-only code grows: notifications, quick add, the widget and tile. Today the web build (`pnpm test:e2e`, with phone-sized viewports for the phone layout) and the desktop app (`pnpm test:electron`) have suites, but Android was only checked by hand with the emulator in plan 4. The shared client is covered through the browser; what no test reaches is the Android layer: native SQLite, the Keystore session token, the back gesture, and later notifications, the quick settings tile, the widget, the app-icon shortcut and Share to TDL App. Evaluate fresh, per `CLAUDE.md`, before choosing. Options to start from:
+  - **Playwright's Android support:** drives the app's WebView over `adb`, reusing the existing Playwright tests and fixtures. Experimental, and it can't touch native UI (notifications, tiles, widgets).
+  - **Appium with WebdriverIO (UiAutomator2):** switches between the WebView and native UI in one test, so it reaches notifications and widgets. A heavier setup and a second test stack.
+  - **Maestro:** short YAML flows over the emulator, with native UI and WebViews. Simple, but a separate test language from the rest of the suite.
+  - **Android's own instrumented tests (Espresso, UI Automator):** native-first, in Kotlin or Java, for the native plugin code. They don't see the Vue app well.
+  - **Keep the manual emulator checklist:** walk a scripted checklist each plan that touches Android, as plan 4 did. No new tooling, but nothing catches a regression between walks.
+  - Whichever is chosen: whether it runs in CI (an emulator needs KVM) or only locally, headless, as the Electron suite does.
+
 - **Research UI/UX design before polishing the app.** The slice uses plain Quasar components, enough to drive the scenarios. Before the work that makes TDL App look good and flow well, do a research pass on how to design its UI and UX: current, well-regarded approaches and sources, including design systems, navigation, layout and interaction patterns for task apps. Then record what to follow in `design-decisions/`. A first pass (2026-11-26) is in [UI and UX research](ui-ux-research.md): findings with sources, candidate decisions to settle, and what's still to research.
 
 ## Current state and history: constraints for later
