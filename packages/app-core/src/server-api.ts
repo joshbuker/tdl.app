@@ -1,4 +1,4 @@
-import type { AccountInput, FieldError, Id } from '@tdl/domain';
+import type { AccountInput, FieldError, Id, Person } from '@tdl/domain';
 import { errorBodySchema, NetworkError, PROTOCOL_HEADER, PROTOCOL_VERSION, type FetchLike } from '@tdl/sync';
 import { z } from 'zod';
 
@@ -19,6 +19,7 @@ export class ApiError extends Error {
 
 // The response shapes of the server's routes (apps/server/src/routes).
 const meSchema = z.object({ userId: z.uuid(), username: z.string(), defaultListId: z.uuid() });
+const personSchema = z.object({ id: z.uuid(), username: z.string(), givenName: z.string(), familyName: z.string() });
 const targetSchema = z.object({ kind: z.enum(['list', 'task']), id: z.uuid() });
 const roleSchema = z.enum(['editor', 'commenter', 'viewer']);
 const invitationSchema = z.object({ id: z.uuid(), inviter: z.object({ username: z.string() }), target: targetSchema, role: roleSchema });
@@ -100,6 +101,12 @@ export class ServerApi {
 
   async me(): Promise<Me> {
     return meSchema.parse(await (await this.send('GET', '/api/me')).json());
+  }
+
+  /** The people among `ids` you share with (and yourself); anyone else is left out. At most 200 IDs. */
+  async people(ids: Id[]): Promise<Person[]> {
+    const reply = await this.send('POST', '/api/people', { ids });
+    return z.object({ people: z.array(personSchema) }).parse(await reply.json()).people;
   }
 
   async invitations(): Promise<Invitation[]> {

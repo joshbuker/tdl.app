@@ -31,6 +31,16 @@ describe('ServerApi', () => {
     expect(JSON.parse(server.calls[0]?.init.body ?? '')).toEqual(input);
   });
 
+  test('asks for people by ID and returns the ones answered', async () => {
+    const alice = { id: newId(), username: 'alice', givenName: 'Alice', familyName: 'Example' };
+    const asked = [alice.id, newId()];
+    const server = new FakeFetch().on('POST /api/people', { status: 200, body: { people: [alice] } });
+    const api = new ServerApi({ baseUrl: BASE_URL, fetch: server.fetch });
+
+    expect(await api.people(asked)).toEqual([alice]);
+    expect(JSON.parse(server.calls[0]?.init.body ?? '')).toEqual({ ids: asked });
+  });
+
   test('sends a bearer header with a token', async () => {
     const server = new FakeFetch().on('GET /api/me', { status: 200, body: me });
     const api = new ServerApi({ baseUrl: BASE_URL, fetch: server.fetch, token: 'tok' });
