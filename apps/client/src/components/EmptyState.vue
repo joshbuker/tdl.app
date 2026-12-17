@@ -3,7 +3,7 @@
     <q-icon :name="empty.kind === 'nothing' ? 'inbox' : 'filter_alt'" size="xl" />
     <p v-if="empty.kind === 'nothing'" class="q-mt-sm">{{ $t(empty.messageKey) }}</p>
     <template v-else>
-      <p class="q-mt-sm">
+      <p class="q-mt-sm" role="status">
         {{ $t('empty.filtered', { count: empty.hiddenCount }, empty.hiddenCount) }}
       </p>
       <q-btn flat no-caps color="primary" :label="$t('empty.reset')" @click="emit('reset')" />

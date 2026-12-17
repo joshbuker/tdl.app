@@ -4,6 +4,8 @@ import {
   listPresetId,
   openTarget,
   PAGES,
+  presetField,
+  presetView,
   type BuiltInPreset,
   type Id,
   type Page,
@@ -102,6 +104,16 @@ export function presetContent(presetId: string, page: string): PresetContent {
   }
   if (route.page !== 'list') return { kind: 'placeholder', placeholder: PLACEHOLDERS[route.page] };
   return { kind: 'preset', preset: route.preset };
+}
+
+/** The setting to write when the user switches a preset to `page`, or null if it already remembers that page. */
+export function pageChange(
+  settings: Settings,
+  preset: PresetId,
+  page: Page,
+): { field: string; value: Page } | null {
+  if (presetView(settings, preset).page === page) return null;
+  return { field: presetField(preset, 'page'), value: page };
 }
 
 /** A preset on the page it remembers (List if that page is hidden), whether or not it's available. */

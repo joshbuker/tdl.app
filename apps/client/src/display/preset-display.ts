@@ -1,10 +1,8 @@
 import type { Me } from '@tdl/app-core';
 import {
   listIdOfPreset,
-  nextUpTaskIds,
   presetTasks,
   spansLists,
-  userGraph,
   type Id,
   type PresetId,
   type PresetView,
@@ -103,10 +101,7 @@ export function presetPageView(
     userId: me.userId,
     defaultListId: me.defaultListId,
   };
-  const { tasks, hiddenCount } = presetTasks(input, preset, view);
-  const nextUp = nextUpTaskIds(
-    userGraph(access, state.tasks.values(), state.links.values(), me.userId),
-  );
+  const { tasks, hiddenCount, nextUp } = presetTasks(input, preset, view);
   const showList = spansLists(tasks);
   const rows = tasks.map((task): TaskRow => ({
     id: task.id,

@@ -66,6 +66,11 @@ describe('presetTasks', () => {
     expect(presetTasks(input({ tasks: withDone }), 'inbox', view()).hiddenCount).toBe(0);
   });
 
+  test('returns which tasks are next up, for the rows to mark', () => {
+    const result = presetTasks(input({ links: [link('Buy paint', 'Mow lawn')] }), 'list-Garden', view());
+    expect([...result.nextUp].sort()).toEqual(['Buy milk', 'Buy paint']);
+  });
+
   test('showBlocked false hides a task with an incomplete hard prerequisite', () => {
     const blocked = input({ links: [link('Buy paint', 'Mow lawn')] });
     const result = presetTasks(blocked, 'list-Garden', view({ showBlocked: false }));

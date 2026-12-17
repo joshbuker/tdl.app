@@ -669,6 +669,30 @@ describe('AppController settings', () => {
     expect(controller.deviceOverride('theme')).toBeUndefined();
   });
 
+  test('a change made outside Settings goes where the effective value comes from', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+
+    // No override: the account changes.
+    expect(await controller.changeSetting('theme', 'light')).toEqual({ ok: true, value: undefined });
+    expect(controller.accountSetting('theme')).toBe('light');
+    expect(controller.deviceOverride('theme')).toBeUndefined();
+
+    // An override: it changes, and the account keeps its value.
+    await controller.setDeviceOverride('theme', 'dark');
+    expect(await controller.changeSetting('theme', 'device')).toEqual({ ok: true, value: undefined });
+    expect(controller.deviceOverride('theme')).toBe('device');
+    expect(controller.accountSetting('theme')).toBe('light');
+    expect(controller.settings().theme).toBe('device');
+
+    // Refused values are reported either way.
+    expect(await controller.changeSetting('theme', 'neon')).toMatchObject({ ok: false });
+    expect(controller.deviceOverride('theme')).toBe('device');
+  });
+
   test('an invalid override or account setting is refused with field errors', async () => {
     const platform = await storedPlatform(meOf('alice'));
     const server = new FakeFetch();

@@ -42,6 +42,11 @@ test.describe('preset pages', () => {
       page.getByText('Your Inbox is empty. New tasks land here until you sort them into lists.'),
     ).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'New task' })).toBeFocused();
+
+    // Moving to another empty preset focuses it again.
+    await createList(page, 'House');
+    await expect(page.getByText('This list has no tasks yet.')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'New task' })).toBeFocused();
   });
 
   test('hiding completed tasks says how many are hidden, and Reset shows them', async ({
@@ -64,7 +69,9 @@ test.describe('preset pages', () => {
     await page.keyboard.press('Escape');
 
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
-    await expect(page.getByText('1 task here is hidden.')).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: '1 task here is hidden.' }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Reset' }).click();
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
   });

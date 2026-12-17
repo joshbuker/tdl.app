@@ -17,13 +17,16 @@
         :error-message="newTaskError === null ? undefined : $t(newTaskError)"
       />
     </q-form>
+    <div v-if="settingError !== null" role="alert" class="text-negative">
+      {{ $t(settingError) }}
+    </div>
     <EmptyState v-if="view.empty !== null" :empty="view.empty" @reset="resetToggles" />
     <TaskListView v-else :rows="view.rows" />
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { DEFAULT_PRESET_VIEW, presetView } from '@tdl/domain';
+import { presetView } from '@tdl/domain';
 import type { QInput } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -31,6 +34,7 @@ import TaskListView from '@/components/TaskListView.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { presetPageView } from '@/display/preset-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
+import { changeSettings, resetToggleChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { presetContent } from '@/shell/navigation.ts';
 
@@ -54,18 +58,24 @@ const newTask = ref('');
 const newTaskError = ref<string | null>(null);
 const newTaskInput = ref<QInput | null>(null);
 
+const settingError = ref<string | null>(null);
+
 watch(
   () => props.presetId,
   () => {
     newTask.value = '';
     newTaskError.value = null;
+    settingError.value = null;
   },
 );
 
-// With nothing here, the next step is adding a task.
+// With nothing here, the next step is adding a task: on opening such a preset, or emptying one.
 watch(
-  () => view.value?.empty?.kind === 'nothing' && view.value.addToListId !== null,
-  async (ready) => {
+  [
+    () => props.presetId,
+    () => view.value?.empty?.kind === 'nothing' && view.value.addToListId !== null,
+  ],
+  async ([, ready]) => {
     if (!ready) return;
     await nextTick();
     newTaskInput.value?.focus();
@@ -90,14 +100,6 @@ async function addTask(): Promise<void> {
 /** Shows completed and blocked tasks again, as by default. */
 async function resetToggles(): Promise<void> {
   if (shown.value.kind !== 'preset') return;
-  const { preset } = shown.value;
-  await controller.setAccountSetting(
-    `preset.${preset}.showCompleted`,
-    DEFAULT_PRESET_VIEW.showCompleted,
-  );
-  await controller.setAccountSetting(
-    `preset.${preset}.showBlocked`,
-    DEFAULT_PRESET_VIEW.showBlocked,
-  );
+  settingError.value = await changeSettings(controller, resetToggleChanges(shown.value.preset));
 }
 </script>

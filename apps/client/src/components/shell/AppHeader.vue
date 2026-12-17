@@ -131,10 +131,24 @@
       @left="goHome"
     />
   </q-toolbar>
+  <!-- A change from the header that couldn't be saved. -->
+  <q-banner v-if="settingError !== null" dense class="bg-negative text-white" role="alert">
+    {{ $t(settingError) }}
+    <template #action>
+      <q-btn flat dense :label="$t('share.close')" @click="settingError = null" />
+    </template>
+  </q-banner>
 </template>
 
 <script setup lang="ts">
-import { presetView, shownPages, type Id, type Page, type ShareTarget } from '@tdl/domain';
+import {
+  presetField,
+  presetView,
+  shownPages,
+  type Id,
+  type Page,
+  type ShareTarget,
+} from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -143,7 +157,8 @@ import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { presetHeaderView, type PresetHeaderView } from '@/display/preset-display.ts';
-import { parsePresetRoute, presetLabel, presetPath } from '@/shell/navigation.ts';
+import { changeSettings } from '@/forms/setting-changes.ts';
+import { pageChange, parsePresetRoute, presetLabel, presetPath } from '@/shell/navigation.ts';
 import { isPlaceholderPreset, placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (and who shares it, for a
@@ -186,12 +201,18 @@ const header = computed((): PresetHeaderView => {
   return presetHeaderView(device.value, state.value.me, current.value.preset);
 });
 
+// Changes from the header go where the effective value comes from (see changeSettings).
+const settingError = ref<string | null>(null);
+
+async function change(changes: { field: string; value: unknown }[]): Promise<void> {
+  settingError.value = await changeSettings(controller, changes);
+}
+
 /** Switching page remembers it for the preset. */
-function savePage(page: Page): void {
+async function savePage(page: Page): Promise<void> {
   if (current.value === null) return;
-  const { preset } = current.value;
-  if (presetView(settings.value, preset).page === page) return;
-  void controller.setAccountSetting(`preset.${preset}.page`, page);
+  const changed = pageChange(settings.value, current.value.preset, page);
+  if (changed !== null) await change([changed]);
 }
 
 /** Show completed and blocked tasks, for presets with tasks to show. */
@@ -204,9 +225,9 @@ const toggles = computed(() => {
   ] as const;
 });
 
-function setToggle(property: 'showCompleted' | 'showBlocked', value: boolean): void {
+async function setToggle(property: 'showCompleted' | 'showBlocked', value: boolean): Promise<void> {
   if (current.value === null) return;
-  void controller.setAccountSetting(`preset.${current.value.preset}.${property}`, value);
+  await change([{ field: presetField(current.value.preset, property), value }]);
 }
 
 // The dialog keeps its list while open, so leaving it (which removes the list) can finish.

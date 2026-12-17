@@ -30,6 +30,8 @@ export interface PresetResult {
   tasks: CreatedTask[];
   /** Tasks the preset matches that the show/hide toggles hide. */
   hiddenCount: number;
+  /** The tasks the user sees that are next up (see next-up.ts), for marking the rows. */
+  nextUp: Set<Id>;
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -77,7 +79,7 @@ export function presetTasks(
     const blocked = t.completedAt === null && !nextUp.has(t.id);
     return view.showBlocked || !blocked;
   });
-  return { tasks: shown, hiddenCount: matched.length - shown.length };
+  return { tasks: shown, hiddenCount: matched.length - shown.length, nextUp };
 }
 
 /** Whether the tasks come from more than one list. */

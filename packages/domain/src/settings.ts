@@ -131,6 +131,11 @@ function isSimpleField(field: string): field is keyof typeof SIMPLE_FIELDS {
   return Object.hasOwn(SIMPLE_FIELDS, field);
 }
 
+/** The stored field of one of a preset's properties: `preset.<PresetId>.<property>`. */
+export function presetField(preset: PresetId, property: keyof PresetView): string {
+  return `preset.${preset}.${property}`;
+}
+
 /** Splits `preset.<PresetId>.<property>`, or returns null if the field is not a known preset field. */
 function parsePresetField(field: string): { preset: PresetId; property: keyof PresetView } | null {
   const match = PRESET_FIELD.exec(field);

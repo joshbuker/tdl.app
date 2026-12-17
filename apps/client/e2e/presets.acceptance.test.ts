@@ -19,7 +19,14 @@ test.describe('Filtering and sorting', () => {
     // Then each task shows its list's icon and name
     const rows = page.getByRole('main').getByRole('listitem');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Buy milk' })).toContainText('Groceries');
-    await expect(rows.filter({ hasText: 'Paint fence' })).toContainText('House');
+    for (const [title, list] of [
+      ['Buy milk', 'Groceries'],
+      ['Paint fence', 'House'],
+    ] as const) {
+      // The list's chip: one icon for every list until lists get their own (plan 1b).
+      const chip = rows.filter({ hasText: title }).locator('.q-chip');
+      await expect(chip).toContainText(list);
+      await expect(chip.locator('.q-icon')).toHaveText('list');
+    }
   });
 });

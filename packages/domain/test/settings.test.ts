@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   openTarget,
+  presetField,
   presetView,
   resolveSettings,
   shownPages,
@@ -68,6 +69,14 @@ describe('validateSetting', () => {
     expect(validateSetting('preset.inbox.page', 'kanban')).toEqual({ ok: false, errors: [{ field: 'preset.inbox.page', code: 'invalid' }] });
     expect(validateSetting('preset.bogus.page', 'list')).toEqual({ ok: false, errors: [{ field: 'preset.bogus.page', code: 'unknown-field' }] });
     expect(validateSetting('preset.inbox.colour', 'red')).toEqual({ ok: false, errors: [{ field: 'preset.inbox.colour', code: 'unknown-field' }] });
+  });
+});
+
+describe('presetField', () => {
+  test("names a preset's stored field, which validates", () => {
+    expect(presetField('inbox', 'page')).toBe('preset.inbox.page');
+    expect(presetField('list-abc', 'showBlocked')).toBe('preset.list-abc.showBlocked');
+    expect(validateSetting(presetField('all', 'showCompleted'), false)).toEqual({ ok: true, value: false });
   });
 });
 

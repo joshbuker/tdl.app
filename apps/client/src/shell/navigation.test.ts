@@ -8,6 +8,7 @@ import {
   navigationLists,
   parsePresetRoute,
   presetLabel,
+  pageChange,
   presetContent,
   presetPath,
   rememberedPath,
@@ -77,6 +78,23 @@ describe('presetContent', () => {
 
   test('an unknown preset or page is not found', () => {
     expect(presetContent('someday', 'list')).toEqual({ kind: 'not-found' });
+  });
+});
+
+describe('pageChange', () => {
+  test("switching to another page writes the preset's page", () => {
+    expect(pageChange(settingsWith({}), 'inbox', 'calendar')).toEqual({
+      field: 'preset.inbox.page',
+      value: 'calendar',
+    });
+  });
+
+  test('switching to the page the preset remembers writes nothing', () => {
+    expect(pageChange(settingsWith({}), 'inbox', 'list')).toBeNull();
+    const settings = settingsWith({
+      presets: { 'list-house': { page: 'tree', showCompleted: true, showBlocked: true } },
+    });
+    expect(pageChange(settings, 'list-house', 'tree')).toBeNull();
   });
 });
 

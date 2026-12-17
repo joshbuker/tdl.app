@@ -120,6 +120,14 @@ export class AppController {
     return result;
   }
 
+  /**
+   * Changes a setting from outside Settings (e.g. the page switcher): where its effective value
+   * comes from, this device's override if it has one, otherwise the account.
+   */
+  async changeSetting(field: string, value: unknown): Promise<Validated<void>> {
+    return this.deviceOverride(field) === undefined ? this.setAccountSetting(field, value) : this.setDeviceOverride(field, value);
+  }
+
   /** Removes this device's override, so the account's value (or the default) applies again. */
   async clearDeviceOverride(field: string): Promise<void> {
     this.readyState();
