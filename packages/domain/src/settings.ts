@@ -1,0 +1,193 @@
+import type { Id } from './model.ts';
+import type { FieldError, Validated } from './validation.ts';
+
+export const PAGES = ['list', 'calendar', 'tree', 'graph'] as const;
+export type Page = (typeof PAGES)[number];
+export type BuiltInPreset = 'inbox' | 'today' | 'upcoming' | 'shared' | 'all';
+export type PresetId = BuiltInPreset | `list-${Id}`;
+export type Tab = { kind: 'preset'; preset: PresetId; page: Page | null } | { kind: 'search' };
+export interface PresetView {
+  page: Page;
+  showCompleted: boolean;
+  showBlocked: boolean;
+}
+
+export interface Settings {
+  /** Always contains 'list'. */
+  pagesShown: Page[];
+  start: { preset: PresetId; page: Page | null };
+  /** 0 to 4 tabs; Browse is implicit and always last. */
+  tabs: Tab[];
+  theme: 'device' | 'light' | 'dark';
+  textScale: 0.9 | 1 | 1.1 | 1.25 | 1.5;
+  timeFormat: 'region' | '12h' | '24h';
+  background: 'default' | 'black' | 'dark-red' | 'photo';
+  noticeDuration: 'slow' | 'medium' | 'fast';
+  sounds: boolean;
+  /** Keyed by PresetId; stored as the fields `preset.<PresetId>.page`, `.showCompleted` and `.showBlocked`. */
+  presets: Record<string, PresetView>;
+}
+
+/** A plain JSON value (the domain does not depend on @tdl/sync). */
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+
+export const DEFAULT_PRESET_VIEW: PresetView = { page: 'list', showCompleted: true, showBlocked: true };
+
+export const DEFAULT_SETTINGS: Settings = {
+  pagesShown: [...PAGES],
+  start: { preset: 'today', page: null },
+  tabs: [
+    { kind: 'preset', preset: 'today', page: null },
+    { kind: 'preset', preset: 'inbox', page: null },
+    { kind: 'preset', preset: 'upcoming', page: null },
+    { kind: 'search' },
+  ],
+  theme: 'device',
+  textScale: 1,
+  timeFormat: 'region',
+  background: 'default',
+  noticeDuration: 'slow',
+  sounds: true,
+  presets: {},
+};
+
+const BUILT_IN_PRESETS: readonly string[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
+const MAX_TABS = 4;
+const PRESET_FIELD = /^preset\.(.+)\.([^.]+)$/;
+
+type Parsed = { ok: true; value: JsonValue } | { ok: false };
+const good = (value: JsonValue): Parsed => ({ ok: true, value });
+const bad: Parsed = { ok: false };
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
+const isPresetId = (v: unknown): v is PresetId =>
+  typeof v === 'string' && (BUILT_IN_PRESETS.includes(v) || (v.startsWith('list-') && v.length > 'list-'.length));
+
+const oneOf = (options: readonly (string | number)[]) => (v: unknown): Parsed =>
+  options.includes(v as string | number) ? good(v as string | number) : bad;
+
+const parseBoolean = (v: unknown): Parsed => (typeof v === 'boolean' ? good(v) : bad);
+const parsePage = (v: unknown): Parsed => (isPage(v) ? good(v) : bad);
+
+function parsePagesShown(v: unknown): Parsed {
+  if (!Array.isArray(v) || !v.every(isPage) || new Set(v).size !== v.length || !v.includes('list')) return bad;
+  return good(PAGES.filter((p) => v.includes(p)));
+}
+
+function parseChoice(v: unknown): Parsed {
+  if (!isObject(v) || !isPresetId(v.preset) || !(v.page === null || isPage(v.page))) return bad;
+  return good({ preset: v.preset, page: v.page });
+}
+
+function parseTab(v: unknown): Parsed {
+  if (isObject(v) && v.kind === 'search') return good({ kind: 'search' });
+  if (isObject(v) && v.kind === 'preset') {
+    const choice = parseChoice(v);
+    return choice.ok ? good({ kind: 'preset', ...(choice.value as object) }) : bad;
+  }
+  return bad;
+}
+
+function parseTabs(v: unknown): Parsed {
+  if (!Array.isArray(v) || v.length > MAX_TABS) return bad;
+  const tabs: JsonValue[] = [];
+  for (const item of v) {
+    const tab = parseTab(item);
+    if (!tab.ok) return bad;
+    tabs.push(tab.value);
+  }
+  return good(tabs);
+}
+
+const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => Parsed> = {
+  pagesShown: parsePagesShown,
+  start: parseChoice,
+  tabs: parseTabs,
+  theme: oneOf(['device', 'light', 'dark']),
+  textScale: oneOf([0.9, 1, 1.1, 1.25, 1.5]),
+  timeFormat: oneOf(['region', '12h', '24h']),
+  background: oneOf(['default', 'black', 'dark-red', 'photo']),
+  noticeDuration: oneOf(['slow', 'medium', 'fast']),
+  sounds: parseBoolean,
+};
+
+const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
+  page: parsePage,
+  showCompleted: parseBoolean,
+  showBlocked: parseBoolean,
+};
+
+function isSimpleField(field: string): field is keyof typeof SIMPLE_FIELDS {
+  return Object.hasOwn(SIMPLE_FIELDS, field);
+}
+
+/** Splits `preset.<PresetId>.<property>`, or returns null if the field is not a known preset field. */
+function parsePresetField(field: string): { preset: PresetId; property: keyof PresetView } | null {
+  const match = PRESET_FIELD.exec(field);
+  const preset = match?.[1];
+  const property = match?.[2];
+  if (!isPresetId(preset) || property === undefined || !Object.hasOwn(PRESET_PROPERTIES, property)) return null;
+  return { preset, property: property as keyof PresetView };
+}
+
+const failWith = (field: string, code: FieldError['code']): Validated<JsonValue> => ({ ok: false, errors: [{ field, code }] });
+
+/** Validates one setting field and returns its normalized value. */
+export function validateSetting(field: string, value: unknown): Validated<JsonValue> {
+  let parse: ((v: unknown) => Parsed) | undefined;
+  if (isSimpleField(field)) parse = SIMPLE_FIELDS[field];
+  else {
+    const preset = parsePresetField(field);
+    if (preset) parse = PRESET_PROPERTIES[preset.property];
+  }
+  if (!parse) return failWith(field, 'unknown-field');
+  const parsed = parse(value);
+  return parsed.ok ? { ok: true, value: parsed.value } : failWith(field, 'invalid');
+}
+
+function firstValid(field: string, ...sources: ReadonlyMap<string, unknown>[]): { found: true; value: JsonValue } | { found: false } {
+  for (const source of sources) {
+    if (!source.has(field)) continue;
+    const result = validateSetting(field, source.get(field));
+    if (result.ok) return { found: true, value: result.value };
+  }
+  return { found: false };
+}
+
+/** Combines stored settings: the device override first, then the account value, then the default, one field at a time. */
+export function resolveSettings(account: ReadonlyMap<string, unknown>, overrides: ReadonlyMap<string, unknown>): Settings {
+  const resolved: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+  for (const field of Object.keys(SIMPLE_FIELDS)) {
+    const found = firstValid(field, overrides, account);
+    if (found.found) resolved[field] = found.value;
+  }
+  const presets: Record<string, PresetView> = {};
+  const presetFields = new Set([...overrides.keys(), ...account.keys()].filter((f) => parsePresetField(f) !== null));
+  for (const field of presetFields) {
+    const found = firstValid(field, overrides, account);
+    const parsed = parsePresetField(field);
+    if (!found.found || !parsed) continue;
+    presets[parsed.preset] = { ...(presets[parsed.preset] ?? DEFAULT_PRESET_VIEW), [parsed.property]: found.value };
+  }
+  return { ...(resolved as unknown as Settings), presets };
+}
+
+export function presetView(settings: Settings, preset: PresetId): PresetView {
+  return settings.presets[preset] ?? DEFAULT_PRESET_VIEW;
+}
+
+export function shownPages(settings: Settings): Page[] {
+  return PAGES.filter((p) => settings.pagesShown.includes(p));
+}
+
+/** Where a tab, the start setting or a link opens: an unavailable preset falls back to Inbox, a hidden page to List. */
+export function openTarget(
+  choice: { preset: PresetId; page: Page | null },
+  settings: Settings,
+  available: (preset: PresetId) => boolean,
+): { preset: PresetId; page: Page } {
+  const preset = available(choice.preset) ? choice.preset : 'inbox';
+  const page = choice.page ?? presetView(settings, preset).page;
+  return { preset, page: shownPages(settings).includes(page) ? page : 'list' };
+}

@@ -1,0 +1,134 @@
+import { describe, expect, test } from 'vitest';
+import {
+  DEFAULT_SETTINGS,
+  openTarget,
+  presetView,
+  resolveSettings,
+  shownPages,
+  validateSetting,
+  type PresetId,
+  type Settings,
+} from '../src/settings.ts';
+
+const LIST_ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+const listPreset = `list-${LIST_ID}` as PresetId;
+const none = new Map<string, unknown>();
+const resolve = (account: [string, unknown][] = [], overrides: [string, unknown][] = []): Settings =>
+  resolveSettings(new Map(account), new Map(overrides));
+
+describe('validateSetting', () => {
+  test('accepts valid values and rejects invalid and unknown ones', () => {
+    expect(validateSetting('theme', 'dark')).toEqual({ ok: true, value: 'dark' });
+    expect(validateSetting('theme', 'blue')).toEqual({ ok: false, errors: [{ field: 'theme', code: 'invalid' }] });
+    expect(validateSetting('nope', 1)).toEqual({ ok: false, errors: [{ field: 'nope', code: 'unknown-field' }] });
+    expect(validateSetting('presets', {})).toEqual({ ok: false, errors: [{ field: 'presets', code: 'unknown-field' }] });
+  });
+
+  test('validates the other simple fields', () => {
+    expect(validateSetting('textScale', 1.25).ok).toBe(true);
+    expect(validateSetting('textScale', 2).ok).toBe(false);
+    expect(validateSetting('timeFormat', '24h').ok).toBe(true);
+    expect(validateSetting('timeFormat', 'x').ok).toBe(false);
+    expect(validateSetting('background', 'photo').ok).toBe(true);
+    expect(validateSetting('background', 'red').ok).toBe(false);
+    expect(validateSetting('noticeDuration', 'fast').ok).toBe(true);
+    expect(validateSetting('noticeDuration', 'never').ok).toBe(false);
+    expect(validateSetting('sounds', false).ok).toBe(true);
+    expect(validateSetting('sounds', 'yes').ok).toBe(false);
+  });
+
+  test('pagesShown always contains List, has no duplicates and is normalized', () => {
+    expect(validateSetting('pagesShown', ['calendar'])).toEqual({ ok: false, errors: [{ field: 'pagesShown', code: 'invalid' }] });
+    expect(validateSetting('pagesShown', ['list', 'list']).ok).toBe(false);
+    expect(validateSetting('pagesShown', ['graph', 'list'])).toEqual({ ok: true, value: ['list', 'graph'] });
+    expect(validateSetting('pagesShown', ['list', 'kanban']).ok).toBe(false);
+  });
+
+  test('tabs accept up to four and reject five or a bad page', () => {
+    const tab = { kind: 'preset', preset: 'inbox', page: null };
+    expect(validateSetting('tabs', [tab, tab, tab, { kind: 'search' }]).ok).toBe(true);
+    expect(validateSetting('tabs', [tab, tab, tab, tab, tab]).ok).toBe(false);
+    expect(validateSetting('tabs', [{ kind: 'preset', preset: 'inbox', page: 'kanban' }]).ok).toBe(false);
+    expect(validateSetting('tabs', [{ kind: 'preset', preset: 'nope', page: null }]).ok).toBe(false);
+    expect(validateSetting('tabs', [{ kind: 'preset', preset: listPreset, page: 'tree' }]).ok).toBe(true);
+    expect(validateSetting('tabs', [])).toEqual({ ok: true, value: [] });
+  });
+
+  test('start needs a preset and a page or null', () => {
+    expect(validateSetting('start', { preset: 'upcoming', page: 'calendar' }).ok).toBe(true);
+    expect(validateSetting('start', { preset: 'upcoming', page: null }).ok).toBe(true);
+    expect(validateSetting('start', { preset: 'upcoming', page: 'x' }).ok).toBe(false);
+    expect(validateSetting('start', { preset: 'x', page: null }).ok).toBe(false);
+  });
+
+  test('per-preset fields', () => {
+    expect(validateSetting(`preset.${listPreset}.page`, 'tree').ok).toBe(true);
+    expect(validateSetting('preset.inbox.showCompleted', false)).toEqual({ ok: true, value: false });
+    expect(validateSetting('preset.inbox.showBlocked', 'no').ok).toBe(false);
+    expect(validateSetting('preset.inbox.page', 'kanban')).toEqual({ ok: false, errors: [{ field: 'preset.inbox.page', code: 'invalid' }] });
+    expect(validateSetting('preset.bogus.page', 'list')).toEqual({ ok: false, errors: [{ field: 'preset.bogus.page', code: 'unknown-field' }] });
+    expect(validateSetting('preset.inbox.colour', 'red')).toEqual({ ok: false, errors: [{ field: 'preset.inbox.colour', code: 'unknown-field' }] });
+  });
+});
+
+describe('resolveSettings', () => {
+  test('defaults when nothing is stored', () => {
+    expect(resolveSettings(none as ReadonlyMap<string, unknown>, none)).toEqual(DEFAULT_SETTINGS);
+    expect(resolve().theme).toBe('device');
+    expect(DEFAULT_SETTINGS.tabs).toEqual([
+      { kind: 'preset', preset: 'today', page: null },
+      { kind: 'preset', preset: 'inbox', page: null },
+      { kind: 'preset', preset: 'upcoming', page: null },
+      { kind: 'search' },
+    ]);
+  });
+
+  test('an override wins over the account value', () => {
+    expect(resolve([['theme', 'light']], [['theme', 'dark']]).theme).toBe('dark');
+    expect(resolve([['theme', 'light']]).theme).toBe('light');
+  });
+
+  test('an invalid value falls back for that field only', () => {
+    const s = resolve([['theme', 'neon'], ['sounds', false]]);
+    expect(s.theme).toBe('device');
+    expect(s.sounds).toBe(false);
+    expect(resolve([['theme', 'light']], [['theme', 'neon']]).theme).toBe('light');
+  });
+
+  test('per-preset fields merge over the default view', () => {
+    const s = resolve([['preset.inbox.page', 'tree']]);
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: true, showBlocked: true });
+    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: true, showBlocked: true });
+  });
+
+  test('one field per preset view: fields from different sources combine', () => {
+    const s = resolve([['preset.inbox.page', 'tree']], [['preset.inbox.showCompleted', false], ['preset.bogus.page', 'tree']]);
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true });
+    expect(Object.keys(s.presets)).toEqual(['inbox']);
+  });
+});
+
+describe('shownPages and openTarget', () => {
+  test('shownPages is in PAGES order', () => {
+    expect(shownPages(resolve([['pagesShown', ['graph', 'list', 'calendar']]]))).toEqual(['list', 'calendar', 'graph']);
+  });
+
+  test('uses the remembered page, unless a fixed page is given', () => {
+    const s = resolve([['preset.inbox.page', 'tree']]);
+    expect(openTarget({ preset: 'inbox', page: null }, s, () => true)).toEqual({ preset: 'inbox', page: 'tree' });
+    expect(openTarget({ preset: 'inbox', page: 'calendar' }, s, () => true)).toEqual({ preset: 'inbox', page: 'calendar' });
+  });
+
+  test('a page that is not shown gives List', () => {
+    const s = resolve([['pagesShown', ['list', 'graph']], ['preset.inbox.page', 'tree']]);
+    expect(openTarget({ preset: 'inbox', page: null }, s, () => true).page).toBe('list');
+    expect(openTarget({ preset: 'inbox', page: 'calendar' }, s, () => true).page).toBe('list');
+  });
+
+  test('an unavailable preset falls back to Inbox', () => {
+    const s = resolve([['preset.inbox.page', 'tree']]);
+    const gone = (p: PresetId): boolean => p !== listPreset;
+    expect(openTarget({ preset: listPreset, page: null }, s, gone)).toEqual({ preset: 'inbox', page: 'tree' });
+    expect(openTarget({ preset: 'today', page: null }, s, (p) => p !== 'today')).toEqual({ preset: 'inbox', page: 'tree' });
+  });
+});
