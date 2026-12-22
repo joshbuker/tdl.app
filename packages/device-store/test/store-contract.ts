@@ -129,6 +129,16 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect(loaded?.unknown).toEqual([second]);
     });
 
+    test("putPending stores one edit's operations all or none", async () => {
+      const store = await initialized();
+      const existing = ops.createList('a');
+      await store.putPending([existing]);
+
+      // A batch holding an ID already stored is rejected whole: its other operations are not kept.
+      await expect(store.putPending([ops.createList('b'), existing])).rejects.toThrow();
+      expect((await store.load())?.pending).toEqual([existing]);
+    });
+
     test('wipe makes load return null', async () => {
       const store = await initialized();
       await store.appendConfirmed([confirmed(ops.createList('a'), 1)], 1);

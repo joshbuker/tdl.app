@@ -144,7 +144,14 @@ export class MemoryStore implements ReplicaStore {
   }
 
   putPending(ops: Operation[]): Promise<void> {
-    this.stored.pending.push(...ops);
+    const pending = this.stored.pending;
+    // All or none: a batch with an ID already stored (or repeated in it) is rejected whole.
+    const seen = new Set(pending.map((op) => op.id));
+    for (const op of ops) {
+      if (seen.has(op.id)) return Promise.reject(new Error('duplicate-operation-id'));
+      seen.add(op.id);
+    }
+    pending.push(...ops);
     return Promise.resolve();
   }
 

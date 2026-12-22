@@ -339,7 +339,7 @@ describe('Replica', () => {
 
   describe('crash while storing a new item', () => {
     // A crash (or a reload) at any point while the edit is stored, e.g. after its first write.
-    test.each([0, 1])('a crash after %i writes keeps a new task with its title, or not at all', async (writes) => {
+    test.each([0, 1])('a crash after %i writes leaves the new task whole or absent as the batch landed', async (writes) => {
       const server = world();
       const crashing = crashingStore();
       const { replica, net } = await device(server, { store: crashing.store });
@@ -350,10 +350,11 @@ describe('Replica', () => {
 
       const restarted = await Replica.open({ store: crashing.inner, transport: offline(), userId: alice, deviceId: 'phone' });
       const created = [...restarted.state().tasks.values()].filter((t) => t.id !== 'paint' && t.id !== 'fence');
-      expect(created.map((t) => [t.title, t.notes])).toEqual(created.length === 0 ? [] : [['Buy milk', 'Semi-skimmed']]);
+      // An edit's operations are one write: none completed means no task, the batch written means the whole task.
+      expect(created.map((t) => [t.title, t.notes])).toEqual(writes === 0 ? [] : [['Buy milk', 'Semi-skimmed']]);
     });
 
-    test.each([0, 1])('a crash after %i writes keeps a new list with its title, or not at all', async (writes) => {
+    test.each([0, 1])('a crash after %i writes leaves the new list whole or absent as the batch landed', async (writes) => {
       const server = world();
       const crashing = crashingStore();
       const { replica, net } = await device(server, { store: crashing.store });
@@ -364,7 +365,7 @@ describe('Replica', () => {
 
       const restarted = await Replica.open({ store: crashing.inner, transport: offline(), userId: alice, deviceId: 'phone' });
       const created = [...restarted.state().lists.values()].filter((l) => l.id !== 'inbox' && l.id !== 'shed');
-      expect(created.map((l) => l.title)).toEqual(created.length === 0 ? [] : ['House']);
+      expect(created.map((l) => l.title)).toEqual(writes === 0 ? [] : ['House']);
     });
   });
 
