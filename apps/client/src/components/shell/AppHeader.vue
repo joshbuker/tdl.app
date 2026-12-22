@@ -1,141 +1,160 @@
 <template>
-  <q-toolbar>
-    <q-btn
-      v-if="ready && !phone"
-      flat
-      round
-      dense
-      icon="menu"
-      :aria-label="$t('layout.sidebar')"
-      @click="emit('toggle-sidebar')"
-    />
-    <q-toolbar-title v-if="current === null">{{ $t('app.name') }}</q-toolbar-title>
-    <template v-else>
-      <!-- The page's only heading naming the preset: page bodies don't repeat it. -->
-      <h1 v-if="name !== null" class="text-h6 q-my-none q-mx-sm ellipsis">{{ name }}</h1>
-      <span v-if="sharedBy !== null" class="text-caption ellipsis">
-        {{ $t('list.sharedBy', { who: sharedBy }) }}
-      </span>
-      <!-- Phones and narrow windows: the page switcher is a sheet from the bottom, in thumb reach. -->
+  <!-- Two groups: the preset's name and the page switcher, then the actions. Where the header runs
+  short of room (just above the breakpoint, beside the sidebar), the actions wrap onto a second
+  line rather than make the page scroll sideways. -->
+  <div class="header row wrap items-center q-px-sm">
+    <div class="header-start row no-wrap items-center">
       <q-btn
-        v-if="compact"
+        v-if="ready && !phone"
         flat
+        round
         dense
-        no-caps
-        icon-right="arrow_drop_down"
-        :label="$t(`pages.${current.page}`)"
-        aria-haspopup="dialog"
-        @click="switching = true"
+        icon="menu"
+        :aria-label="$t('layout.sidebar')"
+        @click="emit('toggle-sidebar')"
       />
-      <q-tabs v-else dense no-caps shrink class="q-mx-sm" :aria-label="$t('layout.page')">
-        <q-route-tab
-          v-for="page in pages"
-          :key="page"
-          :to="presetPath(current.preset, page)"
-          :label="$t(`pages.${page}`)"
-          @click="savePage(page)"
+      <div v-if="current === null" class="text-h6 q-mx-sm ellipsis">{{ $t('app.name') }}</div>
+      <template v-else>
+        <!-- The page's only heading naming the preset: page bodies don't repeat it. -->
+        <h1 v-if="name !== null" class="text-h6 text-weight-bold q-my-none q-mx-sm ellipsis">
+          {{ name }}
+        </h1>
+        <span v-if="sharedBy !== null" class="text-caption ellipsis">
+          {{ $t('list.sharedBy', { who: sharedBy }) }}
+        </span>
+        <!-- Phones: the page switcher is "List ▾", opening a sheet from the bottom, in thumb reach. -->
+        <q-btn
+          v-if="phone"
+          flat
+          dense
+          no-caps
+          icon-right="arrow_drop_down"
+          :label="$t(`pages.${current.page}`)"
+          aria-haspopup="dialog"
+          @click="switching = true"
         />
-      </q-tabs>
-      <q-space />
-      <q-btn
-        v-if="header.shareListId !== null"
-        flat
-        dense
-        no-caps
-        icon="share"
-        :label="compact ? undefined : $t('list.share')"
-        :aria-label="$t('list.share')"
-        @click="openShare(header.shareListId)"
-      >
-        <q-tooltip v-if="compact">{{ $t('list.share') }}</q-tooltip>
+        <!-- Wider: joined buttons right after the preset's name. -->
+        <nav v-else class="q-mx-sm" :aria-label="$t('layout.page')">
+          <q-btn-group outline>
+            <q-btn
+              v-for="page in pages"
+              :key="page"
+              outline
+              dense
+              no-caps
+              padding="2px 10px"
+              :color="page === current.page ? 'primary' : undefined"
+              :aria-current="page === current.page ? 'page' : undefined"
+              :to="presetPath(current.preset, page)"
+              :label="$t(`pages.${page}`)"
+              @click="savePage(page)"
+            />
+          </q-btn-group>
+        </nav>
+      </template>
+    </div>
+    <div class="row no-wrap items-center q-ml-auto">
+      <template v-if="current !== null">
+        <q-btn
+          v-if="header.shareListId !== null"
+          flat
+          dense
+          no-caps
+          icon="share"
+          :label="compact ? undefined : $t('list.share')"
+          :aria-label="$t('list.share')"
+          @click="openShare(header.shareListId)"
+        >
+          <q-tooltip v-if="compact">{{ $t('list.share') }}</q-tooltip>
+        </q-btn>
+        <q-btn
+          v-if="!phone"
+          flat
+          dense
+          no-caps
+          icon="sort"
+          :label="compact ? undefined : $t('nav.sort')"
+          :aria-label="$t('nav.sort')"
+          :to="placeholderPath('sort')"
+        >
+          <q-tooltip v-if="compact">{{ $t('nav.sort') }}</q-tooltip>
+        </q-btn>
+      </template>
+      <SyncStatus class="q-mx-sm" :compact="compact && !phone" />
+      <q-btn v-if="ready" flat round dense icon="more_vert" :aria-label="$t('layout.more')">
+        <q-menu>
+          <q-list>
+            <template v-if="toggles !== null">
+              <q-item
+                v-for="toggle in toggles"
+                :key="toggle.property"
+                clickable
+                role="menuitemcheckbox"
+                :aria-checked="String(toggle.checked)"
+                @click="setToggle(toggle.property, !toggle.checked)"
+              >
+                <q-item-section>{{ toggle.label }}</q-item-section>
+                <q-item-section side>
+                  <q-icon :name="toggle.checked ? 'check_box' : 'check_box_outline_blank'" />
+                </q-item-section>
+              </q-item>
+              <q-separator />
+            </template>
+            <q-item v-close-popup clickable role="menuitem" to="/settings/account">
+              <q-item-section>{{ $t('layout.devices') }}</q-item-section>
+            </q-item>
+            <q-item v-close-popup clickable role="menuitem" @click="emit('log-out')">
+              <q-item-section>{{ $t('layout.logOut') }}</q-item-section>
+            </q-item>
+          </q-list>
+        </q-menu>
       </q-btn>
       <q-btn
-        v-if="!phone"
+        v-if="ready"
         flat
+        round
         dense
-        no-caps
-        icon="sort"
-        :label="compact ? undefined : $t('nav.sort')"
-        :aria-label="$t('nav.sort')"
-        :to="placeholderPath('sort')"
+        icon="notifications"
+        :aria-label="$t('nav.notifications')"
+        :to="placeholderPath('notifications')"
+      />
+      <q-dialog
+        v-if="current !== null"
+        v-model="switching"
+        position="bottom"
+        aria-labelledby="page-switcher-title"
       >
-        <q-tooltip v-if="compact">{{ $t('nav.sort') }}</q-tooltip>
-      </q-btn>
-    </template>
-    <q-space v-if="current === null" />
-    <SyncStatus class="q-mx-sm" />
-    <q-btn v-if="ready" flat round dense icon="more_vert" :aria-label="$t('layout.more')">
-      <q-menu>
-        <q-list>
-          <template v-if="toggles !== null">
+        <q-card>
+          <q-card-section id="page-switcher-title" class="text-subtitle1">
+            {{ $t('layout.showAs', { preset: name ?? '' }) }}
+          </q-card-section>
+          <q-list>
             <q-item
-              v-for="toggle in toggles"
-              :key="toggle.property"
+              v-for="page in pages"
+              :key="page"
+              v-close-popup
               clickable
-              role="menuitemcheckbox"
-              :aria-checked="String(toggle.checked)"
-              @click="setToggle(toggle.property, !toggle.checked)"
+              :active="page === current.page"
+              :to="presetPath(current.preset, page)"
+              @click="savePage(page)"
             >
-              <q-item-section>{{ toggle.label }}</q-item-section>
-              <q-item-section side>
-                <q-icon :name="toggle.checked ? 'check_box' : 'check_box_outline_blank'" />
+              <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
+              <q-item-section v-if="page === current.page" side>
+                <q-icon name="check" />
               </q-item-section>
             </q-item>
-            <q-separator />
-          </template>
-          <q-item v-close-popup clickable role="menuitem" to="/settings/account">
-            <q-item-section>{{ $t('layout.devices') }}</q-item-section>
-          </q-item>
-          <q-item v-close-popup clickable role="menuitem" @click="emit('log-out')">
-            <q-item-section>{{ $t('layout.logOut') }}</q-item-section>
-          </q-item>
-        </q-list>
-      </q-menu>
-    </q-btn>
-    <q-btn
-      v-if="ready"
-      flat
-      round
-      dense
-      icon="notifications"
-      :aria-label="$t('nav.notifications')"
-      :to="placeholderPath('notifications')"
-    />
-    <q-dialog
-      v-if="current !== null"
-      v-model="switching"
-      position="bottom"
-      aria-labelledby="page-switcher-title"
-    >
-      <q-card>
-        <q-card-section id="page-switcher-title" class="text-subtitle1">
-          {{ $t('layout.showAs', { preset: name ?? '' }) }}
-        </q-card-section>
-        <q-list>
-          <q-item
-            v-for="page in pages"
-            :key="page"
-            v-close-popup
-            clickable
-            :active="page === current.page"
-            :to="presetPath(current.preset, page)"
-            @click="savePage(page)"
-          >
-            <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
-            <q-item-section v-if="page === current.page" side>
-              <q-icon name="check" />
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-card>
-    </q-dialog>
-    <ShareDialog
-      v-if="shareTarget !== null"
-      v-model="sharing"
-      :target="shareTarget"
-      @left="goHome"
-    />
-  </q-toolbar>
+          </q-list>
+        </q-card>
+      </q-dialog>
+      <ShareDialog
+        v-if="shareTarget !== null"
+        v-model="sharing"
+        :target="shareTarget"
+        @left="goHome"
+      />
+    </div>
+  </div>
+  <q-separator v-if="current !== null" />
   <QuickFiltersRow v-if="current !== null" />
   <!-- A change from the header that couldn't be saved. -->
   <q-banner v-if="settingError !== null" dense class="bg-negative text-white" role="alert">
@@ -186,8 +205,8 @@ const device = useDevice();
 const person = usePeople();
 
 const phone = computed(() => $q.screen.lt.sm);
-// Below Quasar's `md` breakpoint the sidebar leaves the header too little room for the page tabs
-// and labelled buttons: the page switcher is a sheet, as on phones, and Share and Sort are icons.
+// Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
+// buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);
 const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
@@ -264,3 +283,14 @@ async function goHome(): Promise<void> {
   await router.push('/');
 }
 </script>
+
+<style scoped>
+.header {
+  min-height: 50px;
+}
+
+/* Fills the line; the actions share it while the name and switcher still fit beside them. */
+.header-start {
+  flex: 1 1 0;
+}
+</style>

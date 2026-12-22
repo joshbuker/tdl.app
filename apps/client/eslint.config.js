@@ -104,6 +104,7 @@ export default defineConfigWithVueTs(
             '/^empty\\.(inbox|shared|all|list)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
             '/^placeholders\\.(quickFilters|settings\\..+)$/',
+            '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.timeFormats)\\./',
           ],

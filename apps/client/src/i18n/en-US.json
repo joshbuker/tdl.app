@@ -199,6 +199,13 @@
     "today": "Today",
     "upcoming": "Upcoming"
   },
+  "quickFilters": {
+    "deadline": "Deadline",
+    "list": "List",
+    "more": "Filter",
+    "nextUp": "Next up",
+    "priority": "Priority"
+  },
   "sessionEnded": {
     "logOut": "Log out",
     "message": "Your session has ended. Changes you make are kept on this device, and sync once you log in again.",

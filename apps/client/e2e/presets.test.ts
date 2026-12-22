@@ -4,7 +4,10 @@ import { acceptInvitation, addTask, createList, expect, invite, test } from './f
 test.describe('preset pages', () => {
   test('a preset remembers its page', async ({ page, signUp }) => {
     await signUp(page, 'presets-remember');
-    await page.getByRole('tab', { name: 'Calendar' }).click();
+    await page
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('link', { name: 'Calendar' })
+      .click();
     await expect(page).toHaveURL('/presets/inbox/calendar');
 
     // The app opens on Inbox (Today is a placeholder), on the page Inbox last used.

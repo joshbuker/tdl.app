@@ -125,14 +125,18 @@ for (const [device, viewport] of [
     signUp,
   }) => {
     await page.setViewportSize(viewport);
-    await signUp(page, `shell-quick-filters-${viewport.width}`);
-    const quickFilters = page.getByRole('banner').getByRole('link', { name: 'Quick filters' });
-    await expect(quickFilters).toBeVisible();
-    const box = await quickFilters.boundingBox();
-    expect(box?.height).toBeGreaterThanOrEqual(24);
-    expect(box?.width).toBeGreaterThanOrEqual(24);
+    await signUp(page, `shell-quick-filters-${String(viewport.width)}`);
+    const quickFilters = page.getByRole('banner').getByRole('group', { name: 'Quick filters' });
+    const chips = quickFilters.getByRole('link');
+    await expect(chips).toHaveCount(5);
+    for (const [index, name] of ['List', 'Deadline', 'Priority', 'Next up', 'Filter'].entries()) {
+      await expect(chips.nth(index)).toHaveAccessibleName(new RegExp(`${name}$`));
+      const box = await chips.nth(index).boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(24);
+      expect(box?.width).toBeGreaterThanOrEqual(24);
+    }
 
-    await quickFilters.click();
+    await chips.nth(1).click();
     await expect(page).toHaveURL('/placeholder/quickFilters');
     await expect(page.getByText("Quick filters isn't built yet. Plan 4 builds it.")).toBeVisible();
     // Only a preset's page has them.
@@ -175,9 +179,15 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
       expect(box?.width).toBeGreaterThanOrEqual(24);
       expect(box?.height).toBeGreaterThanOrEqual(24);
     }
-    // The page switcher: tabs when there's room, otherwise "List ▾", opening a sheet.
-    if (width < 1024) await expect(header.getByRole('button', { name: 'List' })).toBeVisible();
-    else await expect(header.getByRole('tab', { name: 'Calendar' })).toBeVisible();
+    // The page switcher: joined buttons right after the preset's name, at every width.
+    const switcher = header.getByRole('navigation', { name: 'Page' });
+    for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
+      await expect(switcher.getByRole('link', { name })).toBeVisible();
+    }
+    await expect(switcher.getByRole('link', { name: 'List' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
     await page.goto('/settings/appearance');
     await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();

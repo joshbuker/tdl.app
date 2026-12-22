@@ -72,7 +72,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 
 - **Presets** as in [Filtering and sorting](../../features/views/filtering-and-sorting.md): Inbox (the default list), Shared with me, All tasks, and one per list. The filter logic is domain code, shared by every page. Today and Upcoming are placeholders in the sidebar and the default phone tabs; plan 2 writes their date filters, replaces them, and makes Today the start again.
 - **Each preset remembers its page** in the synced settings. Sorts and added filters join it in plan 4.
-- **The page switcher** offers List, Calendar, Tree and Graph. List is the slice's list page in the new frame; the others are placeholder pages. As in the [navigation wireframe](wireframes/2026-12-14-navigation-v2.html), it's a row of joined buttons right after the preset's name, in a header that sits above the content only (the sidebar runs the full height); on phones it's "List ▾" opening a sheet. Where the header runs short of room, Share and Sort show as icons with tooltips. Below Quasar's `md` breakpoint (1024 px), Settings lists its categories before the one chosen, as on phones.
+- **The page switcher** offers List, Calendar, Tree and Graph. List is the slice's list page in the new frame; the others are placeholder pages. As in the [navigation wireframe](wireframes/2026-12-14-navigation-v2.html), it's a row of joined buttons right after the preset's name, in a header that sits above the content only (the sidebar runs the full height); on phones it's "List ▾" opening a sheet. Where the header runs short of room (below Quasar's `md` breakpoint, beside the sidebar), Share, Sort and the sync status show as icons with tooltips, and just above the phone breakpoint the actions wrap onto a second line rather than make the page scroll sideways. Below Quasar's `md` breakpoint (1024 px), Settings lists its categories before the one chosen, as on phones.
 - **Phone tabs** can be any preset, optionally fixed to a page; Browse is always last.
 - **Show or hide completed and blocked tasks** (from Filtering and sorting's rules) are built in 1a, per preset and remembered with it, so the "filters hide everything" empty state has something real to report. *Builder's call, 2026-12-15.*
 - **The list chip** on tasks spanning several lists shows the list's name, with one default icon until list icons arrive in 1b. *Builder's call.*
@@ -86,7 +86,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 ### Placeholders
 
 - One registry lists every placeholder: what it stands for, and which plan replaces it. A test can list them, and a v1 release has none left.
-- A placeholder is visible where the real thing will be (quick filters, for example, are one control under the header of every preset's page). Used, it says it isn't built yet (e.g. Trash opens a "Not built yet" page; a placeholder setting row is shown disabled with that note).
+- A placeholder is visible where the real thing will be (quick filters, for example, are the wireframe's row of chips under the header of every preset's page, each opening the same placeholder). Used, it says it isn't built yet (e.g. Trash opens a "Not built yet" page; a placeholder setting row is shown disabled with that note).
 
 ### Empty states
 

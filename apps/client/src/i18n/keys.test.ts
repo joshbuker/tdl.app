@@ -12,6 +12,7 @@ import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
+import { QUICK_FILTER_CHIPS } from '../shell/placeholders.ts';
 import enUS from './en-US.json';
 
 // Codes from unions that exist only as types are listed as object keys: `satisfies Record<…>`
@@ -141,6 +142,10 @@ describe('translation keys', () => {
       expect(messageAt(key)).toBeTypeOf('string');
     },
   );
+
+  test.each(QUICK_FILTER_CHIPS.map((chip) => chip.labelKey))('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
 
   test(`${SETTING_TITLE_KEY} exists`, () => {
     expect(messageAt(SETTING_TITLE_KEY)).toBeTypeOf('string');

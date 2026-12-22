@@ -124,8 +124,9 @@ test.describe('Personalization', () => {
     await graph.click();
     await expect(graph).toHaveAttribute('aria-checked', 'false');
     await openInbox(page);
-    await expect(page.getByRole('tab', { name: 'List' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Graph' })).toHaveCount(0);
+    const switcher = page.getByRole('navigation', { name: 'Page' });
+    await expect(switcher.getByRole('link', { name: 'List' })).toBeVisible();
+    await expect(switcher.getByRole('link', { name: 'Graph' })).toHaveCount(0);
 
     // When she resets navigation
     await openNavigationSettings(page);
@@ -134,7 +135,7 @@ test.describe('Personalization', () => {
     // Then the default set of pages is shown, including Graph
     await expect(graph).toHaveAttribute('aria-checked', 'true');
     await openInbox(page);
-    await expect(page.getByRole('tab', { name: 'Graph' })).toBeVisible();
+    await expect(switcher.getByRole('link', { name: 'Graph' })).toBeVisible();
   });
 
   test('Choose a phone tab', async ({ page, signUp }) => {

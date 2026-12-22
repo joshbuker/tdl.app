@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
-import { isAvailablePreset, PLACEHOLDERS } from './placeholders.ts';
+import { isAvailablePreset, PLACEHOLDERS, QUICK_FILTER_CHIPS } from './placeholders.ts';
 
 const lists = new Map([['house-id', { title: 'House' }]]);
 
@@ -73,5 +73,18 @@ describe('isAvailablePreset', () => {
   test('a list is available while it is on the device', () => {
     expect(isAvailablePreset('list-house-id', lists)).toBe(true);
     expect(isAvailablePreset('list-gone-id', lists)).toBe(false);
+  });
+});
+
+describe('QUICK_FILTER_CHIPS', () => {
+  test("are the wireframe's, in order, ending with + Filter", () => {
+    expect(QUICK_FILTER_CHIPS.map((chip) => chip.key)).toEqual([
+      'list',
+      'deadline',
+      'priority',
+      'nextUp',
+      'more',
+    ]);
+    expect(QUICK_FILTER_CHIPS.at(-1)?.icon).toBe('add');
   });
 });
