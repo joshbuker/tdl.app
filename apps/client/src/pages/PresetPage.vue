@@ -8,13 +8,14 @@
   </q-page>
   <q-page v-else>
     <!-- The header names the preset, and offers Share for a list (AppHeader). Until the create
-    dialog (plan 1b), tasks are added here: a compact field above the list. -->
-    <q-form v-if="view.addToListId !== null" class="q-px-md" @submit="addTask">
+    dialog (plan 1b), tasks are added here: a compact field above the list, filled so focus shows
+    (Quasar underlines a filled field in the accent colour while it has focus). -->
+    <q-form v-if="view.addToListId !== null" class="q-pa-sm" @submit="addTask">
       <q-input
         ref="newTaskInput"
         v-model="newTask"
         dense
-        borderless
+        filled
         hide-bottom-space
         :placeholder="$t('list.newTask')"
         :aria-label="$t('list.newTask')"
@@ -24,7 +25,6 @@
         <template #prepend><q-icon name="add" /></template>
       </q-input>
     </q-form>
-    <q-separator v-if="view.addToListId !== null" />
     <div v-if="settingError !== null" role="alert" class="text-negative q-pa-md">
       {{ $t(settingError) }}
     </div>

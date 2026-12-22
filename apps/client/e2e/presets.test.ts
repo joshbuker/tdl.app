@@ -1,4 +1,32 @@
+import type { Page } from '@playwright/test';
 import { acceptInvitation, addTask, createList, expect, invite, test } from './fixtures.ts';
+
+/** How many pixels differ between two PNG screenshots of the same size, counted in the page. */
+async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<number> {
+  return page.evaluate(
+    async ([first, second]) => {
+      const pixels = async (base64: string): Promise<Uint8ClampedArray> => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        if (context === null) throw new Error('No 2D canvas');
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height).data;
+      };
+      const [x, y] = await Promise.all([pixels(first), pixels(second)]);
+      let count = 0;
+      for (let i = 0; i < x.length; i += 4) {
+        if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2]) count += 1;
+      }
+      return count;
+    },
+    [a.toString('base64'), b.toString('base64')] as const,
+  );
+}
 
 // Preset pages beyond the scenarios (see presets.acceptance.test.ts).
 test.describe('preset pages', () => {
@@ -52,6 +80,30 @@ test.describe('preset pages', () => {
     await expect(page.getByText('This list has no tasks yet.')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'New task' })).toBeFocused();
   });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the New task field visibly shows focus in the ${scheme} theme`, async ({
+      page,
+      signUp,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await signUp(page, `presets-focus-${scheme}`);
+      const newTask = page.getByRole('textbox', { name: 'New task' });
+      const field = newTask.locator('xpath=ancestor::label[1]');
+      await newTask.blur();
+      await expect(newTask).not.toBeFocused();
+      const unfocused = await field.screenshot({ animations: 'disabled' });
+      await newTask.focus();
+      await expect(newTask).toBeFocused();
+      const focused = await field.screenshot({ animations: 'disabled' });
+      // Screenshots hide the caret, so what changes is the field's own focus style: at least a line
+      // across the whole field, not only the colour of its icon.
+      const box = await field.boundingBox();
+      expect(await differingPixels(page, unfocused, focused)).toBeGreaterThanOrEqual(
+        box?.width ?? Infinity,
+      );
+    });
+  }
 
   test('hiding completed tasks says how many are hidden, and Reset shows them', async ({
     page,

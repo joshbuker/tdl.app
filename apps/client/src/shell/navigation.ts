@@ -39,6 +39,9 @@ export interface SidebarEntry {
   icon: string;
 }
 
+/** An entry whose label is always translated, like the + on a section's heading. */
+export type AddEntry = SidebarEntry & { labelKey: string };
+
 export interface SidebarSections {
   presets: SidebarEntry[];
   savedFilters: SidebarEntry[];
@@ -46,7 +49,7 @@ export interface SidebarSections {
   tags: SidebarEntry[];
   bottom: SidebarEntry[];
   /** The + on the Saved filters and Tags headings (the Lists heading's + adds a list in place). */
-  add: { savedFilters: SidebarEntry; tags: SidebarEntry };
+  add: { savedFilters: AddEntry; tags: AddEntry };
 }
 
 interface ListName {
@@ -180,7 +183,7 @@ export function navigationLists(
     .sort(byTitle);
 }
 
-function placeholderEntry(key: PlaceholderKey, labelKey: string): SidebarEntry {
+function placeholderEntry(key: PlaceholderKey, labelKey: string): AddEntry {
   return {
     key,
     labelKey,

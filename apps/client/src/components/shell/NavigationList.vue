@@ -4,7 +4,7 @@
 
     <SectionHeading
       :label="$t('nav.savedFilters')"
-      :add-label="$t(sections.add.savedFilters.labelKey ?? '')"
+      :add-label="$t(sections.add.savedFilters.labelKey)"
       :to="sections.add.savedFilters.path"
     />
     <NavigationEntry v-for="entry in sections.savedFilters" :key="entry.key" :entry="entry" />
@@ -20,7 +20,7 @@
 
     <SectionHeading
       :label="$t('nav.tags')"
-      :add-label="$t(sections.add.tags.labelKey ?? '')"
+      :add-label="$t(sections.add.tags.labelKey)"
       :to="sections.add.tags.path"
     />
     <NavigationEntry v-for="entry in sections.tags" :key="entry.key" :entry="entry" />

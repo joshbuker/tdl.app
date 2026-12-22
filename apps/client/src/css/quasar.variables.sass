@@ -21,10 +21,12 @@ $tooltip-mobile-fontsize: 0.875rem
 // The light-touch theme (docs/design-decisions/visual-style.md): the wireframes' dark, flat look
 // with one accent colour. `primary` is set per theme at run time (shell/appearance.ts); this is the
 // light theme's, for the first paint. `secondary` fills buttons: white text on it keeps 4.5:1 in
-// both themes, which the dark theme's brighter `primary` wouldn't.
+// both themes, which the dark theme's brighter `primary` wouldn't, and the fill keeps 3:1 against
+// the dark page, surfaces and backgrounds (pinned by shell/appearance.test.ts).
 $primary: #0066cc
-$secondary: #0066cc
+$secondary: #0070e0
 // The dark page and surfaces (drawer, cards, dialogs), near the wireframes' #1c1c1e and #202024.
+// shell/appearance.ts gives the header the same dark page colour (a test pins them equal).
 $dark-page: #1c1c1e
 $dark: #202024
 // The header and tab bar take the colour behind the content (MainLayout), and its text colour.

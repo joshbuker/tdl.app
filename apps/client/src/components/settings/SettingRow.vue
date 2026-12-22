@@ -51,9 +51,8 @@ import {
 import { followAccount, saveSettings } from '@/forms/setting-changes.ts';
 
 // One setting in Settings: its label, its control (the slot, given the value to show and `save`) on
-// the right or beneath,
-// and what the mode notes: in Account mode that this device uses its own value; in This device
-// mode "Same as account", or the account's value with "Use account".
+// the right or beneath, and what the mode notes: in Account mode that this device uses its own
+// value; in This device mode "Same as account", or the account's value with "Use account".
 const props = defineProps<{
   mode: SettingsMode;
   field: F;

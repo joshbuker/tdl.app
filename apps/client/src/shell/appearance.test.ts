@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
   backgroundStyle,
   barColour,
   contentSurface,
   darkMode,
+  PAGES,
   primaryColour,
   rootFontSize,
 } from './appearance.ts';
@@ -110,5 +112,48 @@ describe('primaryColour', () => {
   test("a blue that keeps 4.5:1 as text on each theme's page", () => {
     expect(primaryColour(false)).toBe('#0066cc');
     expect(primaryColour(true)).toBe('#2e90ff');
+  });
+});
+
+describe('the Sass theme colours', () => {
+  const sass = readFileSync(new URL('../css/quasar.variables.sass', import.meta.url), 'utf8');
+  const variable = (name: string): string =>
+    new RegExp(`^\\$${name}:\\s*(#[0-9a-f]{6})\\s*$`, 'im').exec(sass)?.[1] ?? '';
+  const darkSurfaces = (): string[] => [
+    variable('dark-page'),
+    variable('dark'),
+    '#000000',
+    '#220000',
+  ];
+
+  /** WCAG's contrast ratio of two #rrggbb colours. */
+  function contrast(x: string, y: string): number {
+    const luminance = (hex: string): number => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+        const s = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [light = 0, dark = 0] = [luminance(x), luminance(y)].sort((p, q) => q - p);
+    return (light + 0.05) / (dark + 0.05);
+  }
+
+  test("the header's dark page colour is Quasar's dark page", () => {
+    expect(variable('dark-page')).toBe(PAGES.dark);
+  });
+
+  test('filled buttons keep 4.5:1 with white text, and 3:1 against every dark surface', () => {
+    const fill = variable('secondary');
+    expect(contrast(fill, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    for (const surface of darkSurfaces()) {
+      expect(contrast(fill, surface), surface).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  test('the dark accent keeps 4.5:1 as text on every dark surface', () => {
+    for (const surface of darkSurfaces()) {
+      expect(contrast(primaryColour(true), surface), surface).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

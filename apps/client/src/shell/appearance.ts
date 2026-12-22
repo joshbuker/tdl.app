@@ -19,8 +19,11 @@ export function rootFontSize(scale: Settings['textScale']): string {
 /** The built-in colours, from #3. */
 const COLOURS: Record<'black' | 'dark-red', string> = { black: '#000000', 'dark-red': '#220000' };
 
-/** The pages' own colours: Quasar's light page, and the dark page set in css/quasar.variables.sass. */
-const PAGES = { light: '#ffffff', dark: '#1c1c1e' };
+/**
+ * The pages' own colours: Quasar's light page, and the dark page, which must equal `$dark-page` in
+ * css/quasar.variables.sass (Sass can't import this file; appearance.test.ts pins the two equal).
+ */
+export const PAGES = { light: '#ffffff', dark: '#1c1c1e' };
 
 /**
  * The body's background properties for a background. Backgrounds show in the dark theme only, as
