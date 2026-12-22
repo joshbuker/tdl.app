@@ -1,14 +1,14 @@
 import { defineBoot } from '#q-app';
 import { AppController } from '@tdl/app-core';
 import { listPresetId, type Settings } from '@tdl/domain';
-import { Dark } from 'quasar';
+import { Dark, setCssVar } from 'quasar';
 import { computed, watch } from 'vue';
 import backgroundUrl from '@/assets/background.webp';
 import { appKey, startApp } from '@/composables/useApp.ts';
 import { deferredPlatform } from '@/platform/deferred-platform.ts';
 import { appMode, loadPlatform, serverUrl } from '@/platform/select.ts';
 import { createAuthGuard, followState } from '@/router/guards.ts';
-import { backgroundStyle, darkMode, rootFontSize } from '@/shell/appearance.ts';
+import { backgroundStyle, darkMode, primaryColour, rootFontSize } from '@/shell/appearance.ts';
 import { homePath, rememberedPath } from '@/shell/navigation.ts';
 
 const FIRST_SYNC_WAIT_MS = 5000;
@@ -49,13 +49,20 @@ export default defineBoot(({ app, router }) => {
   );
 });
 
-/** Applies the theme, text size and background now and whenever they change. */
+/** Applies the theme, its accent colour, the text size and background now and whenever they change. */
 function applyAppearance(settings: { readonly value: Settings }): void {
   const immediate = { immediate: true };
   watch(
     () => settings.value.theme,
     (theme) => {
       Dark.set(darkMode(theme));
+    },
+    immediate,
+  );
+  watch(
+    () => Dark.isActive,
+    (dark) => {
+      setCssVar('primary', primaryColour(dark));
     },
     immediate,
   );
@@ -67,9 +74,10 @@ function applyAppearance(settings: { readonly value: Settings }): void {
     immediate,
   );
   watch(
-    () => settings.value.background,
-    (background) => {
-      for (const [property, value] of Object.entries(backgroundStyle(background, backgroundUrl))) {
+    [() => settings.value.background, () => Dark.isActive],
+    ([background, dark]) => {
+      const style = backgroundStyle(background, dark, backgroundUrl);
+      for (const [property, value] of Object.entries(style)) {
         document.body.style.setProperty(property, value);
       }
     },

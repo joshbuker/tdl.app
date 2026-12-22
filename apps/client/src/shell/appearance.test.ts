@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { backgroundStyle, contentSurface, darkMode, rootFontSize } from './appearance.ts';
+import {
+  backgroundStyle,
+  barColour,
+  contentSurface,
+  darkMode,
+  primaryColour,
+  rootFontSize,
+} from './appearance.ts';
 
 describe('darkMode', () => {
   test("following the device is Quasar's 'auto'", () => {
@@ -35,19 +42,22 @@ describe('backgroundStyle', () => {
   };
 
   test("the default leaves Quasar's background, clearing any chosen before", () => {
-    expect(backgroundStyle('default', photo)).toEqual(cleared);
+    expect(backgroundStyle('default', true, photo)).toEqual(cleared);
   });
 
   test('the colours, from #3', () => {
-    expect(backgroundStyle('black', photo)).toEqual({ ...cleared, 'background-color': '#000000' });
-    expect(backgroundStyle('dark-red', photo)).toEqual({
+    expect(backgroundStyle('black', true, photo)).toEqual({
+      ...cleared,
+      'background-color': '#000000',
+    });
+    expect(backgroundStyle('dark-red', true, photo)).toEqual({
       ...cleared,
       'background-color': '#220000',
     });
   });
 
   test('the photo covers the window and stays put', () => {
-    expect(backgroundStyle('photo', photo)).toEqual({
+    expect(backgroundStyle('photo', true, photo)).toEqual({
       'background-color': '',
       'background-image': 'url("/assets/background.webp")',
       'background-size': 'cover',
@@ -55,26 +65,50 @@ describe('backgroundStyle', () => {
       'background-attachment': 'fixed',
     });
   });
+
+  test('backgrounds show in the dark theme only: the light theme keeps its plain page', () => {
+    for (const background of ['black', 'dark-red', 'photo'] as const) {
+      expect(backgroundStyle(background, false, photo)).toEqual(cleared);
+    }
+  });
 });
 
 describe('contentSurface', () => {
-  test("Quasar's own background needs none", () => {
-    expect(contentSurface('default', false)).toBeNull();
-    expect(contentSurface('default', true)).toBeNull();
+  test('none in the light theme, which shows no background', () => {
+    for (const background of ['default', 'black', 'dark-red', 'photo'] as const) {
+      expect(contentSurface(background, false)).toBeNull();
+    }
   });
 
-  test("the dark theme's light text reads on black and dark red as they are", () => {
+  test("the dark theme's light text reads on its own page, black and dark red as they are", () => {
+    expect(contentSurface('default', true)).toBeNull();
     expect(contentSurface('black', true)).toBeNull();
     expect(contentSurface('dark-red', true)).toBeNull();
   });
 
-  test("the light theme's dark text gets a nearly opaque light surface on black and dark red", () => {
-    expect(contentSurface('black', false)).toBe('rgba(255, 255, 255, 0.92)');
-    expect(contentSurface('dark-red', false)).toBe('rgba(255, 255, 255, 0.92)');
+  test('the photo, light and dark in places, gets a nearly opaque dark surface', () => {
+    expect(contentSurface('photo', true)).toBe('rgba(28, 28, 30, 0.96)');
+  });
+});
+
+describe('barColour', () => {
+  test("the light theme's header is its page's white", () => {
+    for (const background of ['default', 'black', 'dark-red', 'photo'] as const) {
+      expect(barColour(background, false)).toBe('#ffffff');
+    }
   });
 
-  test("the photo, light and dark in places, gets the theme's nearly opaque surface", () => {
-    expect(contentSurface('photo', false)).toBe('rgba(255, 255, 255, 0.92)');
-    expect(contentSurface('photo', true)).toBe('rgba(29, 29, 29, 0.96)');
+  test("the dark theme's header is the colour behind the content, opaque", () => {
+    expect(barColour('default', true)).toBe('#1c1c1e');
+    expect(barColour('black', true)).toBe('#000000');
+    expect(barColour('dark-red', true)).toBe('#220000');
+    expect(barColour('photo', true)).toBe('#1c1c1e');
+  });
+});
+
+describe('primaryColour', () => {
+  test("a blue that keeps 4.5:1 as text on each theme's page", () => {
+    expect(primaryColour(false)).toBe('#0066cc');
+    expect(primaryColour(true)).toBe('#2e90ff');
   });
 });

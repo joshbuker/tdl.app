@@ -4,7 +4,7 @@
       <h1 class="text-h5">{{ $t('couldntStart.title') }}</h1>
       <p>{{ $t('couldntStart.message') }}</p>
       <p class="text-caption">{{ $t('couldntStart.reason', { reason }) }}</p>
-      <q-btn color="primary" :label="$t('couldntStart.reload')" @click="reload" />
+      <q-btn color="secondary" :label="$t('couldntStart.reload')" @click="reload" />
     </div>
   </div>
 </template>

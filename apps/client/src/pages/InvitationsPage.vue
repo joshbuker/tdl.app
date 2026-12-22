@@ -25,7 +25,7 @@
               @click="decline(invitation)"
             />
             <q-btn
-              color="primary"
+              color="secondary"
               :label="$t('invitations.accept')"
               :aria-label="$t('invitations.acceptFrom', { inviter: invitation.inviter.username })"
               @click="accept(invitation)"

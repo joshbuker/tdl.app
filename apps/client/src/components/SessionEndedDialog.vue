@@ -36,7 +36,12 @@
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="$t('sessionEnded.logOut')" @click="emit('logOut')" />
-          <q-btn type="submit" color="primary" :label="$t('sessionEnded.submit')" :loading="busy" />
+          <q-btn
+            type="submit"
+            color="secondary"
+            :label="$t('sessionEnded.submit')"
+            :loading="busy"
+          />
         </q-card-actions>
       </q-form>
     </q-card>

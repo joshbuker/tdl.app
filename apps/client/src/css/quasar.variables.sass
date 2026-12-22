@@ -17,3 +17,21 @@ $chip-font-size: 0.875rem
 $toolbar-title-font-size: 1.3125rem
 $tooltip-fontsize: 0.625rem
 $tooltip-mobile-fontsize: 0.875rem
+
+// The light-touch theme (docs/design-decisions/visual-style.md): the wireframes' dark, flat look
+// with one accent colour. `primary` is set per theme at run time (shell/appearance.ts); this is the
+// light theme's, for the first paint. `secondary` fills buttons: white text on it keeps 4.5:1 in
+// both themes, which the dark theme's brighter `primary` wouldn't.
+$primary: #0066cc
+$secondary: #0066cc
+// The dark page and surfaces (drawer, cards, dialogs), near the wireframes' #1c1c1e and #202024.
+$dark-page: #1c1c1e
+$dark: #202024
+// The header and tab bar take the colour behind the content (MainLayout), and its text colour.
+$layout-marginal-color: inherit
+// Flat, compact controls.
+$button-border-radius: 6px
+$generic-border-radius: 6px
+$item-label-header-font-size: 0.6875rem
+$item-label-header-letter-spacing: 0.08em
+$button-font-weight: 400

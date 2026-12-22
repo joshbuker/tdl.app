@@ -1,6 +1,8 @@
 <template>
-  <q-layout view="hHh lpR fFf">
-    <q-header elevated>
+  <!-- The sidebar runs the full height on the left; the header sits above the content only. -->
+  <q-layout view="lHh LpR lFf">
+    <!-- The header and tab bar in the colour behind the content, not a coloured bar. -->
+    <q-header bordered :style="{ backgroundColor: bar }">
       <AppHeader
         :ready="ready !== null"
         :lists="listsById"
@@ -12,12 +14,18 @@
     <!-- Wide screens: the sidebar. Its breakpoint matches the phone layout's ($q.screen.lt.sm), so
     one of the two always shows. Not shown on phones, it remounts when the window widens again:
     `sidebarOpen` lives here, so a collapsed sidebar stays collapsed. -->
-    <q-drawer v-if="ready !== null && !phone" v-model="sidebarOpen" bordered :breakpoint="599">
+    <q-drawer
+      v-if="ready !== null && !phone"
+      v-model="sidebarOpen"
+      bordered
+      :width="240"
+      :breakpoint="599"
+    >
       <AppSidebar />
     </q-drawer>
 
     <!-- Phones: the tab bar, and + above it. -->
-    <q-footer v-if="ready !== null && phone" bordered>
+    <q-footer v-if="ready !== null && phone" bordered :style="{ backgroundColor: bar }">
       <AppTabBar :lists="listsById" />
     </q-footer>
 
@@ -54,7 +62,7 @@ import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
-import { contentSurface } from '@/shell/appearance.ts';
+import { barColour, contentSurface } from '@/shell/appearance.ts';
 
 // The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
 // shows depends on the width alone, and the open preset and page live in the URL, so resizing
@@ -72,6 +80,7 @@ const sidebarOpen = ref(true);
 
 const settings = useSettings();
 const surface = computed(() => contentSurface(settings.value.background, $q.dark.isActive));
+const bar = computed(() => barColour(settings.value.background, $q.dark.isActive));
 
 // The invitations count: asked for once logged in, and again on each navigation.
 const { refresh: refreshInvitations } = useInvitations(controller);

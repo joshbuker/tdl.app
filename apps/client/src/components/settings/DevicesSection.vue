@@ -17,7 +17,7 @@
           </q-item-label>
         </q-item-section>
         <q-item-section side>
-          <q-badge v-if="session.current" color="primary" :label="$t('devices.current')" />
+          <q-badge v-if="session.current" color="secondary" :label="$t('devices.current')" />
           <q-btn
             v-else
             flat

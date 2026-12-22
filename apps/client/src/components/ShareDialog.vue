@@ -35,7 +35,7 @@
           </div>
           <q-btn
             type="submit"
-            color="primary"
+            color="secondary"
             :label="$t('share.invite')"
             :loading="busy"
             :disable="username.trim() === ''"

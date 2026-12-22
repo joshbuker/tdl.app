@@ -19,7 +19,7 @@
       </div>
       <q-btn
         type="submit"
-        color="primary"
+        color="secondary"
         :label="$t('login.submit')"
         :loading="busy"
         :disable="!canSubmitAccountForm(state)"

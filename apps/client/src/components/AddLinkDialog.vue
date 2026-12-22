@@ -30,7 +30,7 @@
           <q-btn v-close-popup flat :label="$t('addLink.cancel')" />
           <q-btn
             type="submit"
-            color="primary"
+            color="secondary"
             :label="$t('addLink.add')"
             :disable="picked === null"
           />

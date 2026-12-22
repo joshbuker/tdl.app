@@ -13,7 +13,7 @@
       <q-card-actions align="right">
         <q-btn flat color="negative" :label="$t('logOut.discard')" @click="emit('discard')" />
         <q-btn
-          color="primary"
+          color="secondary"
           :label="warning.sessionEnded ? $t('logOut.logInAgain') : $t('logOut.stay')"
           @click="emit('close')"
         />
