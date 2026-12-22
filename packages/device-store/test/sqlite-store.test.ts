@@ -40,7 +40,7 @@ describe('SQLite store', () => {
     await replicaStore.init('user-1', 'device-1');
     await replicaStore.appendConfirmed([confirmed], 1);
     await replicaStore.putUnknown([unknown], 2);
-    await replicaStore.putPending(pending);
+    await replicaStore.putPending([pending]);
     await replicaStore.putRejected(rejected);
     await keyValue.set('session', { expiresAt: '2026-12-01T00:00:00.000Z' });
     first.close();
@@ -76,12 +76,23 @@ describe('SQLite store', () => {
     const { replicaStore } = await openDeviceStore(counted);
     await replicaStore.init('user-1', 'device-1');
     messages = 0;
-    await replicaStore.putPending(ops.createList('a'));
-    await replicaStore.putPending(ops.createList('b'));
+    await replicaStore.putPending([ops.createList('a'), ops.setTitle('list', 'a', 'Home')]);
+    await replicaStore.putPending([ops.createList('b')]);
     expect(messages).toBe(2);
 
     await replicaStore.wipe();
-    await expect(replicaStore.putPending(ops.createList('c'))).rejects.toThrow('store-not-initialized');
+    await expect(replicaStore.putPending([ops.createList('c')])).rejects.toThrow('store-not-initialized');
+  });
+
+  test("putPending stores one edit's operations all or none", async () => {
+    const { replicaStore } = await openDeviceStore(nodeSqliteDriver());
+    await replicaStore.init('user-1', 'device-1');
+    const existing = ops.createList('a');
+    await replicaStore.putPending([existing]);
+
+    // The second insert fails (its ID is already stored), so the first is rolled back too.
+    await expect(replicaStore.putPending([ops.createList('b'), existing])).rejects.toThrow();
+    expect((await replicaStore.load())?.pending).toEqual([existing]);
   });
 
   test('migrate twice applies nothing the second time', async () => {

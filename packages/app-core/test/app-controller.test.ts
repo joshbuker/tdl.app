@@ -140,7 +140,7 @@ describe('AppController', () => {
     const alice = meOf('alice');
     const platform = await storedPlatform(alice);
     platform.mode = 'ok';
-    await platform.store.putPending({ id: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null });
+    await platform.store.putPending([{ id: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null }]);
     const server = new FakeFetch().on('GET /api/me', { status: 200, body: meOf('bob') });
     const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
     await controller.start();
@@ -282,7 +282,7 @@ describe('AppController', () => {
     // Logged out of alice without the data going, e.g. the app was closed mid-logout.
     platform.token = null;
     await platform.keyValue.clear();
-    await platform.store.putPending({ id: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null });
+    await platform.store.putPending([{ id: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null }]);
     const server = new FakeFetch()
       .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'bob-token' } })
       .on('GET /api/me', { status: 200, body: bob });

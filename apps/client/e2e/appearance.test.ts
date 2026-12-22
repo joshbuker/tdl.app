@@ -120,13 +120,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await addTask(page, 'Paint fence');
     const sidebar = page.getByRole('navigation', { name: 'Navigation' });
     for (const background of ['Default', 'Black', 'Dark red', 'Photo']) {
-      // Within the app, not by reloading: a reload just after adding the task can lose its title
-      // under load (see the wireframe pass report).
-      await sidebar.getByRole('link', { name: 'Settings' }).click();
-      await page
-        .getByRole('navigation', { name: 'Settings categories' })
-        .getByRole('link', { name: 'Appearance' })
-        .click();
+      await page.goto('/settings/appearance');
       const select = page.getByRole('combobox', { name: 'Background', exact: true });
       await select.click();
       await page.getByRole('option', { name: background, exact: true }).click();

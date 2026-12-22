@@ -415,7 +415,7 @@ export class Replica {
     // Store the copies before dropping the originals: a crash in between leaves the originals
     // pending, and the next push folds them again with the same HLCs and values.
     this.outbox.push(...reissued);
-    for (const op of reissued) await this.store.putPending(op);
+    await this.store.putPending(reissued);
     await this.dropPending(local.map((op) => op.id));
   }
 
@@ -540,11 +540,11 @@ export class Replica {
     return { id: this.newId(), hlc: this.clock.tick(), record, meta: null, content };
   }
 
-  /** Applies new local operations at once, then stores them. */
+  /** Applies new local operations at once, then stores them together, so none is kept without the others. */
   private async emit(ops: Operation[]): Promise<void> {
     this.outbox.push(...ops);
     this.recompute();
-    for (const op of ops) await this.store.putPending(op);
+    await this.store.putPending(ops);
     // Once the session has ended, nothing is sent until the app logs in again: the session the
     // transport would use may by then be another user's.
     if (this.live > 0 && this.currentStatus !== 'logged-out') this.syncInBackground();

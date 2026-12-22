@@ -41,8 +41,11 @@ export interface ReplicaStore {
   putUnknown(entries: JsonValue[], cursor: number): Promise<void>;
   /** Removes stored unknown entries by feed entry ID. */
   removeUnknown(ids: number[]): Promise<void>;
-  /** Appends a pending operation. */
-  putPending(op: Operation): Promise<void>;
+  /**
+   * Appends pending operations, in order, all or none: the operations of one edit (e.g. a new
+   * task and its title) are stored together, so a crash or reload never keeps only some of them.
+   */
+  putPending(ops: Operation[]): Promise<void>;
   removePending(id: Id): Promise<void>;
   putRejected(rejected: RejectedOp): Promise<void>;
   /** Removes a rejected operation by its operation ID. */
@@ -140,8 +143,8 @@ export class MemoryStore implements ReplicaStore {
     return Promise.resolve();
   }
 
-  putPending(op: Operation): Promise<void> {
-    this.stored.pending.push(op);
+  putPending(ops: Operation[]): Promise<void> {
+    this.stored.pending.push(...ops);
     return Promise.resolve();
   }
 

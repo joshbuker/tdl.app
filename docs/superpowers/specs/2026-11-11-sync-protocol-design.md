@@ -61,7 +61,7 @@ The slice doesn't detect concurrent edits, so history doesn't yet mark an edit a
 A device keeps every operation it has seen, so its state is always recomputed from them, never edited in place:
 
 - **Confirmed** operations come from its feed.
-- **Pending** operations sit in its outbox, in the order they were made.
+- **Pending** operations sit in its outbox, in the order they were made. The operations of one edit (e.g. a new task and its title) are stored in one transaction, so a crash or reload keeps all of them or none.
 - **Rejected** operations are kept with the server's reason, for the "couldn't sync" view.
 
 The visible state merges confirmed and pending operations:

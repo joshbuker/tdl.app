@@ -50,7 +50,7 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
     test('init replaces anything stored', async () => {
       const store = await initialized();
       await store.appendConfirmed([confirmed(ops.createList('a'), 1)], 1);
-      await store.putPending(ops.createList('b'));
+      await store.putPending([ops.createList('b')]);
       await store.init('user-2', 'device-2');
       expect(await store.load()).toMatchObject({ userId: 'user-2', deviceId: 'device-2', cursor: 0, confirmed: [], pending: [] });
     });
@@ -85,14 +85,16 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
     test('pending operations come back in the order they were made', async () => {
       const store = await initialized();
       const made = [ops.createList('c'), ops.createList('a'), ops.createList('b')];
-      for (const op of made) await store.putPending(op);
+      await store.putPending(made.slice(0, 2));
+      await store.putPending(made.slice(2));
+      await store.putPending([]);
       expect((await store.load())?.pending).toEqual(made);
     });
 
     test('removePending removes one pending operation', async () => {
       const store = await initialized();
       const [a, b, c] = [ops.createList('a'), ops.createList('b'), ops.createList('c')];
-      for (const op of [a, b, c]) await store.putPending(op);
+      await store.putPending([a, b, c]);
       await store.removePending(b.id);
       expect((await store.load())?.pending).toEqual([a, c]);
     });
@@ -130,7 +132,7 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
     test('wipe makes load return null', async () => {
       const store = await initialized();
       await store.appendConfirmed([confirmed(ops.createList('a'), 1)], 1);
-      await store.putPending(ops.createList('b'));
+      await store.putPending([ops.createList('b')]);
       await store.wipe();
       expect(await store.load()).toBeNull();
     });
@@ -143,7 +145,7 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
         () => store.forget({ type: 'list', id: 'a' }, 1),
         () => store.putUnknown([{ id: 1, kind: 'new' }], 1),
         () => store.removeUnknown([1]),
-        () => store.putPending(op),
+        () => store.putPending([op]),
         () => store.removePending(op.id),
         () => store.putRejected({ op, code: 'invalid', at: '2026-11-13T10:00:00.000Z' }),
         () => store.removeRejected(op.id),
