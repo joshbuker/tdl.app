@@ -14,11 +14,11 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 - Every entry point from the screen map is present. Anything not built yet is a placeholder, declared in one place so it can be listed.
 - The built-in presets work: Inbox, Shared with me, All tasks, and one per list. Each remembers its page. Today and Upcoming are placeholders until plan 2 builds dates, and until then the app opens on Inbox (decided 2026-12-15: always-empty presets would pretend to work).
 - The page switcher works, with List as the only real page; Tree, Graph and Calendar are placeholders until plan 5.
-- The Settings page with its categories, the Account | This device switch, and every setting in [Personalization](../../features/app/personalization.md) working: navigation (pages shown, what the app opens on, phone tabs, reset), theme, text size, 12- or 24-hour time, background, notice duration and sounds.
+- The Settings page with its categories, the Account | This device switch, and every setting in [Personalization](../../features/app/personalization.md) working: navigation (pages shown, what the app opens on, phone tabs, reset), theme, text size, 12- or 24-hour time (under Language and region, as in the screen map), background, notice duration and sounds. Time format and notice duration are stored and shown in 1a, but nothing uses them until times arrive in plan 2 and notices in plan 1b.
 - What the app opens on: a preset, optionally fixed to a page, chosen like a phone tab (decided 2026-12-15, replacing a single default page; see Personalization). Hiding a page falls back to List, which can't be hidden.
 - Settings sync across the user's devices, offline included; each device can override any setting.
 - Other people are shown by name ("Alice Smith (@alice)", or "Alice Smith" where space is short) wherever the slice says "Someone else" (see [Sharing](../../features/app/sharing.md)).
-- Empty states of all three kinds from the screen map.
+- Empty states of two of the screen map's three kinds: nothing there, and filters hiding everything. The third moves to plan 5 (see Empty states below).
 
 ## Non-goals
 
@@ -62,6 +62,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 - **Only its user** can read or change it: the server rejects operations on another user's settings record as `not-found`, and its audience is that user alone. Values are checked with shared field validators, as task fields are ([Strict validation](../../design-decisions/strict-validation.md)).
 - **Device overrides** sit in the device's local key-value store, unsynced. They are lost on logout or reinstall, which fits "this device only".
 - **Resolving a setting** on a device: its override if there is one, else the account's value, else the default. This lives in a framework-independent module with unit tests.
+- **A change made outside Settings** (switching a preset's page, showing or hiding completed and blocked tasks) writes where the value comes from: this device's override if it has one for that field, else the account (a rule in Personalization). What Reset navigation does to this device's overrides is an open question in Personalization.
 - **The Settings page** follows the screen map: categories (Account, Language and region, Appearance, Navigation, Notifications, Tasks, Keyboard shortcuts, Integrations, Import and export, Server; Administration only for admins). Rows from Personalization work; every other row is a placeholder, except those the slice already has (the Devices page moves under Account).
 - **Background** (decided 2026-12-15): a few built-in colours, plus the author's own photo from #3 (`historical-versions/web.tdl.app/src/assets/background.jpg`, taken by the author, who holds full rights). Copy it into the app, resized for the screen and recompressed (the original is 3840×2880, 1.7 MB), with its metadata stripped. Uploading your own picture is not in v1 for now.
 - **Sounds** (decided 2026-12-15): #3's `task_checked.wav` and `task_unchecked.wav` (`historical-versions/web.tdl.app/src/assets/`), recorded and edited by the author, who holds full rights. Copy them into the app, converted to a smaller format if that keeps them clear.
@@ -89,11 +90,11 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 
 ### Empty states
 
-All three kinds from the screen map: nothing there (what belongs here, and the next step), filters hiding everything (how many are hidden, with a reset), and nothing for the page to draw (a dismissible hint, remembered per device). Wireframe: [empty states](wireframes/2026-12-15-empty-states.html).
+Two of the three kinds from the screen map: nothing there (what belongs here, and the next step), and filters hiding everything (how many are hidden, with a reset). The third, nothing for the page to draw (a dismissible hint, remembered per device), moves to plan 5: no page in 1a draws a tree, graph or calendar, so building it now would leave code nothing uses (see [Lessons from previous attempts](../../lessons-from-previous-attempts.md)). Wireframe: [empty states](wireframes/2026-12-15-empty-states.html).
 
 ## Scenarios and specs
 
-- Personalization's and Filtering and sorting's 1a scenarios get acceptance tests here, and join `scenario-scope.json`. Scenarios that need later features stay out of scope until those plans (e.g. "24-hour time" needs a scheduled time, plan 2; "Notification duration" needs the Undo notice, plan 1b).
+- Personalization's and Filtering and sorting's 1a scenarios get acceptance tests here, and join `scenario-scope.json`. Scenarios that need later features stay out of scope until those plans (e.g. "24-hour time" needs a scheduled time, plan 2; "Notification duration" needs the Undo notice, and "Errors stay until dismissed" needs notices, both plan 1b).
 - Personalization moves to Specified now, and to Implemented once its last scenario passes. Filtering and sorting stays partly built until plan 4.
 
 ## Left to the builder
