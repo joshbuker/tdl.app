@@ -1,0 +1,19 @@
+// Quasar's text sizes in rem rather than px, so they follow the root font size: the device's text
+// size, scaled by the app's (see shell/appearance.ts). Each is Quasar's own value at 16px to the
+// rem, so at 100% nothing changes. Quasar CLI reads this file when it compiles Quasar's styles.
+
+$body-font-size: 0.875rem
+$button-font-size: 0.875rem
+$input-font-size: 0.875rem
+$field-label-font-size: 1rem
+$field-dense-label-font-size: 0.875rem
+$field-bottom-font-size: 0.75rem
+$field-dense-bottom-font-size: 0.6875rem
+// Quasar adds 8px to these, which Sass can't add to rem; the same sum, left to the browser.
+$field-with-bottom-padding-bottom: calc(0.75rem + 8px)
+$field-dense-with-bottom-padding-bottom: calc(0.6875rem + 8px)
+$badge-font-size: 0.75rem
+$chip-font-size: 0.875rem
+$toolbar-title-font-size: 1.3125rem
+$tooltip-fontsize: 0.625rem
+$tooltip-mobile-fontsize: 0.875rem

@@ -52,11 +52,16 @@ const soundsSwitch = (page: Page) =>
 test.describe('Personalization', () => {
   test('Theme follows the device', async ({ page, signUp }) => {
     // Given "alice" hasn't chosen a theme, and her phone is set to dark mode
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await signUp(page, 'theme-follows-device');
 
     // Then the app is dark on her phone
     await expect(page.locator('body')).toHaveClass(/\bbody--dark\b/);
+    // No bright band: the tab bar isn't white.
+    const tabBar = page.locator('footer');
+    await expect(tabBar).toBeVisible();
+    await expect(tabBar).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
   });
 
   test('Turn off sounds', async ({ page, signUp }) => {

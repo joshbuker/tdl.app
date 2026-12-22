@@ -16,9 +16,9 @@
       <span v-if="sharedBy !== null" class="text-caption ellipsis">
         {{ $t('list.sharedBy', { who: sharedBy }) }}
       </span>
-      <!-- Phones: the page switcher is a sheet from the bottom, in thumb reach. -->
+      <!-- Phones and narrow windows: the page switcher is a sheet from the bottom, in thumb reach. -->
       <q-btn
-        v-if="phone"
+        v-if="compact"
         flat
         dense
         no-caps
@@ -43,19 +43,24 @@
         dense
         no-caps
         icon="share"
-        :label="phone ? undefined : $t('list.share')"
+        :label="compact ? undefined : $t('list.share')"
         :aria-label="$t('list.share')"
         @click="openShare(header.shareListId)"
-      />
+      >
+        <q-tooltip v-if="compact">{{ $t('list.share') }}</q-tooltip>
+      </q-btn>
       <q-btn
         v-if="!phone"
         flat
         dense
         no-caps
         icon="sort"
-        :label="$t('nav.sort')"
+        :label="compact ? undefined : $t('nav.sort')"
+        :aria-label="$t('nav.sort')"
         :to="placeholderPath('sort')"
-      />
+      >
+        <q-tooltip v-if="compact">{{ $t('nav.sort') }}</q-tooltip>
+      </q-btn>
     </template>
     <q-space v-if="current === null" />
     <SyncStatus class="q-mx-sm" />
@@ -131,6 +136,7 @@
       @left="goHome"
     />
   </q-toolbar>
+  <QuickFiltersRow v-if="current !== null" />
   <!-- A change from the header that couldn't be saved. -->
   <q-banner v-if="settingError !== null" dense class="bg-negative text-white" role="alert">
     {{ $t(settingError) }}
@@ -155,6 +161,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
+import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { presetHeaderView, type PresetHeaderView } from '@/display/preset-display.ts';
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
@@ -164,8 +171,8 @@ import { isPlaceholderPreset, placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (and who shares it, for a
 // list), the page switcher (List, Calendar, Tree, Graph, as shown in the settings), Share for a
-// list, Sort, and in ⋯ whether to show completed and blocked tasks; everywhere, the sync status, ⋯
-// and the bell.
+// list, Sort, and in ⋯ whether to show completed and blocked tasks, with the quick filters
+// beneath; everywhere, the sync status, ⋯ and the bell.
 const props = defineProps<{ ready: boolean; lists: ReadonlyMap<string, { title: string }> }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
 
@@ -179,6 +186,9 @@ const device = useDevice();
 const person = usePeople();
 
 const phone = computed(() => $q.screen.lt.sm);
+// Below Quasar's `md` breakpoint the sidebar leaves the header too little room for the page tabs
+// and labelled buttons: the page switcher is a sheet, as on phones, and Share and Sort are icons.
+const compact = computed(() => $q.screen.lt.md);
 const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
 

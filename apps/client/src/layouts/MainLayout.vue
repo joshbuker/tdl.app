@@ -17,13 +17,17 @@
     </q-drawer>
 
     <!-- Phones: the tab bar, and + above it. -->
-    <q-footer v-if="ready !== null && phone" bordered class="bg-white">
+    <q-footer v-if="ready !== null && phone" bordered>
       <AppTabBar :lists="listsById" />
     </q-footer>
 
     <q-page-container>
-      <!-- On phones, room below the page for the + button, so it never covers a control. -->
-      <div :class="{ 'room-for-add': ready !== null && phone }">
+      <!-- On phones, room below the page for the + button, so it never covers a control. On a
+      background the theme's text doesn't read on, a surface behind the page (see appearance.ts). -->
+      <div
+        :class="{ 'room-for-add': ready !== null && phone }"
+        :style="surface === null ? undefined : { backgroundColor: surface }"
+      >
         <router-view />
       </div>
       <q-page-sticky v-if="ready !== null && phone" position="bottom-right" :offset="[18, 18]">
@@ -46,10 +50,11 @@ import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import AppHeader from '@/components/shell/AppHeader.vue';
 import AppSidebar from '@/components/shell/AppSidebar.vue';
 import AppTabBar from '@/components/shell/AppTabBar.vue';
-import { useApp, useDevice } from '@/composables/useApp.ts';
+import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
+import { contentSurface } from '@/shell/appearance.ts';
 
 // The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
 // shows depends on the width alone, and the open preset and page live in the URL, so resizing
@@ -64,6 +69,9 @@ const device = useDevice();
 const listsById = computed(() => device.value?.lists ?? new Map<string, { title: string }>());
 
 const sidebarOpen = ref(true);
+
+const settings = useSettings();
+const surface = computed(() => contentSurface(settings.value.background, $q.dark.isActive));
 
 // The invitations count: asked for once logged in, and again on each navigation.
 const { refresh: refreshInvitations } = useInvitations(controller);

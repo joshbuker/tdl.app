@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { backgroundStyle, darkMode, rootFontSize } from './appearance.ts';
+import { backgroundStyle, contentSurface, darkMode, rootFontSize } from './appearance.ts';
 
 describe('darkMode', () => {
   test("following the device is Quasar's 'auto'", () => {
@@ -54,5 +54,27 @@ describe('backgroundStyle', () => {
       'background-position': 'center',
       'background-attachment': 'fixed',
     });
+  });
+});
+
+describe('contentSurface', () => {
+  test("Quasar's own background needs none", () => {
+    expect(contentSurface('default', false)).toBeNull();
+    expect(contentSurface('default', true)).toBeNull();
+  });
+
+  test("the dark theme's light text reads on black and dark red as they are", () => {
+    expect(contentSurface('black', true)).toBeNull();
+    expect(contentSurface('dark-red', true)).toBeNull();
+  });
+
+  test("the light theme's dark text gets a nearly opaque light surface on black and dark red", () => {
+    expect(contentSurface('black', false)).toBe('rgba(255, 255, 255, 0.92)');
+    expect(contentSurface('dark-red', false)).toBe('rgba(255, 255, 255, 0.92)');
+  });
+
+  test("the photo, light and dark in places, gets the theme's nearly opaque surface", () => {
+    expect(contentSurface('photo', false)).toBe('rgba(255, 255, 255, 0.92)');
+    expect(contentSurface('photo', true)).toBe('rgba(29, 29, 29, 0.96)');
   });
 });

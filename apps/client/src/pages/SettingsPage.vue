@@ -2,11 +2,11 @@
   <q-page padding>
     <h1 class="text-h5 q-mt-none">{{ $t('settings.title') }}</h1>
     <div class="row q-col-gutter-lg">
-      <!-- Desktop: the categories beside the chosen one. Phones: the categories, then one. -->
+      <!-- Wide: the categories beside the chosen one. Narrow: the categories, then one. -->
       <nav
-        v-if="!phone || shown === null"
+        v-if="!stacked || shown === null"
         :aria-label="$t('settings.categoriesLabel')"
-        :class="phone ? 'col-12' : 'col-auto categories'"
+        :class="stacked ? 'col-12' : 'col-auto categories'"
       >
         <q-list>
           <q-item
@@ -18,14 +18,14 @@
             :aria-current="c.key === shown ? 'page' : undefined"
           >
             <q-item-section>{{ $t(c.labelKey) }}</q-item-section>
-            <q-item-section v-if="phone" side><q-icon name="chevron_right" /></q-item-section>
+            <q-item-section v-if="stacked" side><q-icon name="chevron_right" /></q-item-section>
           </q-item>
         </q-list>
       </nav>
 
       <section v-if="shown !== null" class="col" aria-labelledby="settings-category">
         <q-btn
-          v-if="phone"
+          v-if="stacked"
           flat
           dense
           no-caps
@@ -104,7 +104,9 @@ const props = defineProps<{ category: string | null }>();
 
 const $q = useQuasar();
 const { t } = useI18n();
-const phone = computed(() => $q.screen.lt.sm);
+// Phones, and windows where the sidebar leaves no room for the categories beside a category
+// (below Quasar's `md` breakpoint): the categories, then one, with a way back.
+const stacked = computed(() => $q.screen.lt.md);
 
 // Nobody is an admin until plan 8 builds Administration.
 const categories = settingsCategories(false);
@@ -112,9 +114,9 @@ const categories = settingsCategories(false);
 const known = computed(() => categories.find((c) => c.key === props.category)?.key ?? null);
 const unknown = computed(() => props.category !== null && known.value === null);
 
-/** The category shown: the one in the address, or on desktop Account. Phones list them first. */
+/** The category shown: the one in the address, or when wide Account. Narrow, they're listed first. */
 const shown = computed((): SettingsCategoryKey | null => {
-  if (props.category === null) return phone.value ? null : 'account';
+  if (props.category === null) return stacked.value ? null : 'account';
   return known.value;
 });
 

@@ -1,6 +1,6 @@
 <template>
   <nav :aria-label="$t('layout.tabs')">
-    <q-tabs no-caps dense align="justify" class="tab-bar text-grey-8" active-color="primary">
+    <q-tabs no-caps dense align="justify" class="tab-bar">
       <q-route-tab
         v-for="tab in tabs"
         :key="tab.key"

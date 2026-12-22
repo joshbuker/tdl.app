@@ -126,6 +126,15 @@ test.describe('Settings page', () => {
 
     await choose(page, 'Text size', 'Largest (150%)');
     await expect(body).toHaveCSS('font-size', '21px');
+    // Quasar's controls too, not only the body's text.
+    await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCSS(
+      'font-size',
+      '21px',
+    );
+    await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveCSS(
+      'font-size',
+      '21px',
+    );
 
     await choose(page, 'Background', 'Dark red');
     await expect(body).toHaveCSS('background-color', 'rgb(34, 0, 0)');

@@ -115,3 +115,72 @@ test('resizing across the breakpoint keeps the page, swapping sidebar and tabs',
   await page.getByRole('button', { name: 'Sidebar' }).click();
   await expect(sidebar).toBeVisible();
 });
+
+for (const [device, viewport] of [
+  ['desktop', DESKTOP],
+  ['a phone', PHONE],
+] as const) {
+  test(`on ${device}, quick filters sit under the header and open their placeholder`, async ({
+    page,
+    signUp,
+  }) => {
+    await page.setViewportSize(viewport);
+    await signUp(page, `shell-quick-filters-${viewport.width}`);
+    const quickFilters = page.getByRole('banner').getByRole('link', { name: 'Quick filters' });
+    await expect(quickFilters).toBeVisible();
+    const box = await quickFilters.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+
+    await quickFilters.click();
+    await expect(page).toHaveURL('/placeholder/quickFilters');
+    await expect(page.getByText("Quick filters isn't built yet. Plan 4 builds it.")).toBeVisible();
+    // Only a preset's page has them.
+    await expect(quickFilters).toHaveCount(0);
+  });
+}
+
+// Just above the breakpoint, the sidebar leaves the header and the page little room.
+test('from the breakpoint up, nothing scrolls sideways and the header keeps its controls', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'shell-widths');
+  await createList(page, 'House');
+  const house = page.url();
+  const header = page.getByRole('banner');
+
+  /** Checks the page fits the window, the sidebar included. */
+  async function expectFits(width: number): Promise<void> {
+    const fit = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(fit.scrollWidth, `at ${String(width)} px`).toBeLessThanOrEqual(fit.innerWidth);
+    const sidebar = await page.getByRole('navigation', { name: 'Navigation' }).boundingBox();
+    expect(sidebar?.x).toBeGreaterThanOrEqual(0);
+    expect((sidebar?.x ?? 0) + (sidebar?.width ?? Infinity)).toBeLessThanOrEqual(width);
+  }
+
+  for (const width of [600, 640, 800, 1000, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(house);
+    await expect(page.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
+    await expectFits(width);
+    // Share and Sort keep their names when they're icons, and are big enough to tap.
+    for (const name of ['Share', 'Sort']) {
+      const control = header.getByRole(name === 'Share' ? 'button' : 'link', { name });
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(24);
+      expect(box?.height).toBeGreaterThanOrEqual(24);
+    }
+    // The page switcher: tabs when there's room, otherwise "List ▾", opening a sheet.
+    if (width < 1024) await expect(header.getByRole('button', { name: 'List' })).toBeVisible();
+    else await expect(header.getByRole('tab', { name: 'Calendar' })).toBeVisible();
+
+    await page.goto('/settings/appearance');
+    await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
+    await expectFits(width);
+  }
+});
