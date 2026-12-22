@@ -84,4 +84,25 @@ test.describe('Sharing', () => {
     await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveCount(0);
     await bobContext.close();
   });
+
+  test('Collaborators shown by name', async ({ browser, page, signUp }) => {
+    // Given "bob", named "Bob Jones", has access to the list "Home"
+    const bobContext = await browser.newContext();
+    const bob = await bobContext.newPage();
+    await signUp(bob, 'names-bob', { givenName: 'Bob', familyName: 'Jones' });
+    await signUp(page, 'names-alice');
+    await createList(page, 'Home');
+    await invite(page, 'names-bob', 'Viewer');
+    await acceptInvitation(bob, 'names-alice');
+
+    // When "alice" opens the sharing for "Home"
+    await page.getByRole('button', { name: 'Share' }).click();
+    const people = page
+      .getByRole('dialog', { name: 'Share' })
+      .getByRole('region', { name: 'People with access' });
+
+    // Then "Bob Jones (@bob)" is listed
+    await expect(people).toContainText('Bob Jones (@names-bob)');
+    await bobContext.close();
+  });
 });

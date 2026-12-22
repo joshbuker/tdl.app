@@ -25,14 +25,15 @@ test.describe('preset pages', () => {
     const bobContext = await browser.newContext();
     const bob = await bobContext.newPage();
     await signUp(bob, 'presets-shared-bob');
-    await signUp(page, 'presets-shared-alice');
+    await signUp(page, 'presets-shared-alice', { givenName: 'Alice', familyName: 'Smith' });
     await createList(page, 'House');
     await expect(page.getByText('Shared by')).toHaveCount(0);
     await invite(page, 'presets-shared-bob', 'Viewer');
     await acceptInvitation(bob, 'presets-shared-alice');
 
     await expect(bob.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
-    await expect(bob.getByText('Shared by Someone else')).toBeVisible();
+    // The short label: no username in the header.
+    await expect(bob.getByText('Shared by Alice Smith', { exact: true })).toBeVisible();
     await bobContext.close();
   });
 

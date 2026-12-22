@@ -40,4 +40,26 @@ test.describe('sharing pages', () => {
     ).toContainText('Nobody else has access.');
     await bobContext.close();
   });
+
+  test("a task's history names who made each change", async ({ browser, page, signUp }) => {
+    const bobContext = await browser.newContext();
+    const bob = await bobContext.newPage();
+    await signUp(bob, 'history-bob');
+    await signUp(page, 'history-alice', { givenName: 'Alice', familyName: 'Smith' });
+    await createList(page, 'House');
+    await addTask(page, 'Paint fence');
+    await invite(page, 'history-bob', 'Editor');
+    await acceptInvitation(bob, 'history-alice');
+
+    await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
+    const title = bob.getByRole('textbox', { name: 'Title' });
+    await title.fill('Paint the fence');
+    await title.press('Enter');
+
+    // The short label, without the username.
+    const history = bob.getByRole('region', { name: 'History' });
+    await expect(history.getByText(/^Alice Smith · /).first()).toBeVisible();
+    await expect(history.getByText(/^You · /).first()).toBeVisible();
+    await bobContext.close();
+  });
 });

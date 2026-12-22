@@ -13,8 +13,8 @@
     <template v-else>
       <!-- The page's only heading naming the preset: page bodies don't repeat it. -->
       <h1 v-if="name !== null" class="text-h6 q-my-none q-mx-sm ellipsis">{{ name }}</h1>
-      <span v-if="header.sharedBy !== null" class="text-caption ellipsis">
-        {{ $t('list.sharedBy', { who: $t('share.someone') }) }}
+      <span v-if="sharedBy !== null" class="text-caption ellipsis">
+        {{ $t('list.sharedBy', { who: sharedBy }) }}
       </span>
       <!-- Phones: the page switcher is a sheet from the bottom, in thumb reach. -->
       <q-btn
@@ -155,8 +155,9 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
-import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { presetHeaderView, type PresetHeaderView } from '@/display/preset-display.ts';
+import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 import { pageChange, parsePresetRoute, presetLabel, presetPath } from '@/shell/navigation.ts';
 import { isPlaceholderPreset, placeholderPath } from '@/shell/placeholders.ts';
@@ -175,6 +176,7 @@ const router = useRouter();
 const settings = useSettings();
 const { state, controller } = useApp();
 const device = useDevice();
+const person = usePeople();
 
 const phone = computed(() => $q.screen.lt.sm);
 const switching = ref(false);
@@ -199,6 +201,14 @@ const header = computed((): PresetHeaderView => {
     return { shareListId: null, sharedBy: null };
   }
   return presetHeaderView(device.value, state.value.me, current.value.preset);
+});
+
+/** Who shares the list, short on room in the header. */
+const sharedBy = computed(() => {
+  const ownerId = header.value.sharedBy;
+  if (ownerId === null) return null;
+  const label = peopleLabel(person.value(ownerId), false, 'short', SHARE_PEOPLE_KEYS);
+  return 'key' in label ? t(label.key) : label.text;
 });
 
 // Changes from the header go where the effective value comes from (see changeSettings).

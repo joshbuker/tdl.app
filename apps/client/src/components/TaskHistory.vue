@@ -8,7 +8,7 @@
           <q-item-label caption>
             {{
               $t('history.madeBy', {
-                who: row.mine ? $t('history.byYou') : $t('history.byOther'),
+                who: authorLabel(row),
                 when: row.at.toLocaleString(locale),
               })
             }}
@@ -21,11 +21,37 @@
 
 <script setup lang="ts">
 import type { HistoryEntry } from '@tdl/sync';
+import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useApp, usePeople } from '@/composables/useApp.ts';
+import { HISTORY_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import type { HistoryRow } from '@/display/task-display.ts';
 
-defineProps<{ rows: HistoryRow[] }>();
+const props = defineProps<{ rows: HistoryRow[] }>();
 const { t, locale } = useI18n();
+const { controller } = useApp();
+const person = usePeople();
+
+// Authors aren't in the replica's state, so their names are asked for here.
+watch(
+  () => props.rows,
+  (rows) => {
+    const others = new Set(rows.filter((row) => !row.mine).map((row) => row.entry.authorId));
+    if (others.size > 0) controller.requestPeople([...others]);
+  },
+  { immediate: true },
+);
+
+/** Who made the change, short on room. */
+function authorLabel(row: HistoryRow): string {
+  const label = peopleLabel(
+    person.value(row.entry.authorId),
+    row.mine,
+    'short',
+    HISTORY_PEOPLE_KEYS,
+  );
+  return 'key' in label ? t(label.key) : label.text;
+}
 
 /** What a history entry changed, in words. */
 function describe({ change, recordType }: HistoryEntry): string {

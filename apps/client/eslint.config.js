@@ -87,13 +87,15 @@ export default defineConfigWithVueTs(
       // sync-display.ts) are checked by
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
-      // settings-display.ts, by keys.test.ts.
+      // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
+      // history.byOther, named by sharing-display.ts, by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
           extensions: ['.ts', '.vue'],
           ignores: [
             '/^errors\\./',
+            '/^(share\\.(you|someone)|history\\.(byYou|byOther))$/',
             '/^status\\./',
             '/^share\\.roles\\./',
             '/^couldntSync\\.setting$/',

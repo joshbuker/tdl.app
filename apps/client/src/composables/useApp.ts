@@ -1,5 +1,5 @@
 import type { AppController, AppState } from '@tdl/app-core';
-import type { Id, Settings } from '@tdl/domain';
+import type { Id, Person, Settings } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import {
   computed,
@@ -91,6 +91,18 @@ export function useSettings(): ComputedRef<Settings> {
   return computed(() => {
     void state.value;
     return controller.settings();
+  });
+}
+
+/**
+ * Looks up the names of people the user shares with (see `AppController.person`), followed as
+ * they arrive: the controller notifies when a name becomes known, and `startApp` triggers the state.
+ */
+export function usePeople(): ComputedRef<(id: Id) => Person | null> {
+  const { state, controller } = useApp();
+  return computed(() => {
+    void state.value;
+    return (id) => controller.person(id);
   });
 }
 

@@ -64,6 +64,7 @@
   "app/version-compatibility.md": ["Outdated app keeps working", "Updating syncs queued changes", "Server too old", "Unknown data is kept"],
   "app/sharing.md": [
     "Share a list",
+    "Collaborators shown by name",
     "Share a single task",
     "Viewer can't edit",
     "Leave a shared list",
