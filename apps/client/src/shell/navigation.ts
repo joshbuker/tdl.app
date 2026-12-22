@@ -1,5 +1,6 @@
 import type { AppController } from '@tdl/app-core';
 import {
+  isPresetId,
   listIdOfPreset,
   listPresetId,
   openTarget,
@@ -83,11 +84,8 @@ export function parsePresetRoute(
   presetId: string,
   page: string,
 ): { preset: PresetId; page: Page } | null {
-  const known =
-    (BUILT_IN_PRESETS as readonly string[]).includes(presetId) ||
-    (presetId.startsWith('list-') && listIdOfPreset(presetId as PresetId) !== '');
-  if (!known || !(PAGES as readonly string[]).includes(page)) return null;
-  return { preset: presetId as PresetId, page: page as Page };
+  if (!isPresetId(presetId) || !(PAGES as readonly string[]).includes(page)) return null;
+  return { preset: presetId, page: page as Page };
 }
 
 /** What a preset's page shows: its tasks (List, for presets with a filter), or a placeholder. */

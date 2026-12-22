@@ -1,4 +1,5 @@
 import type { Id } from './model.ts';
+import { isId } from './ids.ts';
 import type { FieldError, Validated } from './validation.ts';
 
 export const PAGES = ['list', 'calendar', 'tree', 'graph'] as const;
@@ -70,8 +71,9 @@ const bad: Parsed = { ok: false };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
-const isPresetId = (v: unknown): v is PresetId =>
-  typeof v === 'string' && (BUILT_IN_PRESETS.includes(v) || (v.startsWith('list-') && v.length > 'list-'.length));
+/** Whether `v` names a preset: a built-in one, or `list-` and a list's ID. */
+export const isPresetId = (v: unknown): v is PresetId =>
+  typeof v === 'string' && (BUILT_IN_PRESETS.includes(v) || (v.startsWith('list-') && isId(v.slice('list-'.length))));
 
 const oneOf = (options: readonly (string | number)[]) => (v: unknown): Parsed =>
   options.includes(v as string | number) ? good(v as string | number) : bad;

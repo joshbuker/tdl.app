@@ -5,3 +5,10 @@ import type { Id } from './model.ts';
 export function newId(): Id {
   return v7();
 }
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Whether `v` has the form of an ID: a UUID in lower case, as `newId` makes and the server accepts. */
+export function isId(v: unknown): v is Id {
+  return typeof v === 'string' && ID.test(v);
+}

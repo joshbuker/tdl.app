@@ -44,7 +44,10 @@ function controllerWith(account: Record<string, unknown>, overrides: Record<stri
   };
 }
 
-const home = { preset: 'list-home', page: null };
+const HOME = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
+const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
+const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
+const home = { preset: `list-${HOME}`, page: null };
 const inbox = { preset: 'inbox', page: 'tree' };
 
 describe('settingRowView', () => {
@@ -132,8 +135,8 @@ describe('shownFixedPage', () => {
 describe('presetOptions', () => {
   test('the built-in presets, then the lists in the order given', () => {
     const lists = [
-      { id: 'home', title: 'Home' },
-      { id: 'work', title: 'Work' },
+      { id: HOME, title: 'Home' },
+      { id: WORK, title: 'Work' },
     ];
     expect(presetOptions(lists)).toEqual([
       'inbox',
@@ -141,8 +144,8 @@ describe('presetOptions', () => {
       'upcoming',
       'shared',
       'all',
-      'list-home',
-      'list-work',
+      `list-${HOME}`,
+      `list-${WORK}`,
     ]);
   });
 });
@@ -150,22 +153,22 @@ describe('presetOptions', () => {
 describe('presetOptions with presets in use', () => {
   test("a preset in use that isn't otherwise offered comes last, once", () => {
     const used = usedPresets({
-      start: { preset: 'list-gone', page: null },
+      start: { preset: `list-${GONE}`, page: null },
       tabs: [
-        { kind: 'preset', preset: 'list-gone', page: null },
+        { kind: 'preset', preset: `list-${GONE}`, page: null },
         { kind: 'search' },
         { kind: 'preset', preset: 'inbox', page: null },
       ],
     });
-    expect(used).toEqual(['list-gone', 'list-gone', 'inbox']);
-    expect(presetOptions([{ id: 'home' }], used)).toEqual([
+    expect(used).toEqual([`list-${GONE}`, `list-${GONE}`, 'inbox']);
+    expect(presetOptions([{ id: HOME }], used)).toEqual([
       'inbox',
       'today',
       'upcoming',
       'shared',
       'all',
-      'list-home',
-      'list-gone',
+      `list-${HOME}`,
+      `list-${GONE}`,
     ]);
   });
 });
@@ -199,9 +202,9 @@ describe('tab slot values', () => {
   });
 
   test('choosing a preset keeps the fixed page; Search and none drop it', () => {
-    expect(tabFromSlotValue(upcomingOnCalendar, 'list-home')).toEqual({
+    expect(tabFromSlotValue(upcomingOnCalendar, `list-${HOME}`)).toEqual({
       kind: 'preset',
-      preset: 'list-home',
+      preset: `list-${HOME}`,
       page: 'calendar',
     });
     expect(tabFromSlotValue({ kind: 'search' }, 'inbox')).toEqual({
@@ -235,7 +238,7 @@ describe('tab slots', () => {
   });
 
   test('replacing a slot keeps the others in place, without changing the tabs given', () => {
-    const home: Tab = { kind: 'preset', preset: 'list-home', page: null };
+    const home: Tab = { kind: 'preset', preset: `list-${HOME}`, page: null };
     expect(withTabSlot(tabs, 2, home)).toEqual([tabs[0], tabs[1], home, tabs[3]]);
     expect(tabs[2]).toEqual({ kind: 'preset', preset: 'upcoming', page: null });
   });

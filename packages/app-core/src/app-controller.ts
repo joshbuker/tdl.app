@@ -444,8 +444,11 @@ export class AppController {
     this.settingsStore.reset();
     this.peopleCache.reset();
     const { replicaStore, keyValue } = await this.openStorage();
-    await replicaStore.wipe();
+    // The values beside the replica go first: if deleting stops midway, the replica left behind
+    // still names its user, so `open()` clears anything kept for them before another user's.
+    // The other way round, no replica would be left to say whose the values are.
     await keyValue.clear();
+    await replicaStore.wipe();
     await this.useToken(null);
   }
 

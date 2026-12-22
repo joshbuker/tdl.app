@@ -758,6 +758,54 @@ describe('AppController settings', () => {
     expect(controller.settings().theme).not.toBe('dark');
     expect(controller.person(carol.id)).toBeNull();
   });
+
+  // The app may be closed or crash between the steps of deleting the device's data; whichever
+  // step fails, the next user never inherits the first user's overrides or names.
+  test.each(['replica', 'key-value'] as const)(
+    "a logout interrupted when deleting the %s store doesn't hand the next user the first user's overrides and names",
+    async (failing) => {
+      const alice = meOf('alice');
+      const bob = meOf('bob');
+      const carol = personOf('carol');
+      const platform = await storedPlatform(alice);
+      await grantTo(platform, alice, carol.id);
+      const server = new FakeFetch()
+        .on('POST /api/people', { status: 200, body: { people: [carol] } })
+        .on('POST /api/auth/sign-out', { status: 200, body: { success: true } })
+        .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'bob-token' } })
+        .on('GET /api/me', { status: 200, body: alice });
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+      await controller.start();
+      await controller.setDeviceOverride('theme', 'dark');
+      await vi.waitFor(() => {
+        expect(controller.person(carol.id)).toEqual(carol);
+      });
+
+      // Logging out stops at the failing step, as if the app crashed there.
+      const crash = new Error('crash');
+      if (failing === 'replica') vi.spyOn(platform.store, 'wipe').mockRejectedValueOnce(crash);
+      else vi.spyOn(platform.keyValue, 'clear').mockRejectedValueOnce(crash);
+      await expect(controller.logOut('discard')).rejects.toThrow('crash');
+      controller.close();
+
+      // The app starts again. Alice's session ended on the server, so whatever was stored opens as
+      // her (and she can log out again) or the app is logged out.
+      server.on('GET /api/me', { status: 401, body: { code: 'session-expired' } });
+      const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+      await restarted.start();
+      if (restarted.state().kind === 'ready') {
+        expect(ready(restarted).me).toEqual(alice);
+        expect(await restarted.logOut('discard')).toEqual({ kind: 'done' });
+      }
+      expect(restarted.state()).toEqual({ kind: 'logged-out' });
+
+      server.on('GET /api/me', { status: 200, body: bob });
+      await restarted.logIn('bob', 'secret');
+      expect(ready(restarted).me).toEqual(bob);
+      expect(restarted.deviceOverride('theme')).toBeUndefined();
+      expect(restarted.person(carol.id)).toBeNull();
+    },
+  );
 });
 
 describe('AppController people', () => {
@@ -768,10 +816,15 @@ describe('AppController people', () => {
     await grantTo(platform, alice, bob.id);
     const server = new FakeFetch().on('POST /api/people', { status: 200, body: { people: [bob] } }).on('GET /api/me', { status: 200, body: alice });
     const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    // What each listener call sees of bob.
+    const seen: unknown[] = [];
+    controller.onChange(() => seen.push(controller.person(bob.id)));
     await controller.start();
     await vi.waitFor(() => {
       expect(controller.person(bob.id)).toEqual(bob);
     });
+    // A listener was told once bob became known.
+    expect(seen).toContainEqual(bob);
 
     // A later state change doesn't ask for bob again.
     await ready(controller).replica.createList('House');

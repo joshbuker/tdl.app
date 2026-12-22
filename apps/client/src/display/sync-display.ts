@@ -61,6 +61,9 @@ export interface RejectedRow {
   copyable: boolean;
 }
 
+/** The name shown for a refused change to the user's settings: the record has no title. */
+export const SETTING_TITLE_KEY = 'couldntSync.setting';
+
 /** The changes the server refused, in the order they were refused. */
 export function rejectedRows(state: DeviceState, rejected: readonly RejectedOp[]): RejectedRow[] {
   return rejected.map((refused) => {
@@ -70,7 +73,7 @@ export function rejectedRows(state: DeviceState, rejected: readonly RejectedOp[]
       return {
         opId: op.id,
         title: '',
-        titleKey: 'couldntSync.setting',
+        titleKey: SETTING_TITLE_KEY,
         errorKey: errorKey(errors?.[0]?.code ?? code),
         copyable: false,
       };

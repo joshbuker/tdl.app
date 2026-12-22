@@ -84,7 +84,7 @@ export default defineConfigWithVueTs(
       '@intlify/vue-i18n/no-missing-keys': 'error',
       // Keys built from codes (errors.<code>, status.<status>, share.roles.<role>, presets.<preset>,
       // pages.<page>, empty.<preset> named by preset-display.ts, and couldntSync.setting, named by
-      // sync-display.ts) are checked by
+      // sync-display.ts as SETTING_TITLE_KEY) are checked by
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and

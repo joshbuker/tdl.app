@@ -19,8 +19,12 @@ import {
   type SidebarEntry,
 } from './navigation.ts';
 
-const house = { id: 'house-id', title: 'House' };
-const work = { id: 'work-id', title: 'Work' };
+const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
+const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
+const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
+
+const house = { id: HOUSE, title: 'House' };
+const work = { id: WORK, title: 'Work' };
 const lists = new Map([
   [house.id, house],
   [work.id, work],
@@ -34,15 +38,15 @@ const keys = (entries: SidebarEntry[]): string[] => entries.map((e) => e.key);
 
 describe('presetPath', () => {
   test('names the preset and the page', () => {
-    expect(presetPath('list-house-id', 'tree')).toBe('/presets/list-house-id/tree');
+    expect(presetPath(`list-${HOUSE}`, 'tree')).toBe(`/presets/list-${HOUSE}/tree`);
   });
 });
 
 describe('parsePresetRoute', () => {
   test('a built-in preset or a list, on a page', () => {
     expect(parsePresetRoute('inbox', 'list')).toEqual({ preset: 'inbox', page: 'list' });
-    expect(parsePresetRoute('list-house-id', 'graph')).toEqual({
-      preset: 'list-house-id',
+    expect(parsePresetRoute(`list-${HOUSE}`, 'graph')).toEqual({
+      preset: `list-${HOUSE}`,
       page: 'graph',
     });
   });
@@ -50,13 +54,14 @@ describe('parsePresetRoute', () => {
   test('anything else names nothing', () => {
     expect(parsePresetRoute('someday', 'list')).toBeNull();
     expect(parsePresetRoute('list-', 'list')).toBeNull();
+    expect(parsePresetRoute('list-house', 'list')).toBeNull();
     expect(parsePresetRoute('inbox', 'board')).toBeNull();
   });
 });
 
 describe('presetContent', () => {
   test('Inbox, Shared with me, All tasks and lists show their tasks on the List page', () => {
-    for (const preset of ['inbox', 'shared', 'all', 'list-house-id'] as const) {
+    for (const preset of ['inbox', 'shared', 'all', `list-${HOUSE}`] as const) {
       expect(presetContent(preset, 'list')).toEqual({ kind: 'preset', preset });
     }
   });
@@ -116,12 +121,12 @@ describe('startPath', () => {
   });
 
   test('opens a list that is on the device', () => {
-    const settings = settingsWith({ start: { preset: 'list-house-id', page: null } });
-    expect(startPath(settings, lists)).toBe('/presets/list-house-id/list');
+    const settings = settingsWith({ start: { preset: `list-${HOUSE}`, page: null } });
+    expect(startPath(settings, lists)).toBe(`/presets/list-${HOUSE}/list`);
   });
 
   test('a list that is gone opens Inbox', () => {
-    const settings = settingsWith({ start: { preset: 'list-gone-id', page: null } });
+    const settings = settingsWith({ start: { preset: `list-${GONE}`, page: null } });
     expect(startPath(settings, lists)).toBe('/presets/inbox/list');
   });
 
@@ -144,7 +149,7 @@ describe('tabPath', () => {
   });
 
   test('a tab on a gone list opens Inbox', () => {
-    const tab: Tab = { kind: 'preset', preset: 'list-gone-id', page: null };
+    const tab: Tab = { kind: 'preset', preset: `list-${GONE}`, page: null };
     expect(tabPath(tab, DEFAULT_SETTINGS, lists)).toBe('/presets/inbox/list');
   });
 
@@ -156,7 +161,7 @@ describe('tabPath', () => {
 describe('homePath', () => {
   test('reads the lists from the controller when called', () => {
     let state: AppState = { kind: 'starting' };
-    const settings = settingsWith({ start: { preset: 'list-house-id', page: null } });
+    const settings = settingsWith({ start: { preset: `list-${HOUSE}`, page: null } });
     const controller = {
       settings: () => settings,
       state: () => state,
@@ -167,7 +172,7 @@ describe('homePath', () => {
       kind: 'ready',
       replica: { state: () => ({ lists }) },
     } as unknown as AppState;
-    expect(homePath(controller)).toBe('/presets/list-house-id/list');
+    expect(homePath(controller)).toBe(`/presets/list-${HOUSE}/list`);
   });
 });
 
@@ -177,8 +182,8 @@ describe('presetLabel', () => {
   });
 
   test("a list preset has the list's title, or nothing until it is on the device", () => {
-    expect(presetLabel('list-house-id', lists)).toEqual({ labelKey: null, label: 'House' });
-    expect(presetLabel('list-gone-id', lists)).toEqual({ labelKey: null, label: null });
+    expect(presetLabel(`list-${HOUSE}`, lists)).toEqual({ labelKey: null, label: 'House' });
+    expect(presetLabel(`list-${GONE}`, lists)).toEqual({ labelKey: null, label: null });
   });
 });
 
@@ -231,22 +236,22 @@ describe('sidebarSections', () => {
 
   test('lists by title, each opening on its remembered page', () => {
     const settings = settingsWith({
-      presets: { 'list-work-id': { page: 'tree', showCompleted: true, showBlocked: true } },
+      presets: { [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true } },
     });
     expect(sidebarSections(settings, [work, house]).lists).toEqual([
       {
-        key: 'list-house-id',
+        key: `list-${HOUSE}`,
         labelKey: null,
         label: 'House',
-        path: '/presets/list-house-id/list',
+        path: `/presets/list-${HOUSE}/list`,
         placeholder: false,
         icon: 'tag',
       },
       {
-        key: 'list-work-id',
+        key: `list-${WORK}`,
         labelKey: null,
         label: 'Work',
-        path: '/presets/list-work-id/tree',
+        path: `/presets/list-${WORK}/tree`,
         placeholder: false,
         icon: 'tag',
       },
@@ -277,13 +282,13 @@ describe('tabEntries', () => {
   test("a list tab has the list's title, and a gone list's tab is Inbox", () => {
     const settings = settingsWith({
       tabs: [
-        { kind: 'preset', preset: 'list-house-id', page: null },
-        { kind: 'preset', preset: 'list-gone-id', page: null },
+        { kind: 'preset', preset: `list-${HOUSE}`, page: null },
+        { kind: 'preset', preset: `list-${GONE}`, page: null },
       ],
     });
     const entries = tabEntries(settings, lists);
     expect(entries.map((e) => [e.labelKey, e.label, e.path])).toEqual([
-      [null, 'House', '/presets/list-house-id/list'],
+      [null, 'House', `/presets/list-${HOUSE}/list`],
       ['presets.inbox', null, '/presets/inbox/list'],
       ['nav.browse', null, '/browse'],
     ]);
@@ -307,7 +312,7 @@ describe('browseEntries', () => {
       'shared',
       'all',
       'savedFilters',
-      'list-house-id',
+      `list-${HOUSE}`,
       'tags',
       'invitations',
       'trash',

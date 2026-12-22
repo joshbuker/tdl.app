@@ -70,12 +70,21 @@ describe('validateSetting', () => {
     expect(validateSetting('preset.bogus.page', 'list')).toEqual({ ok: false, errors: [{ field: 'preset.bogus.page', code: 'unknown-field' }] });
     expect(validateSetting('preset.inbox.colour', 'red')).toEqual({ ok: false, errors: [{ field: 'preset.inbox.colour', code: 'unknown-field' }] });
   });
+
+  test("a list preset's ID is list- and a list's ID", () => {
+    expect(validateSetting('preset.list-foo.page', 'list')).toEqual({ ok: false, errors: [{ field: 'preset.list-foo.page', code: 'unknown-field' }] });
+    expect(validateSetting(`preset.list-${LIST_ID.toUpperCase()}.page`, 'list').ok).toBe(false);
+    expect(validateSetting('start', { preset: 'list-foo', page: null })).toEqual({ ok: false, errors: [{ field: 'start', code: 'invalid' }] });
+    expect(validateSetting('start', { preset: listPreset, page: null }).ok).toBe(true);
+    expect(validateSetting('tabs', [{ kind: 'preset', preset: 'list-foo', page: null }]).ok).toBe(false);
+    expect(validateSetting('tabs', [{ kind: 'preset', preset: listPreset, page: null }]).ok).toBe(true);
+  });
 });
 
 describe('presetField', () => {
   test("names a preset's stored field, which validates", () => {
     expect(presetField('inbox', 'page')).toBe('preset.inbox.page');
-    expect(presetField('list-abc', 'showBlocked')).toBe('preset.list-abc.showBlocked');
+    expect(presetField(listPreset, 'showBlocked')).toBe(`preset.${listPreset}.showBlocked`);
     expect(validateSetting(presetField('all', 'showCompleted'), false)).toEqual({ ok: true, value: false });
   });
 });
