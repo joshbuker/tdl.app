@@ -1,4 +1,13 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+
+/** Chooses `option` in the select named `select`. */
+async function choose(page: Page, select: string, option: string): Promise<void> {
+  const combobox = page.getByRole('combobox', { name: select, exact: true });
+  await combobox.click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+  await expect(combobox).toHaveValue(option);
+}
 
 // The Settings page beyond the scenarios (see personalization.acceptance.test.ts).
 test.describe('Settings page', () => {
@@ -103,5 +112,46 @@ test.describe('Settings page', () => {
     await page.getByRole('link', { name: 'Back to Settings' }).click();
     await expect(page).toHaveURL('/settings');
     await expect(categories).toBeVisible();
+  });
+
+  test('appearance applies app-wide as it changes', async ({ page, signUp }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await signUp(page, 'settings-appearance');
+    await page.goto('/settings/appearance');
+    const body = page.locator('body');
+    await expect(body).toHaveClass(/\bbody--light\b/);
+
+    await choose(page, 'Theme', 'Dark');
+    await expect(body).toHaveClass(/\bbody--dark\b/);
+
+    await choose(page, 'Text size', 'Largest (150%)');
+    await expect(body).toHaveCSS('font-size', '21px');
+
+    await choose(page, 'Background', 'Dark red');
+    await expect(body).toHaveCSS('background-color', 'rgb(34, 0, 0)');
+
+    await choose(page, 'Background', 'Photo');
+    await expect(body).toHaveCSS('background-image', /background.*\.webp/);
+    const photo = await body.evaluate((el) => /url\("(.+)"\)/.exec(el.style.backgroundImage)?.[1]);
+    const response = await page.request.get(new URL(photo ?? '', page.url()).href);
+    expect(response.headers()['content-type']).toBe('image/webp');
+
+    // The theme, like every setting, is kept: it applies again when the app opens.
+    await page.reload();
+    await expect(body).toHaveClass(/\bbody--dark\b/);
+    await expect(body).toHaveCSS('font-size', '21px');
+  });
+
+  test('time format is under Language and region, and is kept', async ({ page, signUp }) => {
+    await signUp(page, 'settings-time-format');
+    await page.goto('/settings/language');
+    await expect(
+      page.getByRole('heading', { name: 'Language and region', level: 2 }),
+    ).toBeVisible();
+    await choose(page, 'Time format', '24-hour (15:00)');
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Time format' })).toHaveValue(
+      '24-hour (15:00)',
+    );
   });
 });

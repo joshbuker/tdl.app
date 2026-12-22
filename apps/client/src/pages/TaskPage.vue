@@ -89,9 +89,10 @@ import { pageContent } from '@/display/sync-display.ts';
 import { historyRows, taskLinks, taskOptions, type TaskOption } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
+import { playCompletionSound } from '@/shell/sounds.ts';
 
 const props = defineProps<{ taskId: string }>();
-const { state } = useApp();
+const { state, controller } = useApp();
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
 const device = useDevice();
@@ -212,9 +213,9 @@ onBeforeUnmount(() => {
 async function setCompleted(done: boolean): Promise<void> {
   if (ready.value === null) return;
   const completedAt = done ? new Date().toISOString() : null;
-  error.value = failure(
-    await ready.value.replica.setTaskField(props.taskId, 'completedAt', completedAt),
-  );
+  const result = await ready.value.replica.setTaskField(props.taskId, 'completedAt', completedAt);
+  error.value = failure(result);
+  if (result.ok) playCompletionSound(done, controller.settings());
 }
 
 async function removeLink(linkId: string): Promise<void> {

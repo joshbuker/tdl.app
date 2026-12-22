@@ -47,7 +47,9 @@
     "List can't be hidden",
     "Reset navigation",
     "Choose a phone tab",
-    "Browse is always there"
+    "Browse is always there",
+    "Theme follows the device",
+    "Turn off sounds"
   ],
   "app/offline.md": [
     "Create offline",

@@ -1,8 +1,15 @@
-import { DEFAULT_SETTINGS, resolveSettings, type Settings, type Tab } from '@tdl/domain';
+import {
+  DEFAULT_SETTINGS,
+  resolveSettings,
+  validateSetting,
+  type Settings,
+  type Tab,
+} from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import { PLACEHOLDERS } from '../shell/placeholders.ts';
 import {
   CATEGORY_PLACEHOLDERS,
+  choiceLabelKey,
   deviceDescription,
   fixedPageFromValue,
   fixedPageValue,
@@ -12,6 +19,7 @@ import {
   settingRowView,
   settingsCategories,
   settingsInMode,
+  SETTING_CHOICES,
   shownFixedPage,
   tabFromSlotValue,
   tabSlots,
@@ -262,6 +270,34 @@ describe('categories', () => {
     const settingsPlaceholders = Object.keys(PLACEHOLDERS).filter((k) => k.startsWith('settings.'));
     expect([...rows].sort()).toEqual([...settingsPlaceholders].sort());
     expect(new Set(rows).size).toBe(rows.length);
+  });
+});
+
+describe('setting choices', () => {
+  const fields = Object.keys(SETTING_CHOICES) as (keyof typeof SETTING_CHOICES)[];
+
+  test.each(fields)(
+    'every %s choice is a value the setting accepts, the default among them',
+    (field) => {
+      const values = SETTING_CHOICES[field].map((choice) => choice.value);
+      for (const value of values) expect(validateSetting(field, value).ok).toBe(true);
+      expect(values).toContain(DEFAULT_SETTINGS[field]);
+      expect(new Set(values).size).toBe(values.length);
+    },
+  );
+
+  test('text sizes from smallest to largest', () => {
+    expect(SETTING_CHOICES.textScale.map((c) => c.value)).toEqual([0.9, 1, 1.1, 1.25, 1.5]);
+  });
+
+  test('choiceLabelKey names a value', () => {
+    expect(choiceLabelKey('theme', 'device')).toBe('settings.appearance.themes.device');
+    expect(choiceLabelKey('background', 'dark-red')).toBe(
+      'settings.appearance.backgrounds.darkRed',
+    );
+    expect(choiceLabelKey('timeFormat', '24h')).toBe(
+      'settings.language.timeFormats.twentyFourHour',
+    );
   });
 });
 

@@ -9,7 +9,7 @@ import { pushResultSchema, type ReplicaStatus } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
-import { SETTINGS_CATEGORIES } from '../display/settings-display.ts';
+import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import enUS from './en-US.json';
 
 // Codes from unions that exist only as types are listed as object keys: `satisfies Record<…>`
@@ -92,6 +92,19 @@ const emptyMessages: Record<string, string> = enUS.empty;
 const categoryNames: Record<string, string> = enUS.settings.categories;
 const deviceNames: Record<string, string> = enUS.settings.device;
 
+/** The message at a dotted key, or undefined. */
+function messageAt(key: string): unknown {
+  return key
+    .split('.')
+    .reduce<unknown>(
+      (node, part) =>
+        typeof node === 'object' && node !== null
+          ? (node as Record<string, unknown>)[part]
+          : undefined,
+      enUS,
+    );
+}
+
 describe('translation keys', () => {
   test.each([
     ...new Set([
@@ -128,6 +141,13 @@ describe('translation keys', () => {
   test.each(['browser', 'desktop', 'android', 'unknown'])('settings.device.%s exists', (key) => {
     expect(deviceNames[key]).toBeTypeOf('string');
   });
+
+  test.each(Object.values(SETTING_CHOICES).flatMap((choices) => choices.map((c) => c.labelKey)))(
+    '%s exists',
+    (key) => {
+      expect(messageAt(key)).toBeTypeOf('string');
+    },
+  );
 
   test.each(replicaStatuses)('status.%s exists', (replicaStatus) => {
     expect(status[replicaStatus]).toBeTypeOf('string');

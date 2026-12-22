@@ -36,11 +36,12 @@ import { useApp, useDevice } from '@/composables/useApp.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
+import { playCompletionSound } from '@/shell/sounds.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
 // the tasks span several, and whether it is next up.
 const props = defineProps<{ rows: TaskRow[] }>();
-const { state } = useApp();
+const { state, controller } = useApp();
 const device = useDevice();
 
 const editable = computed(() => {
@@ -59,5 +60,6 @@ async function setCompleted(taskId: string, done: boolean): Promise<void> {
   const completedAt = done ? new Date().toISOString() : null;
   const result = await state.value.replica.setTaskField(taskId, 'completedAt', completedAt);
   error.value = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
+  if (result.ok) playCompletionSound(done, controller.settings());
 }
 </script>

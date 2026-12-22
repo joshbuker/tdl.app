@@ -86,6 +86,55 @@ export const CATEGORY_PLACEHOLDERS: Record<SettingsCategoryKey, readonly Placeho
   admin: ['settings.admin'],
 };
 
+/** The settings Settings offers as a choice of a few values. */
+export type ChoiceField = 'theme' | 'textScale' | 'timeFormat' | 'background' | 'noticeDuration';
+
+export interface SettingChoice<F extends ChoiceField> {
+  value: Settings[F];
+  /** The i18n key of the choice's name. */
+  labelKey: string;
+}
+
+/** Each choice setting's values, in the order Settings offers them, with their names. */
+export const SETTING_CHOICES: { readonly [F in ChoiceField]: readonly SettingChoice<F>[] } = {
+  theme: [
+    { value: 'device', labelKey: 'settings.appearance.themes.device' },
+    { value: 'light', labelKey: 'settings.appearance.themes.light' },
+    { value: 'dark', labelKey: 'settings.appearance.themes.dark' },
+  ],
+  textScale: [
+    { value: 0.9, labelKey: 'settings.appearance.textScales.small' },
+    { value: 1, labelKey: 'settings.appearance.textScales.default' },
+    { value: 1.1, labelKey: 'settings.appearance.textScales.large' },
+    { value: 1.25, labelKey: 'settings.appearance.textScales.larger' },
+    { value: 1.5, labelKey: 'settings.appearance.textScales.largest' },
+  ],
+  timeFormat: [
+    { value: 'region', labelKey: 'settings.language.timeFormats.region' },
+    { value: '12h', labelKey: 'settings.language.timeFormats.twelveHour' },
+    { value: '24h', labelKey: 'settings.language.timeFormats.twentyFourHour' },
+  ],
+  background: [
+    { value: 'default', labelKey: 'settings.appearance.backgrounds.default' },
+    { value: 'black', labelKey: 'settings.appearance.backgrounds.black' },
+    { value: 'dark-red', labelKey: 'settings.appearance.backgrounds.darkRed' },
+    { value: 'photo', labelKey: 'settings.appearance.backgrounds.photo' },
+  ],
+  noticeDuration: [
+    { value: 'slow', labelKey: 'settings.appearance.noticeDurations.slow' },
+    { value: 'medium', labelKey: 'settings.appearance.noticeDurations.medium' },
+    { value: 'fast', labelKey: 'settings.appearance.noticeDurations.fast' },
+  ],
+};
+
+/** The i18n key of a choice setting's value. */
+export function choiceLabelKey<F extends ChoiceField>(field: F, value: Settings[F]): string {
+  const choices: readonly SettingChoice<F>[] = SETTING_CHOICES[field];
+  const choice = choices.find((c) => c.value === value);
+  if (choice === undefined) throw new Error(`unknown-choice: ${field}`);
+  return choice.labelKey;
+}
+
 export interface SettingRowView {
   /** What the row's control shows. */
   value: unknown;

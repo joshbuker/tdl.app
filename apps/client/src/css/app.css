@@ -1,1 +1,6 @@
 /* app global css */
+
+/* Quasar's 14px, in rem, so text follows the device's text size and the app's (see appearance.ts). */
+body {
+  font-size: 0.875rem;
+}

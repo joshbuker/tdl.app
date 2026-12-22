@@ -64,6 +64,7 @@
           {{ $t(`settings.categories.${shown}`) }}
         </h2>
         <AccountSettings v-if="shown === 'account'" />
+        <LanguageSettings v-else-if="shown === 'language'" :mode="mode" />
         <AppearanceSettings v-else-if="shown === 'appearance'" :mode="mode" />
         <NavigationSettings v-else-if="shown === 'navigation'" :mode="mode" />
         <q-list v-else>
@@ -85,6 +86,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AccountSettings from '@/components/settings/AccountSettings.vue';
 import AppearanceSettings from '@/components/settings/AppearanceSettings.vue';
+import LanguageSettings from '@/components/settings/LanguageSettings.vue';
 import NavigationSettings from '@/components/settings/NavigationSettings.vue';
 import PlaceholderRow from '@/components/settings/PlaceholderRow.vue';
 import {

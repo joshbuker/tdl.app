@@ -206,6 +206,39 @@
     "title": "Log in again"
   },
   "settings": {
+    "appearance": {
+      "background": "Background",
+      "backgrounds": {
+        "black": "Black",
+        "darkRed": "Dark red",
+        "default": "Default",
+        "photo": "Photo"
+      },
+      "noticeDuration": "How long notices stay",
+      "noticeDurations": {
+        "fast": "Fast",
+        "medium": "Medium",
+        "slow": "Slow"
+      },
+      "sounds": "Sounds",
+      "soundsOff": "Off",
+      "soundsOn": "On",
+      "soundsSwitch": "Play a sound when a task is checked or unchecked",
+      "textScale": "Text size",
+      "textScales": {
+        "default": "Default (100%)",
+        "large": "Large (110%)",
+        "larger": "Larger (125%)",
+        "largest": "Largest (150%)",
+        "small": "Small (90%)"
+      },
+      "theme": "Theme",
+      "themes": {
+        "dark": "Dark",
+        "device": "Same as device",
+        "light": "Light"
+      }
+    },
     "back": "Back to Settings",
     "categories": {
       "account": "Account",
@@ -230,6 +263,14 @@
     "deviceBanner": "This device: {device}",
     "deviceBannerAccount": "Account settings are the same on every device: changes here apply to your whole account.",
     "deviceBannerNote": "Changes here apply only to this device. Everything else follows your account.",
+    "language": {
+      "timeFormat": "Time format",
+      "timeFormats": {
+        "region": "From language and region",
+        "twelveHour": "12-hour (3:00 PM)",
+        "twentyFourHour": "24-hour (15:00)"
+      }
+    },
     "mode": {
       "account": "Account",
       "device": "This device",

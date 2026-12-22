@@ -74,6 +74,8 @@ describe('contentType', () => {
     expect(contentType('/x/assets/a.js')).toBe('text/javascript; charset=utf-8');
     expect(contentType('/x/assets/a.css')).toBe('text/css; charset=utf-8');
     expect(contentType('/x/assets/f.woff2')).toBe('font/woff2');
+    expect(contentType('/x/assets/background.webp')).toBe('image/webp');
+    expect(contentType('/x/assets/task-checked.wav')).toBe('audio/wav');
     expect(contentType('/x/assets/thing.bin')).toBe('application/octet-stream');
   });
 });
