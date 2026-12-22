@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import type { Locator } from '@playwright/test';
+import { addTask, createList, expect, test } from './fixtures.ts';
 
 type Rgba = [number, number, number, number];
 
@@ -33,12 +33,11 @@ const WHITE: Rgba = [255, 255, 255, 1];
 const BLACK: Rgba = [0, 0, 0, 1];
 
 /**
- * The lowest contrast of the Inbox's empty message against what's behind it: the backgrounds of
- * the elements it sits in, over the body's colour, or over white and black for the photo.
+ * The lowest contrast of some text against what's behind it: the backgrounds of the elements it
+ * sits in, over the body's colour, or over white and black for the photo.
  */
-async function lowestContrast(page: Page): Promise<number> {
-  const message = page.getByText('Your Inbox is empty.', { exact: false });
-  const seen = await message.evaluate((element) => {
+async function lowestContrast(text: Locator): Promise<number> {
+  const seen = await text.evaluate((element) => {
     // The photo covers the body's colour, so only the layers above the body count.
     const photo = getComputedStyle(document.body).backgroundImage !== 'none';
     const top = photo ? document.body : null;
@@ -91,6 +90,23 @@ test.describe('Appearance', () => {
     await page.getByRole('button', { name: 'Use account for Theme' }).click();
     await expect(body).toHaveClass(/\bbody--light\b/);
   });
+
+  test('backgrounds show in the dark theme only', async ({ page, signUp }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await signUp(page, 'appearance-dark-only');
+    await page.goto('/settings/appearance');
+    await expect(page.getByText('Shows in the dark theme')).toBeVisible();
+    const select = page.getByRole('combobox', { name: 'Background', exact: true });
+    await select.click();
+    await page.getByRole('option', { name: 'Photo', exact: true }).click();
+    await expect(select).toHaveValue('Photo');
+    const body = page.locator('body');
+    await expect(body).toHaveCSS('background-image', 'none');
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(body).toHaveClass(/\bbody--dark\b/);
+    await expect(body).toHaveCSS('background-image', /^url\(/);
+  });
 });
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -100,18 +116,32 @@ for (const scheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await signUp(page, `appearance-contrast-${scheme}`);
+    await createList(page, 'House');
+    await addTask(page, 'Paint fence');
+    const sidebar = page.getByRole('navigation', { name: 'Navigation' });
     for (const background of ['Default', 'Black', 'Dark red', 'Photo']) {
-      await page.goto('/settings/appearance');
+      // Within the app, not by reloading: a reload just after adding the task can lose its title
+      // under load (see the wireframe pass report).
+      await sidebar.getByRole('link', { name: 'Settings' }).click();
+      await page
+        .getByRole('navigation', { name: 'Settings categories' })
+        .getByRole('link', { name: 'Appearance' })
+        .click();
       const select = page.getByRole('combobox', { name: 'Background', exact: true });
       await select.click();
       await page.getByRole('option', { name: background, exact: true }).click();
       await expect(select).toHaveValue(background);
-      await page
-        .getByRole('navigation', { name: 'Navigation' })
-        .getByRole('link', { name: 'Inbox' })
-        .click();
+
+      // An empty page's message, and a task's title.
+      await sidebar.getByRole('link', { name: 'Inbox' }).click();
       await expect(page.locator('body')).toHaveClass(new RegExp(`\\bbody--${scheme}\\b`));
-      expect(await lowestContrast(page), background).toBeGreaterThanOrEqual(4.5);
+      const message = page.getByText('Your Inbox is empty.', { exact: false });
+      expect(await lowestContrast(message), `${background}: empty message`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      await sidebar.getByRole('link', { name: 'House' }).click();
+      const title = page.getByRole('link', { name: 'Paint fence', exact: true });
+      expect(await lowestContrast(title), `${background}: task title`).toBeGreaterThanOrEqual(4.5);
     }
   });
 }

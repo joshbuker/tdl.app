@@ -1,30 +1,35 @@
 <template>
   <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
   <q-list separator>
-    <q-item v-for="task in rows" :key="task.id">
+    <q-item v-for="task in rows" :key="task.id" dense>
       <q-item-section v-if="editable.has(task.id)" side>
+        <!-- Round, as in the wireframes. -->
         <q-checkbox
+          checked-icon="check_circle"
+          unchecked-icon="radio_button_unchecked"
           :model-value="task.completed"
           :aria-label="$t('list.complete', { title: task.title })"
           @update:model-value="(done: boolean) => setCompleted(task.id, done)"
         />
       </q-item-section>
       <q-item-section>
-        <q-item-label>
+        <q-item-label class="row items-center no-wrap q-gutter-x-sm">
+          <!-- Plain text in the theme's colour; still a link to the task. -->
           <router-link
             :to="`/tasks/${task.id}`"
-            :class="task.completed ? 'text-strike text-grey' : undefined"
+            class="task-title ellipsis"
+            :class="{ 'text-strike': task.completed }"
           >
             {{ task.title }}
           </router-link>
+          <q-badge v-if="task.nextUp" outline color="primary" :label="$t('list.nextUp')" />
         </q-item-label>
       </q-item-section>
-      <q-item-section v-if="task.list !== null || task.nextUp" side>
-        <div class="row items-center no-wrap">
-          <!-- One icon for every list until lists get their own in plan 1b. -->
-          <q-chip v-if="task.list !== null" dense icon="list" :label="task.list.title" />
-          <q-badge v-if="task.nextUp" color="positive" :label="$t('list.nextUp')" />
-        </div>
+      <q-item-section v-if="task.list !== null" side>
+        <!-- One icon for every list until lists get their own in plan 1b. -->
+        <q-item-label caption class="task-list row items-center no-wrap">
+          <q-icon name="list" class="q-mr-xs" />{{ task.list.title }}
+        </q-item-label>
       </q-item-section>
     </q-item>
   </q-list>
@@ -63,3 +68,14 @@ async function setCompleted(taskId: string, done: boolean): Promise<void> {
   if (result.ok) playCompletionSound(done, controller.settings());
 }
 </script>
+
+<style scoped>
+.task-title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.task-title:hover {
+  text-decoration: underline;
+}
+</style>

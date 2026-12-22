@@ -6,18 +6,26 @@
   <q-page v-else-if="view === null || view.content === 'loading'" padding class="flex flex-center">
     <q-spinner size="lg" color="primary" role="progressbar" :aria-label="$t('page.loading')" />
   </q-page>
-  <q-page v-else padding>
-    <!-- The header names the preset, and offers Share for a list (AppHeader). -->
-    <q-form v-if="view.addToListId !== null" @submit="addTask">
+  <q-page v-else>
+    <!-- The header names the preset, and offers Share for a list (AppHeader). Until the create
+    dialog (plan 1b), tasks are added here: a compact field above the list. -->
+    <q-form v-if="view.addToListId !== null" class="q-px-md" @submit="addTask">
       <q-input
         ref="newTaskInput"
         v-model="newTask"
-        :label="$t('list.newTask')"
+        dense
+        borderless
+        hide-bottom-space
+        :placeholder="$t('list.newTask')"
+        :aria-label="$t('list.newTask')"
         :error="newTaskError !== null"
         :error-message="newTaskError === null ? undefined : $t(newTaskError)"
-      />
+      >
+        <template #prepend><q-icon name="add" /></template>
+      </q-input>
     </q-form>
-    <div v-if="settingError !== null" role="alert" class="text-negative">
+    <q-separator v-if="view.addToListId !== null" />
+    <div v-if="settingError !== null" role="alert" class="text-negative q-pa-md">
       {{ $t(settingError) }}
     </div>
     <EmptyState v-if="view.empty !== null" :empty="view.empty" @reset="resetToggles" />
