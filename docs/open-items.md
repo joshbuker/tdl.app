@@ -68,6 +68,11 @@ Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document 
 
 ## Deferred past the thin slice
 
+- **Changes shown before they're stored.** An edit's operations are stored together in one transaction, so a crash or reload never keeps part of an edit. But the app shows an edit (a new task, say) a moment before it's stored, so a reload in that gap, one database write of a few milliseconds, loses the whole edit. No task was lost in 180 add-then-reload runs. The docs don't yet say when a change counts as saved. Options:
+  - **Keep it as is** (recommended for now): the gap is a few milliseconds, and partial edits can no longer happen.
+  - **Store before showing:** the edit appears once it's stored. Safe, but adds a delay that may show on slow devices.
+  - **Show it as saving:** the edit appears at once marked as saving, and leaving the page warns until it's stored.
+
 - **Detecting concurrent edits**, for history's "overridden" and "double completion" flags (see [Task history](features/tasks/task-history.md)), in plan 3. Undo no longer needs it, since an undone change is never synced. The slice's history lists operations in clock order, without the flags. Options:
   - **Parent operation ID:** each content operation names the operation it replaces, like a Git parent commit. Two operations with the same parent are concurrent. Adds one field to the operation format.
   - **What the author had seen:** each operation records the last feed position its device had applied. Feed positions are numbered per person, so this breaks on shared tasks unless the server translates them.
@@ -173,7 +178,7 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
   - The `/health` exclusion in the web app fallback is dead code. The fallback doesn't answer HEAD, dotted paths get a JSON 404, and no test checks its CSP header.
   - Hashed web app files are served without long cache headers.
 - **Device storage:**
-  - `putPending` and `putRejected` treat a duplicate differently in the SQLite store and `MemoryStore`. Define the behaviour in the `ReplicaStore` docs and the contract tests.
+  - `putRejected` treats a duplicate differently in the SQLite store and `MemoryStore`. Define the behaviour in the `ReplicaStore` docs and the contract tests. (`putPending` now rejects a batch with a duplicate ID whole in both, checked by the contract tests.)
   - `forget` reads every confirmed operation.
   - Rows are ordered by the implicit `rowid`. Nothing runs `VACUUM`; add an explicit sequence column if anything ever does.
 - **Replica and app core:**
