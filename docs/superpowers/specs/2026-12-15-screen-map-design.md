@@ -16,7 +16,7 @@ It follows the user's day: **capture** (get a task in fast), **organise** (lists
 
 ## Non-goals
 
-- **The visual style.** The look stays Quasar's default until the UX and features are settled ([Visual style](../../design-decisions/visual-style.md)). Wireframes show layout, not looks.
+- **The visual style.** Until the UX and features are settled, the look is Quasar's, lightly tuned toward the wireframes ([Visual style](../../design-decisions/visual-style.md)). Wireframes show layout; screens follow it.
 - **v2 screens:** Focus, Board, Triage review, Statuses, voice capture, outline sharing and the other v2 specs are left out.
 - **Exact keyboard shortcuts:** settled with [Keyboard shortcuts](../../features/app/keyboard-shortcuts.md).
 - **Build order.** This is a map to build towards, not a plan. Which features and screens come first is the next decision (see `docs/open-items.md`). Most screens rest on features the slice hasn't built (dates, tags, comments, notifications, Trash and more), and each comes with its own record types, sync operations and domain logic. Until a feature is built, its controls are left out of these screens.
