@@ -34,6 +34,21 @@ async function openInbox(page: Page): Promise<void> {
   await expect(page).toHaveURL('/presets/inbox/list');
 }
 
+async function openAppearance(page: Page): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Navigation' })
+    .getByRole('link', { name: 'Settings' })
+    .click();
+  await page
+    .getByRole('navigation', { name: 'Settings categories' })
+    .getByRole('link', { name: 'Appearance' })
+    .click();
+  await expect(page).toHaveURL('/settings/appearance');
+}
+
+const soundsSwitch = (page: Page) =>
+  page.getByRole('switch', { name: 'Play a sound when a task is checked or unchecked' });
+
 test.describe('Personalization', () => {
   test('Theme follows the device', async ({ page, signUp }) => {
     // Given "alice" hasn't chosen a theme, and her phone is set to dark mode
@@ -50,31 +65,26 @@ test.describe('Personalization', () => {
     await addTask(page, 'Buy milk');
     await addTask(page, 'Walk the dog');
 
-    // With sounds on, as by default, completing a task plays a sound.
-    await complete(page, 'Buy milk');
-    await expect.poll(() => plays(page)).toBe(1);
-
     // Given "alice" turned sounds off
-    await page
-      .getByRole('navigation', { name: 'Navigation' })
-      .getByRole('link', { name: 'Settings' })
-      .click();
-    await page
-      .getByRole('navigation', { name: 'Settings categories' })
-      .getByRole('link', { name: 'Appearance' })
-      .click();
-    const sounds = page.getByRole('switch', {
-      name: 'Play a sound when a task is checked or unchecked',
-    });
+    await openAppearance(page);
+    const sounds = soundsSwitch(page);
     await expect(sounds).toHaveAttribute('aria-checked', 'true');
     await sounds.click();
     await expect(sounds).toHaveAttribute('aria-checked', 'false');
 
     // When she completes a task
     await openInbox(page);
-    await complete(page, 'Walk the dog');
+    await complete(page, 'Buy milk');
 
-    // Then no sound plays
+    // Then no sound plays. As a control: once she turns sounds back on, completing another task
+    // plays exactly one sound, so the count would include one from the first if it had played.
+    await openAppearance(page);
+    await soundsSwitch(page).click();
+    await expect(soundsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await openInbox(page);
+    await complete(page, 'Walk the dog');
+    await expect.poll(() => plays(page)).toBe(1);
+    await page.waitForTimeout(500);
     expect(await plays(page)).toBe(1);
   });
 });
