@@ -8,7 +8,7 @@ Pin down the sync protocol the [Custom sync](../../design-decisions/custom-sync.
 
 ## Records and fields
 
-The slice syncs four record types, and plan 1a adds a fifth, settings. Each field is either **metadata**, which the server reads to route and authorize (the "Visible to the server" list in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), or **content**, which only devices read and which v2 encrypts.
+Five record types are synced: lists, tasks, links, grants and settings. Each field is either **metadata**, which the server reads to route and authorize (the "Visible to the server" list in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), or **content**, which only devices read and which v2 encrypts.
 
 | Record | Metadata | Content |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ These are handled by the server, not through sync, since they need it anyway ([O
 - `GET /api/me` returns the user's ID, username and default list.
 - **Invitations:** `POST /api/invitations { target, username, role }`, which the owner can always send, and editors only for a single task on a list that allows it. Then `GET /api/invitations`, `POST /api/invitations/:id/accept` and `POST /api/invitations/:id/decline`. Accepting creates a `grant` operation, made by the server.
 - **Removing access:** `DELETE /api/grants/:id`, by the target's owner (removing a collaborator) or by the grantee (leaving). It creates a `revokeGrant` operation.
-- **Names** (plan 1a): `POST /api/people { ids }`, with 1 to 200 user IDs, returns `{ people: [{ id, username, givenName, familyName }] }`. It answers only for the caller, the owners of lists the caller can see (or whose tasks are shared with them), and the people in grants the caller can see. Anyone else is left out of the reply, so it reveals nothing about them. Devices ask for user IDs that sync brings in without a name, and cache the answers in their key-value store so names work offline; a person the server leaves out isn't asked about again until the app restarts.
+- **Names:** `POST /api/people { ids }`, with 1 to 200 user IDs, returns `{ people: [{ id, username, givenName, familyName }] }`. It answers only for the caller, the owners of lists the caller can see (or whose tasks are shared with them), and the people in grants the caller can see. Anyone else is left out of the reply, so it reveals nothing about them. Devices ask for user IDs that sync brings in without a name, and cache the answers in their key-value store so names work offline; a person the server leaves out isn't asked about again until the app restarts.
 
 Server-made operations take their HLC from the server's clock, and record the acting user as their author.
 

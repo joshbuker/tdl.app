@@ -64,7 +64,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 - **Resolving a setting** on a device: its override if there is one, else the account's value, else the default. This lives in a framework-independent module with unit tests.
 - **A change made outside Settings** (switching a preset's page, showing or hiding completed and blocked tasks) writes where the value comes from: this device's override if it has one for that field, else the account (a rule in Personalization). What Reset navigation does to this device's overrides is an open question in Personalization.
 - **The Settings page** follows the screen map: categories (Account, Language and region, Appearance, Navigation, Notifications, Tasks, Keyboard shortcuts, Integrations, Import and export, Server; Administration only for admins). Rows from Personalization work; every other row is a placeholder, except those the slice already has (the Devices page moves under Account).
-- **Background** (decided 2026-12-15): a few built-in colours, plus the author's own photo from #3 (`historical-versions/web.tdl.app/src/assets/background.jpg`, taken by the author, who holds full rights). Copy it into the app, resized for the screen and recompressed (the original is 3840×2880, 1.7 MB), with its metadata stripped. Uploading your own picture is not in v1 for now.
+- **Background** (decided 2026-12-15): a few built-in colours, plus the author's own photo from #3 (`historical-versions/web.tdl.app/src/assets/background.jpg`, taken by the author, who holds full rights). Copy it into the app, resized for the screen and recompressed (the original is 3840×2880, 1.7 MB), with its metadata stripped. Uploading your own picture is not in v1 for now. On a background the theme's text doesn't read on (the photo, or black and dark red in the light theme), the page's content gets a nearly opaque surface in the theme's colour, so text keeps WCAG AA contrast; that's styling readability needs, not a new look.
 - **Sounds** (decided 2026-12-15): #3's `task_checked.wav` and `task_unchecked.wav` (`historical-versions/web.tdl.app/src/assets/`), recorded and edited by the author, who holds full rights. Copy them into the app, converted to a smaller format if that keeps them clear.
 - **The Account | This device switch** opens on Account every time. In This device mode the page is clearly marked and names the device; each setting shows "Same as account" or its own value with the account's beneath and "Use account". Wireframe: [settings device switch](wireframes/2026-12-15-settings-device-switch.html) (the switch and indicators were agreed, not the look).
 
@@ -72,7 +72,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 
 - **Presets** as in [Filtering and sorting](../../features/views/filtering-and-sorting.md): Inbox (the default list), Shared with me, All tasks, and one per list. The filter logic is domain code, shared by every page. Today and Upcoming are placeholders in the sidebar and the default phone tabs; plan 2 writes their date filters, replaces them, and makes Today the start again.
 - **Each preset remembers its page** in the synced settings. Sorts and added filters join it in plan 4.
-- **The page switcher** offers List, Calendar, Tree and Graph. List is the slice's list page in the new frame; the others are placeholder pages.
+- **The page switcher** offers List, Calendar, Tree and Graph. List is the slice's list page in the new frame; the others are placeholder pages. Below Quasar's `md` breakpoint (1024 px), where the sidebar leaves the header little room, it's "List ▾" opening a sheet, as on phones, Share and Sort show as icons with tooltips, and Settings lists its categories before the one chosen.
 - **Phone tabs** can be any preset, optionally fixed to a page; Browse is always last.
 - **Show or hide completed and blocked tasks** (from Filtering and sorting's rules) are built in 1a, per preset and remembered with it, so the "filters hide everything" empty state has something real to report. *Builder's call, 2026-12-15.*
 - **The list chip** on tasks spanning several lists shows the list's name, with one default icon until list icons arrive in 1b. *Builder's call.*
@@ -86,7 +86,7 @@ The author switches from Todoist only once all of v1 is built, so 1a is judged b
 ### Placeholders
 
 - One registry lists every placeholder: what it stands for, and which plan replaces it. A test can list them, and a v1 release has none left.
-- A placeholder is visible where the real thing will be. Used, it says it isn't built yet (e.g. Trash opens a "Not built yet" page; a placeholder setting row is shown disabled with that note).
+- A placeholder is visible where the real thing will be (quick filters, for example, are one control under the header of every preset's page). Used, it says it isn't built yet (e.g. Trash opens a "Not built yet" page; a placeholder setting row is shown disabled with that note).
 
 ### Empty states
 
