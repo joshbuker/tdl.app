@@ -1,6 +1,6 @@
 <template>
   <q-item clickable :to="entry.path">
-    <q-item-section avatar>
+    <q-item-section side>
       <q-icon :name="entry.icon" />
     </q-item-section>
     <q-item-section>{{

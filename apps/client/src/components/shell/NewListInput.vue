@@ -3,7 +3,10 @@
     <q-input
       v-model="title"
       dense
-      :label="$t('layout.newList')"
+      autofocus
+      :placeholder="$t('layout.newList')"
+      :aria-label="$t('layout.newList')"
+      @keydown.escape="emit('done')"
       :error="error !== null"
       :error-message="error === null ? undefined : $t(error)"
     />
@@ -18,7 +21,9 @@ import { useApp } from '@/composables/useApp.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { rememberedPath } from '@/shell/navigation.ts';
 
-// Creates a list, then opens it. In the sidebar, and in Browse on phones.
+// Creates a list, then opens it. Under the Lists heading's +, in the sidebar and in Browse on
+// phones; Escape closes it, as does creating the list.
+const emit = defineEmits<{ done: [] }>();
 const { state, controller } = useApp();
 const router = useRouter();
 
@@ -36,6 +41,7 @@ async function createList(): Promise<void> {
   // Keep anything typed while the list was being created.
   if (title.value === typed) title.value = '';
   error.value = null;
+  emit('done');
   await router.push(rememberedPath(listPresetId(result.value), controller.settings()));
 }
 </script>

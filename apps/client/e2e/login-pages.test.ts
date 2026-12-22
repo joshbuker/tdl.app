@@ -29,7 +29,7 @@ async function holdFirstPull(page: Page): Promise<void> {
  * once the first sync is over.
  */
 async function staysOnNewList(page: Page, from: string): Promise<void> {
-  await expect(page.getByRole('textbox', { name: 'New list' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New list' })).toBeVisible();
   await expect(page).toHaveURL(from);
   await createList(page, 'House');
   const houseUrl = page.url();

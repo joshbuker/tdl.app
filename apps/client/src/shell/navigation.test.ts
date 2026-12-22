@@ -218,19 +218,21 @@ describe('sidebarSections', () => {
     });
   });
 
-  test('saved filters and tags are placeholders', () => {
-    expect(sections.savedFilters).toEqual([
-      {
-        key: 'savedFilters',
-        labelKey: 'nav.newSavedFilter',
-        label: null,
-        path: '/placeholder/savedFilters',
-        placeholder: true,
-        icon: 'add',
-      },
-    ]);
-    expect(sections.tags.map((e) => [e.key, e.path, e.placeholder])).toEqual([
-      ['tags', '/placeholder/tags', true],
+  test("saved filters and tags have none yet; their headings' + are placeholders", () => {
+    expect(sections.savedFilters).toEqual([]);
+    expect(sections.tags).toEqual([]);
+    expect(sections.add.savedFilters).toEqual({
+      key: 'savedFilters',
+      labelKey: 'nav.newSavedFilter',
+      label: null,
+      path: '/placeholder/savedFilters',
+      placeholder: true,
+      icon: 'add',
+    });
+    expect([sections.add.tags.key, sections.add.tags.path, sections.add.tags.placeholder]).toEqual([
+      'tags',
+      '/placeholder/tags',
+      true,
     ]);
   });
 
@@ -311,9 +313,7 @@ describe('browseEntries', () => {
     expect(keys(browseEntries(DEFAULT_SETTINGS, [house]))).toEqual([
       'shared',
       'all',
-      'savedFilters',
       `list-${HOUSE}`,
-      'tags',
       'invitations',
       'trash',
       'editTabs',
@@ -337,8 +337,10 @@ describe('browseEntries', () => {
 describe('labels', () => {
   test('every translated label exists', () => {
     const settings = settingsWith({ tabs: [...DEFAULT_SETTINGS.tabs] });
+    const { add, ...sections } = sidebarSections(settings, [house]);
     const entries = [
-      ...Object.values(sidebarSections(settings, [house])).flat(),
+      ...Object.values(sections).flat(),
+      ...Object.values(add),
       ...browseEntries(settingsWith({ tabs: [] }), [house]),
       ...tabEntries(settings, lists),
     ];

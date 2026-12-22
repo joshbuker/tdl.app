@@ -37,6 +37,8 @@ export async function createList(page: Page, title: string): Promise<void> {
       .getByRole('tab', { name: 'Browse' })
       .click();
   }
+  // The Lists heading's + opens the field.
+  await page.getByRole('button', { name: 'New list' }).click();
   const newList = page.getByRole('textbox', { name: 'New list' });
   await newList.fill(title);
   await newList.press('Enter');

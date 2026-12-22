@@ -1,9 +1,11 @@
 <template>
   <nav :aria-label="$t('layout.navigation')">
-    <div class="row q-gutter-sm q-pa-md">
-      <AddTaskButton />
+    <div class="row no-wrap q-gutter-sm q-pa-sm">
+      <AddTaskButton class="col" />
       <q-btn
+        class="col"
         outline
+        dense
         no-caps
         icon="search"
         :label="$t('nav.search')"

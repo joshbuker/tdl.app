@@ -45,6 +45,8 @@ export interface SidebarSections {
   lists: SidebarEntry[];
   tags: SidebarEntry[];
   bottom: SidebarEntry[];
+  /** The + on the Saved filters and Tags headings (the Lists heading's + adds a list in place). */
+  add: { savedFilters: SidebarEntry; tags: SidebarEntry };
 }
 
 interface ListName {
@@ -200,11 +202,12 @@ function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
   };
 }
 
-/** The sidebar, top to bottom, below + Add task and Search. */
+/** The sidebar, top to bottom, below + Add task and Search: each section under its heading. */
 export function sidebarSections(settings: Settings, lists: Iterable<ListName>): SidebarSections {
   return {
     presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings)),
-    savedFilters: [placeholderEntry('savedFilters', 'nav.newSavedFilter')],
+    // None until plan 4 builds saved filters and tags.
+    savedFilters: [],
     lists: [...lists].sort(byTitle).map(({ id, title }) => {
       const preset = listPresetId(id);
       return {
@@ -216,7 +219,7 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
         icon: iconOf(preset),
       };
     }),
-    tags: [placeholderEntry('tags', 'nav.newTag')],
+    tags: [],
     bottom: [
       {
         key: 'invitations',
@@ -236,6 +239,10 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
         icon: iconOf('settings'),
       },
     ],
+    add: {
+      savedFilters: placeholderEntry('savedFilters', 'nav.newSavedFilter'),
+      tags: placeholderEntry('tags', 'nav.newTag'),
+    },
   };
 }
 
