@@ -208,6 +208,7 @@
   "settings": {
     "appearance": {
       "background": "Background",
+      "backgroundNote": "Shows in the dark theme",
       "backgrounds": {
         "black": "Black",
         "darkRed": "Dark red",
@@ -220,7 +221,8 @@
         "medium": "Medium",
         "slow": "Slow"
       },
-      "sounds": "Sounds",
+      "noticesAndSounds": "Notices and sounds",
+      "sounds": "Sound when checking a task",
       "soundsOff": "Off",
       "soundsOn": "On",
       "soundsSwitch": "Play a sound when a task is checked or unchecked",

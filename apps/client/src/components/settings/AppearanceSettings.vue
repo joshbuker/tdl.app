@@ -1,12 +1,16 @@
 <template>
-  <q-list>
+  <q-list separator>
     <ChoiceSettingRow :mode="mode" field="theme" :label="$t('settings.appearance.theme')" />
     <ChoiceSettingRow :mode="mode" field="textScale" :label="$t('settings.appearance.textScale')" />
     <ChoiceSettingRow
       :mode="mode"
       field="background"
       :label="$t('settings.appearance.background')"
+      :note="$t('settings.appearance.backgroundNote')"
     />
+    <q-item-label header class="text-uppercase">
+      {{ $t('settings.appearance.noticesAndSounds') }}
+    </q-item-label>
     <ChoiceSettingRow
       :mode="mode"
       field="noticeDuration"
@@ -20,7 +24,7 @@
     >
       <template #default="{ value, save }">
         <q-toggle
-          :label="$t('settings.appearance.soundsSwitch')"
+          :aria-label="$t('settings.appearance.soundsSwitch')"
           :model-value="value"
           @update:model-value="save"
         />

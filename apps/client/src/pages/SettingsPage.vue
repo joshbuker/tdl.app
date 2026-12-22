@@ -23,7 +23,7 @@
         </q-list>
       </nav>
 
-      <section v-if="shown !== null" class="col" aria-labelledby="settings-category">
+      <section v-if="shown !== null" class="col category" aria-labelledby="settings-category">
         <q-btn
           v-if="stacked"
           flat
@@ -36,11 +36,14 @@
         />
         <!-- The switch stays at the top of every category; it opens on Account each time. -->
         <div class="q-my-sm">
+          <!-- Filled with `secondary`, on which white text keeps 4.5:1 in both themes. -->
           <q-btn-toggle
             v-model="mode"
             no-caps
             unelevated
-            toggle-color="primary"
+            dense
+            padding="4px 12px"
+            toggle-color="secondary"
             role="group"
             :aria-label="$t('settings.mode.label')"
             :options="modeOptions"
@@ -135,5 +138,10 @@ const deviceName = computed(() => {
 <style scoped>
 .categories {
   width: 240px;
+}
+
+/* Rows stay short enough to read across, as in the settings wireframe. */
+.category {
+  max-width: 720px;
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <q-list>
+  <q-list separator>
     <PlaceholderRow v-for="key in before" :key="key" :placeholder-key="key" />
     <q-item>
       <q-item-section>

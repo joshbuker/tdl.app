@@ -1,5 +1,5 @@
 <template>
-  <q-list>
+  <q-list separator>
     <PlaceholderRow
       v-for="key in CATEGORY_PLACEHOLDERS.language"
       :key="key"

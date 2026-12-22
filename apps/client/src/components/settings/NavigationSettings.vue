@@ -1,7 +1,8 @@
 <template>
-  <q-list>
+  <q-list separator>
     <SettingRow
       :mode="mode"
+      stacked
       field="pagesShown"
       :label="$t('settings.navigation.pagesShown')"
       :format="formatPages"
@@ -20,6 +21,7 @@
 
     <SettingRow
       :mode="mode"
+      stacked
       field="start"
       :label="$t('settings.navigation.start')"
       :format="formatChoice"
@@ -56,6 +58,7 @@
 
     <SettingRow
       :mode="mode"
+      stacked
       field="tabs"
       :label="$t('settings.navigation.tabs')"
       :format="formatTabs"

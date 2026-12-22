@@ -1,13 +1,15 @@
 <template>
-  <SettingRow :mode="mode" :field="field" :label="label" :format="formatChoice">
+  <SettingRow :mode="mode" :field="field" :label="label" :note="note" :format="formatChoice">
     <template #default="{ value, save }">
+      <!-- Compact, with no floating label: the row's label names it. -->
       <q-select
         class="choice"
         dense
+        options-dense
         outlined
         emit-value
         map-options
-        :label="label"
+        :aria-label="label"
         :options="items"
         :model-value="value"
         @update:model-value="save"
@@ -29,7 +31,7 @@ import {
 } from '@/display/settings-display.ts';
 
 // A setting chosen from a few values (see SETTING_CHOICES), as a select.
-const props = defineProps<{ mode: SettingsMode; field: F; label: string }>();
+const props = defineProps<{ mode: SettingsMode; field: F; label: string; note?: string }>();
 
 const { t } = useI18n();
 
@@ -45,6 +47,6 @@ const formatChoice = (value: Settings[F]): string => t(choiceLabelKey(props.fiel
 
 <style scoped>
 .choice {
-  max-width: 320px;
+  min-width: 150px;
 }
 </style>

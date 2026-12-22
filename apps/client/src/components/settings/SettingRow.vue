@@ -2,6 +2,7 @@
   <q-item>
     <q-item-section>
       <q-item-label :id="labelId">{{ label }}</q-item-label>
+      <q-item-label v-if="note" caption>{{ note }}</q-item-label>
       <q-item-label v-if="mode === 'account' && view.overriddenHere" caption>
         <q-icon name="smartphone" /> {{ $t('settings.row.overriddenHere') }}
       </q-item-label>
@@ -17,15 +18,23 @@
           dense
           no-caps
           color="primary"
+          padding="0 4px"
           :label="$t('settings.row.useAccount')"
           :aria-label="$t('settings.row.useAccountFor', { setting: label })"
           @click="useAccount"
         />
       </q-item-label>
-      <div role="group" :aria-labelledby="labelId" class="q-mt-xs">
+      <!-- Controls that need the room (several toggles or selects) sit beneath the label. -->
+      <div v-if="stacked" role="group" :aria-labelledby="labelId" class="q-mt-xs">
         <slot :value="view.value as Settings[F]" :save="save" />
       </div>
       <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
+    </q-item-section>
+    <!-- One compact control sits on the right, as in the settings wireframe. -->
+    <q-item-section v-if="!stacked" side>
+      <div role="group" :aria-labelledby="labelId">
+        <slot :value="view.value as Settings[F]" :save="save" />
+      </div>
     </q-item-section>
   </q-item>
 </template>
@@ -41,7 +50,8 @@ import {
 } from '@/display/settings-display.ts';
 import { followAccount, saveSettings } from '@/forms/setting-changes.ts';
 
-// One setting in Settings: its label, its control (the slot, given the value to show and `save`),
+// One setting in Settings: its label, its control (the slot, given the value to show and `save`) on
+// the right or beneath,
 // and what the mode notes: in Account mode that this device uses its own value; in This device
 // mode "Same as account", or the account's value with "Use account".
 const props = defineProps<{
@@ -50,6 +60,10 @@ const props = defineProps<{
   label: string;
   /** The account's value, as text, shown beneath in This device mode. */
   format: (value: Settings[F]) => string;
+  /** A line beneath the label about the setting. */
+  note?: string | undefined;
+  /** The control beneath the label rather than on the right. */
+  stacked?: boolean;
 }>();
 
 defineSlots<{
