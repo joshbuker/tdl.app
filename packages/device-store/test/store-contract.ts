@@ -179,6 +179,15 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect((await store.load())?.pending).toEqual([kept, ...released]);
     });
 
+    test('writes made back to back, without waiting for replies, take effect in the order they were made', async () => {
+      const store = await initialized();
+      const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((id) => ops.createList(id)) as [Operation, Operation, Operation, Operation, Operation];
+      await store.putPending([a]);
+      await Promise.all([store.putHeld('action-1', [b]), store.releaseHeld(), store.putPending([c])]);
+      await Promise.all([store.putHeld('action-2', [d]), store.putPending([e]), store.dropHeld()]);
+      expect(await store.load()).toMatchObject({ pending: [a, b, c, e], held: null });
+    });
+
     test('dropHeld removes held operations and keeps pending ones', async () => {
       const store = await initialized();
       const [a, b] = [ops.createList('a'), ops.createList('b')];

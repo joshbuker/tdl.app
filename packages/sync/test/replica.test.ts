@@ -190,6 +190,80 @@ describe('Replica', () => {
   });
 
   describe('held changes', () => {
+    /**
+     * A MemoryStore whose writes land at once, in call order, as a database's do, but whose
+     * replies wait while `slow` is set, like a round trip to a busy worker. `started` lists
+     * the writes in the order they were made.
+     */
+    function slowStore(): { store: MemoryStore; started: string[]; slow(): void; answer(): void } {
+      const store = new MemoryStore();
+      const started: string[] = [];
+      let waiting: Promise<void> | null = null;
+      let open = (): void => undefined;
+      for (const name of ['putPending', 'putHeld', 'releaseHeld', 'dropHeld'] as const) {
+        const write = (store[name] as (...args: unknown[]) => Promise<void>).bind(store);
+        (store as unknown as Record<string, (...args: unknown[]) => Promise<void>>)[name] = async (...args) => {
+          started.push(name);
+          await write(...args);
+          if (waiting !== null) await waiting;
+        };
+      }
+      return {
+        store,
+        started,
+        slow() {
+          waiting = new Promise((resolve) => {
+            open = resolve;
+          });
+        },
+        answer() {
+          waiting = null;
+          open();
+        },
+      };
+    }
+
+    test('an edit that applies the held group starts its write at once, as when the page goes away', async () => {
+      const slow = slowStore();
+      const { replica, net } = await device(world(), { store: slow.store });
+      net.use(offline());
+      const id = unwrap(await replica.createTask('inbox', 'Buy brush', '', { action: replica.newAction() }));
+
+      slow.slow();
+      slow.started.length = 0;
+      const typing = replica.setTaskField(id, 'notes', 'Wide one');
+      await Promise.resolve();
+      // Both writes are made before either replies: a reload now still finds the notes stored.
+      expect(slow.started).toEqual(['releaseHeld', 'putPending']);
+      const reloaded = await Replica.open({ store: slow.store, transport: offline(), userId: alice, deviceId: 'phone' });
+      expect(reloaded.state().tasks.get(id)?.notes).toBe('Wide one');
+
+      slow.answer();
+      await typing;
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.pending().map((op) => op.content?.field ?? op.meta?.kind)).toEqual(['createTask', 'title', 'notes']);
+    });
+
+    test('an edit made while a held one is still being stored starts its write at once, after it', async () => {
+      const slow = slowStore();
+      const { replica, net } = await device(world(), { store: slow.store });
+      net.use(offline());
+
+      slow.slow();
+      slow.started.length = 0;
+      const creating = replica.createTask('inbox', 'Buy brush', '', { action: replica.newAction() });
+      const typing = replica.setTaskField('paint', 'notes', 'Two tins');
+      const undoing = replica.undoHeld();
+      await Promise.resolve();
+      expect(slow.started).toEqual(['putHeld', 'releaseHeld', 'putPending', 'dropHeld']);
+
+      slow.answer();
+      await Promise.all([creating, typing, undoing]);
+      // The typing applied the task first, so Undo finds nothing held.
+      expect(replica.pending().map((op) => op.content?.field ?? op.meta?.kind)).toEqual(['createTask', 'title', 'notes']);
+      expect((await slow.store.load())?.pending).toEqual(replica.pending());
+    });
+
     test("an edit with an action shows at once but isn't pushed", async () => {
       const server = world();
       const { replica } = await device(server);

@@ -38,7 +38,11 @@ export interface StoredReplica {
   held: HeldGroup | null;
 }
 
-/** Durable storage for one device's replica. Platforms implement it over their own storage. */
+/**
+ * Durable storage for one device's replica. Platforms implement it over their own storage.
+ * Writes take effect in the order they are called, even when one is called before an earlier
+ * one has finished: the replica makes an edit's writes at once, without waiting for replies.
+ */
 export interface ReplicaStore {
   /** The stored replica, or null if there is none (never initialized, or wiped). */
   load(): Promise<StoredReplica | null>;

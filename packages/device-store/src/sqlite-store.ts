@@ -45,6 +45,16 @@ export class SqliteReplicaStore implements ReplicaStore {
     if (first !== undefined) await this.db.batch([first, ...rest]);
   }
 
+  /**
+   * Runs one write's queries in one transaction. Every write takes this same path to the
+   * database, without awaiting anything first once the store is known to be initialized, so
+   * writes made back to back reach it in the order they were made (see `ReplicaStore`).
+   */
+  private write(queries: Query[]): Promise<void> {
+    if (this.initialized) return this.batch(queries);
+    return this.requireInitialized().then(() => this.batch(queries));
+  }
+
   private async requireInitialized(): Promise<void> {
     if (this.initialized) return;
     const row = await this.db.select({ userId: replica.userId }).from(replica).get();
@@ -92,9 +102,8 @@ export class SqliteReplicaStore implements ReplicaStore {
     this.initialized = true;
   }
 
-  async appendConfirmed(ops: FeedOp[], cursor: number): Promise<void> {
-    await this.requireInitialized();
-    await this.batch([
+  appendConfirmed(ops: FeedOp[], cursor: number): Promise<void> {
+    return this.write([
       ...ops.map((op) => this.db.insert(confirmedOps).values({ id: op.id, op: JSON.stringify(op) }).onConflictDoNothing()),
       this.setCursor(cursor),
     ]);
@@ -111,64 +120,59 @@ export class SqliteReplicaStore implements ReplicaStore {
     ]);
   }
 
-  async putUnknown(entries: JsonValue[], cursor: number): Promise<void> {
-    await this.requireInitialized();
-    await this.batch([
+  putUnknown(entries: JsonValue[], cursor: number): Promise<void> {
+    return this.write([
       ...entries.map((raw) => this.db.insert(unknownEntries).values({ feedId: entryId(raw), raw: JSON.stringify(raw) }).onConflictDoNothing()),
       this.setCursor(cursor),
     ]);
   }
 
-  async removeUnknown(ids: number[]): Promise<void> {
-    await this.requireInitialized();
-    if (ids.length > 0) await this.db.delete(unknownEntries).where(inArray(unknownEntries.feedId, ids));
+  removeUnknown(ids: number[]): Promise<void> {
+    return this.write(ids.length === 0 ? [] : [this.db.delete(unknownEntries).where(inArray(unknownEntries.feedId, ids))]);
   }
 
-  async putPending(ops: Operation[]): Promise<void> {
-    await this.requireInitialized();
-    await this.batch(ops.map((op) => this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op) })));
+  putPending(ops: Operation[]): Promise<void> {
+    return this.write(ops.map((op) => this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op) })));
   }
 
-  async removePending(id: string): Promise<void> {
-    await this.requireInitialized();
-    await this.db.delete(pendingOps).where(eq(pendingOps.id, id));
+  removePending(id: string): Promise<void> {
+    return this.write([this.db.delete(pendingOps).where(eq(pendingOps.id, id))]);
   }
 
-  async putHeld(action: ActionId, ops: Operation[]): Promise<void> {
-    await this.requireInitialized();
-    await this.batch(ops.map((op) => this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op), heldAction: action })));
+  putHeld(action: ActionId, ops: Operation[]): Promise<void> {
+    return this.write(ops.map((op) => this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op), heldAction: action })));
   }
 
-  async releaseHeld(): Promise<void> {
-    await this.requireInitialized();
+  releaseHeld(): Promise<void> {
     // Pending operations made while the group was held come after it in `position`, so the
     // released ones move past every row, keeping their own order. They shift by just enough for
     // the first to land after the last row, so positions grow with the rows written, not double.
-    await this.db
-      .update(pendingOps)
-      .set({
-        position: sql`${pendingOps.position} + (SELECT max(${pendingOps.position}) FROM ${pendingOps}) - (SELECT min(${pendingOps.position}) FROM ${pendingOps} WHERE ${isNotNull(pendingOps.heldAction)}) + 1`,
-        heldAction: null,
-      })
-      .where(isNotNull(pendingOps.heldAction));
+    return this.write([
+      this.db
+        .update(pendingOps)
+        .set({
+          position: sql`${pendingOps.position} + (SELECT max(${pendingOps.position}) FROM ${pendingOps}) - (SELECT min(${pendingOps.position}) FROM ${pendingOps} WHERE ${isNotNull(pendingOps.heldAction)}) + 1`,
+          heldAction: null,
+        })
+        .where(isNotNull(pendingOps.heldAction)),
+    ]);
   }
 
-  async dropHeld(): Promise<void> {
-    await this.requireInitialized();
-    await this.db.delete(pendingOps).where(isNotNull(pendingOps.heldAction));
+  dropHeld(): Promise<void> {
+    return this.write([this.db.delete(pendingOps).where(isNotNull(pendingOps.heldAction))]);
   }
 
-  async putRejected(rejected: RejectedOp): Promise<void> {
-    await this.requireInitialized();
-    await this.db
-      .insert(rejectedOps)
-      .values({ opId: rejected.op.id, rejected: JSON.stringify(rejected) })
-      .onConflictDoUpdate({ target: rejectedOps.opId, set: { rejected: JSON.stringify(rejected) } });
+  putRejected(rejected: RejectedOp): Promise<void> {
+    return this.write([
+      this.db
+        .insert(rejectedOps)
+        .values({ opId: rejected.op.id, rejected: JSON.stringify(rejected) })
+        .onConflictDoUpdate({ target: rejectedOps.opId, set: { rejected: JSON.stringify(rejected) } }),
+    ]);
   }
 
-  async removeRejected(id: string): Promise<void> {
-    await this.requireInitialized();
-    await this.db.delete(rejectedOps).where(eq(rejectedOps.opId, id));
+  removeRejected(id: string): Promise<void> {
+    return this.write([this.db.delete(rejectedOps).where(eq(rejectedOps.opId, id))]);
   }
 
   /** Deletes the replica and the key-value store. */

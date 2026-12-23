@@ -305,19 +305,20 @@ export class Replica {
   /** Moves the held group, if any, to the outbox, which syncs as usual. */
   applyHeld(): Promise<void> {
     this.holding = null;
+    const released = this.started(this.store.releaseHeld());
     return this.enqueue(async () => {
-      if (await this.release()) this.notify();
+      if (await this.release(released)) this.notify();
     });
   }
 
   /** Drops the held group, if any: it was never sent, so nothing else needs undoing. */
   undoHeld(): Promise<void> {
     this.holding = null;
+    const wipes = this.wipes;
+    const dropped = this.started(this.store.dropHeld());
     return this.enqueue(async () => {
-      if (this.held === null) return;
-      const wipes = this.wipes;
-      await this.store.dropHeld();
-      if (this.wipes !== wipes) return;
+      await dropped;
+      if (this.wipes !== wipes || this.held === null) return;
       this.held = null;
       this.recompute();
     });
@@ -641,11 +642,16 @@ export class Replica {
     const wipes = this.wipes;
     this.storing.push(...ops);
     this.checked = null;
+    // The writes are made now, back to back, even behind queued steps: the store applies writes
+    // in the order they're made, so the group is released before this edit lands after it, and
+    // nothing waits on a reply first. Only showing them waits for the steps ahead.
+    const released = releaseFirst ? this.started(this.store.releaseHeld()) : null;
+    const written = this.started(action === null ? this.store.putPending(ops) : this.store.putHeld(action, ops));
     const run = async (): Promise<void> => {
       try {
         try {
-          if (releaseFirst) await this.release();
-          await (action === null ? this.store.putPending(ops) : this.store.putHeld(action, ops));
+          if (released !== null) await this.release(released);
+          await written;
         } catch (error) {
           for (const op of ops) this.failedWrites.set(op, error);
           // Nothing of this action is held after all, unless earlier edits of it were stored.
@@ -690,15 +696,24 @@ export class Replica {
   }
 
   /**
-   * Moves the held group to the outbox, stored first. Returns whether there was one. The state
-   * shows the same operations either way, so it isn't recomputed here.
+   * A store write made now and awaited later, in a queued step: until then a failure isn't
+   * reported as unhandled. Awaiting the returned promise still throws it.
    */
-  private async release(): Promise<boolean> {
-    const group = this.held;
-    if (group === null) return false;
+  private started(write: Promise<void>): Promise<void> {
+    write.catch(() => undefined);
+    return write;
+  }
+
+  /**
+   * Moves the held group to the outbox once `released`, the store's `releaseHeld` already made,
+   * has landed. Returns whether there was one. The state shows the same operations either way,
+   * so it isn't recomputed here.
+   */
+  private async release(released: Promise<void>): Promise<boolean> {
     const wipes = this.wipes;
-    await this.store.releaseHeld();
-    if (this.wipes !== wipes) return false;
+    await released;
+    const group = this.held;
+    if (group === null || this.wipes !== wipes) return false;
     this.held = null;
     await this.addToOutbox(group.ops);
     this.pushIfLive();
