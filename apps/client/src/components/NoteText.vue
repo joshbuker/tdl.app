@@ -48,6 +48,9 @@ function toVNodes(nodes: MdNode[]): (VNode | string)[] {
     if (node.tag === 'hr' || node.tag === 'br') return h(node.tag);
     if (node.tag === 'a')
       return h('a', { href: node.href, ...LINK_ATTRIBUTES }, toVNodes(node.children));
+    if (node.tag === 'ol' && node.start !== undefined) {
+      return h('ol', { start: node.start }, toVNodes(node.children));
+    }
     return h(node.tag, toVNodes(node.children));
   });
 }

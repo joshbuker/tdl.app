@@ -16,7 +16,8 @@ function html(nodes: MdNode[]): string {
         return node.text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
       }
       const href = node.href === undefined ? '' : ` href="${node.href}"`;
-      return `<${node.tag}${href}>${html(node.children)}</${node.tag}>`;
+      const start = node.start === undefined ? '' : ` start="${String(node.start)}"`;
+      return `<${node.tag}${href}${start}>${html(node.children)}</${node.tag}>`;
     })
     .join('');
 }
@@ -119,13 +120,15 @@ describe('renderMarkdown formatting', () => {
     );
     expect(render('- a\n- b')).toBe('<ul><li>a</li><li>b</li></ul>');
     expect(render('1. a\n2. b')).toBe('<ol><li>a</li><li>b</li></ol>');
+    expect(render('3. a\n4. b')).toBe('<ol start="3"><li>a</li><li>b</li></ol>');
     expect(render('- a\n\n- b')).toBe('<ul><li><p>a</p></li><li><p>b</p></li></ul>');
     expect(render('> quoted')).toBe('<blockquote><p>quoted</p></blockquote>');
     expect(render('a\n\n---\n\nb')).toBe('<p>a</p><hr></hr><p>b</p>');
     expect(render('```\nx < y\n```')).toBe('<pre><code>x &lt; y\n</code></pre>');
     expect(render('    indented')).toBe('<pre><code>indented\n</code></pre>');
     expect(render('one  \ntwo')).toBe('<p>one<br></br>two</p>');
-    expect(render('one\ntwo')).toBe('<p>one\ntwo</p>');
+    // breaks: true, so a typed line break shows as one.
+    expect(render('one\ntwo')).toBe('<p>one<br></br>two</p>');
   });
 
   test('a link keeps its text', () => {
@@ -197,11 +200,18 @@ describe('renderMarkdown safety', () => {
     expect(links(renderMarkdown('<https://ok.example>').nodes)).toEqual(['https://ok.example/']);
     expect(links(renderMarkdown('<a@b.co>').nodes)).toEqual(['mailto:a@b.co']);
     expect(links(renderMarkdown('mail a@b.co').nodes)).toEqual(['mailto:a@b.co']);
-    // linkify-it 6 leaves addresses without a scheme alone (fuzzyLink is off by default).
-    expectNoLink('www.example.com', 'www.example.com');
+    expect(render('see www.example.com now')).toBe(
+      '<p>see <a href="http://www.example.com/">www.example.com</a> now</p>',
+    );
+    expect(links(renderMarkdown('WWW.Example.com/a?b=1').nodes)).toEqual([
+      'http://www.example.com/a?b=1',
+    ]);
+    // Only "www." hosts: other words with a dot are left alone.
+    expectNoLink('see notes.md and example.com', 'notes.md and example.com');
+    expectNoLink('www.', 'www.');
     expectNoLink('javascript://www.example.com%0Aalert(1)', 'javascript:');
-    const script = renderMarkdown('https://www.example.com/<script>');
-    expect(links(script.nodes)).toEqual(['https://www.example.com/']);
+    const script = renderMarkdown('www.example.com/<script>');
+    expect(links(script.nodes)).toEqual(['http://www.example.com/']);
     expect(textOf(script.nodes)).toContain('<script>');
   });
 
@@ -321,7 +331,7 @@ describe('renderMarkdown limits', () => {
       list.flatMap((node) => (node.kind === 'text' ? [] : [node.tag, ...tags(node.children)]));
     for (const tag of tags(nodes)) expect(inlineTags).toContain(tag);
     expect(html(nodes)).toBe(
-      'Head<br></br>Some <em>em</em><br></br>one<br></br>two<br></br>quote<br></br><code>code\n</code><br></br><a href="https://x.example/">a</a>',
+      'Head<br></br>Some <em>em</em><br></br>one<br></br>two<br></br>quote<br></br><code>code</code><br></br><a href="https://x.example/">a</a>',
     );
   });
 
@@ -348,6 +358,7 @@ describe('renderMarkdown on hostile input', () => {
       '[r]: https://example.com/' + 'a'.repeat(1000) + '\n\n' + fill('[r] '),
     'unclosed multi-line definition title': '[a]: /u "\n' + fill('line\n'),
     '10,000 nested quotes': '>'.repeat(10_000) + ' deep',
+    '10,000 nested lists': '- '.repeat(10_000) + 'deep',
   };
   for (const [name, source] of Object.entries(cases)) {
     test(name, { timeout: 10_000 }, () => {
@@ -357,6 +368,18 @@ describe('renderMarkdown on hostile input', () => {
       expect(depth(nodes)).toBeLessThanOrEqual(MAX_RENDER_DEPTH);
     });
   }
+
+  test('text nested past markdown-it’s limit still shows, as plain text', () => {
+    for (const source of ['>'.repeat(10_000) + ' deep', '- '.repeat(10_000) + 'deep']) {
+      const { nodes } = renderMarkdown(source);
+      expect(nodes).toEqual([
+        { kind: 'element', tag: 'p', children: [{ kind: 'text', text: source }] },
+      ]);
+      expect(renderMarkdown(source, { inline: true }).nodes).toEqual([
+        { kind: 'text', text: source },
+      ]);
+    }
+  });
 });
 
 describe('renderer files', () => {

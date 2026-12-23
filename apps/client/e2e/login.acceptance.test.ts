@@ -2,7 +2,7 @@ import {
   defaultListUrl,
   expect,
   logIn,
-  notesView,
+  notesText,
   openNewTask,
   PASSWORD,
   test,
@@ -92,13 +92,13 @@ test.describe('Login', () => {
     await expect(status).toContainText('Synced');
     await expect(status).not.toContainText('waiting');
     await expect(page).toHaveURL(taskUrl);
-    await expect(notesView(page)).toHaveText(/Use oil paint/);
+    await expect(notesText(page)).toHaveText('Use oil paint');
 
     const other = await browser.newContext();
     const otherPage = await other.newPage();
     await logIn(otherPage, 'expires-in-place');
     await otherPage.goto(taskUrl);
-    await expect(notesView(otherPage)).toHaveText(/Use oil paint/);
+    await expect(notesText(otherPage)).toHaveText('Use oil paint');
     await other.close();
   });
 });

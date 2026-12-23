@@ -1,5 +1,5 @@
 import type { Id } from '@tdl/domain';
-import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, watch, type ComputedRef, type Ref } from 'vue';
 
 /** A click inside formatted notes edits them, unless it was on a link or button, or selected text. */
 export function clickEditsNotes(event: MouseEvent): boolean {
@@ -42,12 +42,54 @@ export function useNotesEditing(
 
   /** Typing into empty notes keeps the text box, as clicking into it starts editing. */
   function notesFocused(): void {
+    focused = true;
     editing.value = true;
+  }
+
+  // Leaving the box shows the notes formatted, which makes them shorter and moves what's below.
+  // A click leaves the box on mousedown, so the switch waits until the click has landed;
+  // otherwise its target moves away before mouseup, and the click is lost.
+  let focused = false;
+  let pointerDown = false;
+  const pointerPressed = (): void => {
+    pointerDown = true;
+  };
+  const pointerReleased = (): void => {
+    pointerDown = false;
+  };
+  window.addEventListener('pointerdown', pointerPressed, true);
+  window.addEventListener('pointerup', pointerReleased, true);
+  window.addEventListener('pointercancel', pointerReleased, true);
+  onScopeDispose(() => {
+    window.removeEventListener('pointerdown', pointerPressed, true);
+    window.removeEventListener('pointerup', pointerReleased, true);
+    window.removeEventListener('pointercancel', pointerReleased, true);
+  });
+
+  /** Shows the notes formatted, unless the box has taken focus again meanwhile. */
+  function collapse(): void {
+    if (!focused) editing.value = false;
+  }
+
+  /** After the click under way, if any: mouseup and click come in the same task as pointerup. */
+  function collapseAfterClick(): void {
+    if (!pointerDown) {
+      setTimeout(collapse, 0);
+      return;
+    }
+    const released = (): void => {
+      window.removeEventListener('pointerup', released, true);
+      window.removeEventListener('pointercancel', released, true);
+      setTimeout(collapse, 0);
+    };
+    window.addEventListener('pointerup', released, true);
+    window.addEventListener('pointercancel', released, true);
   }
 
   /** Leaving the box shows the notes formatted; switching to another window doesn't. */
   function notesBlurred(): void {
-    if (document.hasFocus()) editing.value = false;
+    focused = false;
+    if (document.hasFocus()) collapseAfterClick();
   }
 
   return { notesEditor, showEditor, editNotes, editNotesFromClick, notesFocused, notesBlurred };

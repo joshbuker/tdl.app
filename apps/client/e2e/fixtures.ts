@@ -70,6 +70,11 @@ export function notesView(page: Page): Locator {
   return taskDialog(page).getByRole('group', { name: 'Notes' });
 }
 
+/** The open task's formatted notes themselves, without the box's label and buttons. */
+export function notesText(page: Page): Locator {
+  return notesView(page).locator('.note-text');
+}
+
 /** The ID of the task open in task detail, from the address (`?task=<id>`). */
 export function openTaskId(page: Page): string {
   return new URL(page.url()).searchParams.get('task') ?? '';

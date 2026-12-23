@@ -1,8 +1,10 @@
+import type { Locator } from '@playwright/test';
 import {
   addLink,
   addTask,
   closeTask,
   expect,
+  notesText,
   notesView,
   openNewTask,
   openTask,
@@ -72,7 +74,9 @@ test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({ 
   await editReason('Need the right color first\nThe grey from last time');
   const reason = prerequisites.getByText('Need the right color first');
   await expect(reason).toBeVisible();
-  await expect(reason).toHaveText('Need the right color first\nThe grey from last time');
+  // The typed line break shows as one (breaks: true).
+  await expect(reason).toHaveText('Need the right color firstThe grey from last time');
+  await expect(reason.locator('br')).toHaveCount(1);
   await expect(undoNotice(page)).toContainText('Changed the link’s reason');
   await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
   await expect(reason).toHaveCount(0);
@@ -125,12 +129,12 @@ test('edits made just before leaving the task are saved', async ({ page, signUp 
   await notes.pressSequentially('Notes of A');
   await dialog.getByRole('button', { name: 'Back to B' }).click();
   await expect(title).toHaveValue('B');
-  await expect(notesView(page)).toHaveText(/Notes of B/);
+  await expect(notesText(page)).toHaveText('Notes of B');
 
   // Closing the dialog.
   await dialog.getByRole('button', { name: 'Close' }).click();
   await openTask(page, 'A');
-  await expect(notesView(page)).toHaveText(/Notes of A/);
+  await expect(notesText(page)).toHaveText('Notes of A');
 
   // A title edited and closed without leaving the field.
   await title.fill('A renamed');
@@ -166,7 +170,7 @@ test('a title and notes typed just before a reload are kept', async ({ page, sig
   await page.reload();
 
   await expect(title).toHaveValue('Paint the fence');
-  await expect(notesView(page)).toHaveText(/Use oil paint/);
+  await expect(notesText(page)).toHaveText('Use oil paint');
 });
 
 // Review Focus 4.
@@ -349,7 +353,7 @@ test('clicking formatted notes edits their text, and typing still saves', async 
   await notes.press('End');
   await notes.pressSequentially(', two coats');
   await page.reload();
-  await expect(notesView(page)).toHaveText(/Use oil paint, two coats/);
+  await expect(notesText(page)).toHaveText('Use oil paint, two coats');
 
   // From the keyboard, through Edit notes.
   await notesView(page).getByRole('button', { name: 'Edit notes' }).focus();
@@ -389,4 +393,43 @@ test("a link's reason shows formatted, inline", async ({ page, signUp }) => {
   await expect(reason).toHaveText('Need the right color first');
   await expect(reason.locator('em')).toHaveText('right');
   await expect(reason.locator('p')).toHaveCount(0);
+});
+
+// Leaving the notes box shows them formatted, which is shorter: the click that left it still lands.
+// Pressed and held like a person's click, so the page has time to change between down and up.
+test('a click below the notes, while editing them, still lands', async ({ page, signUp }) => {
+  await signUp(page, 'pages-notes-click');
+  await addTask(page, 'Buy paint');
+  await openNewTask(page, 'Paint fence');
+  await addLink(page, 'Buy paint');
+  const dialog = taskDialog(page);
+  const notes = dialog.getByRole('textbox', { name: 'Notes' });
+  const slowClick = async (target: Locator): Promise<void> => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error('not visible');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+  };
+  // Reference definitions show nothing formatted, so the formatted notes are much shorter.
+  const longNotes = `Two coats\n\n${Array.from({ length: 8 }, (_, n) => `[r${String(n)}]: https://example.com/${String(n)}`).join('\n')}`;
+
+  await notes.fill(longNotes);
+  await slowClick(dialog.getByRole('button', { name: 'Add prerequisite' }));
+  const adding = page.getByRole('dialog', { name: 'Add prerequisite' });
+  await expect(adding).toBeVisible();
+  await adding.getByRole('button', { name: 'Cancel' }).click();
+  await expect(adding).toBeHidden();
+  await expect(notes).toHaveCount(0);
+
+  await notesView(page).getByRole('button', { name: 'Edit notes' }).click();
+  await expect(notes).toBeFocused();
+  await slowClick(
+    dialog
+      .getByRole('region', { name: 'Prerequisites' })
+      .getByRole('button', { name: 'More for Buy paint' }),
+  );
+  await expect(page.getByRole('menuitem', { name: 'Edit reason' })).toBeVisible();
+  await expect(notes).toHaveCount(0);
 });

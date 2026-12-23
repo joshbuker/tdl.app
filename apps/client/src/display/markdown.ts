@@ -7,7 +7,7 @@ import type { Token } from 'markdown-it';
 
 export type MdNode =
   | { kind: 'text'; text: string }
-  | { kind: 'element'; tag: MdTag; href?: string; children: MdNode[] };
+  | { kind: 'element'; tag: MdTag; href?: string; start?: number; children: MdNode[] };
 export type MdTag =
   | 'p'
   | 'h1'
@@ -51,9 +51,25 @@ const parser = new MarkdownIt({
   html: false,
   typographer: false,
   linkify: true,
+  // A line break typed in the text shows as one (the author's call: what most people expect).
+  breaks: true,
 });
 // CommonMark plus bare web addresses: no tables or strikethrough.
 parser.disable(['table', 'strikethrough']);
+// "www." addresses link too, as http:. linkify-it's fuzzyLink stays off, since it would also link
+// words like "notes.md"; this rule only matches a host that starts with "www.".
+parser.linkify.add('www.', {
+  validate: (text, pos, self) => {
+    const validator = self.re.get_http_validator();
+    const candidate = `//www.${text.slice(pos)}`;
+    validator.lastIndex = 0;
+    const length = (validator.exec(candidate)?.[0].length ?? 0) - '//www.'.length;
+    return length > 0 ? length : 0;
+  },
+  normalize: (match) => {
+    match.url = `http://${match.url}`;
+  },
+});
 // markdown-it's own check is a deny-list; links that fail ours stay as their source text.
 parser.validateLink = (url) => safeHref(url) !== null;
 
@@ -115,7 +131,7 @@ class TreeBuilder {
     this.close();
   }
 
-  openElement(tag: MdTag | null, href?: string): void {
+  openElement(tag: MdTag | null, attributes: { href?: string; start?: number } = {}): void {
     if (this.overflow > 0) {
       this.overflow++;
       return;
@@ -128,10 +144,7 @@ class TreeBuilder {
       this.overflow++;
       return;
     }
-    const element: Element =
-      href === undefined
-        ? { kind: 'element', tag, children: [] }
-        : { kind: 'element', tag, href, children: [] };
+    const element: Element = { kind: 'element', tag, ...attributes, children: [] };
     this.children.push(element);
     this.open.push(element);
     this.depth++;
@@ -179,9 +192,7 @@ function addInline(builder: TreeBuilder, tokens: Token[]): void {
       case 'html_inline':
         builder.text(token.content);
         break;
-      case 'softbreak':
-        builder.text('\n');
-        break;
+      case 'softbreak': // breaks: true
       case 'hardbreak':
         builder.empty('br');
         break;
@@ -195,7 +206,7 @@ function addInline(builder: TreeBuilder, tokens: Token[]): void {
         // Checked again here, and the parsed form is what's shown.
         const href = safeHref(String(token.attrGet('href') ?? ''));
         if (href === null) builder.openElement(null);
-        else builder.openElement('a', href);
+        else builder.openElement('a', { href });
         break;
       }
       default:
@@ -222,6 +233,11 @@ function addBlocks(builder: TreeBuilder, tokens: Token[]): void {
       case 'hr':
         builder.empty('hr');
         break;
+      case 'ordered_list_open': {
+        const start = Number(token.attrGet('start') ?? 1);
+        builder.openElement('ol', Number.isSafeInteger(start) && start !== 1 ? { start } : {});
+        break;
+      }
       case 'html_block':
         builder.openElement('p');
         builder.text(token.content);
@@ -251,7 +267,7 @@ function addFlattened(builder: TreeBuilder, tokens: Token[]): void {
       case 'fence':
       case 'code_block':
         separate();
-        builder.leaf('code', token.content);
+        builder.leaf('code', token.content.replace(/\n$/, ''));
         break;
       case 'html_block':
         separate();
@@ -261,6 +277,14 @@ function addFlattened(builder: TreeBuilder, tokens: Token[]): void {
       // Block containers and rules add nothing; their inline content still shows.
     }
   }
+}
+
+/** Whether any token is nested as deep as markdown-it goes, so something past it was dropped. */
+function reachesNestingLimit(tokens: Token[]): boolean {
+  const limit = (parser.options.maxNesting ?? 100) - 1;
+  return tokens.some(
+    (token) => token.level >= limit || (token.children ?? []).some((child) => child.level >= limit),
+  );
 }
 
 /** The first `maxChars` code units, without splitting a character made of two. */
@@ -278,6 +302,14 @@ export function renderMarkdown(
   const truncated = options.maxChars !== undefined && source.length > options.maxChars;
   const text = options.maxChars === undefined ? source : cut(source, options.maxChars);
   const tokens = parser.parse(text, {});
+  // markdown-it drops whatever is nested past its limit, so then the whole text shows plain.
+  if (reachesNestingLimit(tokens)) {
+    const plain: MdNode = { kind: 'text', text };
+    return {
+      nodes: options.inline === true ? [plain] : [{ kind: 'element', tag: 'p', children: [plain] }],
+      truncated,
+    };
+  }
   const builder = new TreeBuilder();
   if (options.inline === true) addFlattened(builder, tokens);
   else addBlocks(builder, tokens);
