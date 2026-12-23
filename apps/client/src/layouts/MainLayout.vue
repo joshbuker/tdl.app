@@ -64,10 +64,12 @@ import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
+import { useNotices } from '@/composables/useNotices.ts';
 import { useShortcuts } from '@/composables/useShortcuts.ts';
 import { useCloseWarning, useHeld } from '@/composables/useUndo.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
 import { barColour, contentSurface } from '@/shell/appearance.ts';
+import { errorNoticeOf } from '@/shell/notices.ts';
 
 // The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
 // shows depends on the width alone, and the open preset and page live in the URL, so resizing
@@ -92,11 +94,15 @@ const noticeBottom = computed(() =>
 
 // Undo: the shortcut, and a warning before closing while a change is held.
 const held = useHeld();
+const notices = useNotices();
 useCloseWarning(held);
 useShortcuts({
   undo: () => {
     if (ready.value === null || held.value === null) return false;
-    void ready.value.undo.undo();
+    ready.value.undo.undo().catch((error: unknown) => {
+      console.error(error);
+      notices.error(errorNoticeOf(error));
+    });
     return true;
   },
 });

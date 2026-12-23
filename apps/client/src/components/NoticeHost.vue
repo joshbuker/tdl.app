@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n';
 import { useApp } from '@/composables/useApp.ts';
 import { useErrorNotices } from '@/composables/useNotices.ts';
 import { useHeld } from '@/composables/useUndo.ts';
-import { noticeOf } from '@/shell/notices.ts';
+import { errorNoticeOf, noticeOf } from '@/shell/notices.ts';
 
 // The notices: one Undo notice while the Undo controller holds an action, and error notices,
 // which stay until dismissed. The controller owns the Undo notice's timing, so this one has no
@@ -54,7 +54,11 @@ watch(
           color: 'white',
           handler: () => {
             undoNotice = null;
-            if (state.value.kind === 'ready') void state.value.undo.undo();
+            if (state.value.kind !== 'ready') return;
+            state.value.undo.undo().catch((error: unknown) => {
+              console.error(error);
+              errors.show(errorNoticeOf(error));
+            });
           },
         },
       ],

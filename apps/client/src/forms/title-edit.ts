@@ -1,0 +1,73 @@
+import type { Validated } from '@tdl/domain';
+import { errorKey } from './account-forms.ts';
+
+/**
+ * A task's or list's title being edited (TitleField). A rename is one change (Undo spec): what the
+ * user types stays here until it's committed (Enter, leaving the field, or the page going away),
+ * and is then saved once, held with an Undo notice. Unsaved typing isn't overwritten by changes
+ * made elsewhere; without any, the field follows the title, e.g. back again after an Undo.
+ */
+export class TitleEdit {
+  /** What the field shows. */
+  typed: string;
+  /** The translation key of the last save's error, or null. */
+  error: string | null = null;
+  /** The title as stored, as far as this edit knows. */
+  private title: string;
+  /** The user has typed since the field last matched the stored title. */
+  private dirty = false;
+  /** The title being saved, so Enter then leaving the field saves it once. */
+  private saving: string | null = null;
+
+  constructor(title: string) {
+    this.title = title;
+    this.typed = title;
+  }
+
+  type(value: string): void {
+    this.typed = value;
+    this.dirty = true;
+  }
+
+  /** The stored title changed (here or elsewhere): shown unless there's unsaved typing. */
+  follow(title: string): void {
+    this.title = title;
+    if (this.dirty) return;
+    this.typed = title;
+    this.error = null;
+  }
+
+  /** Saves the typed title, if it's unsaved and differs from the stored one. */
+  async commit(
+    save: (title: string) => Promise<Validated<unknown>>,
+    readonly = false,
+  ): Promise<void> {
+    const value = this.typed;
+    if (readonly || !this.dirty || value === this.saving) return;
+    if (value === this.title) {
+      this.dirty = false;
+      this.error = null;
+      return;
+    }
+    this.saving = value;
+    try {
+      const result = await save(value);
+      this.error = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
+      if (!result.ok) return;
+      this.title = value;
+      // Typing on while it saved stays unsaved.
+      if (this.typed === value) this.dirty = false;
+    } finally {
+      this.saving = null;
+    }
+  }
+
+  /** Leaving the field commits it; with nothing unsaved, it shows the stored title. */
+  async blur(
+    save: (title: string) => Promise<Validated<unknown>>,
+    readonly = false,
+  ): Promise<void> {
+    await this.commit(save, readonly);
+    if (!this.dirty) this.typed = this.title;
+  }
+}

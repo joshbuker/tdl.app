@@ -190,7 +190,7 @@ watch(
 
 /**
  * Saves notes not saved yet, before the page shows another task or goes away, or the tab is
- * hidden, closed or reloaded.
+ * hidden, closed or reloaded. TitleField does the same for a typed title.
  */
 async function savePending(): Promise<void> {
   await pendingNotes.flush();

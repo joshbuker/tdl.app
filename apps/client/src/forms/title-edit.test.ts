@@ -1,0 +1,151 @@
+import type { Validated } from '@tdl/domain';
+import { describe, expect, test } from 'vitest';
+import { TitleEdit } from './title-edit.ts';
+
+const ok: Validated<void> = { ok: true, value: undefined };
+
+/** A save that records each title and resolves when told to. */
+function recorder(): {
+  saves: string[];
+  save: (title: string) => Promise<Validated<void>>;
+  finish: () => void;
+} {
+  const saves: string[] = [];
+  let resolvers: (() => void)[] = [];
+  return {
+    saves,
+    save: (title) => {
+      saves.push(title);
+      return new Promise((resolve) => {
+        resolvers.push(() => {
+          resolve(ok);
+        });
+      });
+    },
+    finish: () => {
+      for (const resolve of resolvers) resolve();
+      resolvers = [];
+    },
+  };
+}
+
+describe('TitleEdit', () => {
+  test('Enter then leaving the field saves once', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save, finish } = recorder();
+    edit.type('Stain fence');
+    const enter = edit.commit(save);
+    const blur = edit.blur(save);
+    finish();
+    await Promise.all([enter, blur]);
+    expect(saves).toEqual(['Stain fence']);
+    expect(edit.typed).toBe('Stain fence');
+  });
+
+  test('nothing typed saves nothing', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save } = recorder();
+    await edit.commit(save);
+    await edit.blur(save);
+    expect(saves).toEqual([]);
+  });
+
+  test('a change made elsewhere while typing keeps the typing, which is then saved', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save, finish } = recorder();
+    edit.type('Stain fence');
+    edit.follow('Paint the fence');
+    expect(edit.typed).toBe('Stain fence');
+    const done = edit.commit(save);
+    finish();
+    await done;
+    expect(saves).toEqual(['Stain fence']);
+  });
+
+  test('without typing, the field follows changes made elsewhere', () => {
+    const edit = new TitleEdit('Paint fence');
+    edit.follow('Paint the fence');
+    expect(edit.typed).toBe('Paint the fence');
+  });
+
+  test('after an Undo, the field follows the title back', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { save, finish } = recorder();
+    edit.type('Stain fence');
+    const done = edit.commit(save);
+    finish();
+    await done;
+    edit.follow('Stain fence');
+    await edit.blur(save);
+    // Undo puts the old title back.
+    edit.follow('Paint fence');
+    expect(edit.typed).toBe('Paint fence');
+  });
+
+  test('Enter again after an Undo saves the title again', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save, finish } = recorder();
+    edit.type('Stain fence');
+    let done = edit.commit(save);
+    finish();
+    await done;
+    edit.follow('Stain fence');
+    edit.follow('Paint fence');
+    edit.type('Stain fence');
+    done = edit.commit(save);
+    finish();
+    await done;
+    expect(saves).toEqual(['Stain fence', 'Stain fence']);
+  });
+
+  test('Enter after typing back to the saved title saves nothing', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save, finish } = recorder();
+    edit.type('Stain fence');
+    const done = edit.commit(save);
+    finish();
+    await done;
+    edit.type('Stain the fence');
+    edit.type('Stain fence');
+    await edit.commit(save);
+    expect(saves).toEqual(['Stain fence']);
+    // The typing is no longer unsaved: the field follows again.
+    edit.follow('Paint fence');
+    expect(edit.typed).toBe('Paint fence');
+  });
+
+  test('a refused title stays, with its error', async () => {
+    const edit = new TitleEdit('Paint fence');
+    edit.type('');
+    await edit.commit(() =>
+      Promise.resolve({ ok: false, errors: [{ field: 'title', code: 'required' }] }),
+    );
+    expect(edit.error).toBe('errors.required');
+    edit.follow('Paint the fence');
+    expect(edit.typed).toBe('');
+  });
+
+  test('typing on while saving keeps the newer typing unsaved', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save, finish } = recorder();
+    edit.type('Stain fence');
+    const done = edit.commit(save);
+    edit.type('Stain the fence');
+    finish();
+    await done;
+    edit.follow('Stain fence');
+    expect(edit.typed).toBe('Stain the fence');
+    const again = edit.commit(save);
+    finish();
+    await again;
+    expect(saves).toEqual(['Stain fence', 'Stain the fence']);
+  });
+
+  test('a read-only field saves nothing', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save } = recorder();
+    edit.type('Stain fence');
+    await edit.commit(save, true);
+    expect(saves).toEqual([]);
+  });
+});

@@ -6,6 +6,7 @@ import {
   expect,
   invite,
   test,
+  waitForApplied,
 } from './fixtures.ts';
 
 // The sharing dialog and invitations page beyond the scenarios (see sharing.acceptance.test.ts).
@@ -31,6 +32,8 @@ test.describe('sharing pages', () => {
     await expect(bob.getByRole('heading', { name: 'Inbox' })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'House' })).toHaveCount(0);
     await expect(bob.getByRole('link', { name: 'Paint fence', exact: true })).toHaveCount(0);
+    // Leaving is made on the server once its Undo notice has gone.
+    await waitForApplied(bob);
 
     await page.getByRole('button', { name: 'Share' }).click();
     await expect(

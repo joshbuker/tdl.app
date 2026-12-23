@@ -1,26 +1,26 @@
 <template>
   <q-form @submit="commit">
     <q-input
-      v-model="typed"
+      :model-value="edit.typed"
       :readonly="readonly"
       :label="label"
-      :error="error !== null"
-      :error-message="error === null ? undefined : $t(error)"
-      @focus="editing = true"
-      @blur="leave"
+      :error="edit.error !== null"
+      :error-message="edit.error === null ? undefined : $t(edit.error)"
+      @update:model-value="(value) => edit.type(String(value ?? ''))"
+      @blur="blur"
     />
   </q-form>
 </template>
 
 <script setup lang="ts">
 import type { Validated } from '@tdl/domain';
-import { onBeforeUnmount, ref, watch } from 'vue';
-import { errorKey } from '@/forms/account-forms.ts';
+import { onBeforeUnmount, reactive, watch } from 'vue';
+import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
+import { TitleEdit } from '@/forms/title-edit.ts';
 
-// A task's or list's title. A rename is one change (Undo spec): what the user types stays here
-// until they press Enter or leave the field, then `save` stores it, held with an Undo notice.
-// While the field has focus or a typed title is unsaved, it doesn't follow `title`, so a change
-// made elsewhere doesn't overwrite the typing.
+// A task's or list's title (see forms/title-edit.ts): typed here, and saved once, held with an
+// Undo notice, on Enter, on leaving the field, or when the page goes away: another page, or the
+// tab being hidden, closed or reloaded. A held change is kept across closing the app (Undo spec).
 const props = defineProps<{
   title: string;
   label: string;
@@ -28,50 +28,19 @@ const props = defineProps<{
   save: (title: string) => Promise<Validated<unknown>>;
 }>();
 
-const typed = ref(props.title);
-const editing = ref(false);
-const error = ref<string | null>(null);
-/** The title the field last took from `title` or saved: typing that differs is unsaved. */
-let saved = props.title;
-/** The title being saved, so Enter then leaving the field saves it once. */
-let saving: string | null = null;
+const edit = reactive(new TitleEdit(props.title));
 
 watch(
   () => props.title,
   (title) => {
-    if (editing.value || typed.value !== saved) return;
-    typed.value = title;
-    saved = title;
-    error.value = null;
+    edit.follow(title);
   },
 );
 
-async function commit(): Promise<void> {
-  const value = typed.value;
-  if (props.readonly === true || value === saved || value === saving) return;
-  saving = value;
-  try {
-    const result = await props.save(value);
-    error.value = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
-    if (result.ok) saved = value;
-  } finally {
-    saving = null;
-  }
-}
+const commit = (): Promise<void> => edit.commit(props.save, props.readonly === true);
+const blur = (): Promise<void> => edit.blur(props.save, props.readonly === true);
 
-async function leave(): Promise<void> {
-  editing.value = false;
-  if (typed.value !== saved || saving !== null) {
-    await commit();
-    return;
-  }
-  // Nothing typed: follow any change made elsewhere meanwhile.
-  typed.value = props.title;
-  saved = props.title;
-}
-
-// Going to another page saves the typed title, as leaving the field does. A title still being
-// typed when the tab closes or reloads is lost, as after a crash (Undo spec, 2026-12-23).
+useSaveWhenHidden(commit);
 onBeforeUnmount(() => {
   commit().catch((failure: unknown) => {
     console.error(failure);

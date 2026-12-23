@@ -6,6 +6,7 @@ import {
   expect,
   invite,
   test,
+  waitForApplied,
 } from './fixtures.ts';
 
 test.describe('Sharing', () => {
@@ -69,6 +70,8 @@ test.describe('Sharing', () => {
     await expect(people).toContainText('Editor');
     await people.getByRole('button', { name: 'Remove the Editor' }).click();
     await expect(people).toContainText('Nobody else has access.');
+    // The removal is made once its Undo notice has gone.
+    await waitForApplied(page);
 
     // Then he no longer sees "House" or its tasks
     await expect(bob.getByRole('alert')).toHaveText("This doesn't exist, or you can't see it.");
