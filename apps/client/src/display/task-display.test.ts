@@ -46,7 +46,15 @@ describe('listRows', () => {
       ['l1', 'Shed'],
       ['l2', 'Inbox'],
     ] as const) {
-      state.lists.set(id, { id, title, ownerId: 'u', editorsCanShare: false, createdAt: at(0) });
+      state.lists.set(id, {
+        id,
+        title,
+        ownerId: 'u',
+        color: '',
+        icon: '',
+        editorsCanShare: false,
+        createdAt: at(0),
+      });
     }
     expect(listRows(state)).toEqual([
       { id: 'l2', title: 'Inbox' },

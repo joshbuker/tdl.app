@@ -7,7 +7,7 @@ import { checkNewLinkFor, userGraph } from '../src/view.ts';
 import { link, task } from './fixtures.ts';
 
 function list(id: string, ownerId: string): List {
-  return { id, ownerId, title: id, editorsCanShare: false };
+  return { id, ownerId, title: id, color: '', icon: '', editorsCanShare: false };
 }
 
 function world(tasks: Task[], lists: List[], grants: Grant[]): AccessData {

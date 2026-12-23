@@ -22,7 +22,15 @@ function emptyState(): DeviceState {
 }
 
 function addList(state: DeviceState, id: Id, title: string, ownerId: Id = me.userId): void {
-  state.lists.set(id, { id, title, ownerId, editorsCanShare: false, createdAt: at(0) });
+  state.lists.set(id, {
+    id,
+    title,
+    ownerId,
+    color: '',
+    icon: '',
+    editorsCanShare: false,
+    createdAt: at(0),
+  });
 }
 
 function addTask(state: DeviceState, id: Id, title: string, listId: Id, completed = false): void {

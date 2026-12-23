@@ -82,7 +82,7 @@ export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[] }): 
 
   return {
     // List titles are content and never read; the resolver doesn't need them.
-    lists: new Map<Id, List>(listRows.map((l) => [l.id, { ...l, title: '' }])),
+    lists: new Map<Id, List>(listRows.map((l) => [l.id, { ...l, title: '', color: '', icon: '' }])),
     tasks: new Map(taskRows.map((t) => [t.id, t])),
     grants: grantRows.map(
       (g): Grant => ({ id: g.id, userId: g.userId, target: { kind: g.targetKind as Grant['target']['kind'], id: g.targetId }, role: g.role as Grant['role'] }),

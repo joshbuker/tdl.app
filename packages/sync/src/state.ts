@@ -35,7 +35,7 @@ function applyMeta(state: DeviceState, removed: Set<Id>, op: AuthoredOperation, 
   switch (meta.kind) {
     case 'createList':
       if (!state.lists.has(id)) {
-        state.lists.set(id, { id, ownerId: op.authorId, title: '', editorsCanShare: false, createdAt });
+        state.lists.set(id, { id, ownerId: op.authorId, title: '', color: '', icon: '', editorsCanShare: false, createdAt });
       }
       break;
     case 'createTask':
@@ -88,6 +88,8 @@ function applyContent(state: DeviceState, op: Operation, { field, value }: Conte
     const list = state.lists.get(id);
     if (list === undefined) return;
     if (field === 'title' && typeof value === 'string') list.title = value;
+    else if (field === 'color' && typeof value === 'string') list.color = value;
+    else if (field === 'icon' && typeof value === 'string') list.icon = value;
     else if (field === 'editorsCanShare' && typeof value === 'boolean') list.editorsCanShare = value;
   } else if (type === 'settings') {
     state.settings.set(field, value);

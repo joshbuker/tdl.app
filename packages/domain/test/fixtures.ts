@@ -24,7 +24,7 @@ export function chain(n: number): { tasks: Task[]; links: Link[] } {
 
 /** A list owned by `ownerId`, titled with its ID. */
 export function list(id: Id, ownerId: Id, opts: Partial<List> = {}): List {
-  return { id, ownerId, title: id, editorsCanShare: false, ...opts };
+  return { id, ownerId, title: id, color: '', icon: '', editorsCanShare: false, ...opts };
 }
 
 /** A grant of `role` to `userId` on a list or task, with ID `userId:kind:id`. */

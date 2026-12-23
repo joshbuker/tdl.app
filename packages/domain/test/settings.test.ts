@@ -169,3 +169,30 @@ describe('noticeDurationMs', () => {
     expect(noticeDurationMs('fast')).toBe(1500);
   });
 });
+
+describe('list order and keep-create-open settings', () => {
+  const A = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+  const B = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c';
+
+  test('default to no order and keeping the create dialog open', () => {
+    expect(DEFAULT_SETTINGS.listOrder).toEqual([]);
+    expect(DEFAULT_SETTINGS.keepCreateOpen).toBe(true);
+  });
+
+  test('listOrder holds distinct IDs', () => {
+    expect(validateSetting('listOrder', [B, A])).toEqual({ ok: true, value: [B, A] });
+    expect(validateSetting('listOrder', [A, A]).ok).toBe(false);
+    expect(validateSetting('listOrder', ['Home']).ok).toBe(false);
+    expect(validateSetting('listOrder', 'x').ok).toBe(false);
+  });
+
+  test('bad stored values fall back to the defaults', () => {
+    const settings = resolve([
+      ['listOrder', [A, A]],
+      ['keepCreateOpen', 'no'],
+    ]);
+    expect(settings.listOrder).toEqual([]);
+    expect(settings.keepCreateOpen).toBe(true);
+    expect(resolve([['listOrder', [B, A]], ['keepCreateOpen', false]])).toMatchObject({ listOrder: [B, A], keepCreateOpen: false });
+  });
+});

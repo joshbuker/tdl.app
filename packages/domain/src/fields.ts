@@ -1,3 +1,4 @@
+import { LIST_ICONS } from './lists.ts';
 import type { LinkKind } from './model.ts';
 import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, exceedsLength, normalizeTitle, type FieldError, type Validated } from './validation.ts';
 
@@ -17,6 +18,8 @@ function isIsoUtcInstant(value: string): boolean {
     second < 60
   );
 }
+
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 const fail = (field: string, code: FieldError['code']): Validated<unknown> => ({ ok: false, errors: [{ field, code }] });
 const ok = (value: unknown): Validated<unknown> => ({ ok: true, value });
@@ -46,6 +49,10 @@ export function validateField(type: 'list' | 'task' | 'link', field: string, val
     case 'task.completedAt':
       if (value === null) return ok(null);
       return typeof value === 'string' && isIsoUtcInstant(value) ? ok(value) : fail(field, 'invalid');
+    case 'list.color':
+      return typeof value === 'string' && HEX_COLOR.test(value) ? ok(value.toLowerCase()) : fail(field, 'invalid');
+    case 'list.icon':
+      return typeof value === 'string' && LIST_ICONS.includes(value) ? ok(value) : fail(field, 'invalid');
     case 'list.editorsCanShare':
       return typeof value === 'boolean' ? ok(value) : fail(field, 'invalid');
     case 'link.kind':

@@ -21,6 +21,8 @@ function stateWith(grants: Grant[], editorsCanShare = false): DeviceState {
     id: 'house',
     ownerId: 'alice',
     title: 'House',
+    color: '',
+    icon: '',
     editorsCanShare,
     createdAt: '',
   });

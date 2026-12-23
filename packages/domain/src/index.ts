@@ -1,6 +1,7 @@
 // Public API of @tdl/domain.
 export * from './model.ts';
 export * from './ids.ts';
+export * from './lists.ts';
 export * from './validation.ts';
 export * from './graph/graph.ts';
 export { hasPath, type PathOptions } from './graph/paths.ts';

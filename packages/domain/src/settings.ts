@@ -25,6 +25,10 @@ export interface Settings {
   background: 'default' | 'black' | 'dark-red' | 'photo';
   noticeDuration: 'slow' | 'medium' | 'fast';
   sounds: boolean;
+  /** The user's order of their lists, as list IDs; lists not in it come after, by title. */
+  listOrder: Id[];
+  /** Whether the create dialog stays open after a task is added. */
+  keepCreateOpen: boolean;
   /** Keyed by PresetId; stored as the fields `preset.<PresetId>.page`, `.showCompleted` and `.showBlocked`. */
   presets: Record<string, PresetView>;
 }
@@ -58,6 +62,8 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   background: 'default',
   noticeDuration: 'slow',
   sounds: true,
+  listOrder: [],
+  keepCreateOpen: true,
   presets: {},
 });
 
@@ -84,6 +90,11 @@ const parsePage = (v: unknown): Parsed => (isPage(v) ? good(v) : bad);
 function parsePagesShown(v: unknown): Parsed {
   if (!Array.isArray(v) || !v.every(isPage) || new Set(v).size !== v.length || !v.includes('list')) return bad;
   return good(PAGES.filter((p) => v.includes(p)));
+}
+
+function parseListOrder(v: unknown): Parsed {
+  if (!Array.isArray(v) || !v.every(isId) || new Set(v).size !== v.length) return bad;
+  return good(v);
 }
 
 function parseChoice(v: unknown): Parsed {
@@ -121,6 +132,8 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => 
   background: oneOf(['default', 'black', 'dark-red', 'photo']),
   noticeDuration: oneOf(['slow', 'medium', 'fast']),
   sounds: parseBoolean,
+  listOrder: parseListOrder,
+  keepCreateOpen: parseBoolean,
 };
 
 const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {

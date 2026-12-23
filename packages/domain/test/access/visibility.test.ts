@@ -3,7 +3,7 @@ import { audienceOf, visibilityChange, visibleRecords } from '../../src/access/v
 import type { AccessData } from '../../src/access/resolver.ts';
 import type { Grant, List } from '../../src/model.ts';
 
-const house: List = { id: 'House', ownerId: 'alice', title: 'House', editorsCanShare: false };
+const house: List = { id: 'House', ownerId: 'alice', title: 'House', color: '', icon: '', editorsCanShare: false };
 const grants: Grant[] = [
   { id: 'g1', userId: 'bob', target: { kind: 'list', id: 'House' }, role: 'editor' },
   { id: 'g2', userId: 'carol', target: { kind: 'task', id: 'Paint fence' }, role: 'viewer' },
@@ -59,7 +59,7 @@ describe('audienceOf', () => {
 });
 
 describe('visibilityChange', () => {
-  const garden: List = { id: 'Garden', ownerId: 'alice', title: 'Garden', editorsCanShare: false };
+  const garden: List = { id: 'Garden', ownerId: 'alice', title: 'Garden', color: '', icon: '', editorsCanShare: false };
   const twoLinks = [...links, { id: 'l0', prerequisiteId: 'Fix roof', postrequisiteId: 'Paint fence' }];
   const withoutBob: AccessData = { ...data, grants: grants.filter((g) => g.id !== 'g1') };
 

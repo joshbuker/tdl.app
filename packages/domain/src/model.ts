@@ -13,6 +13,10 @@ export interface List {
   id: Id;
   ownerId: Id;
   title: string;
+  /** A hex colour (`#abc` or `#aabbcc`, lower case); '' when none has been chosen. */
+  color: string;
+  /** One of LIST_ICONS; '' for the default icon. */
+  icon: string;
   editorsCanShare: boolean;
 }
 

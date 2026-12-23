@@ -65,4 +65,18 @@ describe('validateField limits', () => {
     expect(validateField('link', 'reason', 'n'.repeat(100_001))).toEqual(tooLong('reason'));
     expect(validateField('link', 'reason', 'n'.repeat(100_000)).ok).toBe(true);
   });
+
+  test('list colour is a hex code, stored in lower case', () => {
+    expect(validateField('list', 'color', '#ABC')).toEqual({ ok: true, value: '#abc' });
+    expect(validateField('list', 'color', '#A1B2C3')).toEqual({ ok: true, value: '#a1b2c3' });
+    for (const bad of ['red', '#abcd', 'abc', '#ggg', '', 5]) {
+      expect(validateField('list', 'color', bad)).toEqual({ ok: false, errors: [{ field: 'color', code: 'invalid' }] });
+    }
+  });
+
+  test('list icon is one of the offered icons', () => {
+    expect(validateField('list', 'icon', 'home')).toEqual({ ok: true, value: 'home' });
+    expect(validateField('list', 'icon', 'not-an-icon')).toEqual({ ok: false, errors: [{ field: 'icon', code: 'invalid' }] });
+    expect(validateField('list', 'icon', '')).toEqual({ ok: false, errors: [{ field: 'icon', code: 'invalid' }] });
+  });
 });

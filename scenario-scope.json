@@ -32,7 +32,18 @@
     "Warned when closing with a held change",
     "Undo with a shortcut"
   ],
-  "organization/lists.md": ["Create a list"],
+  "organization/lists.md": [
+    "Create a list",
+    "Duplicate list titles are allowed",
+    "Rename a list",
+    "Random color by default",
+    "Color must be a hex code",
+    "Reorder lists",
+    "Shared list with the same title",
+    "Order is per user",
+    "List shows its next-up count",
+    "Filter by list"
+  ],
   "dependencies/link-tasks.md": [
     "Add a prerequisite",
     "Reject a cycle",
@@ -49,7 +60,8 @@
     "Unblocked task is next up",
     "Blocked task is not next up",
     "Completing a prerequisite unblocks",
-    "Marking a prerequisite incomplete blocks again"
+    "Marking a prerequisite incomplete blocks again",
+    "Counts show next-up tasks"
   ],
   "app/personalization.md": [
     "Open on the last page used",

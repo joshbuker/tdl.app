@@ -4,7 +4,7 @@ import { alreadyShared, mayRemoveGrant, mayShare, roleOn } from '../../src/acces
 import type { Grant, List } from '../../src/model.ts';
 
 function list(id: string, ownerId: string, editorsCanShare = false): List {
-  return { id, ownerId, title: id, editorsCanShare };
+  return { id, ownerId, title: id, color: '', icon: '', editorsCanShare };
 }
 
 function data(grants: Grant[], lists: List[] = [list('House', 'alice')]): AccessData {

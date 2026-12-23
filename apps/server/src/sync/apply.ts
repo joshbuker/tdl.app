@@ -134,7 +134,7 @@ function afterState(before: LoadedAccess, op: Operation, actorId: Id): { access:
   switch (meta?.kind) {
     case 'createList':
       return {
-        access: { ...access, lists: new Map(access.lists).set(id, { id, ownerId: actorId, title: '', editorsCanShare: false }) },
+        access: { ...access, lists: new Map(access.lists).set(id, { id, ownerId: actorId, title: '', color: '', icon: '', editorsCanShare: false }) },
         links: before.links,
       };
     case 'createTask':

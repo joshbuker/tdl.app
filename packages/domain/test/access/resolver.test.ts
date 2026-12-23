@@ -3,7 +3,7 @@ import { can, canMoveTask, listRole, taskAccess, visibleTaskIds, type AccessData
 import type { Grant, List } from '../../src/model.ts';
 
 function list(id: string, ownerId: string, editorsCanShare = false): List {
-  return { id, ownerId, title: id, editorsCanShare };
+  return { id, ownerId, title: id, color: '', icon: '', editorsCanShare };
 }
 
 function data(grants: Grant[], extraLists: List[] = []): AccessData {
