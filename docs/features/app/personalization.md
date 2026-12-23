@@ -23,7 +23,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Navigation can be reset to the default set of pages.
 - On phones, the user chooses up to four tabs for the bottom tab bar from the presets (including lists, tags and saved filters) and Search. A preset tab can also fix the page it opens on (e.g. Upcoming on Calendar); otherwise it opens on the preset's remembered page. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
 - Keyboard shortcuts can be changed (see [Keyboard shortcuts](keyboard-shortcuts.md)).
-- The user can choose a background: one of a few built-in colours, or a built-in photo (the author's own, from #3). Backgrounds show in the dark theme only; in the light theme the page keeps its plain background.
+- The user can choose a background: one of a few built-in colours, or a built-in photo (the author's own, from #3). Backgrounds show in the dark theme only; in the light theme the page keeps its plain background. Content sits on a nearly opaque panel so it stays readable, so the photo shows only as a faint tint around and through it, as in #3 (kept 2026-12-22).
 - The theme is light, dark, or follows the device's setting. Following the device is the default.
 - Text size follows the device's setting, and can be scaled further in the app.
 - Times are shown in 12-hour or 24-hour format. The default comes from the user's language and region.

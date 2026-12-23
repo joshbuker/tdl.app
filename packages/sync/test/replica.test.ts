@@ -371,17 +371,20 @@ describe('Replica', () => {
 
   describe('an edit is stored before it is shown', () => {
     /** A MemoryStore whose `putPending` waits until `release` is called, once gated. */
-    function gatedStore(): { store: MemoryStore; gate(): void; release(): void } {
+    function gatedStore(): { store: MemoryStore; started: () => number; gate(): void; release(): void } {
       const store = new MemoryStore();
       const put = store.putPending.bind(store);
       let waiting: Promise<void> | null = null;
       let open = (): void => undefined;
+      let started = 0;
       store.putPending = async (ops) => {
+        started += 1;
         if (waiting !== null) await waiting;
         return put(ops);
       };
       return {
         store,
+        started: () => started,
         gate() {
           waiting = new Promise((resolve) => {
             open = resolve;
@@ -423,6 +426,21 @@ describe('Replica', () => {
 
       expect(titles(replica)).not.toContain('Buy milk');
       expect(replica.pending()).toEqual([]);
+    });
+
+    test('edits made together all start storing at once, as when the page goes away', async () => {
+      const gated = gatedStore();
+      const { replica } = await device(world(), { store: gated.store });
+      const before = gated.started();
+
+      gated.gate();
+      const title = replica.setTaskField('paint', 'title', 'Buy blue paint');
+      const notes = replica.setTaskField('paint', 'notes', 'Two tins');
+      expect(gated.started() - before).toBe(2);
+
+      gated.release();
+      await Promise.all([title, notes]);
+      expect(replica.state().tasks.get('paint')).toMatchObject({ title: 'Buy blue paint', notes: 'Two tins' });
     });
 
     test('an edit made while another is being stored is checked against it', async () => {

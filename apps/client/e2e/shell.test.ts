@@ -145,11 +145,13 @@ for (const [device, viewport] of [
 }
 
 // Just above the breakpoint, the sidebar leaves the header and the page little room.
-test('from the breakpoint up, nothing scrolls sideways and the header keeps its controls', async ({
+test('from the breakpoint up, nothing scrolls sideways and the header keeps its controls on one line', async ({
   page,
   signUp,
 }) => {
   await signUp(page, 'shell-widths');
+  await createList(page, 'A list with a name far too long to fit in the header');
+  const long = page.url();
   await createList(page, 'House');
   const house = page.url();
   const header = page.getByRole('banner');
@@ -166,28 +168,62 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     expect((sidebar?.x ?? 0) + (sidebar?.width ?? Infinity)).toBeLessThanOrEqual(width);
   }
 
-  for (const width of [600, 640, 800, 1000, 1024, 1280]) {
+  for (const width of [600, 640, 700, 740, 760, 800, 820, 840, 1000, 1024, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await page.goto(house);
     await expect(page.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
     await expectFits(width);
-    // Share and Sort keep their names when they're icons, and are big enough to tap.
-    for (const name of ['Share', 'Sort']) {
-      const control = header.getByRole(name === 'Share' ? 'button' : 'link', { name });
-      await expect(control).toBeVisible();
-      const box = await control.boundingBox();
-      expect(box?.width).toBeGreaterThanOrEqual(24);
-      expect(box?.height).toBeGreaterThanOrEqual(24);
+    // The header stays on one line.
+    const bar = await header.locator('.header').boundingBox();
+    expect(bar?.height, `header at ${String(width)} px`).toBeLessThanOrEqual(56);
+    if (width < 840) {
+      // Too narrow beside the sidebar: Share and Sort move into ⋯.
+      await expect(header.getByRole('button', { name: 'Share' })).toHaveCount(0);
+      await expect(header.getByRole('link', { name: 'Sort' })).toHaveCount(0);
+      await header.getByRole('button', { name: 'More' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Sort' })).toBeVisible();
+      await page.keyboard.press('Escape');
+    } else {
+      // Share and Sort keep their names when they're icons, and are big enough to tap.
+      for (const name of ['Share', 'Sort']) {
+        const control = header.getByRole(name === 'Share' ? 'button' : 'link', { name });
+        await expect(control).toBeVisible();
+        const box = await control.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(24);
+        expect(box?.height).toBeGreaterThanOrEqual(24);
+      }
     }
-    // The page switcher: joined buttons right after the preset's name, at every width.
-    const switcher = header.getByRole('navigation', { name: 'Page' });
-    for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
-      await expect(switcher.getByRole('link', { name })).toBeVisible();
+    if (width < 760) {
+      // The page switcher: too narrow for joined buttons, so "List ▾" opens a menu of pages.
+      await expect(header.getByRole('navigation', { name: 'Page' })).toHaveCount(0);
+      await header.getByRole('button', { name: 'List' }).click();
+      for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
+        await expect(page.getByRole('menuitem', { name })).toBeVisible();
+      }
+      await page.getByRole('menuitem', { name: 'Tree' }).click();
+      await expect(page).toHaveURL(/\/tree$/);
+      await expect(header.getByRole('button', { name: 'Tree' })).toBeVisible();
+    } else {
+      // The page switcher: joined buttons right after the preset's name.
+      const switcher = header.getByRole('navigation', { name: 'Page' });
+      for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
+        await expect(switcher.getByRole('link', { name })).toBeVisible();
+      }
+      await expect(switcher.getByRole('link', { name: 'List' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
     }
-    await expect(switcher.getByRole('link', { name: 'List' })).toHaveAttribute(
-      'aria-current',
-      'page',
+
+    // A long name is cut short rather than pushing the header onto a second line.
+    await page.goto(long);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const longBar = await header.locator('.header').boundingBox();
+    expect(longBar?.height, `header with a long name at ${String(width)} px`).toBeLessThanOrEqual(
+      56,
     );
+    await expectFits(width);
 
     await page.goto('/settings/appearance');
     await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();

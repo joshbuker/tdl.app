@@ -1,8 +1,8 @@
 <template>
-  <!-- Two groups: the preset's name and the page switcher, then the actions. Where the header runs
-  short of room (just above the breakpoint, beside the sidebar), the actions wrap onto a second
-  line rather than make the page scroll sideways. -->
-  <div class="header row wrap items-center q-px-sm">
+  <!-- Two groups: the preset's name and the page switcher, then the actions, on one line. Beside
+  the sidebar, as the window narrows, Share and Sort move into ⋯, then the page switcher becomes
+  "List ▾"; a long name is cut short with an ellipsis. -->
+  <div class="header row no-wrap items-center q-px-sm">
     <div class="header-start row no-wrap items-center">
       <q-btn
         v-if="ready && !phone"
@@ -25,6 +25,7 @@
         <!-- Phones: the page switcher is "List ▾", opening a sheet from the bottom, in thumb reach. -->
         <q-btn
           v-if="phone"
+          class="switcher"
           flat
           dense
           no-caps
@@ -33,8 +34,37 @@
           aria-haspopup="dialog"
           @click="switching = true"
         />
+        <!-- Too narrow beside the sidebar for joined buttons: "List ▾" opening a menu. -->
+        <q-btn
+          v-else-if="dropdown"
+          class="switcher"
+          flat
+          dense
+          no-caps
+          icon-right="arrow_drop_down"
+          :label="$t(`pages.${current.page}`)"
+          aria-haspopup="menu"
+        >
+          <q-menu>
+            <q-list>
+              <q-item
+                v-for="page in pages"
+                :key="page"
+                v-close-popup
+                clickable
+                role="menuitem"
+                :active="page === current.page"
+                :aria-current="page === current.page ? 'page' : undefined"
+                :to="presetPath(current.preset, page)"
+                @click="savePage(page)"
+              >
+                <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
         <!-- Wider: joined buttons right after the preset's name. -->
-        <nav v-else class="q-mx-sm" :aria-label="$t('layout.page')">
+        <nav v-else class="switcher q-mx-sm" :aria-label="$t('layout.page')">
           <q-btn-group outline>
             <q-btn
               v-for="page in pages"
@@ -53,10 +83,10 @@
         </nav>
       </template>
     </div>
-    <div class="row no-wrap items-center q-ml-auto">
+    <div class="actions row no-wrap items-center q-ml-auto">
       <template v-if="current !== null">
         <q-btn
-          v-if="header.shareListId !== null"
+          v-if="header.shareListId !== null && !narrow"
           flat
           dense
           no-caps
@@ -68,7 +98,7 @@
           <q-tooltip v-if="compact">{{ $t('list.share') }}</q-tooltip>
         </q-btn>
         <q-btn
-          v-if="!phone"
+          v-if="!phone && !narrow"
           flat
           dense
           no-caps
@@ -84,6 +114,21 @@
       <q-btn v-if="ready" flat round dense icon="more_vert" :aria-label="$t('layout.more')">
         <q-menu>
           <q-list>
+            <template v-if="narrow && current !== null">
+              <q-item
+                v-if="header.shareListId !== null"
+                v-close-popup
+                clickable
+                role="menuitem"
+                @click="openShare(header.shareListId)"
+              >
+                <q-item-section>{{ $t('list.share') }}</q-item-section>
+              </q-item>
+              <q-item v-close-popup clickable role="menuitem" :to="placeholderPath('sort')">
+                <q-item-section>{{ $t('nav.sort') }}</q-item-section>
+              </q-item>
+              <q-separator />
+            </template>
             <template v-if="toggles !== null">
               <q-item
                 v-for="toggle in toggles"
@@ -208,6 +253,11 @@ const phone = computed(() => $q.screen.lt.sm);
 // Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);
+// Narrower still, below about 840 px, even icons don't leave the header room on one line: Share
+// and Sort move into ⋯. Below about 760 px the joined page buttons leave the name too little room, and the
+// switcher becomes "List ▾" with a menu.
+const narrow = computed(() => !phone.value && $q.screen.width < 840);
+const dropdown = computed(() => !phone.value && $q.screen.width < 760);
 const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
 
@@ -289,8 +339,18 @@ async function goHome(): Promise<void> {
   min-height: 50px;
 }
 
-/* Fills the line; the actions share it while the name and switcher still fit beside them. */
+/* Fills the line beside the actions; only the name gives way, cut short with an ellipsis. */
 .header-start {
   flex: 1 1 0;
+  min-width: 0;
+}
+
+.header-start h1 {
+  min-width: 0;
+}
+
+.switcher,
+.actions {
+  flex: none;
 }
 </style>

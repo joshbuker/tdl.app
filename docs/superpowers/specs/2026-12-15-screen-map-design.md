@@ -61,7 +61,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 **Desktop and tablet** (wider than the breakpoint, whatever the device):
 
 - **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me, All tasks); saved filters with +; lists with +; tags; Invitations (with a count while any are pending), Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
-- **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode).
+- **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode). It keeps to one line: as the window narrows beside the sidebar, Share and Sort move into ⋯, then the page switcher becomes "List ▾", and a long name is cut short.
 - **Quick filters** under the header: list, deadline, priority and next up in one tap, "+ Filter" for the rest, and "Changed · Reset" whenever the preset differs from its defaults.
 
 **Phones** (narrower than the breakpoint):

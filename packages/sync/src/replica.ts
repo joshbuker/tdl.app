@@ -71,8 +71,10 @@ export class Replica {
   private readonly newId: () => Id;
   private readonly onError: (error: unknown) => void;
   private readonly clock: Clock;
-  /** The last local edit queued, so edits run one at a time (see `serial`). */
-  private edits: Promise<unknown> = Promise.resolve();
+  /** Local operations being stored, not shown yet (see `emit`). */
+  private storing: Operation[] = [];
+  /** The state with `storing` applied, while there are any: what new edits are checked against. */
+  private checked: DeviceState | null = null;
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -167,61 +169,51 @@ export class Replica {
   // Local edits
 
   async createList(title: string): Promise<Validated<Id>> {
-    return this.serial(async () => {
-      const input = validateListInput({ title });
-      if (!input.ok) return input;
-      const id = this.newId();
-      const record: RecordRef = { type: 'list', id };
-      await this.emit([
-        this.meta(record, { kind: 'createList' }),
-        this.content(record, { field: 'title', value: input.value.title }),
-      ]);
-      return { ok: true, value: id };
-    });
+    const input = validateListInput({ title });
+    if (!input.ok) return input;
+    const id = this.newId();
+    const record: RecordRef = { type: 'list', id };
+    await this.emit([
+      this.meta(record, { kind: 'createList' }),
+      this.content(record, { field: 'title', value: input.value.title }),
+    ]);
+    return { ok: true, value: id };
   }
 
   async createTask(listId: Id, title: string, notes?: string): Promise<Validated<Id>> {
-    return this.serial(async () => {
-      const access = accessData(this.current);
-      const list = this.current.lists.get(listId);
-      const role = listRole(access, this.userId, listId);
-      if (list === undefined || role === null || !roleAllows(role, 'addTask', 'list', list)) return forbidden('listId');
-      const input = validateTaskInput(notes === undefined ? { title } : { title, notes });
-      if (!input.ok) return input;
-      const id = this.newId();
-      const record: RecordRef = { type: 'task', id };
-      const ops = [this.meta(record, { kind: 'createTask', listId }), this.content(record, { field: 'title', value: input.value.title })];
-      if (input.value.notes !== '') ops.push(this.content(record, { field: 'notes', value: input.value.notes }));
-      await this.emit(ops);
-      return { ok: true, value: id };
-    });
+    const access = accessData(this.latest);
+    const list = this.latest.lists.get(listId);
+    const role = listRole(access, this.userId, listId);
+    if (list === undefined || role === null || !roleAllows(role, 'addTask', 'list', list)) return forbidden('listId');
+    const input = validateTaskInput(notes === undefined ? { title } : { title, notes });
+    if (!input.ok) return input;
+    const id = this.newId();
+    const record: RecordRef = { type: 'task', id };
+    const ops = [this.meta(record, { kind: 'createTask', listId }), this.content(record, { field: 'title', value: input.value.title })];
+    if (input.value.notes !== '') ops.push(this.content(record, { field: 'notes', value: input.value.notes }));
+    await this.emit(ops);
+    return { ok: true, value: id };
   }
 
   async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt', value: unknown): Promise<Validated<void>> {
-    return this.serial(async () => {
-      if (!can(accessData(this.current), this.userId, 'edit', taskId)) return forbidden('taskId');
-      const valid = validateField('task', field, value);
-      if (!valid.ok) return valid;
-      await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })]);
-      return done;
-    });
+    if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
+    const valid = validateField('task', field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })]);
+    return done;
   }
 
   async setSetting(field: string, value: unknown): Promise<Validated<void>> {
-    return this.serial(async () => {
-      const valid = validateSetting(field, value);
-      if (!valid.ok) return valid;
-      await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })]);
-      return done;
-    });
+    const valid = validateSetting(field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })]);
+    return done;
   }
 
   async moveTask(taskId: Id, listId: Id): Promise<Validated<void>> {
-    return this.serial(async () => {
-      if (!canMoveTask(accessData(this.current), this.userId, taskId, listId)) return forbidden('listId');
-      await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })]);
-      return done;
-    });
+    if (!canMoveTask(accessData(this.latest), this.userId, taskId, listId)) return forbidden('listId');
+    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })]);
+    return done;
   }
 
   async addLink(
@@ -230,39 +222,33 @@ export class Replica {
     kind: LinkKind = 'hard',
     reason = '',
   ): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
-    return this.serial(async () => {
-      const access = accessData(this.current);
-      const graph = buildGraph(this.current.tasks.values(), this.current.links.values());
-      const check = checkNewLink(graph, prerequisiteId, postrequisiteId, (id) => can(access, this.userId, 'edit', id));
-      if (!check.ok) return check;
-      const id = this.newId();
-      const record: RecordRef = { type: 'link', id };
-      // Defaults ('hard', '') come from materialize, so only values the user chose are sent, and
-      // folding into a duplicate link never overwrites a collaborator's values with defaults.
-      const ops = [this.meta(record, { kind: 'createLink', prerequisiteId, postrequisiteId })];
-      if (kind !== 'hard') ops.push(this.content(record, { field: 'kind', value: kind }));
-      if (reason !== '') ops.push(this.content(record, { field: 'reason', value: reason }));
-      await this.emit(ops);
-      return { ok: true, id };
-    });
+    const access = accessData(this.latest);
+    const graph = buildGraph(this.latest.tasks.values(), this.latest.links.values());
+    const check = checkNewLink(graph, prerequisiteId, postrequisiteId, (id) => can(access, this.userId, 'edit', id));
+    if (!check.ok) return check;
+    const id = this.newId();
+    const record: RecordRef = { type: 'link', id };
+    // Defaults ('hard', '') come from materialize, so only values the user chose are sent, and
+    // folding into a duplicate link never overwrites a collaborator's values with defaults.
+    const ops = [this.meta(record, { kind: 'createLink', prerequisiteId, postrequisiteId })];
+    if (kind !== 'hard') ops.push(this.content(record, { field: 'kind', value: kind }));
+    if (reason !== '') ops.push(this.content(record, { field: 'reason', value: reason }));
+    await this.emit(ops);
+    return { ok: true, id };
   }
 
   async removeLink(linkId: Id): Promise<Validated<void>> {
-    return this.serial(async () => {
-      if (!this.canEditLink(linkId)) return forbidden('linkId');
-      await this.emit([this.meta({ type: 'link', id: linkId }, { kind: 'removeLink' })]);
-      return done;
-    });
+    if (!this.canEditLink(linkId)) return forbidden('linkId');
+    await this.emit([this.meta({ type: 'link', id: linkId }, { kind: 'removeLink' })]);
+    return done;
   }
 
   async setLinkField(linkId: Id, field: 'kind' | 'reason', value: unknown): Promise<Validated<void>> {
-    return this.serial(async () => {
-      if (!this.canEditLink(linkId)) return forbidden('linkId');
-      const valid = validateField('link', field, value);
-      if (!valid.ok) return valid;
-      await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })]);
-      return done;
-    });
+    if (!this.canEditLink(linkId)) return forbidden('linkId');
+    const valid = validateField('link', field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })]);
+    return done;
   }
 
   /** Forgets a rejected operation, by its operation ID. */
@@ -544,9 +530,9 @@ export class Replica {
   }
 
   private canEditLink(linkId: Id): boolean {
-    const link = this.current.links.get(linkId);
+    const link = this.latest.links.get(linkId);
     if (link === undefined) return false;
-    const access = accessData(this.current);
+    const access = accessData(this.latest);
     return can(access, this.userId, 'edit', link.prerequisiteId) && can(access, this.userId, 'edit', link.postrequisiteId);
   }
 
@@ -559,21 +545,20 @@ export class Replica {
   }
 
   /**
-   * Runs local edits one at a time, so each is checked against the state the edits before it
-   * left, even when one is still being stored.
-   */
-  private serial<T>(edit: () => Promise<T>): Promise<T> {
-    const run = this.edits.then(edit);
-    this.edits = run.catch(() => undefined);
-    return run;
-  }
-
-  /**
    * Stores new local operations together, so none is kept without the others, and only then
    * applies them: an edit that has been shown is never lost to a crash or a reload.
    */
   private async emit(ops: Operation[]): Promise<void> {
-    await this.store.putPending(ops);
+    // Checks of later edits see these operations at once, and their writes start at once, in
+    // order, so an edit made just before the page goes away still reaches storage.
+    this.storing.push(...ops);
+    this.checked = this.materialize(this.storing);
+    try {
+      await this.store.putPending(ops);
+    } finally {
+      this.storing = this.storing.filter((op) => !ops.includes(op));
+      this.checked = this.storing.length === 0 ? null : this.materialize(this.storing);
+    }
     this.outbox.push(...ops);
     this.recompute();
     // Once the session has ended, nothing is sent until the app logs in again: the session the
@@ -596,8 +581,20 @@ export class Replica {
   }
 
   private recompute(): void {
-    // Settings are private to their user: a settings operation on any other ID is ignored.
-    this.current = materialize([...this.merged()].filter((op) => op.record.type !== 'settings' || op.record.id === this.userId));
+    this.current = this.materialize([]);
+    if (this.storing.length > 0) this.checked = this.materialize(this.storing);
     this.notify();
+  }
+
+  /** The state from confirmed and pending operations, plus `extra` local ones. */
+  private materialize(extra: Operation[]): DeviceState {
+    const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))];
+    // Settings are private to their user: a settings operation on any other ID is ignored.
+    return materialize(ops.filter((op) => op.record.type !== 'settings' || op.record.id === this.userId));
+  }
+
+  /** The state new local edits are checked against: the shown one, plus edits being stored. */
+  private get latest(): DeviceState {
+    return this.checked ?? this.current;
   }
 }
