@@ -151,7 +151,7 @@ describe('UndoController', () => {
     const { undo, server, keyValue } = await setup();
     await undo.request(removeGrant, REMOVED);
     expect(undo.held()).toEqual({ kind: 'request', request: removeGrant, notice: REMOVED });
-    expect(await keyValue.get('undo.request')).toEqual(removeGrant);
+    expect(await keyValue.get('undo.request')).toEqual([removeGrant]);
     expect(server.calls).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(1500);
@@ -182,17 +182,17 @@ describe('UndoController', () => {
 
   test('a request that fails when made reports the error', async () => {
     const { undo, server, errors, keyValue } = await setup();
-    server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 404, body: { code: 'not-found' } });
+    server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 403, body: { code: 'forbidden' } });
     await undo.request(removeGrant, REMOVED);
     await undo.apply();
     expect(undo.held()).toBeNull();
-    expect(errors).toEqual([new ApiError(404, 'not-found')]);
+    expect(errors).toEqual([new ApiError(403, 'forbidden')]);
     expect(await keyValue.get('undo.request')).toBeNull();
   });
 
   test('resume makes a stored request', async () => {
     const keyValue = new MemoryKeyValue();
-    await keyValue.set('undo.request', invite);
+    await keyValue.set('undo.request', [invite]);
     const { undo, server } = await setup({ keyValue });
     expect(undo.held()).toBeNull();
     await undo.resume();
@@ -220,11 +220,11 @@ describe('UndoController', () => {
     await vi.advanceTimersByTimeAsync(1500);
     expect(undo.held()).toBeNull();
     expect(errors).toEqual([]);
-    expect(await keyValue.get('undo.request')).toEqual(removeGrant);
+    expect(await keyValue.get('undo.request')).toEqual([removeGrant]);
 
     // Started again under the same expired session: still kept.
     await undo.resume();
-    expect(await keyValue.get('undo.request')).toEqual(removeGrant);
+    expect(await keyValue.get('undo.request')).toEqual([removeGrant]);
 
     // Logged in again.
     server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 204 });
@@ -262,6 +262,46 @@ describe('UndoController', () => {
     expect(replica.pending().length).toBeGreaterThan(before);
     expect(replica.pending().at(-1)?.record.id).toBe(task.ok ? task.value : null);
     expect(undo.held()).toEqual({ kind: 'request', request: invite, notice: INVITED });
+  });
+
+  test('an edit made without Undo applies the held one, and its notice goes', async () => {
+    const { replica, undo, list } = await setup();
+    await undo.edit(COMPLETED, (options) => replica.createTask(list, 'Buy milk', '', options));
+    expect(undo.held()).not.toBeNull();
+    await replica.setSetting('theme', 'dark');
+    expect(replica.heldAction()).toBeNull();
+    expect(undo.held()).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('two requests held under an ended session are both made after logging in again', async () => {
+    const { undo, server, errors, keyValue } = await setup();
+    server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 401, body: { code: 'session-expired' } });
+    server.on('POST /api/invitations', { status: 401, body: { code: 'session-expired' } });
+    await undo.request(removeGrant, REMOVED);
+    await undo.request(invite, INVITED);
+    await undo.apply();
+    expect(undo.held()).toBeNull();
+    expect(await keyValue.get('undo.request')).toEqual([removeGrant, invite]);
+
+    server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 204 });
+    server.on('POST /api/invitations', { status: 201, body: { id: newId() } });
+    await undo.resume();
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)).toHaveLength(2);
+    expect(server.callsTo('POST /api/invitations')).toHaveLength(2);
+    expect(await keyValue.get('undo.request')).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test('a grant already removed when a request is retried counts as removed', async () => {
+    const { undo, server, errors, keyValue } = await setup();
+    const other = newId();
+    server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 404, body: { code: 'not-found' } }).on(`DELETE /api/grants/${other}`, { status: 204 });
+    await undo.request({ kind: 'removeGrants', grantIds: [GRANT_ID, other] }, REMOVED);
+    await undo.apply();
+    expect(server.callsTo(`DELETE /api/grants/${other}`)).toHaveLength(1);
+    expect(errors).toEqual([]);
+    expect(await keyValue.get('undo.request')).toBeNull();
   });
 
   test('onChange reports holding, applying and undoing', async () => {

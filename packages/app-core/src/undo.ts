@@ -36,13 +36,25 @@ export interface UndoControllerOptions {
   timers?: Timers;
 }
 
-/** The KeyValue key of the held request, kept until it's made or undone (null when none). */
+/**
+ * The KeyValue key of the requests not yet made, oldest first (null when none): the held one,
+ * and any kept for after logging in again. Each stays until it's made or undone.
+ */
 const REQUEST_KEY = 'undo.request';
 
 const heldRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('invite'), target: targetSchema, username: z.string(), role: roleSchema }),
   z.object({ kind: z.literal('removeGrants'), grantIds: z.array(z.uuid()) }),
 ]);
+const storedSchema = z.array(heldRequestSchema);
+
+const same = (a: HeldRequest, b: HeldRequest): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** `list` without the first request equal to `request`. */
+function without(list: HeldRequest[], request: HeldRequest): HeldRequest[] {
+  const index = list.findIndex((r) => same(r, request));
+  return index === -1 ? list : [...list.slice(0, index), ...list.slice(index + 1)];
+}
 
 const defaultTimers: Timers = {
   set: (fn, ms) => setTimeout(fn, ms),
@@ -53,6 +65,9 @@ const defaultTimers: Timers = {
 
 /** A session that has expired: the request waits until the user logs in again (`resume`). */
 const sessionEnded = (error: unknown): boolean => error instanceof ApiError && error.status === 401;
+
+/** A grant that's already gone, e.g. removed by an earlier, interrupted try of the same request. */
+const alreadyGone = (error: unknown): boolean => error instanceof ApiError && error.status === 404;
 
 /**
  * Undo that holds each change until its notice is gone (see the Undo spec). It owns the single
@@ -70,8 +85,10 @@ export class UndoController {
   private current: Held | null = null;
   private timer: unknown = null;
   private readonly listeners = new Set<() => void>();
-  /** Settles when the request being made, if any, has been made (or has failed). */
-  private making: Promise<void> = Promise.resolve();
+  /** Settles when the requests being made, if any, have been made (or have failed or been kept). */
+  private making: Promise<unknown> = Promise.resolve();
+  /** Settles when the stored list's pending changes are written; they're made one at a time. */
+  private writes: Promise<void> = Promise.resolve();
   /** Set once the session is revoked: the device's data is gone, so nothing more is made. */
   private revoked = false;
 
@@ -84,6 +101,8 @@ export class UndoController {
     this.timers = options.timers ?? defaultTimers;
     this.replica.onChange(() => {
       if (this.replica.status() === 'revoked') this.drop();
+      // An edit made without Undo (e.g. a setting) applied the held edits first: their notice goes.
+      else if (this.current?.kind === 'edit' && this.replica.heldAction() !== this.current.action) this.clear();
     });
   }
 
@@ -116,9 +135,8 @@ export class UndoController {
   /** Holds a sharing request, stored before it's shown. */
   async request(request: HeldRequest, notice: NoticeText): Promise<void> {
     await this.release();
-    // A request still being made stays stored until it's done, so it isn't lost to a crash.
-    await this.making;
-    await this.keyValue.set(REQUEST_KEY, request);
+    // Added beside any kept for after logging in again, so none is lost.
+    await this.update((list) => [...list, request]);
     if (this.revoked) return;
     this.hold({ kind: 'request', request, notice });
   }
@@ -129,7 +147,7 @@ export class UndoController {
     if (held === null) return;
     this.clear();
     if (held.kind === 'edit') await this.replica.undoHeld();
-    else await this.keyValue.set(REQUEST_KEY, null);
+    else await this.update((list) => without(list, held.request));
   }
 
   /** Applies the held action at once, as when its notice goes. */
@@ -137,18 +155,23 @@ export class UndoController {
     await this.release();
   }
 
-  /** On start: makes a stored request left from the last run. */
+  /**
+   * On start, and after logging in again: makes the stored requests left from the last run or
+   * kept while the session had ended, oldest first. The held one is made when its notice goes.
+   */
   async resume(): Promise<void> {
     await this.making;
-    if (this.revoked || this.current?.kind === 'request') return; // A held one is made when its notice goes.
-    const stored = await this.keyValue.get(REQUEST_KEY);
-    if (stored === null) return;
-    const parsed = heldRequestSchema.safeParse(stored);
-    if (!parsed.success) {
-      await this.keyValue.set(REQUEST_KEY, null);
-      return;
+    await this.writes;
+    const held = this.current?.kind === 'request' ? this.current.request : null;
+    const stored = await this.stored();
+    // A value that can't be read is cleared.
+    if (stored.length === 0 && (await this.keyValue.get(REQUEST_KEY)) !== null) await this.update(() => []);
+    for (const request of stored) {
+      if (this.revoked) return;
+      if (held !== null && same(request, held)) continue;
+      // Still logged out: the rest wait too.
+      if ((await this.make(request)) === 'kept') return;
     }
-    await this.make(parsed.data);
   }
 
   // Helpers
@@ -172,25 +195,48 @@ export class UndoController {
   }
 
   /**
-   * Makes a stored request, then forgets it. Under an expired session it stays stored, and
+   * Makes a stored request, then forgets it. Under an expired session it stays stored (`kept`), and
    * `resume` makes it once logged in again; any other failure is reported, and it's dropped.
    */
-  private make(request: HeldRequest): Promise<void> {
-    const run = async (): Promise<void> => {
+  private make(request: HeldRequest): Promise<'done' | 'kept'> {
+    const run = async (): Promise<'done' | 'kept'> => {
       try {
         const server = this.server();
-        if (request.kind === 'invite') await server.invite(request.target, request.username, request.role);
-        else for (const id of request.grantIds) await server.removeGrant(id);
+        if (request.kind === 'invite') {
+          await server.invite(request.target, request.username, request.role);
+        } else {
+          for (const id of request.grantIds) {
+            await server.removeGrant(id).catch((error: unknown) => {
+              if (!alreadyGone(error)) throw error;
+            });
+          }
+        }
       } catch (error) {
-        if (sessionEnded(error)) return;
+        if (sessionEnded(error)) return 'kept';
         this.onError(error);
       }
-      if (this.revoked) return;
-      await this.keyValue.set(REQUEST_KEY, null).catch(this.onError);
+      if (!this.revoked) await this.update((list) => without(list, request)).catch(this.onError);
+      return 'done';
     };
     const making = this.making.then(run);
     this.making = making;
     return making;
+  }
+
+  /** The stored requests, oldest first; a value that can't be read counts as none. */
+  private async stored(): Promise<HeldRequest[]> {
+    const parsed = storedSchema.safeParse(await this.keyValue.get(REQUEST_KEY));
+    return parsed.success ? parsed.data : [];
+  }
+
+  /** Changes the stored requests, one change at a time. */
+  private update(change: (list: HeldRequest[]) => HeldRequest[]): Promise<void> {
+    const write = this.writes.then(async () => {
+      const list = change(await this.stored());
+      await this.keyValue.set(REQUEST_KEY, list.length === 0 ? null : list);
+    });
+    this.writes = write.catch(() => undefined);
+    return write;
   }
 
   /** Forgets the held action without applying it: the device's data has been wiped. */

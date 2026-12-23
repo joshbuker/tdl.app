@@ -231,16 +231,23 @@ describe('Undo', () => {
     const alice = await server.signUp('alice');
     const phone = await server.device(alice);
     const laptop = await server.device(alice);
+    const buyMilk = ok(await phone.createTask(alice.defaultListId, 'Buy milk'));
     const { undo } = undoFor(alice, phone);
+    ok(await undo.edit(NOTICE, (options) => phone.setTaskField(buyMilk, 'completedAt', now(), options)));
+    const changes: (string | null)[] = [];
+    undo.onChange(() => changes.push(undo.held()?.kind ?? null));
 
     // When the user changes their theme
     ok(await phone.setSetting('theme', 'dark'));
 
     // Then no Undo is offered
+    // (the held completion is applied and its notice goes; the theme shows no notice of its own)
     expect(undo.held()).toBeNull();
+    expect(changes).toEqual([null]);
     expect(phone.heldAction()).toBeNull();
     await settle(phone, laptop);
     expect(laptop.state().settings.get('theme')).toBe('dark');
+    expect(laptop.state().tasks.get(buyMilk)?.completedAt).not.toBeNull();
   });
 
   test('Undo offline', async () => {

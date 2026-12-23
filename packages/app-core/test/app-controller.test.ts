@@ -652,7 +652,7 @@ describe('AppController undo', () => {
     const alice = meOf('alice');
     const platform = await storedPlatform(alice);
     platform.mode = 'ok';
-    await platform.keyValue.set('undo.request', { kind: 'removeGrants', grantIds: [GRANT_ID] });
+    await platform.keyValue.set('undo.request', [{ kind: 'removeGrants', grantIds: [GRANT_ID] }]);
     const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice }).on(`DELETE /api/grants/${GRANT_ID}`, { status: 204 });
     const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
     await controller.start();
