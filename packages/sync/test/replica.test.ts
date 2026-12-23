@@ -35,7 +35,7 @@ function world(): FakeServer {
 
 async function device(
   server: FakeServer,
-  opts: { transport?: Transport; store?: ReplicaStore; onError?: (error: unknown) => void } = {},
+  opts: { transport?: Transport; store?: ReplicaStore; onError?: (error: unknown) => void; newId?: () => string } = {},
 ) {
   const store = opts.store ?? new MemoryStore();
   const net = switchable(opts.transport ?? server.transport(alice));
@@ -47,6 +47,7 @@ async function device(
     deviceId: 'phone',
     now: () => (time += 1_000),
     ...(opts.onError === undefined ? {} : { onError: opts.onError }),
+    ...(opts.newId === undefined ? {} : { newId: opts.newId }),
   });
   await replica.sync();
   return { replica, store, net };
@@ -371,21 +372,56 @@ describe('Replica', () => {
 
   describe('an edit is stored before it is shown', () => {
     /** A MemoryStore whose `putPending` waits until `release` is called, once gated. */
-    function gatedStore(): { store: MemoryStore; started: () => number; gate(): void; release(): void } {
+    function gatedStore(): {
+      store: MemoryStore;
+      started: () => number;
+      failNext(): void;
+      /** Holds writes back; `afterWriting` writes first and holds back only the reply. */
+      gate(afterWriting?: boolean): void;
+      /** Holds back only the next write. */
+      gateNext(): void;
+      release(): void;
+    } {
       const store = new MemoryStore();
       const put = store.putPending.bind(store);
       let waiting: Promise<void> | null = null;
       let open = (): void => undefined;
       let started = 0;
+      let failing = false;
+      let late = false;
+      let once = false;
       store.putPending = async (ops) => {
         started += 1;
+        if (once) {
+          once = false;
+          const held = waiting;
+          waiting = null;
+          if (held !== null) await held;
+          return put(ops);
+        }
+        const fail = failing;
+        failing = false;
+        if (late) {
+          await put(ops);
+          if (waiting !== null) await waiting;
+          return;
+        }
         if (waiting !== null) await waiting;
+        if (fail) throw new Error('store-full');
         return put(ops);
       };
       return {
         store,
         started: () => started,
-        gate() {
+        failNext() {
+          failing = true;
+        },
+        gateNext() {
+          this.gate();
+          once = true;
+        },
+        gate(afterWriting = false) {
+          late = afterWriting;
           waiting = new Promise((resolve) => {
             open = resolve;
           });
@@ -454,6 +490,71 @@ describe('Replica', () => {
 
       expect((await first).ok).toBe(true);
       expect(await second).toEqual({ ok: false, rejection: { code: 'cycle', prerequisiteId: 'fence', postrequisiteId: 'paint' } });
+    });
+
+    test('an edit checked against one that then fails to store is not kept', async () => {
+      const gated = gatedStore();
+      let n = 0;
+      const { replica, store, net } = await device(world(), { store: gated.store, newId: () => `id-${String((n += 1))}` });
+      net.use(offline());
+
+      gated.gate();
+      gated.failNext();
+      const creating = replica.createTask('inbox', 'Milk');
+      const milk = `id-${String(n - 2)}`; // The task's ID comes before its two operations' IDs.
+      const renaming = replica.setTaskField(milk, 'title', 'Oat milk');
+      gated.release();
+
+      await expect(creating).rejects.toThrow('store-full');
+      await expect(renaming).rejects.toThrow('store-full');
+      expect(titles(replica)).not.toContain('Oat milk');
+      expect(replica.pending()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
+    test('a revoke while an edit is being stored drops the edit', async () => {
+      const gated = gatedStore();
+      const { replica, net } = await device(world(), { store: gated.store });
+
+      gated.gate(true);
+      const creating = replica.createTask('inbox', 'Buy milk');
+      net.use(failing(new SessionError('session-revoked')));
+      await replica.sync();
+      gated.release();
+      await creating.catch(() => undefined);
+
+      expect(replica.status()).toBe('revoked');
+      expect(replica.pending()).toEqual([]);
+      expect(titles(replica)).not.toContain('Buy milk');
+    });
+
+    test('a link edit still being stored when its link is folded follows the fold', async () => {
+      const server = world();
+      const gated = gatedStore();
+      const { replica } = await device(server, { store: gated.store });
+      server.seed(createLink('L0', 'paint', 'fence', at(10, 'b'), bob));
+      const added = await replica.addLink('paint', 'fence');
+      if (!added.ok) throw new Error('expected ok');
+      server.reject = (op) =>
+        op.record.id !== added.id
+          ? undefined
+          : op.meta?.kind === 'createLink'
+            ? { code: 'duplicate-link', existingLinkId: 'L0' }
+            : { code: 'not-found' };
+
+      gated.gateNext();
+      const editing = replica.setLinkField(added.id, 'reason', 'Need color');
+      const syncing = replica.sync();
+      for (let i = 0; i < 50 && replica.state().links.has(added.id); i++) await Promise.resolve();
+      expect(replica.state().links.has(added.id)).toBe(false); // Folded while the edit stores.
+      gated.release();
+      await editing;
+      await syncing;
+      await replica.sync();
+
+      expect(replica.state().links.get('L0')?.reason).toBe('Need color');
+      expect(replica.pending()).toEqual([]);
+      expect(replica.rejected()).toEqual([]);
     });
   });
 

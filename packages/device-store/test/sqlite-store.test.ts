@@ -24,6 +24,22 @@ describe('SQLite store', () => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
+  test('after loading a stored replica, the first write goes straight to storage', async () => {
+    // A write made as the page goes away must start at once, without a query before it.
+    const path = tempFile();
+    const first = nodeSqliteDriver(path);
+    await (await openDeviceStore(first)).replicaStore.init('user-1', 'device-1');
+    first.close();
+
+    const statements: string[] = [];
+    const { replicaStore } = await openDeviceStore(nodeSqliteDriver(path, { onPrepare: (_s, sql) => statements.push(sql) }));
+    await replicaStore.load();
+    statements.length = 0;
+    await replicaStore.putPending([ops.createList('b')]);
+
+    expect(statements.map((sql) => sql.split(' ')[0]?.toLowerCase())).toEqual(['insert']);
+  });
+
   test('a reopened store loads everything written before', async () => {
     const path = tempFile();
     const first = nodeSqliteDriver(path);

@@ -73,8 +73,14 @@ export class Replica {
   private readonly clock: Clock;
   /** Local operations being stored, not shown yet (see `emit`). */
   private storing: Operation[] = [];
-  /** The state with `storing` applied, while there are any: what new edits are checked against. */
+  /** The state with `storing` applied, built when a check first needs it (see `latest`). */
   private checked: DeviceState | null = null;
+  /** Why writes failed, by operation, while other edits are still storing (see `emit`). */
+  private failedWrites = new Map<Operation, unknown>();
+  /** Counts wipes, so an edit whose write ends after one is dropped with everything else. */
+  private wipes = 0;
+  /** Local links folded into the server's, so link edits still storing can follow them. */
+  private folded = new Map<Id, Id>();
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -409,6 +415,7 @@ export class Replica {
    * new operation IDs, and all of the local link's operations are dropped.
    */
   private async foldLink(localId: Id, existingId: Id): Promise<void> {
+    this.folded.set(localId, existingId);
     const local = this.outbox.filter((op) => op.record.type === 'link' && op.record.id === localId);
     const reissued: Operation[] = [];
     for (const op of local) {
@@ -489,6 +496,10 @@ export class Replica {
 
   private async wipe(): Promise<void> {
     await this.store.wipe();
+    this.wipes += 1;
+    this.storing = [];
+    this.checked = null;
+    this.folded = new Map();
     this.confirmed = new Map();
     this.outbox = [];
     this.refused = [];
@@ -551,15 +562,38 @@ export class Replica {
   private async emit(ops: Operation[]): Promise<void> {
     // Checks of later edits see these operations at once, and their writes start at once, in
     // order, so an edit made just before the page goes away still reaches storage.
+    const checkedAgainst = [...this.storing];
+    const wipes = this.wipes;
     this.storing.push(...ops);
-    this.checked = this.materialize(this.storing);
+    this.checked = null;
     try {
-      await this.store.putPending(ops);
+      try {
+        await this.store.putPending(ops);
+      } catch (error) {
+        for (const op of ops) this.failedWrites.set(op, error);
+        throw error;
+      }
+      // An edit checked against one whose write failed may depend on it (a title for a task that
+      // was never stored), so it fails too, and is taken back out of storage.
+      const failed = checkedAgainst.find((op) => this.failedWrites.has(op));
+      if (failed !== undefined) {
+        const error = this.failedWrites.get(failed);
+        for (const op of ops) this.failedWrites.set(op, error);
+        for (const op of ops) await this.store.removePending(op.id);
+        throw error;
+      }
     } finally {
       this.storing = this.storing.filter((op) => !ops.includes(op));
-      this.checked = this.storing.length === 0 ? null : this.materialize(this.storing);
+      this.checked = null;
+      if (this.storing.length === 0) this.failedWrites.clear();
     }
+    if (this.wipes !== wipes) return; // Wiped while storing: the store no longer holds it.
     this.outbox.push(...ops);
+    // A link folded while this edit was storing: fold the edit into the server's link too.
+    for (const id of new Set(ops.filter((op) => op.record.type === 'link').map((op) => op.record.id))) {
+      const existing = this.folded.get(id);
+      if (existing !== undefined) await this.foldLink(id, existing);
+    }
     this.recompute();
     // Once the session has ended, nothing is sent until the app logs in again: the session the
     // transport would use may by then be another user's.
@@ -582,7 +616,7 @@ export class Replica {
 
   private recompute(): void {
     this.current = this.materialize([]);
-    if (this.storing.length > 0) this.checked = this.materialize(this.storing);
+    this.checked = null;
     this.notify();
   }
 
@@ -595,6 +629,8 @@ export class Replica {
 
   /** The state new local edits are checked against: the shown one, plus edits being stored. */
   private get latest(): DeviceState {
-    return this.checked ?? this.current;
+    if (this.storing.length === 0) return this.current;
+    this.checked ??= this.materialize(this.storing);
+    return this.checked;
   }
 }

@@ -55,6 +55,8 @@ export class SqliteReplicaStore implements ReplicaStore {
     ]);
     const row = rows[0];
     if (row === undefined) return null;
+    // The replica row is there, so writes needn't check for it first.
+    this.initialized = true;
     return {
       userId: row.userId,
       deviceId: row.deviceId,

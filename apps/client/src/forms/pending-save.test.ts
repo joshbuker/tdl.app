@@ -47,4 +47,62 @@ describe('createPendingSave', () => {
     expect(error).toHaveBeenCalledExactlyOnceWith(failure);
     error.mockRestore();
   });
+
+  describe('busy', () => {
+    test('is true while a value waits to be saved, and while it is being saved', async () => {
+      let finish = (): void => undefined;
+      const save = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const pending = createPendingSave(save, 1000);
+      expect(pending.busy()).toBe(false);
+
+      pending.schedule('abc');
+      expect(pending.busy()).toBe(true);
+      const saving = pending.flush();
+      expect(pending.busy()).toBe(true);
+
+      finish();
+      await saving;
+      expect(pending.busy()).toBe(false);
+    });
+
+    test('stays true while the user types on during a save', async () => {
+      let finish = (): void => undefined;
+      const save = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const pending = createPendingSave(save, 1000);
+      pending.schedule('abc');
+      const saving = pending.flush();
+      pending.schedule('abcd');
+
+      finish();
+      await saving;
+      expect(pending.busy()).toBe(true);
+    });
+
+    test('only counts values that match, e.g. the task now shown', () => {
+      const pending = createPendingSave<{ taskId: string; value: string }>(
+        () => Promise.resolve(),
+        1000,
+      );
+      pending.schedule({ taskId: 'paint', value: 'Buy paint' });
+      expect(pending.busy((v) => v.taskId === 'paint')).toBe(true);
+      expect(pending.busy((v) => v.taskId === 'fence')).toBe(false);
+    });
+
+    test('is false again after a save fails', async () => {
+      const pending = createPendingSave(() => Promise.reject(new Error('boom')), 1000);
+      pending.schedule('abc');
+      await expect(pending.flush()).rejects.toThrow('boom');
+      expect(pending.busy()).toBe(false);
+    });
+  });
 });
