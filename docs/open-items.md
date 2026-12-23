@@ -327,6 +327,5 @@ Requirements gathered so far that the stack must support:
 - Translation tooling that fails CI on missing or unused keys (see [Translations from day one](design-decisions/translations-from-day-one.md)).
 - Simple self-hosting: the server plus Postgres, as two containers, with documented backup and restore (see [Self-hosting](design-decisions/self-hosting.md) and [Server backups](design-decisions/server-backups.md)).
 - Every dependency compatible with AGPLv3, and free with every feature we use: no open-core or freemium libraries with paid tiers we'd need, no paid scaling, and no source-available licences (FSL, BSL, SSPL), so self-hosting stays free and complete (see [Licence and pricing](design-decisions/licence-and-pricing.md)).
-- An open-licence icon set that works on every platform (e.g. Material Symbols or Lucide), for list icons.
 
 See also [Lessons from previous attempts](lessons-from-previous-attempts.md).

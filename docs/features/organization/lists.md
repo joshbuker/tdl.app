@@ -20,7 +20,7 @@ Lists were in every attempt as the folder-style grouping, with Inbox as the catc
 - A shared list's title, color and icon are the same for everyone with access, and the owner and editors can change them (see [Sharing](../app/sharing.md)).
 - A list has a color. If none is chosen, a random one is assigned. Text on a colored background is black or white, whichever contrasts better.
 - Colors are hex codes (`#abc` or `#aabbcc`).
-- A list has an icon, chosen from a predefined set. There is a default icon. The set is chosen with the stack (see [Open items](../../open-items.md)).
+- A list has an icon, chosen from a predefined set of Material Design Icons (see [List icons](../../design-decisions/list-icons.md)). There is a default icon.
 - Lists can be reordered. Each user orders their own lists, including lists shared with them.
 - Each list shows its count of next-up tasks.
 - Only a list's owner can delete it (see [Sharing](../app/sharing.md)). The user's current default list cannot be deleted.
