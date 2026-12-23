@@ -81,7 +81,7 @@
               :disable="!view.editable"
               :aria-label="$t('task.completed')"
               class="q-mt-sm"
-              @update:model-value="setCompleted"
+              @update:model-value="(done: boolean) => view !== null && setCompleted(view.id, done)"
             />
             <TitleField
               :key="view.id"
@@ -232,7 +232,7 @@
           ? $t('task.addPrerequisite')
           : $t('task.addPostrequisite')
       "
-      :options="options"
+      :options="linkOptions"
       :error="addLinkError"
       @pick="addLink"
     />
@@ -241,7 +241,15 @@
       :title="reasonLink?.title ?? ''"
       :initial="reasonLink?.reason ?? ''"
       :error="reasonError"
+      :saving="savingReason"
       @save="saveReason"
+    />
+    <CompleteBlockedDialog
+      v-model="warningOpen"
+      :warning="warning"
+      :error="warningError"
+      :choosing="choosing"
+      @choose="choose"
     />
     <ShareDialog
       v-if="shownTaskId !== null"
@@ -259,6 +267,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import AddLinkDialog from '@/components/AddLinkDialog.vue';
+import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
@@ -267,18 +276,19 @@ import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TitleField from '@/components/TitleField.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
+import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useLinkEditing } from '@/composables/useLinkEditing.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
-import { taskDetailView, type DetailList, type LinkedTask } from '@/display/task-detail-display.ts';
-import { historyRows, taskOptions, type TaskOption } from '@/display/task-display.ts';
-import { errorKey } from '@/forms/account-forms.ts';
+import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
+import { historyRows } from '@/display/task-display.ts';
+import { failureKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { dialogOf, taskLinkUrl } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
 import { notices } from '@/shell/notices.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
-import { playCompletionSound } from '@/shell/sounds.ts';
 
 // Task detail, mounted once in the layout and opened by `?task=<id>` over any page (see
 // shell/dialogs.ts for the history it keeps). Choosing a linked task opens it in place, one
@@ -381,11 +391,6 @@ const notes = ref('');
 const notesError = ref<string | null>(null);
 const error = ref<string | null>(null);
 
-/** The translation key of a failed edit's first error, or null if it succeeded. */
-function failure(result: Validated<unknown>): string | null {
-  return result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
-}
-
 /**
  * Renames the task, held with an Undo notice (TitleField saves on Enter or leaving the field).
  * Fixed to the task shown when it was made, so a rename saved as the dialog switches tasks goes
@@ -408,7 +413,7 @@ const renameTask = computed(() => {
 const pendingNotes = createPendingSave(
   async ({ taskId, value }: { taskId: string; value: string }) => {
     if (ready.value === null || value === device.value?.tasks.get(taskId)?.notes) return;
-    notesError.value = failure(await ready.value.replica.setTaskField(taskId, 'notes', value));
+    notesError.value = failureKey(await ready.value.replica.setTaskField(taskId, 'notes', value));
   },
   1000,
 );
@@ -449,102 +454,38 @@ onBeforeUnmount(() => {
   });
 });
 
-async function setCompleted(done: boolean): Promise<void> {
-  const current = ready.value;
-  const task = view.value;
-  if (current === null || task === null) return;
-  const completedAt = done ? new Date().toISOString() : null;
-  const notice = done ? notices.completed(task.title) : notices.uncompleted(task.title);
-  const result = await current.undo.edit(notice, (options) =>
-    current.replica.setTaskField(task.id, 'completedAt', completedAt, options),
-  );
-  error.value = failure(result);
-  if (result.ok) playCompletionSound(done, controller.settings());
-}
+const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
+  useCompleteTask(error);
 
 /** Moves the task to another list, held with an Undo notice. */
 async function moveTo(list: DetailList): Promise<void> {
   const current = ready.value;
   const task = view.value;
   if (current === null || task === null) return;
-  error.value = failure(
+  error.value = failureKey(
     await current.undo.edit(notices.taskMoved(task.title, list.title), (options) =>
       current.replica.moveTask(task.id, list.id, options),
     ),
   );
 }
 
-async function removeLink(linkId: string): Promise<void> {
-  const current = ready.value;
-  if (current === null) return;
-  error.value = failure(
-    await current.undo.edit(notices.unlinked(), (options) =>
-      current.replica.removeLink(linkId, options),
-    ),
-  );
-}
-
-// Edit reason: one held edit, saved from a small dialog.
-const editingReason = ref(false);
-const reasonLink = ref<LinkedTask | null>(null);
-const reasonError = ref<string | null>(null);
-
-function openEditReason(link: LinkedTask): void {
-  reasonLink.value = link;
-  reasonError.value = null;
-  editingReason.value = true;
-}
-
-async function saveReason(reason: string): Promise<void> {
-  const current = ready.value;
-  const link = reasonLink.value;
-  if (current === null || link === null) return;
-  if (reason === link.reason) {
-    editingReason.value = false;
-    return;
-  }
-  reasonError.value = failure(
-    await current.undo.edit(notices.reasonEdited(), (options) =>
-      current.replica.setLinkField(link.linkId, 'reason', reason, options),
-    ),
-  );
-  if (reasonError.value === null) editingReason.value = false;
-}
-
-// Until the create dialog's linked mode (Task 11), "+ Add" picks an existing task.
 const picking = ref(false);
 const sharing = ref(false);
-const addingLink = ref(false);
-const addingDirection = ref<'prerequisite' | 'postrequisite'>('prerequisite');
-const addLinkError = ref<string | null>(null);
-
-function openAddLink(direction: 'prerequisite' | 'postrequisite'): void {
-  addingDirection.value = direction;
-  addLinkError.value = null;
-  addingLink.value = true;
-}
-
-function options(search: string): TaskOption[] {
-  return device.value === null || shownTaskId.value === null
-    ? []
-    : taskOptions(device.value, shownTaskId.value, search);
-}
-
-async function addLink(otherId: string): Promise<void> {
-  const current = ready.value;
-  const taskId = shownTaskId.value;
-  if (current === null || taskId === null) return;
-  const [prerequisiteId, postrequisiteId] =
-    addingDirection.value === 'prerequisite' ? [otherId, taskId] : [taskId, otherId];
-  const result = await current.undo.edit(notices.linked(), (options) =>
-    current.replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
-  );
-  if (!result.ok) {
-    addLinkError.value = errorKey(result.rejection.code);
-    return;
-  }
-  addingLink.value = false;
-}
+const {
+  removeLink,
+  editingReason,
+  reasonLink,
+  reasonError,
+  savingReason,
+  openEditReason,
+  saveReason,
+  addingLink,
+  addingDirection,
+  addLinkError,
+  openAddLink,
+  linkOptions,
+  addLink,
+} = useLinkEditing(ready, device, shownTaskId, error);
 </script>
 
 <style scoped>

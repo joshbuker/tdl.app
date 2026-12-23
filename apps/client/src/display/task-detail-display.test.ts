@@ -123,6 +123,7 @@ describe('taskDetailView', () => {
         openPrerequisites: 0,
         inLoop: false,
         redundant: false,
+        editable: true,
       },
       {
         linkId: 'l2',
@@ -134,6 +135,7 @@ describe('taskDetailView', () => {
         openPrerequisites: 0,
         inLoop: false,
         redundant: false,
+        editable: true,
       },
     ]);
     expect(view?.postrequisites).toEqual([
@@ -147,6 +149,7 @@ describe('taskDetailView', () => {
         openPrerequisites: 1,
         inLoop: false,
         redundant: false,
+        editable: true,
       },
     ]);
   });
@@ -218,6 +221,33 @@ describe('taskDetailView', () => {
 
     expect(view?.prerequisites).toMatchObject([{ linkId: 'ba', inLoop: true }]);
     expect(view?.postrequisites).toMatchObject([{ linkId: 'ab', inLoop: true }]);
+  });
+
+  test('a link can be changed only when the user may edit the tasks at both ends', () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addList(state, 'shed', 'Shed', 'bob');
+    state.grants.set('g-shed', {
+      id: 'g-shed',
+      userId: me.userId,
+      target: { kind: 'list', id: 'shed' },
+      role: 'viewer',
+    });
+    addTask(state, 'fence', 'Paint fence', 'house');
+    addTask(state, 'paint', 'Buy paint');
+    addTask(state, 'ladder', 'Fetch ladder', 'shed');
+    link(state, 'l1', 'paint', 'fence');
+    link(state, 'l2', 'ladder', 'fence');
+
+    const links = taskDetailView(state, me, 'fence', noPeople)?.prerequisites;
+    expect(links?.map((l) => [l.title, l.editable])).toEqual([
+      ['Buy paint', true],
+      ['Fetch ladder', false],
+    ]);
+    // Nothing is editable from a task the user can only view.
+    const fromLadder = taskDetailView(state, me, 'ladder', noPeople)?.postrequisites;
+    expect(fromLadder?.map((l) => l.editable)).toEqual([false]);
   });
 
   test("linked tasks the user can't see aren't listed", () => {

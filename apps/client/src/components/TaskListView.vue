@@ -9,7 +9,7 @@
           unchecked-icon="radio_button_unchecked"
           :model-value="task.completed"
           :aria-label="$t('list.complete', { title: task.title })"
-          @update:model-value="(done: boolean) => setCompleted(task, done)"
+          @update:model-value="(done: boolean) => setCompleted(task.id, done)"
         />
       </q-item-section>
       <q-item-section>
@@ -38,23 +38,29 @@
       </q-item-section>
     </q-item>
   </q-list>
+  <CompleteBlockedDialog
+    v-model="warningOpen"
+    :warning="warning"
+    :error="warningError"
+    :choosing="choosing"
+    @choose="choose"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
+import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
+import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
-import { errorKey } from '@/forms/account-forms.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
-import { notices } from '@/shell/notices.ts';
-import { playCompletionSound } from '@/shell/sounds.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
 // the tasks span several, and whether it is next up.
 const props = defineProps<{ rows: TaskRow[] }>();
-const { state, controller } = useApp();
+const { state } = useApp();
 const device = useDevice();
 
 const editable = computed(() => {
@@ -67,25 +73,14 @@ const editable = computed(() => {
 });
 
 const error = ref<string | null>(null);
+const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
+  useCompleteTask(error);
 
 const route = useRoute();
 
 /** A row's link: the task's dialog over this page. */
 function taskLink(taskId: string): RouteLocationRaw {
   return { query: withDialog(route.query, { kind: 'task', taskId }), state: openedState() };
-}
-
-/** Completes or reopens a task, held with an Undo notice. */
-async function setCompleted(task: TaskRow, done: boolean): Promise<void> {
-  const current = state.value;
-  if (current.kind !== 'ready') return;
-  const completedAt = done ? new Date().toISOString() : null;
-  const notice = done ? notices.completed(task.title) : notices.uncompleted(task.title);
-  const result = await current.undo.edit(notice, (options) =>
-    current.replica.setTaskField(task.id, 'completedAt', completedAt, options),
-  );
-  error.value = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
-  if (result.ok) playCompletionSound(done, controller.settings());
 }
 </script>
 

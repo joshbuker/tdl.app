@@ -45,6 +45,8 @@ export interface LinkedTask {
   openPrerequisites: number;
   inLoop: boolean;
   redundant: boolean;
+  /** The user may edit the link's reason or unlink it: they may edit the tasks at both ends. */
+  editable: boolean;
 }
 
 export interface TaskDetailView {
@@ -102,14 +104,15 @@ export function taskDetailView(
 
   const graph = userGraph(access, state.tasks.values(), state.links.values(), me.userId);
   const nextUp = nextUpTaskIds(graph);
-  const linked = linkedTasks(graph, nextUp);
+  const editable = can(access, me.userId, 'edit', taskId);
+  const linked = linkedTasks(graph, nextUp, (id) => editable && can(access, me.userId, 'edit', id));
   const progress = prerequisiteProgress(graph, taskId, nextUp);
   return {
     id: task.id,
     title: task.title,
     notes: task.notes,
     done: task.completedAt !== null,
-    editable: can(access, me.userId, 'edit', taskId),
+    editable,
     canShare: hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
     list: list === undefined ? null : detailList(list),
     moveTo,
@@ -122,11 +125,13 @@ export function taskDetailView(
 
 /**
  * The rows of a task's links, by title, each with its reason and flagged if done, next up,
- * blocked, part of a loop or redundant.
+ * blocked, part of a loop or redundant. `editable` says whether the link to another task can be
+ * changed.
  */
 function linkedTasks(
   graph: Graph,
   nextUp: ReadonlySet<Id>,
+  editable: (otherId: Id) => boolean,
 ): (links: readonly Link[], other: (l: Link) => Id) => LinkedTask[] {
   const inLoop = new Set(findLoops(graph).flatMap((loop) => loop.linkIds));
   const redundant = redundantLinkIds(graph);
@@ -144,6 +149,7 @@ function linkedTasks(
           openPrerequisites: openHardPrerequisites(graph, other(l)).length,
           inLoop: inLoop.has(l.id),
           redundant: redundant.has(l.id),
+          editable: editable(other(l)),
         };
       })
       .sort((a, b) => a.title.localeCompare(b.title) || byText(a.linkId, b.linkId));

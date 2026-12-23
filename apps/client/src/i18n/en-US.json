@@ -17,6 +17,16 @@
     "stay": "Stay",
     "title": "A change hasn't been applied yet"
   },
+  "completeBlocked": {
+    "cancel": "Cancel",
+    "cantEdit": "You can’t change this one",
+    "completeAlone": "Complete “{title}”",
+    "completeToo": "Complete it too | Complete them too",
+    "message": "You can still complete it. Ticked prerequisites can be completed or unlinked with it.",
+    "prerequisites": "Open prerequisites",
+    "title": "“{title}” has 1 open prerequisite | “{title}” has {count} open prerequisites",
+    "unlink": "Unlink it | Unlink them"
+  },
   "couldntStart": {
     "message": "Something stopped TDL App from opening your tasks on this device. Often it's the storage: the browser may be blocking it (for example in a private window), or the disk may be full.",
     "reason": "Reason: {reason}",
@@ -441,6 +451,8 @@
   },
   "undo": {
     "completed": "Completed “{title}”",
+    "completedUnlinking": "Completed “{title}” and unlinked 1 prerequisite | Completed “{title}” and unlinked {count} prerequisites",
+    "completedWith": "Completed “{title}” and 1 prerequisite | Completed “{title}” and {count} prerequisites",
     "invited": "Invited {username}",
     "left": "Left",
     "linked": "Linked the tasks",

@@ -1,38 +1,11 @@
-import { MemoryKeyValue, ServerApi, UndoController, type NoticeText, type Timers } from '@tdl/app-core';
+import type { NoticeText } from '@tdl/app-core';
 import { newId, type Id } from '@tdl/domain';
 import { MemoryStore, type Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { Network, ok, settle, startServer, taskTitled, titles, type TestServer, type User } from './harness.ts';
+import { Network, ok, settle, startServer, taskTitled, titles, withUndo, type TestServer, type User } from './harness.ts';
 
 const NOTICE: NoticeText = { key: 'notices.changed' };
 const now = () => new Date().toISOString();
-
-/** Timers a test runs by hand: `expire()` is the notice going. */
-class ManualTimers implements Timers {
-  private readonly pending = new Map<number, () => void>();
-  private next = 0;
-
-  set(fn: () => void): unknown {
-    this.next += 1;
-    this.pending.set(this.next, fn);
-    return this.next;
-  }
-
-  clear(handle: unknown): void {
-    this.pending.delete(handle as number);
-  }
-
-  /** Runs every timer due, as if their notices had gone, and waits for what they started. */
-  async expire(undo: UndoController): Promise<void> {
-    for (const fn of [...this.pending.values()]) fn();
-    this.pending.clear();
-    await undo.apply(); // Settles once anything being applied has been.
-  }
-
-  count(): number {
-    return this.pending.size;
-  }
-}
 
 describe('Undo', () => {
   let server: TestServer;
@@ -44,19 +17,7 @@ describe('Undo', () => {
   });
 
   /** Undo over `replica`, for `user`'s session, with timers the test runs. */
-  function undoFor(user: User, replica: Replica) {
-    const timers = new ManualTimers();
-    const errors: unknown[] = [];
-    const undo = new UndoController({
-      replica,
-      server: () => new ServerApi({ baseUrl: server.url, token: user.token, credentials: 'omit' }),
-      keyValue: new MemoryKeyValue(),
-      durationMs: () => 4500,
-      onError: (error) => errors.push(error),
-      timers,
-    });
-    return { undo, timers, errors };
-  }
+  const undoFor = (user: User, replica: Replica) => withUndo(server, user, replica);
 
   /** "alice" with the list "Home" holding `taskTitles`, shared with "bob" as an editor, both synced. */
   async function sharedHome(...taskTitles: string[]) {

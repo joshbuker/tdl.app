@@ -43,7 +43,7 @@
             <q-item v-close-popup clickable role="menuitem" :to="linkTo(link.taskId)">
               <q-item-section>{{ $t('task.open') }}</q-item-section>
             </q-item>
-            <template v-if="editable">
+            <template v-if="link.editable">
               <q-item v-close-popup clickable role="menuitem" @click="emit('editReason')">
                 <q-item-section>{{ $t('task.editReason') }}</q-item-section>
               </q-item>
@@ -66,12 +66,11 @@ import type { LinkedTask } from '@/display/task-detail-display.ts';
 
 /**
  * One linked task in task detail: its title (choosing it opens it in place), its badges, its
- * reason beneath, and a ⋮ with Open, and when the user may change the links, Edit reason and
+ * reason beneath, and a ⋮ with Open, and when the user may change this link, Edit reason and
  * Unlink.
  */
 defineProps<{
   link: LinkedTask;
-  editable: boolean;
   linkTo: (taskId: string) => RouteLocationRaw;
 }>();
 const emit = defineEmits<{ editReason: []; unlink: [] }>();

@@ -1,3 +1,4 @@
+import type { Validated } from '@tdl/domain';
 import { ApiError } from '@tdl/app-core';
 import { NetworkError } from '@tdl/sync';
 import type { AppViewState } from '../composables/useApp.ts';
@@ -16,6 +17,11 @@ export interface FormErrors {
  */
 export function errorKey(code: string): string {
   return Object.hasOwn(enUS.errors, code) ? `errors.${code}` : 'errors.unknown';
+}
+
+/** The translation key of a failed edit's first error, or null if it succeeded. */
+export function failureKey(result: Validated<unknown>): string | null {
+  return result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
 }
 
 /**

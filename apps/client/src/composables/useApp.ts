@@ -20,6 +20,9 @@ import { useHeld } from './useUndo.ts';
  */
 export type AppViewState = AppState | { kind: 'other-tab' } | { kind: 'failed'; reason: string };
 
+/** The app core's state once it's ready: the user, their replica and Undo. */
+export type ReadyState = Extract<AppState, { kind: 'ready' }>;
+
 export interface AppContext {
   state: ShallowRef<AppViewState>;
   controller: AppController;

@@ -9,6 +9,16 @@ import { errorKey } from '../forms/account-forms.ts';
 export const notices = {
   taskCreated: (title: string): NoticeText => ({ key: 'undo.taskCreated', params: { title } }),
   completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
+  /** Completing a task with `count` of its prerequisites. */
+  completedWith: (title: string, count: number): NoticeText => ({
+    key: 'undo.completedWith',
+    params: { title, count: String(count) },
+  }),
+  /** Completing a task and unlinking `count` of its prerequisites. */
+  completedUnlinking: (title: string, count: number): NoticeText => ({
+    key: 'undo.completedUnlinking',
+    params: { title, count: String(count) },
+  }),
   uncompleted: (title: string): NoticeText => ({ key: 'undo.uncompleted', params: { title } }),
   renamed: (title: string): NoticeText => ({ key: 'undo.renamed', params: { title } }),
   taskMoved: (title: string, list: string): NoticeText => ({
@@ -31,6 +41,8 @@ export const notices = {
 export const NOTICE_KEYS = [
   'undo.taskCreated',
   'undo.completed',
+  'undo.completedWith',
+  'undo.completedUnlinking',
   'undo.uncompleted',
   'undo.renamed',
   'undo.taskMoved',

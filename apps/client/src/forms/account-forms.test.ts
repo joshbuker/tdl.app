@@ -2,7 +2,7 @@ import { ApiError } from '@tdl/app-core';
 import { NetworkError } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import type { AppViewState } from '../composables/useApp.ts';
-import { canSubmitAccountForm, errorKey, formErrors } from './account-forms.ts';
+import { canSubmitAccountForm, errorKey, failureKey, formErrors } from './account-forms.ts';
 
 describe('errorKey', () => {
   test('a code with a translation uses it', () => {
@@ -73,5 +73,20 @@ describe('canSubmitAccountForm', () => {
   // Starting, the tab lock may not be held yet, and submitting would open the store without it.
   test.each(['starting', 'other-tab', 'ready'] as const)('%s, they do not', (kind) => {
     expect(canSubmitAccountForm({ kind } as AppViewState)).toBe(false);
+  });
+});
+
+describe('failureKey', () => {
+  test("null for a success, else the first error's key", () => {
+    expect(failureKey({ ok: true, value: undefined })).toBeNull();
+    expect(
+      failureKey({
+        ok: false,
+        errors: [
+          { field: 'taskId', code: 'forbidden' },
+          { field: 'title', code: 'too-long' },
+        ],
+      }),
+    ).toBe('errors.forbidden');
   });
 });

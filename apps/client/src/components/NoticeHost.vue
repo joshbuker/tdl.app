@@ -24,7 +24,13 @@ const errors = useErrorNotices();
 const $q = useQuasar();
 const { t } = useI18n();
 
-const translate = (text: NoticeText): string => t(text.key, text.params ?? {});
+/** A notice's text; a `count` parameter picks the plural form. */
+const translate = (text: NoticeText): string => {
+  const params = text.params ?? {};
+  return params.count === undefined
+    ? t(text.key, params)
+    : t(text.key, params, Number(params.count));
+};
 
 /** Updates the shown Undo notice with new props, or dismisses it when called without any. */
 let undoNotice: ((props?: { message: string }) => void) | null = null;

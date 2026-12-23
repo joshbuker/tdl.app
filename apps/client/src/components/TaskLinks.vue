@@ -19,7 +19,6 @@
         v-for="link in links"
         :key="link.linkId"
         :link="link"
-        :editable="editable"
         :link-to="linkTo"
         @edit-reason="emit('editReason', link)"
         @unlink="emit('unlink', link.linkId)"
@@ -35,8 +34,8 @@ import type { LinkedTask } from '@/display/task-detail-display.ts';
 
 /**
  * A task's prerequisites or postrequisites in task detail. `editable`: the user may change the
- * task's links, so there is "+ Add" and each link's ⋮ has Edit reason and Unlink. `linkTo` is
- * where choosing a linked task goes.
+ * task's links, so there is "+ Add"; each link's ⋮ has Edit reason and Unlink when that link can
+ * be changed. `linkTo` is where choosing a linked task goes.
  */
 defineProps<{
   heading: string;

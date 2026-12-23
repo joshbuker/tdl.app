@@ -1,4 +1,5 @@
 // Drives the slice headlessly, the way a device does: through the HTTP API, a Replica, and the domain.
+import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
 import { buildGraph, newId, nextUpTaskIds, type Id, type Role, type Task } from '@tdl/domain';
 import {
   createClock,
@@ -248,4 +249,46 @@ export function titles(replica: Replica): string[] {
 export function ok<T>(result: { ok: true; value: T } | { ok: false; errors: unknown }): T {
   if (!result.ok) expect.fail(`expected ok, got ${JSON.stringify(result.errors)}`);
   return result.value;
+}
+
+/** Timers a test runs by hand: `expire()` is the notice going. */
+export class ManualTimers implements Timers {
+  private readonly pending = new Map<number, () => void>();
+  private next = 0;
+
+  set(fn: () => void): unknown {
+    this.next += 1;
+    this.pending.set(this.next, fn);
+    return this.next;
+  }
+
+  clear(handle: unknown): void {
+    this.pending.delete(handle as number);
+  }
+
+  /** Runs every timer due, as if their notices had gone, and waits for what they started. */
+  async expire(undo: UndoController): Promise<void> {
+    for (const fn of [...this.pending.values()]) fn();
+    this.pending.clear();
+    await undo.apply(); // Settles once anything being applied has been.
+  }
+
+  count(): number {
+    return this.pending.size;
+  }
+}
+
+/** Undo over `replica`, for `user`'s session on `server`, with timers the test runs. */
+export function withUndo(server: TestServer, user: User, replica: Replica) {
+  const timers = new ManualTimers();
+  const errors: unknown[] = [];
+  const undo = new UndoController({
+    replica,
+    server: () => new ServerApi({ baseUrl: server.url, token: user.token, credentials: 'omit' }),
+    keyValue: new MemoryKeyValue(),
+    durationMs: () => 4500,
+    onError: (error) => errors.push(error),
+    timers,
+  });
+  return { undo, timers, errors };
 }
