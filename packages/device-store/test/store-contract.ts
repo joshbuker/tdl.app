@@ -165,6 +165,20 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect(loaded?.held).toBeNull();
     });
 
+    test('many held groups released while an operation stays pending keep every operation in order', async () => {
+      const store = await initialized();
+      const kept = ops.createList('kept');
+      await store.putPending([kept]);
+      const released: Operation[] = [];
+      for (let round = 0; round < 100; round++) {
+        const op = ops.createList(`list-${String(round)}`);
+        await store.putHeld(`action-${String(round)}`, [op]);
+        await store.releaseHeld();
+        released.push(op);
+      }
+      expect((await store.load())?.pending).toEqual([kept, ...released]);
+    });
+
     test('dropHeld removes held operations and keeps pending ones', async () => {
       const store = await initialized();
       const [a, b] = [ops.createList('a'), ops.createList('b')];

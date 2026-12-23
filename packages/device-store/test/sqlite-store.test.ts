@@ -114,6 +114,19 @@ describe('SQLite store', () => {
     expect((await replicaStore.load())?.pending).toEqual([existing]);
   });
 
+  test('releasing held groups while an operation stays pending grows positions linearly', async () => {
+    const driver = nodeSqliteDriver();
+    const { replicaStore } = await openDeviceStore(driver);
+    await replicaStore.init('user-1', 'device-1');
+    await replicaStore.putPending([ops.createList('kept')]);
+    for (let round = 0; round < 100; round++) {
+      await replicaStore.putHeld(`action-${String(round)}`, [ops.createList(`a-${String(round)}`), ops.createList(`b-${String(round)}`)]);
+      await replicaStore.releaseHeld();
+    }
+    const { rows } = await driver.exec('SELECT max(position) FROM pending_ops', [], 'values');
+    expect((rows[0] as number[])[0]).toBeLessThan(10_000);
+  });
+
   test('migrate twice applies nothing the second time', async () => {
     const driver = nodeSqliteDriver();
     await migrate(driver);

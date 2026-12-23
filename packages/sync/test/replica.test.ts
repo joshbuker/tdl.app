@@ -358,6 +358,27 @@ describe('Replica', () => {
       expect(replica.heldAction()).toBeNull();
       expect(replica.state().tasks.get('paint')?.title).toBe('Buy paint');
     });
+
+    test('after a held edit fails to store, the next edit is not queued behind it', async () => {
+      const gated = { failNext: false };
+      const store = new MemoryStore();
+      const putHeld = store.putHeld.bind(store);
+      store.putHeld = (action, ops) => (gated.failNext ? Promise.reject(new Error('store-full')) : putHeld(action, ops));
+      const { replica } = await device(world(), { store });
+      const before = store.putPending.bind(store);
+      let started = 0;
+      store.putPending = (ops) => {
+        started += 1;
+        return before(ops);
+      };
+
+      gated.failNext = true;
+      await expect(replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() })).rejects.toThrow('store-full');
+      const typing = replica.setTaskField('paint', 'notes', 'Two tins');
+      // Nothing is held, so its write starts at once, as any edit's does.
+      expect(started).toBe(1);
+      await typing;
+    });
   });
 
   describe('validation', () => {

@@ -142,10 +142,14 @@ export class SqliteReplicaStore implements ReplicaStore {
   async releaseHeld(): Promise<void> {
     await this.requireInitialized();
     // Pending operations made while the group was held come after it in `position`, so the
-    // released ones move past every row, keeping their own order.
+    // released ones move past every row, keeping their own order. They shift by just enough for
+    // the first to land after the last row, so positions grow with the rows written, not double.
     await this.db
       .update(pendingOps)
-      .set({ position: sql`${pendingOps.position} + (SELECT max(${pendingOps.position}) FROM ${pendingOps})`, heldAction: null })
+      .set({
+        position: sql`${pendingOps.position} + (SELECT max(${pendingOps.position}) FROM ${pendingOps}) - (SELECT min(${pendingOps.position}) FROM ${pendingOps} WHERE ${isNotNull(pendingOps.heldAction)}) + 1`,
+        heldAction: null,
+      })
       .where(isNotNull(pendingOps.heldAction));
   }
 

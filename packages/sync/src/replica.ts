@@ -648,6 +648,8 @@ export class Replica {
           await (action === null ? this.store.putPending(ops) : this.store.putHeld(action, ops));
         } catch (error) {
           for (const op of ops) this.failedWrites.set(op, error);
+          // Nothing of this action is held after all, unless earlier edits of it were stored.
+          if (action !== null && this.holding === action && this.held?.action !== action) this.holding = null;
           throw error;
         }
         // An edit checked against one whose write failed may depend on it (a title for a task that
