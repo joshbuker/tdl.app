@@ -59,8 +59,8 @@
 ### Task 1: The held group in the replica
 
 **Files:**
-- Modify: `packages/sync/src/replica.ts`, `packages/sync/src/store.ts` (memory store too), `packages/device-store/src/schema.ts`, `packages/device-store/src/sqlite-store.ts`, `packages/device-store/src/migrations.generated.ts` (generated), `docs/superpowers/specs/2026-12-23-plan-1b-dialogs-design.md` (Status line: approved 2026-12-23; the due-time deviation under "Undo and held changes")
-- Test: `packages/sync/test/replica.test.ts`, `packages/device-store/test/sqlite-store.test.ts`
+- Modify: `packages/sync/src/replica.ts`, `packages/sync/src/store.ts` (memory store too), `packages/device-store/src/schema.ts`, `packages/device-store/src/sqlite-store.ts`, `packages/device-store/src/migrations.generated.ts` (generated), `packages/app-core/src/app-controller.ts` (`setAccountSetting` passes `options` on), `docs/superpowers/specs/2026-12-23-plan-1b-dialogs-design.md` (add "Approved by the user on 2026-12-23." under its date, and the due-time deviation under "Undo and held changes")
+- Test: `packages/sync/test/replica.test.ts` (also add the three new methods to `crashingStore` and its `Mutation` type), `packages/device-store/test/store-contract.ts` (`describeReplicaStore`, which runs against the Node driver, the web driver and Electron's SQL guard)
 
 **Interfaces:**
 - Produces (from `@tdl/sync`):
@@ -82,8 +82,11 @@ undoHeld(): Promise<void>;
 // Every edit method takes `options?: EditOptions` last:
 createList(title, options?), createTask(listId, title, notes = '', options?), setTaskField(..., options?),
 moveTask(..., options?), addLink(pre, post, kind = 'hard', reason = '', options?), removeLink(id, options?),
-setLinkField(..., options?), setListField(listId: Id, field: 'title' | 'color' | 'icon', value: unknown, options?)
+setLinkField(..., options?), setListField(listId: Id, field: 'title' | 'color' | 'icon', value: unknown, options?),
+setSetting(field, value, options?)   // and AppController.setAccountSetting(field, value, options?)
 ```
+
+Only the `listOrder` and `defaultListId` settings are ever held (they're list changes the Undo spec covers); every other setting is written with no action, as "No Undo for settings" says. `createTask` gains `notes = ''` before `options`: check its callers (`PresetPage.vue`, `CouldntSyncPage.vue` through `copyRejected`, tests).
 
 - [ ] **Step 1: Write the failing replica tests** in `replica.test.ts`, `describe('held changes')`:
   - `an edit with an action shows at once but isn't pushed`: `setTaskField(id, 'title', 'Stain fence', { action })` → `state().tasks.get(id).title === 'Stain fence'`, `heldAction() === action`, and after `sync()` the fake transport received no operation for it.
@@ -93,11 +96,12 @@ setLinkField(..., options?), setListField(listId: Id, field: 'title' | 'color' |
   - `an edit with another action, or none, applies the held group first` (typing included).
   - `checks see held operations` (held link A→B, then `addLink(B, A)` is rejected as a cycle).
   - `a held group in storage is applied on open, before sync` (open a replica over a store whose `load()` returns `held` → `pending()` contains its ops, `heldAction() === null`).
+  - Use `title` for `setListField` here; `color` and `icon` validate only from Task 4.
   - `a remote change under a held one`: bob's title change arrives through the feed while alice's held title is shown → alice sees hers; after `undoHeld`, bob's.
   - `wipe drops the held group`.
-- [ ] **Step 2: Write the failing store tests** in `sqlite-store.test.ts`: `putHeld` then `load()` returns them under `held` and not `pending`; `releaseHeld` makes them pending after existing pending ops; `dropHeld` removes them; a failed `putHeld` stores none.
+- [ ] **Step 2: Write the failing store tests** in `store-contract.ts`: `putHeld` then `load()` returns them under `held` and not `pending`; `releaseHeld` makes them pending after existing pending ops; `dropHeld` removes them; a failed `putHeld` stores none.
 - [ ] **Step 3: Run them** — `nix-shell --run 'pnpm test packages/sync packages/device-store'`. Expected: FAIL (`newAction is not a function`, `putHeld is not a function`).
-- [ ] **Step 4: Implement.** Device store: a nullable `held_action` text column on `pending_ops`; `load()` splits rows on it; `releaseHeld` sets it to null; `dropHeld` deletes rows where it's set; generate and bundle the migration. Memory store in `store.ts`: the same over its arrays. Replica: `emit(ops, options)` routes to `putHeld` when `options.action` is set, after `applyHeld()` if a group with another action is held; with no action it calls `applyHeld()` first, then `putPending` as today. `merged()` yields held operations after the outbox. `open()` calls `releaseHeld()` for a stored group and puts its ops in the outbox. `setListField` checks `can(access, userId, 'edit', listId)`-style list access as `createTask` does (`roleAllows(role, 'edit', 'list', list)`), and validates with `validateField('list', …)`.
+- [ ] **Step 4: Implement.** Device store: a nullable `held_action` text column on `pending_ops`; `load()` splits rows on it; `releaseHeld` sets it to null; `dropHeld` deletes rows where it's set; generate and bundle the migration; it must be a plain `ALTER TABLE … ADD COLUMN` (Electron's SQL guard rejects the `PRAGMA` statements a table rebuild emits). Memory store in `store.ts`: the same over its arrays. Replica: `emit(ops, options)` routes to `putHeld` when `options.action` is set, after `applyHeld()` if a group with another action is held; with no action it calls `applyHeld()` first, then `putPending` as today. `merged()` yields held operations after the outbox. `open()` calls `releaseHeld()` for a stored group and puts its ops in the outbox. `setListField` checks `can(access, userId, 'edit', listId)`-style list access as `createTask` does (`roleAllows(role, 'edit', 'list', list)`), and validates with `validateField('list', …)`.
 - [ ] **Step 5: Run the tests** — same command. Expected: PASS. Then `nix-shell --run 'pnpm typecheck && pnpm lint'`.
 - [ ] **Step 6: Commit** — `git commit -m "Sync: hold an action's operations until applied or undone"`.
 
@@ -118,7 +122,7 @@ export function noticeDurationMs(d: Settings['noticeDuration']): 4500 | 3000 | 1
 export interface NoticeText { key: string; params?: Record<string, string> }
 export type HeldRequest =
   | { kind: 'invite'; target: ShareTarget; username: string; role: ShareRole }
-  | { kind: 'removeGrants'; grantIds: Id[] };
+  | { kind: 'removeGrants'; grantIds: Id[] };   // removing a collaborator, and leaving (the slice leaves by removing the user's own grants)
 export type Held =
   | { kind: 'edit'; action: ActionId; notice: NoticeText }
   | { kind: 'request'; request: HeldRequest; notice: NoticeText };
@@ -149,7 +153,7 @@ export class UndoController {
   - `undo cancels the edit and clears the timer`.
   - `a request is stored, shown as held, and made when applied`; `undo of a request never calls the server`.
   - `a request that fails when made reports the error` (`onError` called; `held()` null).
-  - `resume makes a stored request` and `resume drops a stored request after the session ended`.
+  - `resume makes a stored request`, `resume after an expired session waits until logged in again, then makes it`, and `a revoked session drops a stored request with the device's data`.
   - `a new edit applies a held request first, and a request applies a held edit first`.
 - [ ] **Step 2: Write the failing acceptance tests** in `undo.acceptance.test.ts` (`describe('Undo')`), with two users' replicas and controllers against the test server, as the other files in `apps/server/test/acceptance/` do: "Undo an edit", "Undo a link", "Change applied once the notice is gone", "Undone change never syncs" (moving the task to another list; history has no entry), "Undo a list rename", "Undo removing a collaborator", "A new action applies the held one", "Held change kept when the app closes" (reopen the replica from the same store → the change is applied and bob sees it), "No Undo for settings", "Undo offline".
 - [ ] **Step 3: Run them** — `nix-shell --run 'pnpm test packages/app-core apps/server/test/acceptance/undo'`. Expected: FAIL (`UndoController` not exported).
@@ -175,7 +179,9 @@ export function noticeOf(held: Held): NoticeText;   // e.g. { key: 'undo.complet
 export type ShortcutAction = 'undo' | 'search' | 'palette' | 'addTask';
 export interface KeyLike { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }
 export function shortcutFor(event: KeyLike, context: { typing: boolean; dialogOpen: boolean; mac: boolean }): ShortcutAction | null;
-// display/sharing-display.ts: shareView(..., held: HeldRequest | null) shows a held invite as invited and held removals as gone
+// display/sharing-display.ts: shareView(..., held: HeldRequest | null) gains invited: { username: string; role: ShareRole }[]
+// for a held invite (shown "Invited, waiting to accept"), and leaves out people whose grants a held removeGrants names.
+// A held invite to an unknown username fails only when made: the error notice then says "No account with that username".
 // composable: useNotices(): { error(text: NoticeText): void }
 ```
 
@@ -213,7 +219,7 @@ export function effectiveDefaultListId(settings: Settings, me: { userId: Id; def
 - [ ] **Step 1: Write the failing unit tests** in `lists.test.ts`: `listColor` stable for one ID and from `LIST_PALETTE`; `contrastText('#ffeb3b') === '#000000'`, `contrastText('#1a237e') === '#ffffff'`; `orderLists` puts ordered IDs first in that order, the rest after by title, ignoring order IDs of lists not passed; `moveInOrder` with lists missing from `order` (new or shared) places them where they're shown; `effectiveDefaultListId` falls back to `me.defaultListId` when the setting is null, names a missing list, or a list the user doesn't own. In `fields.test.ts`: `'#ABC'` → `'#abc'`; `'red'` rejected `invalid`; unknown icon rejected. In `settings.test.ts`: the three new fields' defaults and bad values falling back to defaults.
 - [ ] **Step 2: Write the failing acceptance tests** in `lists.acceptance.test.ts` (`describe('Lists')`): "Duplicate list titles are allowed", "Rename a list", "Random color by default", "Color must be a hex code", "Reorder lists", "Choose a different default list" (up to "new tasks with no list go into Work"; "can be deleted" waits for plan 3: assert only that `effectiveDefaultListId` no longer names Inbox), "Shared list with the same title", "Order is per user", "List shows its next-up count", "Filter by list" if not already covered, and Next up's "Counts show next-up tasks" (`describe('Next up')`) if not already covered.
 - [ ] **Step 3: Run them** — `nix-shell --run 'pnpm test packages/domain apps/server/test/acceptance/lists'`. Expected: FAIL.
-- [ ] **Step 4: Implement** the functions and fields above. The server needs no change: list content fields other than `editorsCanShare` already need `edit`.
+- [ ] **Step 4: Implement** the functions and fields above. Authorization needs no change (list content fields other than `editorsCanShare` already need `edit`), but code that builds `List` objects does: add `color: ''` and `icon: ''` in `apps/server/src/sync/access-loader.ts`, `apps/server/src/sync/apply.ts`, `packages/domain/test/fixtures.ts`, `view.test.ts`, `access/visibility.test.ts`, and the client's `display/task-display.test.ts` and `preset-display.test.ts`.
 - [ ] **Step 5: Run the tests** — same command, then `pnpm typecheck`. Expected: PASS. Add the scenarios to `scenario-scope.json`.
 - [ ] **Step 6: Commit** — `git commit -m "Domain: list colours, icons, order and default list"`.
 
@@ -221,13 +227,13 @@ export function effectiveDefaultListId(settings: Settings, me: { userId: Id; def
 
 **Files:**
 - Create: `apps/client/src/shell/list-icons.ts` (name → `@quasar/extras/mdi-v7` SVG, test that every `LIST_ICONS` name maps), `apps/client/src/components/ListMenu.vue`, `ListStyleDialog.vue`
-- Modify: `apps/client/src/shell/navigation.ts` (order, default mark, icons, colours), `AppSidebar.vue`, `BrowsePage.vue`, `NavigationEntry.vue`, `TaskListView.vue` (list chip), `display/preset-display.ts` and every `me.defaultListId` reader (use `effectiveDefaultListId`), `apps/client/e2e/lists.acceptance.test.ts` (new)
+- Modify: `apps/client/src/shell/navigation.ts` (order, icons, colours), `components/shell/AppSidebar.vue`, `pages/BrowsePage.vue`, `components/shell/NavigationEntry.vue`, `TaskListView.vue` (list chip), and every `me.defaultListId` reader, which uses `effectiveDefaultListId` instead: `display/preset-display.ts`, `composables/useApp.ts` (`navigationLists`), `display/sync-display.ts`, `pages/CouldntSyncPage.vue` (`copyRejected`), `packages/domain/src/presets.ts` (the Inbox preset's filter); `apps/client/e2e/lists.acceptance.test.ts` (new)
 
 **Interfaces:**
 - Consumes: Task 4's functions; Task 2's `undo.edit`; `Replica.setListField`, `setSetting`.
-- Produces: `navigationLists(lists, defaultListId, order)` returns entries with `icon: string` (SVG for `q-icon :name`), `color: string`, `isDefault: boolean`.
+- Produces: `navigationLists(lists, defaultListId, order)` returns entries with `icon: string` (SVG for `q-icon :name`) and `color: string`. As in 1a, the default list is reached as the Inbox preset and isn't repeated under Lists: making Work the default moves Work into the Inbox slot and the old Inbox list joins Lists. *Planner's call; the design's "the sidebar marks which list is the default" is met by the Inbox slot.*
 
-- [ ] **Step 1: Write the failing tests**: `navigation.test.ts` — lists in `listOrder`, the default marked, icon and colour per list. e2e `describe('Lists')` "Reorder lists" through Move up (the non-dragging way) and through dragging in the sidebar.
+- [ ] **Step 1: Write the failing tests**: `navigation.test.ts` — lists in `listOrder`, the default marked, icon and colour per list. e2e `describe('Lists')` "Reorder lists": one test, through Move up (the non-dragging way); dragging in the sidebar is checked in `apps/client/e2e/lists.test.ts` (not an acceptance file, so its name needn't be a scenario's).
 - [ ] **Step 2: Run them** — `nix-shell --run 'pnpm test apps/client && pnpm test:e2e -- lists'`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Each list's ⋮ (sidebar, Browse): Rename (inline, Enter saves, held), Colour and icon (`ListStyleDialog`: palette swatches, a hex box validated with `validateField`, icon grid; one held edit for both fields), Make default (only on lists the user owns; held `setSetting('defaultListId', id)`), Move up, Move down, Share (the slice's dialog), and Delete as a plan 3 placeholder in the registry. Drag to reorder with Quasar's touch-pan directive or native drag events, writing `listOrder` through `moveInOrder` as one held edit. Sidebar, Browse and task-row chips show the icon tinted with `listColor`, chip text in `contrastText`.
 - [ ] **Step 4: Run the tests** — same command. Expected: PASS.
@@ -238,7 +244,7 @@ export function effectiveDefaultListId(settings: Settings, me: { userId: Id; def
 
 **Files:**
 - Create: `apps/client/src/shell/dialogs.ts` (+ test), `apps/client/src/display/task-detail-display.ts` (+ test), `apps/client/src/components/TaskDetailDialog.vue`
-- Modify: `apps/client/src/router/routes.ts` (`tasks/:taskId` redirects), `MainLayout.vue`, `TaskListView.vue` (rows open the dialog), `apps/client/e2e/fixtures.ts` (`openNewTask`), `apps/client/e2e/edit-task.acceptance.test.ts`, `task-pages.test.ts`, `docs/features/tasks/edit-task.md` (Status: Specified)
+- Modify: `apps/client/src/router/routes.ts` and `router/guards.ts` (`redirectFor` sends `tasks/:taskId` to `taskLinkPath(id, startPath(…))`, as it does for `home` and `listRedirect`; test in `guards.test.ts`), `components/TaskLinks.vue` and `pages/InvitationsPage.vue` (push `?task=` instead of linking to `/tasks/<id>`), `MainLayout.vue`, `TaskListView.vue` (rows open the dialog), `apps/client/e2e/fixtures.ts` (`openNewTask`), `apps/client/e2e/edit-task.acceptance.test.ts`, `task-pages.test.ts`, `docs/features/tasks/edit-task.md` (Status: Specified)
 - Delete: `apps/client/src/pages/TaskPage.vue` (its pieces move into the dialog)
 
 **Interfaces:**
@@ -252,7 +258,7 @@ export function withDialog(query: Record<string, unknown>, dialog: DialogState):
 export function taskLinkPath(taskId: Id, startPath: string): string;      // what /tasks/:id redirects to: startPath + ?task=
 // The history entry's state carries dialogDepth: number (0 for the first dialog); Back shows when > 0.
 // display/task-detail-display.ts
-export function taskDetailView(state: DeviceState, me: Me, taskId: Id, people: PeopleNames): TaskDetailView | null;
+export function taskDetailView(state: DeviceState, me: Me, taskId: Id, people: ReadonlyMap<Id, Person>): TaskDetailView | null;   // people from the app core's names cache
 ```
 
 - [ ] **Step 1: Write the failing unit tests**: `dialogOf`/`withDialog` round-trip; an invalid task ID gives `none`; `taskLinkPath` keeps the start page. `taskDetailView` gives title, notes, list, prerequisites and postrequisites (done ones flagged `done: true`), and `null` for a task the user can't see.
@@ -344,7 +350,7 @@ export function matchCommands<T extends { id: string; label: string }>(text: str
 
 **Files:**
 - Create: `apps/client/src/display/create-display.ts` (+ test), `apps/client/src/components/CreateTaskDialog.vue`, `apps/client/e2e/create-task.acceptance.test.ts`
-- Modify: `AddTaskButton.vue`, `AppSidebar.vue`, `MainLayout.vue` (`q`), `PresetPage.vue` (the slice's "New task" box goes), `apps/client/src/shell/placeholders.ts` (`addTask` removed), `apps/client/src/components/settings/*` (Tasks › "Keep the create dialog open", replacing its placeholder row), `apps/client/e2e/fixtures.ts`
+- Modify: `components/shell/AddTaskButton.vue`, `components/shell/AppSidebar.vue`, `MainLayout.vue` (`q`), `PresetPage.vue` (the slice's "New task" box goes; so update every test that types into it: `e2e/presets.test.ts` focus tests, `e2e/reload.test.ts`, `e2e/sharing.acceptance.test.ts` (a viewer now sees no + Add task on a list they can't add to), and `e2e-electron/desktop.acceptance.test.ts`, run with `pnpm test:electron` in this task), `apps/client/src/shell/placeholders.ts` (`addTask` removed), `apps/client/src/components/settings/*` (Tasks › "Keep the create dialog open", replacing its placeholder row), `apps/client/e2e/fixtures.ts`
 
 **Interfaces:**
 - Consumes: `TaskSearch.titles`, `effectiveDefaultListId`, `Settings.keepCreateOpen`, `undo.edit`.
@@ -358,7 +364,7 @@ export function createDefaults(context: CreateContext, state: DeviceState, me: M
 // A route-less dialog opened through useCreateDialog(): { open(context: CreateContext): void }
 ```
 
-- [ ] **Step 1: Write the failing tests**: `createDefaults` — the preset's list, else the default list; linked: the task's list, or the default list when the user can't add to it. e2e `describe('Create a task')`: "Create a task in the selected list", "Open a possible duplicate instead", "Rapid entry" (five titles typed with Enter between, all created, dialog still open), "Close after creating" (setting off). Update the slice's create tests ("Create a task with a title", "Title is required", "Title is too long", "Surrounding whitespace is stripped", "Duplicate titles are allowed") to the dialog.
+- [ ] **Step 1: Write the failing tests**: `createDefaults` — the preset's list, else the default list; linked: the task's list, or the default list when the user can't add to it. e2e `describe('Create a task')`: "Create a task in the selected list", "Open a possible duplicate instead", "Rapid entry" (five titles typed with Enter between, all created, dialog still open), "Close after creating" (setting off). The slice's create scenarios stay as server acceptance tests in `apps/server/test/acceptance/create-task.acceptance.test.ts`; "Title is required" also gets a check in the dialog (Enter on an empty title adds nothing) in `apps/client/e2e/create-task.test.ts`.
 - [ ] **Step 2: Run them** — `nix-shell --run 'pnpm test apps/client && pnpm test:e2e -- create-task'`. Expected: FAIL.
 - [ ] **Step 3: Implement** per the wireframes: one box, title larger, a rule, notes smaller; Enter adds (held, with the task's title in the notice), Tab or Shift+Enter moves to notes; one chip, the list (picker; a bottom sheet on phones); matches listed below as you type (desktop) or at most three above the sheet with "+N more" (phone), choosing one opens its task detail. On phones a bottom sheet docked above the keyboard with the ⋯ menu, the chip row and an up-arrow save. Opens from + Add task, the phone's +, `q`, and (Task 12) search and the palette.
 - [ ] **Step 4: Run the tests** — same command, and all of `pnpm test:e2e` (fixtures that typed into "New task" use the dialog). Expected: PASS. Add the scenarios to `scenario-scope.json`.
@@ -372,7 +378,7 @@ export function createDefaults(context: CreateContext, state: DeviceState, me: M
 
 **Interfaces:**
 - Consumes: Task 10's `CreateContext` `linked`; `checkNewLinkFor`.
-- Produces: `linkCandidates(hits: TaskHit[], context: Extract<CreateContext, { kind: 'linked' }>, state, me): { taskId: Id; disabled: LinkRejection['reason'] | null }[]`.
+- Produces: `linkCandidates(hits: TaskHit[], context: Extract<CreateContext, { kind: 'linked' }>, state, me): { taskId: Id; disabled: LinkRejection['code'] | null }[]`.
 
 - [ ] **Step 1: Write the failing tests**: `linkCandidates` disables the task itself, linked ones, cycles and redundant ones, each with its reason. Acceptance `describe('Link tasks')`: "Invalid candidates are shown disabled" (e2e), "Create and link in one step" (server acceptance: one held action; Undo removes both the task and the link).
 - [ ] **Step 2: Run them** — `nix-shell --run 'pnpm test apps/client && pnpm test:e2e -- create-task'`. Expected: FAIL.
@@ -384,21 +390,22 @@ export function createDefaults(context: CreateContext, state: DeviceState, me: M
 
 **Files:**
 - Create: `apps/client/src/shell/commands.ts` (+ test), `apps/client/src/display/search-display.ts` (+ test), `apps/client/src/components/SearchDialog.vue`, `apps/client/e2e/search.acceptance.test.ts`
-- Modify: `MainLayout.vue` (`/`, Ctrl+K), `AppSidebar.vue` (Search), `apps/client/src/shell/navigation.ts` (the Search tab opens `?search=`), `apps/client/src/shell/placeholders.ts` (`search` removed), `docs/features/app/keyboard-shortcuts.md` (the default shortcuts 1b sets: `/`, Ctrl+K, `q`, Ctrl+Z)
+- Modify: `MainLayout.vue` (`/`, Ctrl+K), `components/shell/AppSidebar.vue` (Search), `apps/client/src/shell/navigation.ts` and `navigation.test.ts` (the Search tab opens `?search=` instead of `/placeholder/search`), `apps/client/src/shell/placeholders.ts` (`search` removed), `docs/features/app/keyboard-shortcuts.md` (the default shortcuts 1b sets: `/`, Ctrl+K, `q`, Ctrl+Z)
 
 **Interfaces:**
 - Consumes: `TaskSearch`, `matchCommands`, `dialogs.ts`, `placeholders.ts`, Task 10's `useCreateDialog`, Task 8's `completeTask`.
 - Produces:
 
 ```ts
-export interface CommandContext { route: string; presetId: PresetId | null; page: Page | null; openTaskId: Id | null; lists: NavigationList[]; settings: Settings }
+// ListName is navigation.ts's list entry type, exported in this task.
+export interface CommandContext { route: string; presetId: PresetId | null; page: Page | null; openTaskId: Id | null; lists: ListName[]; settings: Settings }
 export interface Command { id: string; labelKey: string; labelParams?: Record<string, string>; shortcut: string | null; group: 'go' | 'create' | 'page' | 'task' | 'app'; placeholder: boolean }
 export function commandsFor(context: CommandContext): Command[];
-export function searchView(text: string, hits: TaskHit[], lists: NavigationList[], commands: Command[], recent: { taskIds: Id[]; commandIds: string[] }, phone: boolean): SearchView;
+export function searchView(text: string, hits: TaskHit[], lists: ListName[], commands: Command[], recent: { taskIds: Id[]; commandIds: string[] }, phone: boolean): SearchView;
 // Recent tasks and commands: KeyValue keys 'recent.tasks' and 'recent.commands', at most 10 each, this device only.
 ```
 
-- [ ] **Step 1: Write the failing tests**: `commandsFor` lists the agreed set (Go to each preset, list, Settings and each category, Invitations, Devices; Add task, New list; switch page, show or hide completed or blocked; with a task open: Complete or Mark incomplete, Move to list, Add prerequisite, Add postrequisite, Copy link; Switch theme, Log out), placeholder commands (Today, Upcoming, Trash, saved filters, Tree, Graph, Calendar) marked and opening their placeholder, and task commands only with a task open. `searchView`: groups tasks, lists, commands, then "Add task ‹text›" last; empty text shows recent items (commands only on desktop); on phones commands appear only when matched and shortcuts are hidden. e2e `describe('Keyboard shortcuts')`: "Open search", "Typing is not a shortcut", "Open the command palette while typing", "Run a command from the palette", "The palette shows shortcuts", "Jump to a task from the palette", "Recent items when empty"; `describe('Search tasks')`: choosing a task opens it and Back returns to the search with its text.
+- [ ] **Step 1: Write the failing tests**: `commandsFor` lists the agreed set (Go to each preset, list, Settings and each category, Invitations, Devices; Add task, New list; switch page, show or hide completed or blocked; with a task open: Complete or Mark incomplete, Move to list, Add prerequisite, Add postrequisite, Copy link; Switch theme, Log out), placeholder commands (Today, Upcoming, Trash, saved filters, Tree, Graph, Calendar) marked and opening their placeholder, and task commands only with a task open. `searchView`: groups tasks, lists, commands, then "Add task ‹text›" last; empty text shows recent items (commands only on desktop); on phones commands appear only when matched and shortcuts are hidden. e2e `describe('Keyboard shortcuts')`: "Open search", "Typing is not a shortcut", "Open the command palette while typing", "Run a command from the palette", "The palette shows shortcuts", "Jump to a task from the palette", "Recent items when empty"; and in `apps/client/e2e/search.test.ts` (not an acceptance file): choosing a task opens it and Back returns to the search with its text.
 - [ ] **Step 2: Run them** — `nix-shell --run 'pnpm test apps/client && pnpm test:e2e -- search'`. Expected: FAIL.
 - [ ] **Step 3: Implement** `SearchDialog.vue` opened by `?search=` (the text kept in the query with `replace` as it's typed): a centred dialog on desktop, full screen with the keyboard up on phones; arrow keys and Enter choose; "Include done" toggle; notes excerpts with the matched words marked. Choosing a task pushes `?task=` (Back returns to `?search=<text>`). The palette's Complete uses `beforeCompleting` and `completeTask`.
 - [ ] **Step 4: Run the tests** — same command. Expected: PASS. Add the scenarios to `scenario-scope.json`.
@@ -408,7 +415,7 @@ export function searchView(text: string, hits: TaskHit[], lists: NavigationList[
 ### Task 13: Docs, Electron and the full check
 
 **Files:**
-- Modify: `docs/features/tasks/create-task.md`, `search-tasks.md`, `undo.md` (Status: Implemented once all their scenarios pass), `docs/open-items.md` (resume point; the MiniSearch measurement; follow-ups), `apps/client/e2e-electron/desktop.acceptance.test.ts` (closing with a held change asks first)
+- Modify: `docs/features/tasks/create-task.md`, `search-tasks.md`, `undo.md` (Status: Implemented once all their scenarios pass), `docs/open-items.md` (resume point; the MiniSearch measurement; follow-ups), `apps/client/e2e-electron/desktop.test.ts` (closing with a held change asks first; not an acceptance file, since no scenario is named for it)
 
 - [ ] **Step 1: Write the failing Electron test**: closing the window while a change is held shows the Leave/Stay question; Stay keeps the window and the held change.
 - [ ] **Step 2: Run** — `nix-shell --run 'pnpm test:electron'`. Expected: FAIL, then PASS after fixing what Task 3 missed.
