@@ -32,7 +32,7 @@ const sessionSchema = z.object({
   current: z.boolean(),
 });
 
-export { meSchema };
+export { meSchema, roleSchema, targetSchema };
 
 /** The logged-in user. */
 export type Me = z.infer<typeof meSchema>;

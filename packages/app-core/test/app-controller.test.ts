@@ -609,6 +609,106 @@ describe('AppController', () => {
   });
 });
 
+describe('AppController undo', () => {
+  const GRANT_ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+  const REMOVED = { key: 'notices.collaboratorRemoved' };
+
+  test("notices last the effective notice duration", async () => {
+    vi.useFakeTimers();
+    try {
+      const platform = await storedPlatform(meOf('alice'));
+      const server = new FakeFetch();
+      server.online = false;
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+      await controller.start();
+      await controller.setDeviceOverride('noticeDuration', 'fast');
+      const { replica, undo } = ready(controller);
+      await undo.edit(REMOVED, (options) => replica.createList('House', options));
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(undo.held()).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(undo.held()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('logOut() applies a held change before counting unsynced ones', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica, undo } = ready(controller);
+    await undo.edit(REMOVED, (options) => replica.createList('House', options));
+    expect(replica.pending()).toEqual([]);
+
+    expect(await controller.logOut()).toEqual({ kind: 'unsynced', count: 2, sessionEnded: false });
+    expect(undo.held()).toBeNull();
+    expect(await pendingCount(platform)).toBe(2);
+  });
+
+  test('a request left held from the last run is made once the app goes live', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.mode = 'ok';
+    await platform.keyValue.set('undo.request', { kind: 'removeGrants', grantIds: [GRANT_ID] });
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice }).on(`DELETE /api/grants/${GRANT_ID}`, { status: 204 });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)).toHaveLength(1);
+    expect(await platform.keyValue.get('undo.request')).toBeNull();
+  });
+
+  test('a request held when the session expires is made after logging in again', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    const server = new FakeFetch().on('GET /api/me', { status: 401, body: { code: 'session-expired' } }).on(`DELETE /api/grants/${GRANT_ID}`, { status: 204 });
+    const errors: unknown[] = [];
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch, onError: (e) => errors.push(e) });
+    await controller.start();
+    expect(ready(controller).sessionEnded).toBe(true);
+
+    // Held, and its notice goes, under the ended session: nothing is sent, and it's kept.
+    const { undo } = ready(controller);
+    await undo.request({ kind: 'removeGrants', grantIds: [GRANT_ID] }, REMOVED);
+    await undo.apply();
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)).toEqual([]);
+    expect(await platform.keyValue.get('undo.request')).not.toBeNull();
+
+    server
+      .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'new-token' } })
+      .on('GET /api/me', { status: 200, body: alice });
+    platform.mode = 'ok';
+    await controller.logInAgain('alice', 'secret');
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)).toHaveLength(1);
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)[0]?.init.headers).toMatchObject({ authorization: 'Bearer new-token' });
+    expect(await platform.keyValue.get('undo.request')).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test('a revoked session drops a held request with the rest of the data', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica, undo } = ready(controller);
+    await undo.request({ kind: 'removeGrants', grantIds: [GRANT_ID] }, REMOVED);
+
+    platform.mode = 'session-revoked';
+    await replica.sync();
+    await vi.waitFor(() => {
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+    });
+    expect(undo.held()).toBeNull();
+    expect(await platform.keyValue.get('undo.request')).toBeNull();
+    await undo.apply();
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)).toEqual([]);
+  });
+});
+
 /** Seeds a confirmed grant from `me` to `userId`, so the replica's state names that user (and holds data). */
 async function grantTo(platform: TestPlatform, me: Me, userId: string): Promise<void> {
   await platform.store.appendConfirmed(

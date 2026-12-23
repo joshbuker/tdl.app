@@ -193,6 +193,13 @@ export function presetView(settings: Settings, preset: PresetId): PresetView {
   return settings.presets[preset] ?? DEFAULT_PRESET_VIEW;
 }
 
+const NOTICE_DURATION_MS = { slow: 4500, medium: 3000, fast: 1500 } as const;
+
+/** How long an Undo notice shows, in milliseconds (Personalization). */
+export function noticeDurationMs(d: Settings['noticeDuration']): 4500 | 3000 | 1500 {
+  return NOTICE_DURATION_MS[d];
+}
+
 export function shownPages(settings: Settings): Page[] {
   return PAGES.filter((p) => settings.pagesShown.includes(p));
 }

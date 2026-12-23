@@ -1,15 +1,19 @@
-import { newId, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
+import { newId, noticeDurationMs, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
 import { NetworkError, Replica, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import type { KeyValue, Platform } from './platform.ts';
 import { ApiError, meSchema, ServerApi, type Me } from './server-api.ts';
 import { SettingsStore } from './settings-store.ts';
+import { UndoController } from './undo.ts';
 
 /**
  * `ready` with `sessionEnded`: the session expired or ended, but the device keeps its data and
  * unsynced changes until the user logs in again (`logInAgain`) or logs out.
  */
-export type AppState = { kind: 'starting' } | { kind: 'logged-out' } | { kind: 'ready'; me: Me; replica: Replica; sessionEnded: boolean };
+export type AppState =
+  | { kind: 'starting' }
+  | { kind: 'logged-out' }
+  | { kind: 'ready'; me: Me; replica: Replica; undo: UndoController; sessionEnded: boolean };
 
 export type LogOutResult = { kind: 'done' } | { kind: 'unsynced'; count: number; sessionEnded: boolean };
 
@@ -247,6 +251,8 @@ export class AppController {
    */
   async logOut(choice?: 'discard'): Promise<LogOutResult> {
     const state = this.current;
+    // A held change is applied first, so it's counted, and synced if it can be.
+    if (state.kind === 'ready') await state.undo.apply();
     if (state.kind === 'ready' && choice === undefined) {
       const count = state.replica.pending().length;
       if (count > 0) return { kind: 'unsynced', count, sessionEnded: state.sessionEnded };
@@ -318,8 +324,8 @@ export class AppController {
   }
 
   /**
-   * Starts live updates and syncs, unless the session has ended (nothing is sent under a session
-   * that isn't the user's). A sync failing for an unexpected reason doesn't stop the app: the
+   * Starts live updates and syncs, and makes a sharing request left held from the last run, unless
+   * the session has ended (nothing is sent under a session that isn't the user's). A sync failing for an unexpected reason doesn't stop the app: the
    * replica's status says sync is stuck, and the error goes to `onError`.
    */
   private async goLive(): Promise<void> {
@@ -331,11 +337,8 @@ export class AppController {
     this.stopLive = state.replica.startLive();
     // This session's resolver: `open` replaces the field when another user logs in meanwhile.
     const settle = this.settleFirstSync;
-    try {
-      await state.replica.sync().catch(this.onError);
-    } finally {
-      settle();
-    }
+    const synced = state.replica.sync().catch(this.onError).finally(settle);
+    await Promise.all([synced, state.undo.resume().catch(this.onError)]);
   }
 
   /**
@@ -372,7 +375,14 @@ export class AppController {
     this.stopRelay = replica.onChange(() => {
       this.replicaChanged(replica);
     });
-    this.setState({ kind: 'ready', me, replica, sessionEnded: false });
+    const undo = new UndoController({
+      replica,
+      server: () => this.undoServer(replica),
+      keyValue,
+      durationMs: () => noticeDurationMs(this.settings().noticeDuration),
+      onError: this.onError,
+    });
+    this.setState({ kind: 'ready', me, replica, undo, sessionEnded: false });
     this.peopleCache.observe(replica.state());
   }
 
@@ -437,8 +447,9 @@ export class AppController {
     this.setState({ ...state, sessionEnded: true });
   }
 
-  /** Closes the replica and deletes the device's data and session token. */
+  /** Closes the replica and deletes the device's data and session token, with any held change. */
   private async wipe(): Promise<void> {
+    if (this.current.kind === 'ready') await this.current.undo.undo().catch(this.onError);
     this.close();
     this.settleFirstSync();
     this.settingsStore.reset();
@@ -450,6 +461,16 @@ export class AppController {
     await keyValue.clear();
     await replicaStore.wipe();
     await this.useToken(null);
+  }
+
+  /**
+   * The server API for `replica`'s held sharing requests. Under an ended session (or once the
+   * replica is closed) it refuses as the server would, so the request waits for `logInAgain`.
+   */
+  private undoServer(replica: Replica): ServerApi {
+    const state = this.current;
+    if (state.kind !== 'ready' || state.replica !== replica || state.sessionEnded) throw new ApiError(401, 'session-ended');
+    return this.api();
   }
 
   private readyState(): Extract<AppState, { kind: 'ready' }> {

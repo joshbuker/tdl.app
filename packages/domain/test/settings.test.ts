@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  noticeDurationMs,
   openTarget,
   presetField,
   presetView,
@@ -158,5 +159,13 @@ describe('shownPages and openTarget', () => {
     const gone = (p: PresetId): boolean => p !== listPreset;
     expect(openTarget({ preset: listPreset, page: null }, s, gone)).toEqual({ preset: 'inbox', page: 'tree' });
     expect(openTarget({ preset: 'today', page: null }, s, (p) => p !== 'today')).toEqual({ preset: 'inbox', page: 'tree' });
+  });
+});
+
+describe('noticeDurationMs', () => {
+  test('slow, medium and fast last 4.5, 3 and 1.5 seconds', () => {
+    expect(noticeDurationMs('slow')).toBe(4500);
+    expect(noticeDurationMs('medium')).toBe(3000);
+    expect(noticeDurationMs('fast')).toBe(1500);
   });
 });
