@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Fill the frame with task detail as a dialog, the new create dialog, search and the command palette in one box, and Undo that holds each change until its notice is gone; finish the slice's lists, link reasons and completing with prerequisites.
+**Goal:** Fill the frame with task detail as a dialog, the new create dialog, search and the command palette in one box, and Undo that holds each change until its notice is gone; finish the slice's lists (colour, icon, order; Inbox stays the default, which can't be changed), link reasons and completing with prerequisites.
 
 **Architecture:** The replica gains a third group of operations, **held**, beside confirmed and outbox: part of the device's state, stored before shown, never pushed. An `UndoController` in `@tdl/app-core` owns the one held action (a replica group or a sharing request), its timer and its notice; screens only call it. Dialog state lives in the address (`?task=` and `?search=`) over whatever page is open. Search, duplicates and command matching share one module over MiniSearch.
 
@@ -43,7 +43,7 @@
 | --- | --- |
 | `packages/sync/src/replica.ts`, `store.ts` | The held group, actions, applying and undoing |
 | `packages/device-store/src/schema.ts`, `sqlite-store.ts`, `migrations.generated.ts` | Storing held operations |
-| `packages/domain/src/settings.ts` | List order, default list, keep create dialog open, notice durations |
+| `packages/domain/src/settings.ts` | List order, keep create dialog open, notice durations |
 | `packages/domain/src/lists.ts` (new) | List colours, icons, contrast, ordering |
 | `packages/domain/src/fields.ts`, `model.ts` | `list.color`, `list.icon` |
 | `packages/domain/src/graph/progress.ts` (new) | Prerequisite progress, direct open prerequisites |
@@ -86,7 +86,7 @@ setLinkField(..., options?), setListField(listId: Id, field: 'title' | 'color' |
 setSetting(field, value, options?)   // and AppController.setAccountSetting(field, value, options?)
 ```
 
-Only the `listOrder` and `defaultListId` settings are ever held (they're list changes the Undo spec covers); every other setting is written with no action, as "No Undo for settings" says. `createTask` gains `notes = ''` before `options`: check its callers (`PresetPage.vue`, `CouldntSyncPage.vue` through `copyRejected`, tests).
+Only the `listOrder` setting is ever held (reordering lists is a change the Undo spec covers); every other setting is written with no action, as "No Undo for settings" says. `createTask` gains `notes = ''` before `options`: check its callers (`PresetPage.vue`, `CouldntSyncPage.vue` through `copyRejected`, tests).
 
 - [ ] **Step 1: Write the failing replica tests** in `replica.test.ts`, `describe('held changes')`:
   - `an edit with an action shows at once but isn't pushed`: `setTaskField(id, 'title', 'Stain fence', { action })` → `state().tasks.get(id).title === 'Stain fence'`, `heldAction() === action`, and after `sync()` the fake transport received no operation for it.
@@ -193,7 +193,7 @@ export function shortcutFor(event: KeyLike, context: { typing: boolean; dialogOp
 - [ ] **Step 6: Screenshot** the notice, desktop and phone, over the tab bar and +; check it against the [empty states wireframe](../specs/wireframes/2026-12-15-empty-states.html)'s notice position and the screen map.
 - [ ] **Step 7: Commit** — `git commit -m "Client: notices, Undo shortcut, and every change held for Undo"`.
 
-### Task 4: List colour, icon, order and default list in the domain
+### Task 4: List colour, icon and order in the domain
 
 **Files:**
 - Create: `packages/domain/src/lists.ts`, `packages/domain/test/lists.test.ts`
@@ -211,34 +211,33 @@ export function listColor(list: Pick<List, 'id' | 'color'>): string;   // its co
 export function contrastText(hex: string): '#000000' | '#ffffff';     // whichever has the higher WCAG contrast
 export function orderLists<T extends { id: Id; title: string }>(lists: T[], order: readonly Id[]): T[];
 export function moveInOrder(order: readonly Id[], shown: readonly Id[], id: Id, toIndex: number): Id[];
-export function effectiveDefaultListId(settings: Settings, me: { userId: Id; defaultListId: Id }, lists: ReadonlyMap<Id, List>): Id;
-// settings.ts: Settings gains listOrder: Id[] (default []), defaultListId: Id | null (default null), keepCreateOpen: boolean (default true)
+// settings.ts: Settings gains listOrder: Id[] (default []) and keepCreateOpen: boolean (default true)
 // fields.ts: 'list.color' (#abc or #aabbcc, stored lowercase), 'list.icon' (one of LIST_ICONS)
 ```
 
-- [ ] **Step 1: Write the failing unit tests** in `lists.test.ts`: `listColor` stable for one ID and from `LIST_PALETTE`; `contrastText('#ffeb3b') === '#000000'`, `contrastText('#1a237e') === '#ffffff'`; `orderLists` puts ordered IDs first in that order, the rest after by title, ignoring order IDs of lists not passed; `moveInOrder` with lists missing from `order` (new or shared) places them where they're shown; `effectiveDefaultListId` falls back to `me.defaultListId` when the setting is null, names a missing list, or a list the user doesn't own. In `fields.test.ts`: `'#ABC'` → `'#abc'`; `'red'` rejected `invalid`; unknown icon rejected. In `settings.test.ts`: the three new fields' defaults and bad values falling back to defaults.
-- [ ] **Step 2: Write the failing acceptance tests** in `lists.acceptance.test.ts` (`describe('Lists')`): "Duplicate list titles are allowed", "Rename a list", "Random color by default", "Color must be a hex code", "Reorder lists", "Choose a different default list" (up to "new tasks with no list go into Work"; "can be deleted" waits for plan 3: assert only that `effectiveDefaultListId` no longer names Inbox), "Shared list with the same title", "Order is per user", "List shows its next-up count", "Filter by list" if not already covered, and Next up's "Counts show next-up tasks" (`describe('Next up')`) if not already covered.
+- [ ] **Step 1: Write the failing unit tests** in `lists.test.ts`: `listColor` stable for one ID and from `LIST_PALETTE`; `contrastText('#ffeb3b') === '#000000'`, `contrastText('#1a237e') === '#ffffff'`; `orderLists` puts ordered IDs first in that order, the rest after by title, ignoring order IDs of lists not passed; `moveInOrder` with lists missing from `order` (new or shared) places them where they're shown; In `fields.test.ts`: `'#ABC'` → `'#abc'`; `'red'` rejected `invalid`; unknown icon rejected. In `settings.test.ts`: the three new fields' defaults and bad values falling back to defaults.
+- [ ] **Step 2: Write the failing acceptance tests** in `lists.acceptance.test.ts` (`describe('Lists')`): "Duplicate list titles are allowed", "Rename a list", "Random color by default", "Color must be a hex code", "Reorder lists", "Shared list with the same title", "Order is per user", "List shows its next-up count", "Filter by list" if not already covered, and Next up's "Counts show next-up tasks" (`describe('Next up')`) if not already covered.
 - [ ] **Step 3: Run them** — `nix-shell --run 'pnpm test packages/domain apps/server/test/acceptance/lists'`. Expected: FAIL.
 - [ ] **Step 4: Implement** the functions and fields above. Authorization needs no change (list content fields other than `editorsCanShare` already need `edit`), but code that builds `List` objects does: add `color: ''` and `icon: ''` in `apps/server/src/sync/access-loader.ts`, `apps/server/src/sync/apply.ts`, `packages/domain/test/fixtures.ts`, `view.test.ts`, `access/visibility.test.ts`, and the client's `display/task-display.test.ts` and `preset-display.test.ts`.
 - [ ] **Step 5: Run the tests** — same command, then `pnpm typecheck`. Expected: PASS. Add the scenarios to `scenario-scope.json`.
-- [ ] **Step 6: Commit** — `git commit -m "Domain: list colours, icons, order and default list"`.
+- [ ] **Step 6: Commit** — `git commit -m "Domain: list colours, icons and order"`.
 
 ### Task 5: Lists in the UI
 
 **Files:**
 - Create: `apps/client/src/shell/list-icons.ts` (name → `@quasar/extras/mdi-v7` SVG, test that every `LIST_ICONS` name maps), `apps/client/src/components/ListMenu.vue`, `ListStyleDialog.vue`
-- Modify: `apps/client/src/shell/navigation.ts` (order, icons, colours), `components/shell/AppSidebar.vue`, `pages/BrowsePage.vue`, `components/shell/NavigationEntry.vue`, `TaskListView.vue` (list chip), and every `me.defaultListId` reader, which uses `effectiveDefaultListId` instead: `display/preset-display.ts`, `composables/useApp.ts` (`navigationLists`), `display/sync-display.ts`, `pages/CouldntSyncPage.vue` (`copyRejected`), `packages/domain/src/presets.ts` (the Inbox preset's filter); `apps/client/e2e/lists.acceptance.test.ts` (new)
+- Modify: `apps/client/src/shell/navigation.ts` (order, icons, colours), `components/shell/AppSidebar.vue`, `pages/BrowsePage.vue`, `components/shell/NavigationEntry.vue`, `TaskListView.vue` (list chip); `apps/client/e2e/lists.acceptance.test.ts` (new). `me.defaultListId` stays the default list (Inbox), unchanged
 
 **Interfaces:**
 - Consumes: Task 4's functions; Task 2's `undo.edit`; `Replica.setListField`, `setSetting`.
-- Produces: `navigationLists(lists, defaultListId, order)` returns entries with `icon: string` (SVG for `q-icon :name`) and `color: string`. As in 1a, the default list is reached as the Inbox preset and isn't repeated under Lists: making Work the default moves Work into the Inbox slot and the old Inbox list joins Lists. *Planner's call; the design's "the sidebar marks which list is the default" is met by the Inbox slot.*
+- Produces: `navigationLists(lists, defaultListId, order)` returns entries with `icon: string` (SVG for `q-icon :name`) and `color: string`. As in 1a, the default list (Inbox) is reached as the Inbox preset and isn't repeated under Lists.
 
 - [ ] **Step 1: Write the failing tests**: `navigation.test.ts` — lists in `listOrder`, the default marked, icon and colour per list. e2e `describe('Lists')` "Reorder lists": one test, through Move up (the non-dragging way); dragging in the sidebar is checked in `apps/client/e2e/lists.test.ts` (not an acceptance file, so its name needn't be a scenario's).
 - [ ] **Step 2: Run them** — `nix-shell --run 'pnpm test apps/client && pnpm test:e2e -- lists'`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Each list's ⋮ (sidebar, Browse): Rename (inline, Enter saves, held), Colour and icon (`ListStyleDialog`: palette swatches, a hex box validated with `validateField`, icon grid; one held edit for both fields), Make default (only on lists the user owns; held `setSetting('defaultListId', id)`), Move up, Move down, Share (the slice's dialog), and Delete as a plan 3 placeholder in the registry. Drag to reorder with Quasar's touch-pan directive or native drag events, writing `listOrder` through `moveInOrder` as one held edit. Sidebar, Browse and task-row chips show the icon tinted with `listColor`, chip text in `contrastText`.
+- [ ] **Step 3: Implement.** Each list's ⋮ (sidebar, Browse): Rename (inline, Enter saves, held), Colour and icon (`ListStyleDialog`: palette swatches, a hex box validated with `validateField`, icon grid; one held edit for both fields), Move up, Move down, Share (the slice's dialog), and Delete as a plan 3 placeholder in the registry. Drag to reorder with Quasar's touch-pan directive or native drag events, writing `listOrder` through `moveInOrder` as one held edit. Sidebar, Browse and task-row chips show the icon tinted with `listColor`, chip text in `contrastText`.
 - [ ] **Step 4: Run the tests** — same command. Expected: PASS.
 - [ ] **Step 5: Screenshot** sidebar, Browse, the ⋮ menu and the style dialog, desktop and phone, against the [navigation wireframe](../specs/wireframes/2026-12-14-navigation-v2.html).
-- [ ] **Step 6: Commit** — `git commit -m "Client: list colours, icons, order and default list"`.
+- [ ] **Step 6: Commit** — `git commit -m "Client: list colours, icons and order"`.
 
 ### Task 6: Task detail as a dialog
 
@@ -353,7 +352,7 @@ export function matchCommands<T extends { id: string; label: string }>(text: str
 - Modify: `components/shell/AddTaskButton.vue`, `components/shell/AppSidebar.vue`, `MainLayout.vue` (`q`), `PresetPage.vue` (the slice's "New task" box goes; so update every test that types into it: `e2e/presets.test.ts` focus tests, `e2e/reload.test.ts`, `e2e/sharing.acceptance.test.ts` (a viewer now sees no + Add task on a list they can't add to), and `e2e-electron/desktop.acceptance.test.ts`, run with `pnpm test:electron` in this task), `apps/client/src/shell/placeholders.ts` (`addTask` removed), `apps/client/src/components/settings/*` (Tasks › "Keep the create dialog open", replacing its placeholder row), `apps/client/e2e/fixtures.ts`
 
 **Interfaces:**
-- Consumes: `TaskSearch.titles`, `effectiveDefaultListId`, `Settings.keepCreateOpen`, `undo.edit`.
+- Consumes: `TaskSearch.titles`, `me.defaultListId`, `Settings.keepCreateOpen`, `undo.edit`.
 - Produces:
 
 ```ts

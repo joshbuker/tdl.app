@@ -15,7 +15,7 @@ Lists were in every attempt as the folder-style grouping, with Inbox as the catc
 ## Rules
 
 - Every task belongs to exactly one list.
-- Each user has a default list, where new tasks go when no list is given. A list called "Inbox" is created at sign-up and is the default to start with. The user can make any list they own the default, and the Inbox preset shows whichever list is the default.
+- Each user has a default list, where new tasks go when no list is given: a list called "Inbox", created at sign-up. For now the default can't be changed (decided 2026-12-23; see Open questions). The Inbox preset shows it.
 - List titles are required, at most 500 characters, and don't have to be unique (see [IDs, not titles](../../design-decisions/ids-not-titles.md)). A list can be renamed. A list shared with the user shows its owner's name.
 - A shared list's title, color and icon are the same for everyone with access, and the owner and editors can change them (see [Sharing](../app/sharing.md)).
 - A list has a color. If none is chosen, a random one is assigned. Text on a colored background is black or white, whichever contrasts better.
@@ -89,13 +89,6 @@ Lists were in every attempt as the folder-style grouping, with Inbox as the catc
 - When the user restores "Buy milk"
 - Then "Groceries" is restored with "Buy milk" in it
 
-### Choose a different default list
-
-- Given lists "Inbox" and "Work"
-- When the user makes "Work" their default list
-- Then new tasks with no list go into "Work"
-- And "Inbox" can be deleted
-
 ### Shared list with the same title
 
 - Given "bob" has a list "Groceries"
@@ -113,3 +106,10 @@ Lists were in every attempt as the folder-style grouping, with Inbox as the catc
 - Given "alice" shares "House" with "bob"
 - When "bob" moves "House" to the top of his lists
 - Then "alice"'s order of lists is unchanged
+
+## Open questions
+
+- **Changing the default list.** Deferred on 2026-12-23: the author isn't sure it's wanted, so for now Inbox is always the default. Todoist's Inbox can't be changed either; earlier attempts had no setting for it. Options:
+  - **Inbox stays the default for good** (what 1b builds): simplest, and the Inbox preset always means the same list.
+  - **Any list the user owns can be the default**, kept in the synced settings so it works offline and can be undone. The Inbox preset shows whichever list is the default, and the old Inbox becomes an ordinary list that can be deleted. This was the rule before 2026-12-23, with the scenario "Choose a different default list": given lists "Inbox" and "Work", when the user makes "Work" their default list, then new tasks with no list go into "Work", and "Inbox" can be deleted.
+  - **A default per place:** new tasks go into the list of the preset the user is on (as the create dialog already does), and Inbox only when there isn't one, with no setting.

@@ -40,7 +40,7 @@ Chosen by the user on 2026-12-15: **one group of features at a time, end to end*
 
 ## The order
 
-Each item is about one plan. Why it sits where it does is in the last column. Partly built in the thin slice: [Lists](../../features/organization/lists.md), [Link tasks](../../features/dependencies/link-tasks.md), [Next up](../../features/dependencies/next-up.md) and [Complete a task](../../features/tasks/complete-task.md). Plan 1b finishes them (list colour, icon, order and default list; link reasons and creating and linking in one step; completing with prerequisites), except deleting a list, which goes to the Trash and so comes in plan 3.
+Each item is about one plan. Why it sits where it does is in the last column. Partly built in the thin slice: [Lists](../../features/organization/lists.md), [Link tasks](../../features/dependencies/link-tasks.md), [Next up](../../features/dependencies/next-up.md) and [Complete a task](../../features/tasks/complete-task.md). Plan 1b finishes them (list colour, icon and order; link reasons and creating and linking in one step; completing with prerequisites), except deleting a list, which goes to the Trash and so comes in plan 3, and changing the default list, deferred as an open question in Lists (2026-12-23).
 
 | # | Plan | Specs | Why here |
 | --- | --- | --- | --- |

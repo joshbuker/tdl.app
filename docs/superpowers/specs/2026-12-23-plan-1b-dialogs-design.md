@@ -4,7 +4,7 @@ Date: 2026-12-23. Brainstormed on 2026-12-22 and 2026-12-23.
 
 ## Intent
 
-Plan 1b is the second plan after the thin slice ([v1 build order](2026-12-15-v1-build-order-design.md)). Plan 1a built the frame; 1b fills it with the dialogs every later plan adds fields to: task detail, the create dialog, search with the command palette, and Undo with its notices. It also finishes the slice's half-built specs (list colour, icon, order and default list; reasons on links; creating and linking in one step; completing a task with its prerequisites).
+Plan 1b is the second plan after the thin slice ([v1 build order](2026-12-15-v1-build-order-design.md)). Plan 1a built the frame; 1b fills it with the dialogs every later plan adds fields to: task detail, the create dialog, search with the command palette, and Undo with its notices. It also finishes the slice's half-built specs (list colour, icon and order; reasons on links; creating and linking in one step; completing a task with its prerequisites).
 
 As with 1a, the author switches from Todoist only once all of v1 is built, so 1b is judged by whether it's a sound base for later plans, not whether it's usable day to day.
 
@@ -15,7 +15,7 @@ As with 1a, the author switches from Todoist only once all of v1 is built, so 1b
 - **Search and the command palette as one box** ([Search tasks](../../features/tasks/search-tasks.md), the palette rules of [Keyboard shortcuts](../../features/app/keyboard-shortcuts.md)), replacing the Search and + Add task placeholders.
 - **Undo** for every task, list and sharing change that exists, holding each change until its notice is gone ([Undo](../../features/tasks/undo.md)).
 - **Notices** timed by the notice-duration setting, with errors staying until dismissed ([Personalization](../../features/app/personalization.md)).
-- **The slice leftovers:** list colour, icon, order and default list ([Lists](../../features/organization/lists.md)); link reasons; completing a blocked task, with its prerequisites if chosen ([Complete a task](../../features/tasks/complete-task.md)).
+- **The slice leftovers:** list colour, icon and order ([Lists](../../features/organization/lists.md)); link reasons; completing a blocked task, with its prerequisites if chosen ([Complete a task](../../features/tasks/complete-task.md)).
 
 ## Non-goals
 
@@ -123,9 +123,9 @@ As with 1a, the author switches from Todoist only once all of v1 is built, so 1b
 
 - **Colour:** random by default; set from a palette or a hex code (`#abc` or `#aabbcc`). Text on the colour is black or white, whichever contrasts better.
 - **Icon:** a curated set of about 40 Material Design Icons plus a default ([List icons](../../design-decisions/list-icons.md)). The list stores the icon's name. The sidebar, Browse and list chips show it, tinted with the list's colour.
-- **A list's ⋮ menu** (sidebar and Browse): Rename, Colour and icon (a small dialog), Make default, Move up, Move down, Share. Delete is a placeholder until plan 3.
+- **A list's ⋮ menu** (sidebar and Browse): Rename, Colour and icon (a small dialog), Move up, Move down, Share. Delete is a placeholder until plan 3.
 - **Order:** drag in the sidebar and Browse, or Move up and Move down. The order is per user, stored in the user's synced settings record, so moving a shared list changes no one else's order. *Builder's call: settings already sync per user and offline; a new record kind isn't needed.*
-- **Default list:** Make default on any list the user owns. Inbox shows the default list (as in 1a). The sidebar marks which list is the default. The choice moves from the server's user row into the synced settings record, so it works offline and is held like any change; when it isn't set, the default is the Inbox created at sign-up. *Builder's call, from the builder check: today it's `user.defaultListId`, set at sign-up and read through `me()`.*
+- **Default list:** Inbox stays the default, and can't be changed (decided by the author on 2026-12-23, deferring the choice; the options are an open question in [Lists](../../features/organization/lists.md)). As in 1a, the Inbox preset shows it.
 - **Colour, icon and title** of a shared list are the same for everyone, and owners and editors can change them.
 - All of these are held for Undo, except typing a new title.
 
@@ -139,7 +139,7 @@ As with 1a, the author switches from Todoist only once all of v1 is built, so 1b
   - Undo: all thirteen. "Undone change never syncs" changes a schedule, which arrives in plan 2, so its example is now moving the task to another list (spec updated). *Builder's call.*
   - Keyboard shortcuts: "Open search", "Typing is not a shortcut", "Open the command palette while typing", "Run a command from the palette", "The palette shows shortcuts", "Jump to a task from the palette", "Recent items when empty". "Change a shortcut" waits for plan 9.
   - Personalization: "Notification duration", "Errors stay until dismissed".
-  - Lists: all but deleting and restoring (plan 3) and "Pick between lists with the same title" (plan 4).
+  - Lists: all but deleting and restoring (plan 3) and "Pick between lists with the same title" (plan 4). Lists stays partly built: changing the default list is an open question.
   - Link tasks: "Give a link a reason", "Invalid candidates are shown disabled", "Create and link in one step", and "Private prerequisite on a shared task" if it isn't covered yet. Recurring tasks wait for plan 3.
   - Complete a task: all but "Completing cancels reminders" (plan 6) and "Soft prerequisites give no warning" (plan 4).
   - Next up: "Counts show next-up tasks", if 1a's counts don't already cover it.
