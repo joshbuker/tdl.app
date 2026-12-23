@@ -10,7 +10,9 @@ import {
   type InjectionKey,
   type ShallowRef,
 } from 'vue';
+import { leavingListIds } from '../display/sharing-display.ts';
 import { navigationLists } from '../shell/navigation.ts';
+import { useHeld } from './useUndo.ts';
 
 /**
  * What the UI shows: the app core's state, that the app is open in another tab, or that it
@@ -106,13 +108,19 @@ export function usePeople(): ComputedRef<(id: Id) => Person | null> {
   });
 }
 
-/** The lists the sidebar and Browse show (see `navigationLists`): none until the app is ready. */
+/**
+ * The lists the sidebar and Browse show (see `navigationLists`), without any the user is leaving:
+ * none until the app is ready.
+ */
 export function useNavigationLists(): ComputedRef<{ id: Id; title: string }[]> {
   const { state } = useApp();
   const device = deviceOf(state);
-  return computed(() =>
-    device.value === null || state.value.kind !== 'ready'
-      ? []
-      : navigationLists(device.value.lists, state.value.me.defaultListId),
-  );
+  const held = useHeld();
+  return computed(() => {
+    if (device.value === null || state.value.kind !== 'ready') return [];
+    const request = held.value?.kind === 'request' ? held.value.request : null;
+    const { me } = state.value;
+    const leaving = leavingListIds(device.value, me.userId, request);
+    return navigationLists(device.value.lists, me.defaultListId, leaving);
+  });
 }

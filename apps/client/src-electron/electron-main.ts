@@ -1,12 +1,22 @@
 // Electron's main process: wires the app scheme, the IPC layer, the database and the session token
 // to Electron. The logic (path checks, sender checks, SQL checks, token rules) lives in modules
 // without an Electron import, tested by Vitest.
-import { BrowserWindow, app, ipcMain, protocol, safeStorage, session, shell } from 'electron';
+import {
+  BrowserWindow,
+  app,
+  dialog,
+  ipcMain,
+  protocol,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path, { join } from 'node:path';
 import { nodeSqliteDriver } from '@tdl/device-store/node';
 import { resolveElectronAssetsPath } from '#q-app/electron/main';
+import enUS from '../src/i18n/en-US.json';
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -120,6 +130,22 @@ function start(): void {
     });
     window.webContents.on('will-attach-webview', (event) => {
       event.preventDefault();
+    });
+    // The page asks before closing while a change is held for Undo (useCloseWarning); Electron
+    // shows no dialog of its own, so ask here. Leaving keeps the change, applied on the next start.
+    window.webContents.on('will-prevent-unload', (event) => {
+      const { closeWarning } = enUS;
+      const choice = dialog.showMessageBoxSync(window, {
+        type: 'question',
+        buttons: [closeWarning.leave, closeWarning.stay],
+        defaultId: 1,
+        cancelId: 1,
+        title: closeWarning.title,
+        message: closeWarning.title,
+        detail: closeWarning.message,
+      });
+      // Preventing the event ignores the page's beforeunload, so the window closes.
+      if (choice === 0) event.preventDefault();
     });
 
     if (devServerUrl !== undefined) {

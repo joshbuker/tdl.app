@@ -20,8 +20,9 @@ import { useRouter } from 'vue-router';
 import { useApp } from '@/composables/useApp.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { rememberedPath } from '@/shell/navigation.ts';
+import { notices } from '@/shell/notices.ts';
 
-// Creates a list, then opens it. Under the Lists heading's +, in the sidebar and in Browse on
+// Creates a list (held with an Undo notice), then opens it. Under the Lists heading's +, in the sidebar and in Browse on
 // phones; Escape closes it, as does creating the list.
 const emit = defineEmits<{ done: [] }>();
 const { state, controller } = useApp();
@@ -31,9 +32,12 @@ const title = ref('');
 const error = ref<string | null>(null);
 
 async function createList(): Promise<void> {
-  if (state.value.kind !== 'ready') return;
+  const current = state.value;
+  if (current.kind !== 'ready') return;
   const typed = title.value;
-  const result = await state.value.replica.createList(typed);
+  const result = await current.undo.edit(notices.listCreated(typed.trim()), (options) =>
+    current.replica.createList(typed, options),
+  );
   if (!result.ok) {
     error.value = errorKey(result.errors[0]?.code ?? 'unknown');
     return;

@@ -1,5 +1,12 @@
 import { type Page } from '@playwright/test';
-import { createList, defaultListUrl, expect, openNewTask, test } from './fixtures.ts';
+import {
+  createList,
+  defaultListUrl,
+  expect,
+  openNewTask,
+  test,
+  untilOnServer,
+} from './fixtures.ts';
 
 // The login and sign-up pages, beyond the spec's scenarios.
 
@@ -122,9 +129,15 @@ test('logging out from the menu ends on the login page', async ({ page, signUp }
   await expect(page).toHaveURL('/login');
 });
 
-test('logging out with unsynced changes warns first', async ({ page, signUp, expireSession }) => {
+test('logging out with unsynced changes warns first', async ({
+  page,
+  signUp,
+  expireSession,
+  contentChanges,
+}) => {
   await signUp(page, 'pages-log-out-unsynced');
-  await openNewTask(page, 'Paint fence');
+  // The new task is held for Undo, then synced, before the session expires.
+  await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
   await expireSession('pages-log-out-unsynced');
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.fill('Paint the fence');

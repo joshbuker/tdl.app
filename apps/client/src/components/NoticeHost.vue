@@ -1,0 +1,87 @@
+<template>
+  <!-- Notices are Quasar notifications, shown at the bottom (above the phone's tab bar and +). -->
+  <span hidden />
+</template>
+
+<script setup lang="ts">
+import type { NoticeText } from '@tdl/app-core';
+import { useQuasar } from 'quasar';
+import { onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useApp } from '@/composables/useApp.ts';
+import { useErrorNotices } from '@/composables/useNotices.ts';
+import { useHeld } from '@/composables/useUndo.ts';
+import { noticeOf } from '@/shell/notices.ts';
+
+// The notices: one Undo notice while the Undo controller holds an action, and error notices,
+// which stay until dismissed. The controller owns the Undo notice's timing, so this one has no
+// timeout of its own: it goes when the held action changes. `bottom` is how far above the window's
+// bottom edge notices sit, in pixels, so they clear the phone's tab bar and + button.
+const props = defineProps<{ bottom: number }>();
+const { state } = useApp();
+const held = useHeld();
+const errors = useErrorNotices();
+const $q = useQuasar();
+const { t } = useI18n();
+
+const translate = (text: NoticeText): string => t(text.key, text.params ?? {});
+
+/** Updates the shown Undo notice with new props, or dismisses it when called without any. */
+let undoNotice: ((props?: { message: string }) => void) | null = null;
+
+// A new action's notice replaces the old one in place, rather than stacking while it fades out.
+watch(
+  held,
+  (current) => {
+    if (current === null) {
+      undoNotice?.();
+      undoNotice = null;
+      return;
+    }
+    const message = translate(noticeOf(current));
+    if (undoNotice !== null) {
+      undoNotice({ message });
+      return;
+    }
+    undoNotice = $q.notify({
+      message,
+      position: 'bottom',
+      timeout: 0,
+      group: false,
+      actions: [
+        {
+          label: t('notices.undo'),
+          color: 'white',
+          handler: () => {
+            undoNotice = null;
+            if (state.value.kind === 'ready') void state.value.undo.undo();
+          },
+        },
+      ],
+    });
+  },
+  { immediate: true },
+);
+
+let stopErrors: (() => void) | null = null;
+onMounted(() => {
+  stopErrors = errors.subscribe((text) => {
+    $q.notify({
+      type: 'negative',
+      message: translate(text),
+      position: 'bottom',
+      timeout: 0,
+      actions: [{ label: t('notices.dismiss'), color: 'white' }],
+    });
+  });
+});
+
+onBeforeUnmount(() => {
+  stopErrors?.();
+  undoNotice?.();
+});
+
+watchEffect(() => {
+  document.documentElement.style.setProperty('--tdl-notice-bottom', `${props.bottom}px`);
+});
+</script>

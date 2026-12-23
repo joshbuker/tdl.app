@@ -197,6 +197,14 @@ describe('navigationLists', () => {
     ]);
     expect(navigationLists(all, 'inbox-id')).toEqual([house, work]);
   });
+
+  test('without the lists the user is leaving', () => {
+    const all = new Map([
+      [work.id, work],
+      [house.id, house],
+    ]);
+    expect(navigationLists(all, 'inbox-id', new Set([house.id]))).toEqual([work]);
+  });
 });
 
 describe('sidebarSections', () => {

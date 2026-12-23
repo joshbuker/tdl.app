@@ -45,6 +45,7 @@ import { errorKey } from '@/forms/account-forms.ts';
 import { changeSettings, resetToggleChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { presetContent } from '@/shell/navigation.ts';
+import { notices } from '@/shell/notices.ts';
 
 // A preset on a page: its tasks on List, and a placeholder on the pages not built yet. Today and
 // Upcoming are placeholders on every page until plan 2.
@@ -93,9 +94,12 @@ watch(
 
 async function addTask(): Promise<void> {
   const listId = view.value?.addToListId ?? null;
-  if (state.value.kind !== 'ready' || listId === null) return;
+  const current = state.value;
+  if (current.kind !== 'ready' || listId === null) return;
   const title = newTask.value;
-  const result = await state.value.replica.createTask(listId, title);
+  const result = await current.undo.edit(notices.taskCreated(title.trim()), (options) =>
+    current.replica.createTask(listId, title, '', options),
+  );
   if (!result.ok) {
     newTaskError.value = errorKey(result.errors[0]?.code ?? 'unknown');
     return;

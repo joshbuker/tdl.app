@@ -40,7 +40,7 @@ import SettingRow from '@/components/settings/SettingRow.vue';
 import type { SettingsMode } from '@/display/settings-display.ts';
 
 // Appearance: theme, text size, background, how long notices stay, and sounds. The `app` boot file
-// applies them; notices arrive with Undo in plan 1b, so their duration is only stored for now.
+// applies the look; the Undo controller times notices, and the task lists play the sounds.
 defineProps<{ mode: SettingsMode }>();
 
 const { t } = useI18n();

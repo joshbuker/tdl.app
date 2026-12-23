@@ -1,4 +1,12 @@
-import { defaultListUrl, expect, logIn, openNewTask, PASSWORD, test } from './fixtures.ts';
+import {
+  defaultListUrl,
+  expect,
+  logIn,
+  openNewTask,
+  PASSWORD,
+  test,
+  untilOnServer,
+} from './fixtures.ts';
 
 test.describe('Login', () => {
   test('Not logged in', async ({ page }) => {
@@ -54,9 +62,16 @@ test.describe('Login', () => {
     await phoneContext.close();
   });
 
-  test('Session expires in place', async ({ browser, page, signUp, expireSession }) => {
+  test('Session expires in place', async ({
+    browser,
+    page,
+    signUp,
+    expireSession,
+    contentChanges,
+  }) => {
     await signUp(page, 'expires-in-place');
-    await openNewTask(page, 'Paint fence');
+    // The new task is held for Undo, then synced, before the session expires.
+    await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
     const taskUrl = page.url();
 
     await expireSession('expires-in-place');

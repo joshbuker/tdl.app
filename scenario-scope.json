@@ -27,7 +27,10 @@
     "A new action applies the held one",
     "Held change kept when the app closes",
     "No Undo for settings",
-    "Undo offline"
+    "Undo offline",
+    "No Undo for typing",
+    "Warned when closing with a held change",
+    "Undo with a shortcut"
   ],
   "organization/lists.md": ["Create a list"],
   "dependencies/link-tasks.md": [
@@ -61,7 +64,9 @@
     "Choose a phone tab",
     "Browse is always there",
     "Theme follows the device",
-    "Turn off sounds"
+    "Turn off sounds",
+    "Notification duration",
+    "Errors stay until dismissed"
   ],
   "app/offline.md": [
     "Create offline",

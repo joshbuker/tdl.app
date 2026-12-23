@@ -172,13 +172,17 @@ function byTitle(a: ListName, b: ListName): number {
   return a.title.localeCompare(b.title) || byText(a.id, b.id);
 }
 
-/** The lists the sidebar and Browse show, by title: all but the default list, which is Inbox. */
+/**
+ * The lists the sidebar and Browse show, by title: all but the default list, which is Inbox, and
+ * those in `hidden` (lists the user is leaving, held for Undo).
+ */
 export function navigationLists(
   lists: ReadonlyMap<Id, { title: string }>,
   defaultListId: Id,
+  hidden: ReadonlySet<Id> = new Set(),
 ): ListName[] {
   return [...lists.entries()]
-    .filter(([id]) => id !== defaultListId)
+    .filter(([id]) => id !== defaultListId && !hidden.has(id))
     .map(([id, { title }]) => ({ id, title }))
     .sort(byTitle);
 }

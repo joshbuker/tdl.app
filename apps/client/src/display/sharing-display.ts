@@ -10,6 +10,7 @@ import {
   type Person,
   type ShareTarget,
 } from '@tdl/domain';
+import type { HeldRequest, ShareRole } from '@tdl/app-core';
 import { accessData, type DeviceState } from '@tdl/sync';
 
 // What the sharing dialog and the list and task pages offer, from the user's role. The rules
@@ -33,13 +34,31 @@ export interface ShareView {
   collaborators: CollaboratorRow[];
   /** The user's own grants on the target, which leaving removes. Empty if they have none. */
   leaveGrantIds: Id[];
+  /** People invited by the held request, shown as waiting to accept. */
+  invited: { username: string; role: ShareRole }[];
 }
 
-export function shareView(state: DeviceState, userId: Id, target: ShareTarget): ShareView {
+/**
+ * What the sharing dialog shows for a target. A held sharing request (Undo spec) shows as if it
+ * were done: a held invite lists the username as invited, and a held removal (or leaving) leaves
+ * out the grants it removes.
+ */
+export function shareView(
+  state: DeviceState,
+  userId: Id,
+  target: ShareTarget,
+  held: HeldRequest | null = null,
+): ShareView {
   const access = accessData(state);
+  const removed = new Set(held?.kind === 'removeGrants' ? held.grantIds : []);
   const grants = [...state.grants.values()].filter(
-    (grant) => grant.target.kind === target.kind && grant.target.id === target.id,
+    (grant) =>
+      grant.target.kind === target.kind && grant.target.id === target.id && !removed.has(grant.id),
   );
+  const invited =
+    held?.kind === 'invite' && held.target.kind === target.kind && held.target.id === target.id
+      ? [{ username: held.username, role: held.role }]
+      : [];
   return {
     canInvite: mayShare(access, userId, target),
     collaborators: grants.map((grant) => ({
@@ -50,7 +69,22 @@ export function shareView(state: DeviceState, userId: Id, target: ShareTarget): 
       removable: grant.userId !== userId && mayRemoveGrant(access, userId, grant),
     })),
     leaveGrantIds: grants.filter((grant) => grant.userId === userId).map((grant) => grant.id),
+    invited,
   };
+}
+
+/**
+ * The lists the user is leaving with a held request (Undo spec): its notice shows, and the lists
+ * show the change as if it were done.
+ */
+export function leavingListIds(state: DeviceState, userId: Id, held: HeldRequest | null): Set<Id> {
+  if (held?.kind !== 'removeGrants') return new Set();
+  const ids = new Set<Id>();
+  for (const grantId of held.grantIds) {
+    const grant = state.grants.get(grantId);
+    if (grant?.userId === userId && grant.target.kind === 'list') ids.add(grant.target.id);
+  }
+  return ids;
 }
 
 /** Whether the sharing dialog has anything for the user to do: invite, remove someone, or leave. */

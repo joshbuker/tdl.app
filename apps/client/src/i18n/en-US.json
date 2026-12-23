@@ -12,6 +12,12 @@
   "browse": {
     "title": "Browse"
   },
+  "closeWarning": {
+    "leave": "Leave",
+    "message": "A change hasn't been applied yet. It's kept and applied the next time you open the app.",
+    "stay": "Stay",
+    "title": "A change hasn't been applied yet"
+  },
   "couldntStart": {
     "message": "Something stopped TDL App from opening your tasks on this device. Often it's the storage: the browser may be blocking it (for example in a private window), or the disk may be full.",
     "reason": "Reason: {reason}",
@@ -155,6 +161,11 @@
   "notFound": {
     "home": "Go to my tasks",
     "message": "This page doesn't exist."
+  },
+  "notices": {
+    "dismiss": "Dismiss",
+    "noAccount": "No account with that username.",
+    "undo": "Undo"
   },
   "otherTab": {
     "message": "TDL App is open in another tab. Close that tab to use it here."
@@ -313,7 +324,6 @@
     "close": "Close",
     "collaborators": "People with access",
     "invite": "Invite",
-    "invited": "Invitation sent to {username}.",
     "leave": "Leave",
     "nobody": "Nobody else has access.",
     "remove": "Remove",
@@ -328,6 +338,7 @@
     "someone": "Someone else",
     "title": "Share",
     "username": "Username",
+    "waiting": "Invited, waiting to accept",
     "you": "You"
   },
   "signUp": {
@@ -369,5 +380,17 @@
     "removeLink": "Remove the link to {title}",
     "share": "Share",
     "title": "Title"
+  },
+  "undo": {
+    "completed": "Completed “{title}”",
+    "invited": "Invited {username}",
+    "left": "Left",
+    "linked": "Linked the tasks",
+    "listCreated": "Created the list “{title}”",
+    "removed": "Removed their access",
+    "renamed": "Renamed to “{title}”",
+    "taskCreated": "Added “{title}”",
+    "uncompleted": "Marked “{title}” incomplete",
+    "unlinked": "Removed the link"
   }
 }

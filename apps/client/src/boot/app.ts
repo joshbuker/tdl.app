@@ -5,11 +5,13 @@ import { Dark, setCssVar } from 'quasar';
 import { computed, watch } from 'vue';
 import backgroundUrl from '@/assets/background.webp';
 import { appKey, startApp } from '@/composables/useApp.ts';
+import { errorNoticesKey } from '@/composables/useNotices.ts';
 import { deferredPlatform } from '@/platform/deferred-platform.ts';
 import { appMode, loadPlatform, serverUrl } from '@/platform/select.ts';
 import { createAuthGuard, followState } from '@/router/guards.ts';
 import { backgroundStyle, darkMode, primaryColour, rootFontSize } from '@/shell/appearance.ts';
 import { homePath, rememberedPath } from '@/shell/navigation.ts';
+import { ErrorNotices, errorNoticeOf } from '@/shell/notices.ts';
 
 const FIRST_SYNC_WAIT_MS = 5000;
 
@@ -17,12 +19,20 @@ const FIRST_SYNC_WAIT_MS = 5000;
 export default defineBoot(({ app, router }) => {
   const mode = appMode(import.meta.env);
   const loaded = loadPlatform(mode);
+  // Failures the app core reports without stopping (e.g. a held sharing request the server
+  // refuses once it's made) show as error notices.
+  const errorNotices = new ErrorNotices();
   const controller = new AppController({
     baseUrl: serverUrl(mode, import.meta.env, location.origin),
     platform: deferredPlatform(mode === 'web' ? 'cookie' : 'token', loaded),
+    onError: (error) => {
+      console.error(error);
+      errorNotices.show(errorNoticeOf(error));
+    },
   });
   const state = startApp(controller, async (onWaiting) => (await loaded).acquireLock(onWaiting));
   app.provide(appKey, { state, controller });
+  app.provide(errorNoticesKey, errorNotices);
   applyAppearance(
     computed((): Settings => {
       void state.value;

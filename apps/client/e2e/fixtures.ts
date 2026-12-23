@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { contentChangesOf, createDb, expireSessions, type Db } from '@tdl/server/testing';
 
 export { expect };
@@ -16,6 +16,48 @@ export async function logIn(page: Page, username: string): Promise<void> {
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page).toHaveURL(defaultListUrl);
+}
+
+/** The Undo notice: it shows while a change is held, before it's applied (Undo spec). */
+export function undoNotice(page: Page): Locator {
+  // Not one fading out (Quasar's leave transition), which has already gone as far as the app knows.
+  return page
+    .getByRole('alert')
+    .and(page.locator(':not([class*="-leave-"])'))
+    .filter({ has: page.getByRole('button', { name: 'Undo' }) });
+}
+
+/**
+ * Waits for the change just made to be applied: its Undo notice shows, then goes once the
+ * notification duration is over (4.5 s by default; see `useFastNotices`).
+ */
+export async function waitForApplied(page: Page): Promise<void> {
+  await expect(undoNotice(page)).toBeVisible();
+  await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
+}
+
+/**
+ * Waits until the server holds content for a record, e.g. a new task once its Undo notice has
+ * gone. `contentChanges` is the fixture of that name.
+ */
+export async function untilOnServer(
+  contentChanges: (recordId: string) => Promise<unknown[]>,
+  recordId: string,
+): Promise<void> {
+  await expect
+    .poll(async () => (await contentChanges(recordId)).length, { timeout: 10_000 })
+    .toBeGreaterThan(0);
+}
+
+/** Sets the account's notification duration to Fast (1.5 s), then goes back to where it was. */
+export async function useFastNotices(page: Page): Promise<void> {
+  const back = new URL(page.url()).pathname;
+  await page.goto('/settings/appearance');
+  const select = page.getByRole('combobox', { name: 'How long notices stay', exact: true });
+  await select.click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await expect(select).toHaveValue('Fast');
+  await page.goto(back);
 }
 
 /** Adds a task to the list on the page, and opens it. Returns the task's ID. */
@@ -53,7 +95,10 @@ export async function addTask(page: Page, title: string): Promise<void> {
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
 }
 
-/** Invites `username` with `role` from the sharing dialog of the list or task on the page. */
+/**
+ * Invites `username` with `role` from the sharing dialog of the list or task on the page, and
+ * waits for its Undo notice to go, so the invitation has been sent.
+ */
 export async function invite(
   page: Page,
   username: string,
@@ -64,9 +109,14 @@ export async function invite(
   await dialog.getByRole('textbox', { name: 'Username' }).fill(username);
   await dialog.getByRole('radio', { name: role }).click();
   await dialog.getByRole('button', { name: 'Invite' }).click();
-  await expect(dialog.getByRole('status')).toHaveText(`Invitation sent to ${username}.`);
+  const invited = dialog
+    .getByRole('region', { name: 'People with access' })
+    .getByRole('listitem')
+    .filter({ hasText: username });
+  await expect(invited).toContainText('Invited, waiting to accept');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
+  await waitForApplied(page);
 }
 
 /** Accepts the invitation from `inviter`, ending on what it shares. */

@@ -1,9 +1,11 @@
+import type { HeldRequest } from '@tdl/app-core';
 import type { Grant, Id, Person } from '@tdl/domain';
 import { materialize, type DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import {
   canEditTask,
   hasShareActions,
+  leavingListIds,
   listControls,
   peopleLabel,
   shareView,
@@ -56,6 +58,7 @@ describe('shareView', () => {
         { grantId: 'g2', userId: 'carol', role: 'editor', you: false, removable: true },
       ],
       leaveGrantIds: [],
+      invited: [],
     });
   });
 
@@ -68,6 +71,7 @@ describe('shareView', () => {
         { grantId: 'g2', userId: 'carol', role: 'editor', you: false, removable: false },
       ],
       leaveGrantIds: ['g1'],
+      invited: [],
     });
   });
 
@@ -80,6 +84,48 @@ describe('shareView', () => {
     });
     expect(shareView(stateWith(grants, true), 'bob', paintFence).canInvite).toBe(true);
     expect(shareView(stateWith(grants), 'carol', paintFence).leaveGrantIds).toEqual(['t1']);
+  });
+
+  test('a held removal leaves out the people whose grants it removes', () => {
+    const state = stateWith([grant('g1', 'bob', 'viewer'), grant('g2', 'carol', 'editor')]);
+    const held: HeldRequest = { kind: 'removeGrants', grantIds: ['g1'] };
+    expect(shareView(state, 'alice', house, held).collaborators.map((row) => row.userId)).toEqual([
+      'carol',
+    ]);
+  });
+
+  test('a held leave leaves out the user, with nothing left to leave', () => {
+    const state = stateWith([grant('g1', 'bob', 'viewer'), grant('g2', 'carol', 'editor')]);
+    const held: HeldRequest = { kind: 'removeGrants', grantIds: ['g1'] };
+    expect(shareView(state, 'bob', house, held)).toMatchObject({
+      collaborators: [{ userId: 'carol' }],
+      leaveGrantIds: [],
+    });
+  });
+
+  test('a held invite lists the username as invited, on its own target only', () => {
+    const state = stateWith([]);
+    const held: HeldRequest = { kind: 'invite', target: house, username: 'bob', role: 'editor' };
+    expect(shareView(state, 'alice', house, held).invited).toEqual([
+      { username: 'bob', role: 'editor' },
+    ]);
+    expect(shareView(state, 'alice', paintFence, held).invited).toEqual([]);
+    expect(shareView(state, 'alice', house, null).invited).toEqual([]);
+  });
+});
+
+describe('leavingListIds', () => {
+  test("the lists a held request removes the user's own grants from", () => {
+    const state = stateWith([grant('g1', 'bob', 'viewer'), grant('g2', 'carol', 'editor')]);
+    const leaving: HeldRequest = { kind: 'removeGrants', grantIds: ['g1'] };
+    expect(leavingListIds(state, 'bob', leaving)).toEqual(new Set(['house']));
+  });
+
+  test('not when removing someone else, or with no held removal', () => {
+    const state = stateWith([grant('g1', 'bob', 'viewer'), grant('g2', 'carol', 'editor')]);
+    const removing: HeldRequest = { kind: 'removeGrants', grantIds: ['g2'] };
+    expect(leavingListIds(state, 'bob', removing)).toEqual(new Set());
+    expect(leavingListIds(state, 'bob', null)).toEqual(new Set());
   });
 });
 

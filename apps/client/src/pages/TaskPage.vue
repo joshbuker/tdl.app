@@ -9,17 +9,13 @@
         :label="$t('task.share')"
         @click="sharing = true"
       />
-      <q-form @submit="saveTitle">
-        <q-input
-          v-model="title"
-          :readonly="!editable"
-          :label="$t('task.title')"
-          :error="titleError !== null"
-          :error-message="titleError === null ? undefined : $t(titleError)"
-          @update:model-value="scheduleTitle"
-          @blur="saveTitle"
-        />
-      </q-form>
+      <TitleField
+        :key="taskId"
+        :title="task.title"
+        :label="$t('task.title')"
+        :readonly="!editable"
+        :save="renameTask"
+      />
       <q-checkbox
         :model-value="task.completedAt !== null"
         :disable="!editable"
@@ -82,6 +78,7 @@ import AddLinkDialog from '@/components/AddLinkDialog.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
+import TitleField from '@/components/TitleField.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { canEditTask, hasShareActions, shareView } from '@/display/sharing-display.ts';
@@ -89,6 +86,7 @@ import { pageContent } from '@/display/sync-display.ts';
 import { historyRows, taskLinks, taskOptions, type TaskOption } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
+import { notices } from '@/shell/notices.ts';
 import { playCompletionSound } from '@/shell/sounds.ts';
 
 const props = defineProps<{ taskId: string }>();
@@ -136,12 +134,10 @@ const history = computed(() =>
     : [],
 );
 
-// The fields show what the user types; they follow the task when it changes elsewhere. While
-// a save of the field is waiting or being stored, they don't: the task then shows an older value
-// (e.g. "abc" stored while the user has typed on to "abcd"), which would undo the newer typing.
-const title = ref('');
+// Notes show what the user types; they follow the task when it changes elsewhere. While a save
+// is waiting or being stored, they don't: the task then shows an older value (e.g. "abc" stored
+// while the user has typed on to "abcd"), which would undo the newer typing.
 const notes = ref('');
-const titleError = ref<string | null>(null);
 const notesError = ref<string | null>(null);
 const error = ref<string | null>(null);
 
@@ -150,25 +146,25 @@ function failure(result: Validated<unknown>): string | null {
   return result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
 }
 
-// The title and notes save once typing pauses for a second, and the title also on Enter or
-// leaving the field. The task is fixed when the user types, so a save still pending when they
-// switch tasks goes to the task they typed in.
-const pendingTitle = createPendingSave(
-  async ({ taskId, value }: { taskId: string; value: string }) => {
-    if (ready.value === null || value === device.value?.tasks.get(taskId)?.title) return;
-    titleError.value = failure(await ready.value.replica.setTaskField(taskId, 'title', value));
-  },
-  1000,
-);
+/**
+ * Renames the task on the page, held with an Undo notice (TitleField saves on Enter or leaving
+ * the field). Fixed to the task shown when it was made, so a rename saved as the page switches
+ * tasks goes to the task typed in.
+ */
+const renameTask = computed(() => {
+  const taskId = props.taskId;
+  return async (title: string): Promise<Validated<void>> => {
+    const current = ready.value;
+    if (current === null) return { ok: true, value: undefined };
+    return current.undo.edit(notices.renamed(title.trim()), (options) =>
+      current.replica.setTaskField(taskId, 'title', title, options),
+    );
+  };
+});
 
-function scheduleTitle(value: string | number | null): void {
-  pendingTitle.schedule({ taskId: props.taskId, value: String(value ?? '') });
-}
-
-async function saveTitle(): Promise<void> {
-  await pendingTitle.flush();
-}
-
+// Notes save once typing pauses for a second, with no Undo notice (Undo spec): the text box's
+// own undo works while typing. The task is fixed when the user types, so a save still pending
+// when they switch tasks goes to the task they typed in.
 const pendingNotes = createPendingSave(
   async ({ taskId, value }: { taskId: string; value: string }) => {
     if (ready.value === null || value === device.value?.tasks.get(taskId)?.notes) return;
@@ -181,17 +177,8 @@ function scheduleNotes(value: string | number | null): void {
   pendingNotes.schedule({ taskId: props.taskId, value: String(value ?? '') });
 }
 
-// See the fields above: they follow the task, except over typing not yet stored.
+// See notes above: they follow the task, except over typing not yet stored.
 const forThisTask = (save: { taskId: string }): boolean => save.taskId === props.taskId;
-watch(
-  () => task.value?.title,
-  (value) => {
-    if (pendingTitle.busy(forThisTask)) return;
-    title.value = value ?? '';
-    titleError.value = null;
-  },
-  { immediate: true },
-);
 watch(
   () => task.value?.notes,
   (value) => {
@@ -202,11 +189,11 @@ watch(
 );
 
 /**
- * Saves edits not saved yet, before the page shows another task or goes away, or the tab is
+ * Saves notes not saved yet, before the page shows another task or goes away, or the tab is
  * hidden, closed or reloaded.
  */
 async function savePending(): Promise<void> {
-  await Promise.all([pendingNotes.flush(), pendingTitle.flush()]);
+  await pendingNotes.flush();
 }
 onBeforeRouteUpdate(savePending);
 onBeforeRouteLeave(savePending);
@@ -218,16 +205,26 @@ onBeforeUnmount(() => {
 });
 
 async function setCompleted(done: boolean): Promise<void> {
-  if (ready.value === null) return;
+  const current = ready.value;
+  if (current === null || task.value === null) return;
+  const { title } = task.value;
   const completedAt = done ? new Date().toISOString() : null;
-  const result = await ready.value.replica.setTaskField(props.taskId, 'completedAt', completedAt);
+  const notice = done ? notices.completed(title) : notices.uncompleted(title);
+  const result = await current.undo.edit(notice, (options) =>
+    current.replica.setTaskField(props.taskId, 'completedAt', completedAt, options),
+  );
   error.value = failure(result);
   if (result.ok) playCompletionSound(done, controller.settings());
 }
 
 async function removeLink(linkId: string): Promise<void> {
-  if (ready.value === null) return;
-  error.value = failure(await ready.value.replica.removeLink(linkId));
+  const current = ready.value;
+  if (current === null) return;
+  error.value = failure(
+    await current.undo.edit(notices.unlinked(), (options) =>
+      current.replica.removeLink(linkId, options),
+    ),
+  );
 }
 
 const addingLink = ref(false);
@@ -243,8 +240,11 @@ function options(search: string): TaskOption[] {
 }
 
 async function addPrerequisite(prerequisiteId: string): Promise<void> {
-  if (ready.value === null) return;
-  const result = await ready.value.replica.addLink(prerequisiteId, props.taskId);
+  const current = ready.value;
+  if (current === null) return;
+  const result = await current.undo.edit(notices.linked(), (options) =>
+    current.replica.addLink(prerequisiteId, props.taskId, 'hard', '', options),
+  );
   if (!result.ok) {
     addLinkError.value = errorKey(result.rejection.code);
     return;

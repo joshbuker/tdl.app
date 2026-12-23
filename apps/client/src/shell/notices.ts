@@ -1,0 +1,78 @@
+import { ApiError, type Held, type NoticeText } from '@tdl/app-core';
+import { NetworkError } from '@tdl/sync';
+import { errorKey } from '../forms/account-forms.ts';
+
+// What notices say (Undo and Personalization specs). An Undo notice shows while the Undo
+// controller holds an action; error notices stay until dismissed. The texts are i18n keys.
+
+/** The Undo notice of each change the user can make, with what it names. */
+export const notices = {
+  taskCreated: (title: string): NoticeText => ({ key: 'undo.taskCreated', params: { title } }),
+  completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
+  uncompleted: (title: string): NoticeText => ({ key: 'undo.uncompleted', params: { title } }),
+  renamed: (title: string): NoticeText => ({ key: 'undo.renamed', params: { title } }),
+  listCreated: (title: string): NoticeText => ({ key: 'undo.listCreated', params: { title } }),
+  linked: (): NoticeText => ({ key: 'undo.linked' }),
+  unlinked: (): NoticeText => ({ key: 'undo.unlinked' }),
+  invited: (username: string): NoticeText => ({ key: 'undo.invited', params: { username } }),
+  removed: (): NoticeText => ({ key: 'undo.removed' }),
+  left: (): NoticeText => ({ key: 'undo.left' }),
+};
+
+/** The keys the notices use (checked by keys.test.ts). */
+export const NOTICE_KEYS = [
+  'undo.taskCreated',
+  'undo.completed',
+  'undo.uncompleted',
+  'undo.renamed',
+  'undo.listCreated',
+  'undo.linked',
+  'undo.unlinked',
+  'undo.invited',
+  'undo.removed',
+  'undo.left',
+  'notices.undo',
+  'notices.dismiss',
+  'notices.noAccount',
+] as const;
+
+/** The text of the Undo notice for the held action. */
+export function noticeOf(held: Held): NoticeText {
+  return held.notice;
+}
+
+/**
+ * The error notice for a failure reported by the app core, such as a held sharing request the
+ * server refused when it was finally made.
+ */
+export function errorNoticeOf(error: unknown): NoticeText {
+  if (error instanceof NetworkError) return { key: 'errors.network' };
+  if (!(error instanceof ApiError)) return { key: 'errors.unknown' };
+  const first = error.errors?.[0];
+  // The server refuses an invite to a username with no account as an invalid username.
+  if (first?.field === 'username' && first.code === 'invalid') return { key: 'notices.noAccount' };
+  return { key: errorKey(first?.code ?? error.code) };
+}
+
+/**
+ * The error notices waiting to be shown. Errors can arrive before anything shows them (e.g. a
+ * request made as the app starts), so they're kept until a listener subscribes.
+ */
+export class ErrorNotices {
+  private readonly waiting: NoticeText[] = [];
+  private listener: ((text: NoticeText) => void) | null = null;
+
+  show(text: NoticeText): void {
+    if (this.listener === null) this.waiting.push(text);
+    else this.listener(text);
+  }
+
+  /** Shows errors to `listener`, those waiting first. Returns a function that unsubscribes. */
+  subscribe(listener: (text: NoticeText) => void): () => void {
+    this.listener = listener;
+    for (const text of this.waiting.splice(0)) listener(text);
+    return () => {
+      if (this.listener === listener) this.listener = null;
+    };
+  }
+}

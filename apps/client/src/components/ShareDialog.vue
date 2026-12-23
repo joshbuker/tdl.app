@@ -11,15 +11,7 @@
 
       <q-card-section v-if="view.canInvite">
         <q-form class="q-gutter-sm" @submit="invite">
-          <q-input
-            v-model="username"
-            :label="$t('share.username')"
-            autocapitalize="off"
-            :error="errors.fields.username !== undefined"
-            :error-message="
-              errors.fields.username === undefined ? undefined : $t(errors.fields.username)
-            "
-          />
+          <q-input v-model="username" :label="$t('share.username')" autocapitalize="off" />
           <q-option-group
             v-model="role"
             :options="roleOptions"
@@ -27,12 +19,6 @@
             :aria-label="$t('share.role')"
             role="radiogroup"
           />
-          <div v-if="errors.form !== null" role="alert" class="text-negative">
-            {{ $t(errors.form) }}
-          </div>
-          <div v-if="invited !== null" role="status" class="text-positive">
-            {{ $t('share.invited', { username: invited }) }}
-          </div>
           <q-btn
             type="submit"
             color="secondary"
@@ -46,7 +32,7 @@
       <q-card-section>
         <section :aria-label="$t('share.collaborators')">
           <div class="text-subtitle1">{{ $t('share.collaborators') }}</div>
-          <q-list v-if="view.collaborators.length > 0" dense>
+          <q-list v-if="view.collaborators.length > 0 || view.invited.length > 0" dense>
             <q-item v-for="row in view.collaborators" :key="row.grantId">
               <q-item-section>
                 <q-item-label>
@@ -65,12 +51,16 @@
                 />
               </q-item-section>
             </q-item>
+            <!-- Held for Undo: the invitation is sent once its notice goes. -->
+            <q-item v-for="row in view.invited" :key="`invited:${row.username}`">
+              <q-item-section>
+                <q-item-label>{{ row.username }}</q-item-label>
+                <q-item-label caption>{{ $t('share.waiting') }}</q-item-label>
+              </q-item-section>
+            </q-item>
           </q-list>
           <p v-else class="text-grey">{{ $t('share.nobody') }}</p>
         </section>
-        <div v-if="removeError !== null" role="alert" class="text-negative">
-          {{ $t(removeError) }}
-        </div>
       </q-card-section>
 
       <q-card-actions align="right">
@@ -93,25 +83,32 @@ import type { ShareTarget } from '@tdl/domain';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
+import { useHeld } from '@/composables/useUndo.ts';
 import {
   SHARE_PEOPLE_KEYS,
   peopleLabel,
   shareView,
   type CollaboratorRow,
 } from '@/display/sharing-display.ts';
-import { formErrors, type FormErrors } from '@/forms/account-forms.ts';
+import { notices } from '@/shell/notices.ts';
 
 const props = defineProps<{ modelValue: boolean; target: ShareTarget }>();
 const emit = defineEmits<{ 'update:modelValue': [open: boolean]; left: [] }>();
 
-const { state, controller } = useApp();
+const { state } = useApp();
 const device = useDevice();
 const person = usePeople();
 const { t } = useI18n();
 
+const held = useHeld();
 const view = computed(() =>
   state.value.kind === 'ready' && device.value !== null
-    ? shareView(device.value, state.value.me.userId, props.target)
+    ? shareView(
+        device.value,
+        state.value.me.userId,
+        props.target,
+        held.value?.kind === 'request' ? held.value.request : null,
+      )
     : null,
 );
 
@@ -129,57 +126,42 @@ const roleOptions = computed(() =>
 const username = ref('');
 const role = ref<ShareRole>('editor');
 const busy = ref(false);
-const invited = ref<string | null>(null);
-const errors = ref<FormErrors>({ form: null, fields: {} });
-const removeError = ref<string | null>(null);
 
 watch(
   () => props.modelValue,
   (open) => {
-    if (!open) return;
-    username.value = '';
-    invited.value = null;
-    errors.value = { form: null, fields: {} };
-    removeError.value = null;
+    if (open) username.value = '';
   },
 );
 
+// Each change is held with an Undo notice, and made on the server once the notice goes; until
+// then the dialog shows it as done. A request the server refuses then shows an error notice.
+
 async function invite(): Promise<void> {
-  if (busy.value) return;
+  const current = state.value;
+  if (busy.value || current.kind !== 'ready') return;
   busy.value = true;
-  invited.value = null;
-  errors.value = { form: null, fields: {} };
   const name = username.value.trim();
   try {
-    await controller.server().invite(props.target, name, role.value);
-    invited.value = name;
+    await current.undo.request(
+      { kind: 'invite', target: props.target, username: name, role: role.value },
+      notices.invited(name),
+    );
     username.value = '';
-  } catch (error) {
-    errors.value = formErrors(error, ['username']);
   } finally {
     busy.value = false;
   }
 }
 
-/** Removes grants; the change reaches the device through the feed. */
-async function removeGrants(grantIds: string[]): Promise<boolean> {
-  removeError.value = null;
-  try {
-    for (const id of grantIds) await controller.server().removeGrant(id);
-    return true;
-  } catch (error) {
-    removeError.value = formErrors(error, []).form;
-    return false;
-  }
-}
-
 async function remove(grantId: string): Promise<void> {
-  await removeGrants([grantId]);
+  if (state.value.kind !== 'ready') return;
+  await state.value.undo.request({ kind: 'removeGrants', grantIds: [grantId] }, notices.removed());
 }
 
 async function leave(): Promise<void> {
-  if (view.value === null) return;
-  if (!(await removeGrants(view.value.leaveGrantIds))) return;
+  if (view.value === null || state.value.kind !== 'ready') return;
+  const grantIds = view.value.leaveGrantIds;
+  await state.value.undo.request({ kind: 'removeGrants', grantIds }, notices.left());
   emit('update:modelValue', false);
   emit('left');
 }

@@ -54,6 +54,10 @@ test.describe('Login', () => {
     await newTask.fill('Paint fence');
     await newTask.press('Enter');
     await expect(first.page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
+    // Once its Undo notice is gone, the task is applied (closing while it's held would ask first).
+    const undo = first.page.getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeVisible();
+    await expect(undo).toHaveCount(0, { timeout: 10_000 });
     await expect(first.page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
 
     // When she closes the app and opens it again

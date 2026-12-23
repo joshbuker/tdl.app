@@ -1,3 +1,8 @@
 /* app global css */
 
 /* Text sizes follow the root font size through src/css/quasar.variables.sass. */
+
+/* Notices (NoticeHost) clear the phone's tab bar and + button. */
+body .q-notifications__list--bottom {
+  bottom: var(--tdl-notice-bottom, 0px);
+}

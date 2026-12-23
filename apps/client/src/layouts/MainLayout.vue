@@ -27,6 +27,7 @@
     <!-- Phones: the tab bar, and + above it. -->
     <q-footer v-if="ready !== null && phone" bordered :style="{ backgroundColor: bar }">
       <AppTabBar :lists="listsById" />
+      <q-resize-observer @resize="(size) => (footerHeight = size.height)" />
     </q-footer>
 
     <q-page-container>
@@ -43,6 +44,7 @@
       </q-page-sticky>
     </q-page-container>
 
+    <NoticeHost :bottom="noticeBottom" />
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
     <LogOutDialog :warning="warning" @close="warning = null" @discard="discard" />
   </q-layout>
@@ -53,6 +55,7 @@ import { useQuasar } from 'quasar';
 import { computed, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import LogOutDialog from '@/components/LogOutDialog.vue';
+import NoticeHost from '@/components/NoticeHost.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import AppHeader from '@/components/shell/AppHeader.vue';
@@ -61,6 +64,8 @@ import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
+import { useShortcuts } from '@/composables/useShortcuts.ts';
+import { useCloseWarning, useHeld } from '@/composables/useUndo.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
 import { barColour, contentSurface } from '@/shell/appearance.ts';
 
@@ -77,6 +82,24 @@ const device = useDevice();
 const listsById = computed(() => device.value?.lists ?? new Map<string, { title: string }>());
 
 const sidebarOpen = ref(true);
+
+// Notices sit above the phone's tab bar and its + button (56 px, 18 px above the tab bar), with
+// a gap; on wider screens, at the bottom of the window.
+const footerHeight = ref(0);
+const noticeBottom = computed(() =>
+  ready.value !== null && phone.value ? footerHeight.value + 18 + 56 + 8 : 0,
+);
+
+// Undo: the shortcut, and a warning before closing while a change is held.
+const held = useHeld();
+useCloseWarning(held);
+useShortcuts({
+  undo: () => {
+    if (ready.value === null || held.value === null) return false;
+    void ready.value.undo.undo();
+    return true;
+  },
+});
 
 const settings = useSettings();
 const surface = computed(() => contentSurface(settings.value.background, $q.dark.isActive));

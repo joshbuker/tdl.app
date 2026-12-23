@@ -88,7 +88,9 @@ export default defineConfigWithVueTs(
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
-      // history.byOther, named by sharing-display.ts, by keys.test.ts.
+      // history.byOther, named by sharing-display.ts, by keys.test.ts; undo.* and notices.noAccount,
+      // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; closeWarning.*, read by the
+      // Electron main process from the JSON itself.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -106,6 +108,9 @@ export default defineConfigWithVueTs(
             '/^placeholders\\.(quickFilters|settings\\..+)$/',
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
+            '/^undo\\./',
+            '/^notices\\.noAccount$/',
+            '/^closeWarning\\./',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.timeFormats)\\./',
           ],
         },
