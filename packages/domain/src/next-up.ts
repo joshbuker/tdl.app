@@ -19,3 +19,13 @@ export function nextUpTaskIds(g: Graph): Set<Id> {
   }
   return result;
 }
+
+/** How many of each list's tasks are next up (the count beside each list); lists with none are absent. */
+export function nextUpCountByList(g: Graph): Map<Id, number> {
+  const counts = new Map<Id, number>();
+  for (const id of nextUpTaskIds(g)) {
+    const listId = g.tasks.get(id)?.listId;
+    if (listId !== undefined) counts.set(listId, (counts.get(listId) ?? 0) + 1);
+  }
+  return counts;
+}

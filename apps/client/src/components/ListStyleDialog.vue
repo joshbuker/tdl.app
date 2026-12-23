@@ -65,9 +65,7 @@
               :aria-label="$t('listStyle.iconName', { name: iconLabel(name) })"
               :aria-pressed="name === style.icon"
               @click="style.icon = name"
-            >
-              <q-tooltip>{{ iconLabel(name) }}</q-tooltip>
-            </q-btn>
+            />
           </div>
         </q-card-section>
 

@@ -1,7 +1,7 @@
-import { createList, expect, test, undoNotice } from './fixtures.ts';
+import { addTask, createList, expect, test, undoNotice } from './fixtures.ts';
 
 // Lists in the sidebar and Browse beyond the spec's scenarios: dragging, renaming in place, and
-// the color-and-icon dialog.
+// the color-and-icon dialog, and each list's next-up count.
 
 test('Drag a list to a new place in the sidebar', async ({ page, signUp }) => {
   await signUp(page, 'lists-drag');
@@ -87,4 +87,22 @@ test('Lists have the same menu in Browse on phones', async ({ page, signUp }) =>
   );
   await page.getByRole('menuitem', { name: 'Move down' }).click();
   await expect(lists).toHaveText(['Home', 'Groceries']);
+});
+
+test('Each list shows its count of next-up tasks in the sidebar', async ({ page, signUp }) => {
+  await signUp(page, 'lists-count');
+  await createList(page, 'Home');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  const home = sidebar.locator('[data-list-id]').getByRole('link');
+  // No count while the list has no next-up tasks.
+  await expect(home).toHaveText('Home');
+
+  await addTask(page, 'Buy paint');
+  await addTask(page, 'Paint fence');
+  await expect(home).toHaveAccessibleName('Home 2 next up');
+  // Shown as a plain number.
+  await expect(home.locator('.next-up-count [aria-hidden="true"]')).toHaveText('2');
+
+  await page.getByRole('checkbox', { name: 'Complete Buy paint' }).click();
+  await expect(home).toHaveAccessibleName('Home 1 next up');
 });

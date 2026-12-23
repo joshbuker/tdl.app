@@ -44,8 +44,8 @@ export interface SidebarEntry {
   icon: string;
 }
 
-/** A list's entry: which list, and its colour, which tints its icon. */
-export type ListEntry = SidebarEntry & { listId: Id; color: string };
+/** A list's entry: which list, its colour, which tints its icon, and its count of next-up tasks. */
+export type ListEntry = SidebarEntry & { listId: Id; color: string; count: number };
 
 /** An entry whose label is always translated, like the + on a section's heading. */
 export type AddEntry = SidebarEntry & { labelKey: string };
@@ -68,6 +68,8 @@ export interface NavigationList {
   icon: string;
   /** Its colour (chosen, or assigned from its ID). */
   color: string;
+  /** How many of its tasks are next up. */
+  count: number;
 }
 
 const ICONS: Record<string, string> = {
@@ -180,13 +182,15 @@ export function presetLabel(
 }
 
 /**
- * The lists the sidebar and Browse show, in the user's order (the rest by title): all but the
+ * The lists the sidebar and Browse show, in the user's order (the rest by title), each with its
+ * count of next-up tasks (`counts`, from nextUpCountByList): all but the
  * default list, which is Inbox's, and those in `hidden` (lists the user is leaving, held for Undo).
  */
 export function navigationLists(
   lists: ReadonlyMap<Id, Pick<List, 'title' | 'color' | 'icon'>>,
   defaultListId: Id,
   order: readonly Id[],
+  counts: ReadonlyMap<Id, number> = new Map(),
   hidden: ReadonlySet<Id> = new Set(),
 ): NavigationList[] {
   const shown = [...lists.entries()]
@@ -196,6 +200,7 @@ export function navigationLists(
       title: list.title,
       icon: listIcon(list.icon),
       color: listColor({ id, color: list.color }),
+      count: counts.get(id) ?? 0,
     }));
   return orderLists(shown, order);
 }
@@ -247,7 +252,7 @@ export function sidebarSections(
     presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings)),
     // None until plan 4 builds saved filters and tags.
     savedFilters: [],
-    lists: [...lists].map(({ id, title, icon, color }) => {
+    lists: [...lists].map(({ id, title, icon, color, count }) => {
       const preset = listPresetId(id);
       return {
         key: preset,
@@ -258,6 +263,7 @@ export function sidebarSections(
         icon,
         listId: id,
         color,
+        count,
       };
     }),
     tags: [],

@@ -141,16 +141,16 @@ describe('hasShareActions', () => {
 });
 
 describe('listControls', () => {
-  test('the owner and editors add tasks and edit the list; viewers and commenters only read', () => {
+  test('the owner and editors add tasks and edit the list; viewers and commenters only read; only the owner deletes', () => {
     const state = stateWith([
       grant('g1', 'bob', 'viewer'),
       grant('g2', 'carol', 'editor'),
       grant('g3', 'dave', 'commenter'),
     ]);
-    const all = { addTasks: true, edit: true, share: true };
-    const reader = { addTasks: false, edit: false, share: true };
-    expect(listControls(state, 'alice', 'house')).toEqual(all);
-    expect(listControls(state, 'carol', 'house')).toEqual(all);
+    const editor = { addTasks: true, edit: true, delete: false, share: true };
+    const reader = { addTasks: false, edit: false, delete: false, share: true };
+    expect(listControls(state, 'alice', 'house')).toEqual({ ...editor, delete: true });
+    expect(listControls(state, 'carol', 'house')).toEqual(editor);
     expect(listControls(state, 'bob', 'house')).toEqual(reader);
     expect(listControls(state, 'dave', 'house')).toEqual(reader);
   });
@@ -159,6 +159,7 @@ describe('listControls', () => {
     expect(listControls(stateWith([]), 'bob', 'house')).toEqual({
       addTasks: false,
       edit: false,
+      delete: false,
       share: false,
     });
   });

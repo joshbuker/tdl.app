@@ -40,9 +40,15 @@
           <q-item-section side><q-icon name="share" /></q-item-section>
           <q-item-section>{{ $t('listMenu.share') }}</q-item-section>
         </q-item>
-        <q-separator />
-        <!-- Deleting lists comes with the Trash (plan 3). -->
-        <q-item v-close-popup clickable role="menuitem" :to="placeholderPath('deleteList')">
+        <!-- Only the owner deletes a list; deleting comes with the Trash (plan 3). -->
+        <q-separator v-if="controls.delete" />
+        <q-item
+          v-if="controls.delete"
+          v-close-popup
+          clickable
+          role="menuitem"
+          :to="placeholderPath('deleteList')"
+        >
           <q-item-section side><q-icon name="delete" /></q-item-section>
           <q-item-section>{{ $t('listMenu.delete') }}</q-item-section>
         </q-item>
@@ -69,7 +75,7 @@ const device = useDevice();
 const controls = computed(() =>
   state.value.kind === 'ready' && device.value !== null
     ? listControls(device.value, state.value.me.userId, props.entry.listId)
-    : { addTasks: false, edit: false, share: false },
+    : { addTasks: false, edit: false, delete: false, share: false },
 );
 </script>
 

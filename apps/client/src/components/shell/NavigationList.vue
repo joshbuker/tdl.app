@@ -38,7 +38,13 @@
         @done="doneRenaming(entry.listId)"
       />
       <template v-else>
-        <NavigationEntry class="col" :entry="entry" :color="entry.color" />
+        <NavigationEntry
+          class="col"
+          :entry="entry"
+          :color="entry.color"
+          :count="entry.count"
+          next-up
+        />
         <ListMenu
           :entry="entry"
           :first="index === 0"

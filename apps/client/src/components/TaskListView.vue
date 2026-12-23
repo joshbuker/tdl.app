@@ -28,10 +28,12 @@
       <q-item-section v-if="task.list !== null" side>
         <!-- The list's chip: its icon and title on its colour. -->
         <span
-          class="list-chip row items-center no-wrap ellipsis"
+          class="list-chip row items-center no-wrap"
           :style="{ background: task.list.color, color: task.list.textColor }"
         >
-          <q-icon :name="task.list.icon" size="14px" class="q-mr-xs" />{{ task.list.title }}
+          <q-icon :name="task.list.icon" size="14px" class="q-mr-xs" /><span class="ellipsis">{{
+            task.list.title
+          }}</span>
         </span>
       </q-item-section>
     </q-item>

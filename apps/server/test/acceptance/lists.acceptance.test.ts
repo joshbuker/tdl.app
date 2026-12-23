@@ -6,7 +6,7 @@ import {
   listColor,
   listPresetId,
   moveInOrder,
-  nextUpTaskIds,
+  nextUpCountByList,
   orderLists,
   presetTasks,
   resolveSettings,
@@ -55,8 +55,7 @@ describe('Lists', () => {
   /** How many of a list's tasks are next up, as the count beside the list. */
   function nextUpCount(replica: Replica, listId: Id): number {
     const { tasks, links } = replica.state();
-    const nextUp = nextUpTaskIds(buildGraph(tasks.values(), links.values()));
-    return [...tasks.values()].filter((t) => t.listId === listId && nextUp.has(t.id)).length;
+    return nextUpCountByList(buildGraph(tasks.values(), links.values())).get(listId) ?? 0;
   }
 
   function shownInList(replica: Replica, user: User, listId: Id): string[] {
@@ -241,7 +240,6 @@ describe('Next up', () => {
 
     // Then "Home" shows a count of 1
     const { tasks, links } = (await server.device(alice)).state();
-    const nextUp = nextUpTaskIds(buildGraph(tasks.values(), links.values()));
-    expect([...tasks.values()].filter((t) => t.listId === home && nextUp.has(t.id))).toHaveLength(1);
+    expect(nextUpCountByList(buildGraph(tasks.values(), links.values())).get(home)).toBe(1);
   });
 });

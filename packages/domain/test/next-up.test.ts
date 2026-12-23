@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { buildGraph } from '../src/graph/graph.ts';
-import { nextUpTaskIds } from '../src/next-up.ts';
+import { nextUpCountByList, nextUpTaskIds } from '../src/next-up.ts';
 import { done, link, task } from './fixtures.ts';
 
 describe('nextUpTaskIds', () => {
@@ -54,5 +54,15 @@ describe('nextUpTaskIds', () => {
   test('prerequisites hidden from the user do not block', () => {
     const g = buildGraph([task('B')], [link('Hidden', 'B')]);
     expect(nextUpTaskIds(g)).toEqual(new Set(['B']));
+  });
+});
+
+describe('nextUpCountByList', () => {
+  test("counts each list's next-up tasks; lists with none are absent", () => {
+    const g = buildGraph(
+      [task('A', { listId: 'home' }), task('B', { listId: 'home' }), done('C', { listId: 'home' }), task('D', { listId: 'work' }), done('E', { listId: 'gym' })],
+      [link('A', 'B')],
+    );
+    expect(nextUpCountByList(g)).toEqual(new Map([['home', 1], ['work', 1]]));
   });
 });

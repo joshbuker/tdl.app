@@ -1,5 +1,5 @@
 import type { AppController, AppState } from '@tdl/app-core';
-import type { Id, Person, Settings } from '@tdl/domain';
+import { buildGraph, nextUpCountByList, type Id, type Person, type Settings } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import {
   computed,
@@ -122,6 +122,8 @@ export function useNavigationLists(): ComputedRef<NavigationList[]> {
     const { me } = state.value;
     const leaving = leavingListIds(device.value, me.userId, request);
     const { listOrder } = controller.settings();
-    return navigationLists(device.value.lists, me.defaultListId, listOrder, leaving);
+    const { tasks, links } = device.value;
+    const counts = nextUpCountByList(buildGraph(tasks.values(), links.values()));
+    return navigationLists(device.value.lists, me.defaultListId, listOrder, counts, leaving);
   });
 }

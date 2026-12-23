@@ -31,8 +31,8 @@ const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
 
-const house = { id: HOUSE, title: 'House', icon: 'house-icon', color: '#26a69a' };
-const work = { id: WORK, title: 'Work', icon: 'work-icon', color: '#5c6bc0' };
+const house = { id: HOUSE, title: 'House', icon: 'house-icon', color: '#26a69a', count: 2 };
+const work = { id: WORK, title: 'Work', icon: 'work-icon', color: '#5c6bc0', count: 0 };
 const lists = new Map([
   [house.id, house],
   [work.id, work],
@@ -215,21 +215,37 @@ describe('navigationLists', () => {
 
   test("each with its icon's drawing and its colour", () => {
     expect(navigationLists(all, 'inbox-id', [])).toEqual([
-      { id: HOUSE, title: 'House', icon: listIcon('home'), color: '#26a69a' },
-      { id: WORK, title: 'Work', icon: listIcon(DEFAULT_LIST_ICON), color: listColor(office) },
+      { id: HOUSE, title: 'House', icon: listIcon('home'), color: '#26a69a', count: 0 },
+      {
+        id: WORK,
+        title: 'Work',
+        icon: listIcon(DEFAULT_LIST_ICON),
+        color: listColor(office),
+        count: 0,
+      },
+    ]);
+  });
+
+  test('each with its count of next-up tasks', () => {
+    const counts = new Map([[HOUSE, 3]]);
+    expect(navigationLists(all, 'inbox-id', [], counts).map((l) => [l.title, l.count])).toEqual([
+      ['House', 3],
+      ['Work', 0],
     ]);
   });
 
   test('without the lists the user is leaving', () => {
-    expect(navigationLists(all, 'inbox-id', [], new Set([HOUSE])).map((l) => l.id)).toEqual([WORK]);
+    expect(
+      navigationLists(all, 'inbox-id', [], new Map(), new Set([HOUSE])).map((l) => l.id),
+    ).toEqual([WORK]);
   });
 });
 
 describe('movedListOrder', () => {
   const shown = [
-    { id: 'a', title: 'A', icon: '', color: '' },
-    { id: 'b', title: 'B', icon: '', color: '' },
-    { id: 'c', title: 'C', icon: '', color: '' },
+    { id: 'a', title: 'A', icon: '', color: '', count: 0 },
+    { id: 'b', title: 'B', icon: '', color: '', count: 0 },
+    { id: 'c', title: 'C', icon: '', color: '', count: 0 },
   ];
 
   test('Move up and Move down swap a list with its neighbour', () => {
@@ -280,7 +296,7 @@ describe('sidebarSections', () => {
     ]);
   });
 
-  test('lists in the order given, each with its icon and colour, on its remembered page', () => {
+  test('lists in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
       presets: { [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true } },
     });
@@ -294,6 +310,7 @@ describe('sidebarSections', () => {
         icon: 'work-icon',
         listId: WORK,
         color: '#5c6bc0',
+        count: 0,
       },
       {
         key: `list-${HOUSE}`,
@@ -304,6 +321,7 @@ describe('sidebarSections', () => {
         icon: 'house-icon',
         listId: HOUSE,
         color: '#26a69a',
+        count: 2,
       },
     ]);
   });
