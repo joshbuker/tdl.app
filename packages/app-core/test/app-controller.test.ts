@@ -908,6 +908,32 @@ describe('AppController settings', () => {
   );
 });
 
+describe('AppController search', () => {
+  test("search follows the replica's tasks: created, renamed, then the replica reopened", async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica, search } = ready(controller);
+    const listId = await replica.createList('House');
+    if (!listId.ok) throw new Error('expected a list');
+    const taskId = await replica.createTask(listId.value, 'Buy milk');
+    if (!taskId.ok) throw new Error('expected a task');
+    expect(search.search('milk', { includeDone: true, limit: 5 }).map((hit) => hit.taskId)).toEqual([taskId.value]);
+
+    await replica.setTaskField(taskId.value, 'title', 'Buy bread');
+    expect(search.search('milk', { includeDone: true, limit: 5 })).toEqual([]);
+    expect(search.search('bread', { includeDone: true, limit: 5 }).map((hit) => hit.taskId)).toEqual([taskId.value]);
+    controller.close();
+
+    const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await restarted.start();
+    expect(ready(restarted).search.search('bread', { includeDone: true, limit: 5 }).map((hit) => hit.taskId)).toEqual([taskId.value]);
+    restarted.close();
+  });
+});
+
 describe('AppController people', () => {
   test('a grant to bob asks for him once, then he is known and listeners fire', async () => {
     const alice = meOf('alice');

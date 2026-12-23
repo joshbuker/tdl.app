@@ -4,16 +4,18 @@ import { PeopleCache } from './people-cache.ts';
 import type { KeyValue, Platform } from './platform.ts';
 import { ApiError, meSchema, ServerApi, type Me } from './server-api.ts';
 import { SettingsStore } from './settings-store.ts';
+import { TaskSearch } from './search.ts';
 import { UndoController } from './undo.ts';
 
 /**
+ * `ready`'s `search` follows the replica's tasks, indexing large batches when the app is idle.
  * `ready` with `sessionEnded`: the session expired or ended, but the device keeps its data and
  * unsynced changes until the user logs in again (`logInAgain`) or logs out.
  */
 export type AppState =
   | { kind: 'starting' }
   | { kind: 'logged-out' }
-  | { kind: 'ready'; me: Me; replica: Replica; undo: UndoController; sessionEnded: boolean };
+  | { kind: 'ready'; me: Me; replica: Replica; undo: UndoController; search: TaskSearch; sessionEnded: boolean };
 
 export type LogOutResult = { kind: 'done' } | { kind: 'unsynced'; count: number; sessionEnded: boolean };
 
@@ -382,7 +384,9 @@ export class AppController {
       durationMs: () => noticeDurationMs(this.settings().noticeDuration),
       onError: this.onError,
     });
-    this.setState({ kind: 'ready', me, replica, undo, sessionEnded: false });
+    const search = new TaskSearch();
+    search.update(replica.state().tasks);
+    this.setState({ kind: 'ready', me, replica, undo, search, sessionEnded: false });
     this.peopleCache.observe(replica.state());
   }
 
@@ -406,6 +410,7 @@ export class AppController {
       return;
     }
     this.peopleCache.observe(replica.state());
+    state.search.update(replica.state().tasks);
     this.notify();
   }
 

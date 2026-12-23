@@ -29,7 +29,7 @@ None has a known vulnerability.
 
 - **MiniSearch** (chosen by the author on 2026-12-22, "fine for now") for search, possible duplicates and the command palette.
 - **Settings that passed the tests:** edit distance 0 for words of up to 3 letters, 1 for 4 letters and 2 for 5 or more; prefix matching for the word being typed; every word must match (`AND`); titles boosted 3 times over notes.
-- **Version 7.3.0 or later.** It fixes bugs in the index's clean-up after removals, which matters because sync removes and re-adds tasks often. It was released on 2026-12-22, so the 7-day release-age gate holds it until 2026-12-29 (see [Dependency safety](dependency-safety.md)).
+- **Version 7.3.0 or later.** It fixes bugs in the index's clean-up after removals, which matters because sync removes and re-adds tasks often. It was released on 2026-12-22, so it was let through the 7-day release-age gate by name until 2026-12-29 (approved by the author on 2026-12-23; see [PINS.md](../../PINS.md) and [Dependency safety](dependency-safety.md)).
 - **The search code sits behind our own module,** with tests for the scenarios, so the library can be swapped without touching screens.
 
 ## Alternatives considered
@@ -44,5 +44,5 @@ None has a known vulnerability.
 ## Consequences
 
 - **No match positions:** MiniSearch reports which words matched, not where. A small tested function finds them in the notes, to show the part that matched.
-- **Building the index** took about 0.3 s on desktop, so perhaps 1.5 to 3 s on a phone. Build it when the app is idle after the local data loads, in a Web Worker, or save it with `toJSON` and `loadJSON`. Measure memory on a phone.
+- **Building the index** took about 0.3 s on desktop in the evaluation, so perhaps 1.5 to 3 s on a phone. `TaskSearch` in the app core builds it when the app is idle (`requestIdleCallback`, else a zero timeout), 100 tasks per step. Up to 100 changes at a time, which covers ordinary edits and syncs, are indexed at once. Until a larger batch finishes, search scans titles only, without typo tolerance. Measured on 2026-12-23 on desktop (`search.test.ts`, 5,000 synthetic tasks with 4 million characters of notes): about 0.2 s in total, and no step over 10 ms. At 5 to 10 times slower, a phone should take 1 to 2 s in total, with steps of 50 to 100 ms. The phone measurement (time and memory) is on the deferred device checklist in [open items](../open-items.md). If steps turn out too long, the options are smaller steps, a Web Worker, or saving the index with `toJSON` and `loadJSON`.
 - **One maintainer.** If MiniSearch stops being maintained, switch to the fallback behind the same module.

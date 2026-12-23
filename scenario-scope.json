@@ -14,7 +14,15 @@
     "Log in again to keep unsynced changes",
     "Desktop without protected storage"
   ],
-  "tasks/create-task.md": ["Create a task with a title", "Title is required", "Title is too long", "Surrounding whitespace is stripped", "Duplicate titles are allowed"],
+  "tasks/create-task.md": [
+    "Create a task with a title",
+    "Title is required",
+    "Title is too long",
+    "Surrounding whitespace is stripped",
+    "Duplicate titles are allowed",
+    "Completed tasks are suggested too"
+  ],
+  "tasks/search-tasks.md": ["Find a task", "Tolerate typos", "Title matches rank first", "Create from search"],
   "tasks/edit-task.md": [
     "Progress of a task's prerequisites",
     "Rename a task",
