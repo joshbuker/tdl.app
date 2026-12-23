@@ -20,7 +20,7 @@ The task detail view is where most editing happens, so it needs to show the task
 - Every change to a task can be undone (see [Undo](undo.md)), except typing in the notes, which the text box's own undo covers while editing. The title saves when the user presses Enter or leaves the box, as one change with Undo.
 - Task detail opens as a dialog over the page the user was on, full screen on phones. Closing it returns to that page as it was.
 - Linked tasks are shown under the headings Prerequisites and Postrequisites, and choosing one opens it in place. A Back button returns along the path the user took, one task at a time. It works the same on every platform: it shows only once the user has moved to a linked task, and Close always closes the dialog. The address changes with the open task, so the browser's back button and links work (see [Deep links](../app/deep-links.md)).
-- On phones, task detail fills the screen. The attributes are chips under the title that wrap, showing only those that are set, plus "+ Add" for the rest. Tapping a chip opens its picker in a sheet from the bottom. Empty sections stay as one-line headings with "+ Add", so the order never shifts. The comment box is pinned to the bottom of the screen. The phone's back gesture works like Back, and closes the dialog from the first task.
+- On phones, task detail fills the screen. The attributes are chips under the title that wrap, showing only those that are set, plus "+ Add" for the rest. Tapping a chip opens its picker in a sheet from the bottom. Empty sections stay as one-line headings with "+ Add", so the order never shifts. The comment box is pinned to the bottom of the screen. The phone's back gesture or button works like Back: one linked task back at a time, closing the dialog from the task that first opened it (confirmed by the author for Android, 2026-12-23).
 - Done subtasks, prerequisites and postrequisites stay listed, crossed out, as Todoist shows done subtasks.
 - Each linked task has a menu with Open, Edit reason and Unlink, and the link's reason (see [Link tasks](../dependencies/link-tasks.md)) shows beneath it.
 - A task with open hard prerequisites says how many, e.g. "1 open prerequisite", counting only its direct prerequisites.
@@ -79,7 +79,3 @@ The task detail view is where most editing happens, so it needs to show the task
 - Given "A" and "B" are prerequisites of "C", and "A" is done
 - When the user opens "C"
 - Then both are listed under Prerequisites, with "A" crossed out
-
-## Open questions
-
-- **Android's Back.** The hardware back button closes task detail rather than going back one linked task; options in [Open items](../../open-items.md).
