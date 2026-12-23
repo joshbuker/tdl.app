@@ -369,6 +369,76 @@ describe('Replica', () => {
     });
   });
 
+  describe('an edit is stored before it is shown', () => {
+    /** A MemoryStore whose `putPending` waits until `release` is called, once gated. */
+    function gatedStore(): { store: MemoryStore; gate(): void; release(): void } {
+      const store = new MemoryStore();
+      const put = store.putPending.bind(store);
+      let waiting: Promise<void> | null = null;
+      let open = (): void => undefined;
+      store.putPending = async (ops) => {
+        if (waiting !== null) await waiting;
+        return put(ops);
+      };
+      return {
+        store,
+        gate() {
+          waiting = new Promise((resolve) => {
+            open = resolve;
+          });
+        },
+        release() {
+          waiting = null;
+          open();
+        },
+      };
+    }
+
+    test('an edit appears only once it is stored', async () => {
+      const gated = gatedStore();
+      const { replica, net } = await device(world(), { store: gated.store });
+      net.use(offline());
+      const changes = vi.fn();
+      replica.onChange(changes);
+
+      gated.gate();
+      const creating = replica.createTask('inbox', 'Buy milk');
+      await Promise.resolve();
+      expect(titles(replica)).not.toContain('Buy milk');
+      expect(changes).not.toHaveBeenCalled();
+
+      gated.release();
+      await creating;
+      expect(titles(replica)).toContain('Buy milk');
+      expect(changes).toHaveBeenCalled();
+    });
+
+    test('an edit that fails to store is not shown', async () => {
+      const crashing = crashingStore();
+      const { replica, net } = await device(world(), { store: crashing.store });
+      net.use(offline());
+
+      crashing.crashAt('putPending');
+      await expect(replica.createTask('inbox', 'Buy milk')).rejects.toThrow('store-crashed');
+
+      expect(titles(replica)).not.toContain('Buy milk');
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('an edit made while another is being stored is checked against it', async () => {
+      const gated = gatedStore();
+      const { replica } = await device(world(), { store: gated.store });
+
+      gated.gate();
+      const first = replica.addLink('paint', 'fence');
+      const second = replica.addLink('fence', 'paint');
+      gated.release();
+
+      expect((await first).ok).toBe(true);
+      expect(await second).toEqual({ ok: false, rejection: { code: 'cycle', prerequisiteId: 'fence', postrequisiteId: 'paint' } });
+    });
+  });
+
   describe('crash during a link fold', () => {
     test.each<Mutation>(['putPending', 'removePending'])('a crash at %s loses no link edit', async (method) => {
       const server = world();
