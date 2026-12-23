@@ -1,5 +1,7 @@
 import type { Me } from '@tdl/app-core';
 import {
+  contrastText,
+  listColor,
   listIdOfPreset,
   presetTasks,
   spansLists,
@@ -10,7 +12,8 @@ import {
 import { accessData, type DeviceState } from '@tdl/sync';
 import { listControls } from './sharing-display.ts';
 import { pageContent } from './sync-display.ts';
-import type { TaskRow } from './task-display.ts';
+import { listIcon } from '../shell/list-icons.ts';
+import type { ListChip, TaskRow } from './task-display.ts';
 
 // What a preset's List page shows (Inbox, Shared with me, All tasks, or a list), worked out from
 // the replica's state. Which tasks a preset matches is domain code (presetTasks); this module only
@@ -131,7 +134,15 @@ export function presetPageView(
   };
 }
 
-function listName(state: DeviceState, listId: Id): { id: Id; title: string } | null {
+function listName(state: DeviceState, listId: Id): ListChip | null {
   const list = state.lists.get(listId);
-  return list === undefined ? null : { id: list.id, title: list.title };
+  if (list === undefined) return null;
+  const color = listColor(list);
+  return {
+    id: list.id,
+    title: list.title,
+    icon: listIcon(list.icon),
+    color,
+    textColor: contrastText(color),
+  };
 }

@@ -141,20 +141,26 @@ describe('hasShareActions', () => {
 });
 
 describe('listControls', () => {
-  test('the owner and editors add tasks; viewers and commenters only read', () => {
+  test('the owner and editors add tasks and edit the list; viewers and commenters only read', () => {
     const state = stateWith([
       grant('g1', 'bob', 'viewer'),
       grant('g2', 'carol', 'editor'),
       grant('g3', 'dave', 'commenter'),
     ]);
-    expect(listControls(state, 'alice', 'house')).toEqual({ addTasks: true, share: true });
-    expect(listControls(state, 'carol', 'house')).toEqual({ addTasks: true, share: true });
-    expect(listControls(state, 'bob', 'house')).toEqual({ addTasks: false, share: true });
-    expect(listControls(state, 'dave', 'house')).toEqual({ addTasks: false, share: true });
+    const all = { addTasks: true, edit: true, share: true };
+    const reader = { addTasks: false, edit: false, share: true };
+    expect(listControls(state, 'alice', 'house')).toEqual(all);
+    expect(listControls(state, 'carol', 'house')).toEqual(all);
+    expect(listControls(state, 'bob', 'house')).toEqual(reader);
+    expect(listControls(state, 'dave', 'house')).toEqual(reader);
   });
 
   test('a list the user has no access to offers nothing', () => {
-    expect(listControls(stateWith([]), 'bob', 'house')).toEqual({ addTasks: false, share: false });
+    expect(listControls(stateWith([]), 'bob', 'house')).toEqual({
+      addTasks: false,
+      edit: false,
+      share: false,
+    });
   });
 });
 

@@ -99,6 +99,8 @@ export function hasShareActions(view: ShareView): boolean {
 export interface ListControls {
   /** The user may add tasks to the list. */
   addTasks: boolean;
+  /** The user may rename the list and change its colour and icon. */
+  edit: boolean;
   /** The sharing dialog is offered (to anyone with access): to invite and remove people, or to leave. */
   share: boolean;
 }
@@ -107,9 +109,10 @@ export function listControls(state: DeviceState, userId: Id, listId: Id): ListCo
   const access = accessData(state);
   const list = state.lists.get(listId);
   const role = listRole(access, userId, listId);
-  if (list === undefined || role === null) return { addTasks: false, share: false };
+  if (list === undefined || role === null) return { addTasks: false, edit: false, share: false };
   return {
     addTasks: roleAllows(role, 'addTask', 'list', list),
+    edit: roleAllows(role, 'edit', 'list', list),
     share: true,
   };
 }

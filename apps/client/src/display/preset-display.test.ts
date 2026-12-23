@@ -1,7 +1,15 @@
 import type { Me } from '@tdl/app-core';
-import { DEFAULT_PRESET_VIEW, listPresetId, type Id } from '@tdl/domain';
+import {
+  contrastText,
+  DEFAULT_LIST_ICON,
+  DEFAULT_PRESET_VIEW,
+  listColor,
+  listPresetId,
+  type Id,
+} from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
+import { listIcon } from '../shell/list-icons.ts';
 import { presetHeaderView, presetPageView, type ListedPreset } from './preset-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
@@ -101,10 +109,12 @@ describe('presetPageView', () => {
     expect(view.sharedBy).toBe('bob');
   });
 
-  test('All tasks rows carry their list when the tasks span two lists', () => {
+  test('All tasks rows carry their list, with its icon and colours, when the tasks span two lists', () => {
     const state = syncedState();
     addList(state, 'groceries', 'Groceries');
     addList(state, 'house', 'House');
+    const house = state.lists.get('house');
+    if (house !== undefined) state.lists.set('house', { ...house, color: '#ffee58', icon: 'home' });
     addTask(state, 'milk', 'Buy milk', 'groceries');
     addTask(state, 'fence', 'Paint fence', 'house');
     expect(presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW).rows).toEqual([
@@ -113,14 +123,26 @@ describe('presetPageView', () => {
         title: 'Buy milk',
         completed: false,
         nextUp: true,
-        list: { id: 'groceries', title: 'Groceries' },
+        list: {
+          id: 'groceries',
+          title: 'Groceries',
+          icon: listIcon(DEFAULT_LIST_ICON),
+          color: listColor({ id: 'groceries', color: '' }),
+          textColor: contrastText(listColor({ id: 'groceries', color: '' })),
+        },
       },
       {
         id: 'fence',
         title: 'Paint fence',
         completed: false,
         nextUp: true,
-        list: { id: 'house', title: 'House' },
+        list: {
+          id: 'house',
+          title: 'House',
+          icon: listIcon('home'),
+          color: '#ffee58',
+          textColor: '#000000',
+        },
       },
     ]);
   });

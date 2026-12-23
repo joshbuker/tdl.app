@@ -95,6 +95,11 @@ export function contrastText(hex: string): '#000000' | '#ffffff' {
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** By title ignoring case, then by case, then by ID: the same order on every device and locale. */
+function byTitle(a: { id: Id; title: string }, b: { id: Id; title: string }): number {
+  return byText(a.title.toLowerCase(), b.title.toLowerCase()) || byText(a.title, b.title) || byText(a.id, b.id);
+}
+
 /** Lists in the user's order first; the rest by title. IDs in `order` of lists not passed are ignored. */
 export function orderLists<T extends { id: Id; title: string }>(lists: T[], order: readonly Id[]): T[] {
   const position = new Map(order.map((id, i) => [id, i]));
@@ -104,7 +109,7 @@ export function orderLists<T extends { id: Id; title: string }>(lists: T[], orde
     if (pa !== undefined && pb !== undefined) return pa - pb;
     if (pa !== undefined) return -1;
     if (pb !== undefined) return 1;
-    return byText(a.title, b.title) || byText(a.id, b.id);
+    return byTitle(a, b);
   });
 }
 

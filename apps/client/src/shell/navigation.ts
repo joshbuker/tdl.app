@@ -2,13 +2,17 @@ import type { AppController } from '@tdl/app-core';
 import {
   isPresetId,
   listIdOfPreset,
+  listColor,
   listPresetId,
+  moveInOrder,
   openTarget,
+  orderLists,
   PAGES,
   presetField,
   presetView,
   type BuiltInPreset,
   type Id,
+  type List,
   type Page,
   type PresetId,
   type Settings,
@@ -22,6 +26,7 @@ import {
   type Placeholder,
   type PlaceholderKey,
 } from './placeholders.ts';
+import { listIcon } from './list-icons.ts';
 
 // Where the sidebar, the phone's tabs, Browse and the home page go. The routes are
 // `/presets/<preset>/<page>`, so the open preset and page live in the URL and survive resizing
@@ -35,9 +40,12 @@ export interface SidebarEntry {
   path: string;
   /** Opens a "not built yet" page. */
   placeholder: boolean;
-  /** A Material icon name. */
+  /** A Material icon name, or for a list, its icon's SVG. */
   icon: string;
 }
+
+/** A list's entry: which list, and its colour, which tints its icon. */
+export type ListEntry = SidebarEntry & { listId: Id; color: string };
 
 /** An entry whose label is always translated, like the + on a section's heading. */
 export type AddEntry = SidebarEntry & { labelKey: string };
@@ -45,16 +53,21 @@ export type AddEntry = SidebarEntry & { labelKey: string };
 export interface SidebarSections {
   presets: SidebarEntry[];
   savedFilters: SidebarEntry[];
-  lists: SidebarEntry[];
+  lists: ListEntry[];
   tags: SidebarEntry[];
   bottom: SidebarEntry[];
   /** The + on the Saved filters and Tags headings (the Lists heading's + adds a list in place). */
   add: { savedFilters: AddEntry; tags: AddEntry };
 }
 
-interface ListName {
+/** A list as the sidebar and Browse show it. */
+export interface NavigationList {
   id: Id;
   title: string;
+  /** Its icon's SVG, for q-icon's `name`. */
+  icon: string;
+  /** Its colour (chosen, or assigned from its ID). */
+  color: string;
 }
 
 const ICONS: Record<string, string> = {
@@ -73,7 +86,7 @@ const ICONS: Record<string, string> = {
   browse: 'menu',
 };
 
-/** The icon of a preset or other entry. Lists have one icon until plan 1b gives them their own. */
+/** The icon of a preset or other entry. Lists have their own (see `navigationLists`). */
 function iconOf(key: string): string {
   return ICONS[key] ?? 'tag';
 }
@@ -166,25 +179,41 @@ export function presetLabel(
   return { labelKey: null, label: lists.get(listId)?.title ?? null };
 }
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-function byTitle(a: ListName, b: ListName): number {
-  return a.title.localeCompare(b.title) || byText(a.id, b.id);
+/**
+ * The lists the sidebar and Browse show, in the user's order (the rest by title): all but the
+ * default list, which is Inbox's, and those in `hidden` (lists the user is leaving, held for Undo).
+ */
+export function navigationLists(
+  lists: ReadonlyMap<Id, Pick<List, 'title' | 'color' | 'icon'>>,
+  defaultListId: Id,
+  order: readonly Id[],
+  hidden: ReadonlySet<Id> = new Set(),
+): NavigationList[] {
+  const shown = [...lists.entries()]
+    .filter(([id]) => id !== defaultListId && !hidden.has(id))
+    .map(([id, list]) => ({
+      id,
+      title: list.title,
+      icon: listIcon(list.icon),
+      color: listColor({ id, color: list.color }),
+    }));
+  return orderLists(shown, order);
 }
 
 /**
- * The lists the sidebar and Browse show, by title: all but the default list, which is Inbox, and
- * those in `hidden` (lists the user is leaving, held for Undo).
+ * The list order to save after Move up (-1) or Move down (1) among the lists as `shown`, or null
+ * when the list is already first or last.
  */
-export function navigationLists(
-  lists: ReadonlyMap<Id, { title: string }>,
-  defaultListId: Id,
-  hidden: ReadonlySet<Id> = new Set(),
-): ListName[] {
-  return [...lists.entries()]
-    .filter(([id]) => id !== defaultListId && !hidden.has(id))
-    .map(([id, { title }]) => ({ id, title }))
-    .sort(byTitle);
+export function movedListOrder(
+  order: readonly Id[],
+  shown: readonly { id: Id }[],
+  id: Id,
+  by: -1 | 1,
+): Id[] | null {
+  const ids = shown.map((list) => list.id);
+  const to = ids.indexOf(id) + by;
+  if (!ids.includes(id) || to < 0 || to >= ids.length) return null;
+  return moveInOrder(order, ids, id, to);
 }
 
 function placeholderEntry(key: PlaceholderKey, labelKey: string): AddEntry {
@@ -210,12 +239,15 @@ function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
 }
 
 /** The sidebar, top to bottom, below + Add task and Search: each section under its heading. */
-export function sidebarSections(settings: Settings, lists: Iterable<ListName>): SidebarSections {
+export function sidebarSections(
+  settings: Settings,
+  lists: Iterable<NavigationList>,
+): SidebarSections {
   return {
     presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings)),
     // None until plan 4 builds saved filters and tags.
     savedFilters: [],
-    lists: [...lists].sort(byTitle).map(({ id, title }) => {
+    lists: [...lists].map(({ id, title, icon, color }) => {
       const preset = listPresetId(id);
       return {
         key: preset,
@@ -223,7 +255,9 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
         label: title,
         path: rememberedPath(preset, settings),
         placeholder: false,
-        icon: iconOf(preset),
+        icon,
+        listId: id,
+        color,
       };
     }),
     tags: [],
@@ -254,7 +288,10 @@ export function sidebarSections(settings: Settings, lists: Iterable<ListName>): 
 }
 
 /** Browse, the phone's sidebar: built-in presets that aren't tabs already, and Edit tabs before Settings. */
-export function browseSections(settings: Settings, lists: Iterable<ListName>): SidebarSections {
+export function browseSections(
+  settings: Settings,
+  lists: Iterable<NavigationList>,
+): SidebarSections {
   const sections = sidebarSections(settings, lists);
   const tabbed = new Set(
     settings.tabs.flatMap((tab) => (tab.kind === 'preset' ? [tab.preset] : [])),
@@ -275,7 +312,7 @@ export function browseSections(settings: Settings, lists: Iterable<ListName>): S
 }
 
 /** `browseSections`, in one list. */
-export function browseEntries(settings: Settings, lists: Iterable<ListName>): SidebarEntry[] {
+export function browseEntries(settings: Settings, lists: Iterable<NavigationList>): SidebarEntry[] {
   const {
     presets,
     savedFilters,

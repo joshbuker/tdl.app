@@ -89,8 +89,9 @@ export default defineConfigWithVueTs(
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
       // history.byOther, named by sharing-display.ts, by keys.test.ts; undo.* and notices.noAccount,
-      // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; closeWarning.*, read by the
-      // Electron main process from the JSON itself.
+      // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
+      // forms/list-style.ts, by keys.test.ts; closeWarning.*, read by the Electron main process from
+      // the JSON itself.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -105,7 +106,8 @@ export default defineConfigWithVueTs(
             '/^pages\\./',
             '/^empty\\.(inbox|shared|all|list)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
-            '/^placeholders\\.(quickFilters|settings\\..+)$/',
+            '/^placeholders\\.(quickFilters|deleteList|settings\\..+)$/',
+            '/^listStyle\\.colorInvalid$/',
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',

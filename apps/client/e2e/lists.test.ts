@@ -1,0 +1,90 @@
+import { createList, expect, test, undoNotice } from './fixtures.ts';
+
+// Lists in the sidebar and Browse beyond the spec's scenarios: dragging, renaming in place, and
+// the color-and-icon dialog.
+
+test('Drag a list to a new place in the sidebar', async ({ page, signUp }) => {
+  await signUp(page, 'lists-drag');
+  for (const title of ['Groceries', 'Home', 'Work']) await createList(page, title);
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  const lists = sidebar.locator('[data-list-id]').getByRole('link');
+  await expect(lists).toHaveText(['Groceries', 'Home', 'Work']);
+
+  await lists.filter({ hasText: 'Work' }).dragTo(lists.filter({ hasText: 'Groceries' }));
+
+  await expect(lists).toHaveText(['Work', 'Groceries', 'Home']);
+  await expect(undoNotice(page)).toContainText('Moved “Work”');
+  // Undo puts it back.
+  await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(lists).toHaveText(['Groceries', 'Home', 'Work']);
+});
+
+test('Rename a list in place from its menu', async ({ page, signUp }) => {
+  await signUp(page, 'lists-rename');
+  await createList(page, 'Groceries');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+
+  await sidebar.getByRole('button', { name: 'More for Groceries' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const field = sidebar.getByRole('textbox', { name: 'Rename Groceries' });
+  await expect(field).toBeFocused();
+  await field.fill('Shopping');
+  await field.press('Enter');
+
+  await expect(sidebar.getByRole('link', { name: 'Shopping' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shopping', level: 1 })).toBeVisible();
+  await expect(undoNotice(page)).toContainText('Renamed the list to “Shopping”');
+  await expect(sidebar.getByRole('button', { name: 'More for Shopping' })).toBeFocused();
+
+  // Escape leaves the title as it was.
+  await sidebar.getByRole('button', { name: 'More for Shopping' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await sidebar.getByRole('textbox', { name: 'Rename Shopping' }).fill('Errands');
+  await sidebar.getByRole('textbox', { name: 'Rename Shopping' }).press('Escape');
+  await expect(sidebar.getByRole('link', { name: 'Shopping' })).toBeVisible();
+});
+
+test('Choose a list color and icon', async ({ page, signUp }) => {
+  await signUp(page, 'lists-style');
+  await createList(page, 'Groceries');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+
+  await sidebar.getByRole('button', { name: 'More for Groceries' }).click();
+  await page.getByRole('menuitem', { name: 'Color and icon' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Color and icon of “Groceries”' });
+
+  // A color that isn't a hex code can't be saved.
+  const hex = dialog.getByRole('textbox', { name: 'Hex code' });
+  await hex.fill('red');
+  await expect(dialog).toContainText('Colors are hex codes');
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+  await dialog.getByRole('button', { name: 'Color #42a5f5' }).click();
+  await expect(hex).toHaveValue('#42a5f5');
+  await dialog.getByRole('button', { name: 'Icon cart' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(undoNotice(page)).toContainText('Changed how “Groceries” looks');
+  const icon = sidebar.locator('[data-list-id]').getByRole('link').locator('.q-icon');
+  await expect(icon).toHaveCSS('color', 'rgb(66, 165, 245)');
+});
+
+test('Lists have the same menu in Browse on phones', async ({ page, signUp }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signUp(page, 'lists-browse');
+  await createList(page, 'Groceries');
+  await createList(page, 'Home');
+  await page.getByRole('navigation', { name: 'Tabs' }).getByRole('tab', { name: 'Browse' }).click();
+  const browse = page.getByRole('navigation', { name: 'Navigation' });
+  const lists = browse.locator('[data-list-id]').getByRole('link');
+  await expect(lists).toHaveText(['Groceries', 'Home']);
+
+  await browse.getByRole('button', { name: 'More for Groceries' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.getByRole('menuitem', { name: 'Move down' }).click();
+  await expect(lists).toHaveText(['Home', 'Groceries']);
+});

@@ -1,10 +1,18 @@
 import type { AppController, AppState } from '@tdl/app-core';
-import { DEFAULT_SETTINGS, type Settings, type Tab } from '@tdl/domain';
+import {
+  DEFAULT_LIST_ICON,
+  DEFAULT_SETTINGS,
+  listColor,
+  type Settings,
+  type Tab,
+} from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
+import { listIcon } from './list-icons.ts';
 import {
   browseEntries,
   homePath,
+  movedListOrder,
   navigationLists,
   parsePresetRoute,
   presetLabel,
@@ -23,8 +31,8 @@ const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
 
-const house = { id: HOUSE, title: 'House' };
-const work = { id: WORK, title: 'Work' };
+const house = { id: HOUSE, title: 'House', icon: 'house-icon', color: '#26a69a' };
+const work = { id: WORK, title: 'Work', icon: 'work-icon', color: '#5c6bc0' };
 const lists = new Map([
   [house.id, house],
   [work.id, work],
@@ -188,22 +196,50 @@ describe('presetLabel', () => {
 });
 
 describe('navigationLists', () => {
-  test("by title, without the default list, which is Inbox's", () => {
-    const inbox = { id: 'inbox-id', title: 'Inbox' };
-    const all = new Map([
-      [work.id, work],
-      [inbox.id, inbox],
-      [house.id, house],
+  const inbox = { id: 'inbox-id', title: 'Inbox', color: '', icon: '' };
+  const home = { id: HOUSE, title: 'House', color: '#26a69a', icon: 'home' };
+  const office = { id: WORK, title: 'Work', color: '', icon: '' };
+  const all = new Map([
+    [office.id, office],
+    [inbox.id, inbox],
+    [home.id, home],
+  ]);
+
+  test("in the user's order, without the default list, which is Inbox's", () => {
+    expect(navigationLists(all, 'inbox-id', [WORK, HOUSE]).map((l) => l.id)).toEqual([WORK, HOUSE]);
+  });
+
+  test('lists not in the order follow, by title', () => {
+    expect(navigationLists(all, 'inbox-id', []).map((l) => l.title)).toEqual(['House', 'Work']);
+  });
+
+  test("each with its icon's drawing and its colour", () => {
+    expect(navigationLists(all, 'inbox-id', [])).toEqual([
+      { id: HOUSE, title: 'House', icon: listIcon('home'), color: '#26a69a' },
+      { id: WORK, title: 'Work', icon: listIcon(DEFAULT_LIST_ICON), color: listColor(office) },
     ]);
-    expect(navigationLists(all, 'inbox-id')).toEqual([house, work]);
   });
 
   test('without the lists the user is leaving', () => {
-    const all = new Map([
-      [work.id, work],
-      [house.id, house],
-    ]);
-    expect(navigationLists(all, 'inbox-id', new Set([house.id]))).toEqual([work]);
+    expect(navigationLists(all, 'inbox-id', [], new Set([HOUSE])).map((l) => l.id)).toEqual([WORK]);
+  });
+});
+
+describe('movedListOrder', () => {
+  const shown = [
+    { id: 'a', title: 'A', icon: '', color: '' },
+    { id: 'b', title: 'B', icon: '', color: '' },
+    { id: 'c', title: 'C', icon: '', color: '' },
+  ];
+
+  test('Move up and Move down swap a list with its neighbour', () => {
+    expect(movedListOrder([], shown, 'c', -1)).toEqual(['a', 'c', 'b']);
+    expect(movedListOrder(['a', 'b', 'c'], shown, 'a', 1)).toEqual(['b', 'a', 'c']);
+  });
+
+  test('the first list cannot move up, nor the last down', () => {
+    expect(movedListOrder([], shown, 'a', -1)).toBeNull();
+    expect(movedListOrder([], shown, 'c', 1)).toBeNull();
   });
 });
 
@@ -244,26 +280,30 @@ describe('sidebarSections', () => {
     ]);
   });
 
-  test('lists by title, each opening on its remembered page', () => {
+  test('lists in the order given, each with its icon and colour, on its remembered page', () => {
     const settings = settingsWith({
       presets: { [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true } },
     });
     expect(sidebarSections(settings, [work, house]).lists).toEqual([
-      {
-        key: `list-${HOUSE}`,
-        labelKey: null,
-        label: 'House',
-        path: `/presets/list-${HOUSE}/list`,
-        placeholder: false,
-        icon: 'tag',
-      },
       {
         key: `list-${WORK}`,
         labelKey: null,
         label: 'Work',
         path: `/presets/list-${WORK}/tree`,
         placeholder: false,
-        icon: 'tag',
+        icon: 'work-icon',
+        listId: WORK,
+        color: '#5c6bc0',
+      },
+      {
+        key: `list-${HOUSE}`,
+        labelKey: null,
+        label: 'House',
+        path: `/presets/list-${HOUSE}/list`,
+        placeholder: false,
+        icon: 'house-icon',
+        listId: HOUSE,
+        color: '#26a69a',
       },
     ]);
   });

@@ -15,6 +15,7 @@ export type PlaceholderKey =
   | 'savedFilters'
   | 'tags'
   | 'trash'
+  | 'deleteList'
   | 'notifications'
   | 'quickFilters'
   | 'sort'
@@ -50,6 +51,7 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   savedFilters: { labelKey: 'nav.savedFilters', plan: '4' },
   tags: { labelKey: 'nav.tags', plan: '4' },
   trash: { labelKey: 'nav.trash', plan: '3' },
+  deleteList: { labelKey: 'placeholders.deleteList', plan: '3' },
   notifications: { labelKey: 'nav.notifications', plan: '6' },
   quickFilters: { labelKey: 'placeholders.quickFilters', plan: '4' },
   sort: { labelKey: 'nav.sort', plan: '4' },

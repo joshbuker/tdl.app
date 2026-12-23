@@ -23,10 +23,10 @@ test.describe('Filtering and sorting', () => {
       ['Buy milk', 'Groceries'],
       ['Paint fence', 'House'],
     ] as const) {
-      // One icon for every list until lists get their own (plan 1b).
-      const label = rows.filter({ hasText: title }).locator('.task-list');
-      await expect(label).toContainText(list);
-      await expect(label.locator('.q-icon')).toHaveText('list');
+      // The list's chip: its icon, drawn as SVG, and its title.
+      const chip = rows.filter({ hasText: title }).locator('.list-chip');
+      await expect(chip).toContainText(list);
+      await expect(chip.locator('.q-icon svg')).toBeVisible();
     }
   });
 });

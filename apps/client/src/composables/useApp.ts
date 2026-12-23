@@ -11,7 +11,7 @@ import {
   type ShallowRef,
 } from 'vue';
 import { leavingListIds } from '../display/sharing-display.ts';
-import { navigationLists } from '../shell/navigation.ts';
+import { navigationLists, type NavigationList } from '../shell/navigation.ts';
 import { useHeld } from './useUndo.ts';
 
 /**
@@ -109,11 +109,11 @@ export function usePeople(): ComputedRef<(id: Id) => Person | null> {
 }
 
 /**
- * The lists the sidebar and Browse show (see `navigationLists`), without any the user is leaving:
- * none until the app is ready.
+ * The lists the sidebar and Browse show (see `navigationLists`), in the user's order, without any
+ * the user is leaving: none until the app is ready.
  */
-export function useNavigationLists(): ComputedRef<{ id: Id; title: string }[]> {
-  const { state } = useApp();
+export function useNavigationLists(): ComputedRef<NavigationList[]> {
+  const { state, controller } = useApp();
   const device = deviceOf(state);
   const held = useHeld();
   return computed(() => {
@@ -121,6 +121,7 @@ export function useNavigationLists(): ComputedRef<{ id: Id; title: string }[]> {
     const request = held.value?.kind === 'request' ? held.value.request : null;
     const { me } = state.value;
     const leaving = leavingListIds(device.value, me.userId, request);
-    return navigationLists(device.value.lists, me.defaultListId, leaving);
+    const { listOrder } = controller.settings();
+    return navigationLists(device.value.lists, me.defaultListId, listOrder, leaving);
   });
 }

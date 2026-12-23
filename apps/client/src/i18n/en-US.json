@@ -129,6 +129,27 @@
     "share": "Share",
     "sharedBy": "Shared by {who}"
   },
+  "listMenu": {
+    "delete": "Delete",
+    "menu": "More for {title}",
+    "moveDown": "Move down",
+    "moveUp": "Move up",
+    "rename": "Rename",
+    "renameLabel": "Rename {title}",
+    "share": "Share",
+    "style": "Color and icon"
+  },
+  "listStyle": {
+    "cancel": "Cancel",
+    "color": "Color",
+    "colorInvalid": "Colors are hex codes, like #3a7 or #33aa77",
+    "hex": "Hex code",
+    "icon": "Icon",
+    "iconName": "Icon {name}",
+    "save": "Save",
+    "swatch": "Color {color}",
+    "title": "Color and icon of “{title}”"
+  },
   "logOut": {
     "discard": "Discard and log out",
     "logInAgain": "Log in again",
@@ -181,6 +202,7 @@
   },
   "placeholders": {
     "back": "Go back",
+    "deleteList": "Deleting a list",
     "message": "{feature} isn't built yet. Plan {plan} builds it.",
     "notFound": "There's nothing here.",
     "quickFilters": "Quick filters",
@@ -387,6 +409,9 @@
     "left": "Left",
     "linked": "Linked the tasks",
     "listCreated": "Created the list “{title}”",
+    "listMoved": "Moved “{title}”",
+    "listRenamed": "Renamed the list to “{title}”",
+    "listStyled": "Changed how “{title}” looks",
     "removed": "Removed their access",
     "renamed": "Renamed to “{title}”",
     "taskCreated": "Added “{title}”",

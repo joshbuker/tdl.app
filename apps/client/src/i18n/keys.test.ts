@@ -12,6 +12,7 @@ import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
+import { colorError } from '../forms/list-style.ts';
 import { NOTICE_KEYS } from '../shell/notices.ts';
 import { QUICK_FILTER_CHIPS } from '../shell/placeholders.ts';
 import enUS from './en-US.json';
@@ -154,6 +155,10 @@ describe('translation keys', () => {
 
   test.each(['title', 'message', 'leave', 'stay'])('closeWarning.%s exists', (key) => {
     expect(messageAt(`closeWarning.${key}`)).toBeTypeOf('string');
+  });
+
+  test("a list color's error exists", () => {
+    expect(messageAt(colorError('red') ?? '')).toBeTypeOf('string');
   });
 
   test(`${SETTING_TITLE_KEY} exists`, () => {

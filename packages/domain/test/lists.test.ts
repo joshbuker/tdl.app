@@ -60,6 +60,16 @@ describe('orderLists', () => {
   test('with no order sorts by title', () => {
     expect(orderLists(lists, []).map((l) => l.title)).toEqual(['Errands', 'Home', 'Work', 'Zoo']);
   });
+
+  test('sorts titles ignoring case, then by case, then by ID', () => {
+    const mixed = [
+      { id: 'z', title: 'Zoo' },
+      { id: 'y', title: 'apple' },
+      { id: 'x', title: 'Apple' },
+      { id: 'w', title: 'Apple' },
+    ];
+    expect(orderLists(mixed, []).map((l) => l.id)).toEqual(['w', 'x', 'y', 'z']);
+  });
 });
 
 describe('moveInOrder', () => {

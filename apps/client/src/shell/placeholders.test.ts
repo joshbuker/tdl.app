@@ -32,6 +32,7 @@ describe('PLACEHOLDERS', () => {
         "savedFilters",
         "tags",
         "trash",
+        "deleteList",
         "notifications",
         "quickFilters",
         "sort",

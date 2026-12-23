@@ -26,10 +26,13 @@
         </q-item-label>
       </q-item-section>
       <q-item-section v-if="task.list !== null" side>
-        <!-- One icon for every list until lists get their own in plan 1b. -->
-        <q-item-label caption class="task-list row items-center no-wrap">
-          <q-icon name="list" class="q-mr-xs" />{{ task.list.title }}
-        </q-item-label>
+        <!-- The list's chip: its icon and title on its colour. -->
+        <span
+          class="list-chip row items-center no-wrap ellipsis"
+          :style="{ background: task.list.color, color: task.list.textColor }"
+        >
+          <q-icon :name="task.list.icon" size="14px" class="q-mr-xs" />{{ task.list.title }}
+        </span>
       </q-item-section>
     </q-item>
   </q-list>
@@ -83,5 +86,13 @@ async function setCompleted(task: TaskRow, done: boolean): Promise<void> {
 
 .task-title:hover {
   text-decoration: underline;
+}
+
+.list-chip {
+  max-width: 12rem;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 20px;
 }
 </style>

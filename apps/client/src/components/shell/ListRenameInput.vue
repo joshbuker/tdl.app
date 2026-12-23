@@ -1,0 +1,57 @@
+<template>
+  <q-form class="q-px-md" @submit="submit">
+    <q-input
+      :model-value="edit.typed"
+      dense
+      autofocus
+      :aria-label="$t('listMenu.renameLabel', { title })"
+      :error="edit.error !== null"
+      :error-message="edit.error === null ? undefined : $t(edit.error)"
+      @update:model-value="(value) => edit.type(String(value ?? ''))"
+      @keydown.escape.prevent="cancel"
+      @blur="leave"
+    />
+  </q-form>
+</template>
+
+<script setup lang="ts">
+import type { Id, Validated } from '@tdl/domain';
+import { reactive } from 'vue';
+import { useApp } from '@/composables/useApp.ts';
+import { TitleEdit } from '@/forms/title-edit.ts';
+import { notices } from '@/shell/notices.ts';
+
+// A list's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's Rename):
+// Enter or leaving the field saves it, held with an Undo notice; Escape leaves it as it was.
+const props = defineProps<{ listId: Id; title: string }>();
+const emit = defineEmits<{ done: [] }>();
+const { state } = useApp();
+
+const edit = reactive(new TitleEdit(props.title));
+let closed = false;
+
+async function save(title: string): Promise<Validated<unknown>> {
+  const current = state.value;
+  if (current.kind !== 'ready') return { ok: false, errors: [] };
+  return current.undo.edit(notices.listRenamed(title.trim()), (options) =>
+    current.replica.setListField(props.listId, 'title', title, options),
+  );
+}
+
+/** Closes once the title is saved (or unchanged); an error keeps the field open. */
+async function finish(commit: () => Promise<void>): Promise<void> {
+  if (closed) return;
+  await commit();
+  if (edit.error !== null || closed) return;
+  closed = true;
+  emit('done');
+}
+
+function cancel(): void {
+  closed = true;
+  emit('done');
+}
+
+const submit = (): Promise<void> => finish(() => edit.commit(save));
+const leave = (): Promise<void> => finish(() => edit.blur(save));
+</script>

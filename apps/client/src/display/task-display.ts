@@ -14,8 +14,17 @@ export interface TaskRow {
   title: string;
   completed: boolean;
   nextUp: boolean;
-  /** The task's list, shown when a page's tasks span several lists; otherwise null. */
-  list: { id: Id; title: string } | null;
+  /** The task's list, shown as a chip when a page's tasks span several lists; otherwise null. */
+  list: ListChip | null;
+}
+
+/** A list's chip on a task row: its icon's SVG, on its colour, in the text colour that contrasts. */
+export interface ListChip {
+  id: Id;
+  title: string;
+  icon: string;
+  color: string;
+  textColor: string;
 }
 
 export interface LinkRow {
