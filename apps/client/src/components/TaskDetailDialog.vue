@@ -92,6 +92,16 @@
               :save="renameTask"
             />
           </div>
+          <!-- Its open prerequisites and how far all of them have got (Edit a task spec). -->
+          <div
+            v-if="view.progress !== null || view.openPrerequisites > 0"
+            class="row items-center q-gutter-x-sm text-caption text-grey-5 progress-line"
+          >
+            <TaskBadges :open-prerequisites="view.openPrerequisites" />
+            <span v-if="view.progress !== null">{{
+              $t('task.progress', { ...view.progress })
+            }}</span>
+          </div>
 
           <!-- Phones: the attributes as chips under the title. In 1b only the list is one. -->
           <div v-if="phone" class="row q-gutter-xs">
@@ -127,7 +137,8 @@
             :editable="view.editable"
             :link-to="linkTo"
             @add="openAddLink('prerequisite')"
-            @remove="removeLink"
+            @unlink="removeLink"
+            @edit-reason="openEditReason"
           />
           <TaskLinks
             :heading="$t('task.postrequisites')"
@@ -136,7 +147,8 @@
             :editable="view.editable"
             :link-to="linkTo"
             @add="openAddLink('postrequisite')"
-            @remove="removeLink"
+            @unlink="removeLink"
+            @edit-reason="openEditReason"
           />
 
           <!-- Placeholders until their plans: subtasks (3) and comments (7). -->
@@ -224,6 +236,13 @@
       :error="addLinkError"
       @pick="addLink"
     />
+    <EditReasonDialog
+      v-model="editingReason"
+      :title="reasonLink?.title ?? ''"
+      :initial="reasonLink?.reason ?? ''"
+      :error="reasonError"
+      @save="saveReason"
+    />
     <ShareDialog
       v-if="shownTaskId !== null"
       v-model="sharing"
@@ -240,8 +259,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import AddLinkDialog from '@/components/AddLinkDialog.vue';
+import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
+import TaskBadges from '@/components/TaskBadges.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TitleField from '@/components/TitleField.vue';
@@ -249,7 +270,7 @@ import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
-import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
+import { taskDetailView, type DetailList, type LinkedTask } from '@/display/task-detail-display.ts';
 import { historyRows, taskOptions, type TaskOption } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
@@ -463,6 +484,33 @@ async function removeLink(linkId: string): Promise<void> {
   );
 }
 
+// Edit reason: one held edit, saved from a small dialog.
+const editingReason = ref(false);
+const reasonLink = ref<LinkedTask | null>(null);
+const reasonError = ref<string | null>(null);
+
+function openEditReason(link: LinkedTask): void {
+  reasonLink.value = link;
+  reasonError.value = null;
+  editingReason.value = true;
+}
+
+async function saveReason(reason: string): Promise<void> {
+  const current = ready.value;
+  const link = reasonLink.value;
+  if (current === null || link === null) return;
+  if (reason === link.reason) {
+    editingReason.value = false;
+    return;
+  }
+  reasonError.value = failure(
+    await current.undo.edit(notices.reasonEdited(), (options) =>
+      current.replica.setLinkField(link.linkId, 'reason', reason, options),
+    ),
+  );
+  if (reasonError.value === null) editingReason.value = false;
+}
+
 // Until the create dialog's linked mode (Task 11), "+ Add" picks an existing task.
 const picking = ref(false);
 const sharing = ref(false);
@@ -535,6 +583,12 @@ async function addLink(otherId: string): Promise<void> {
 .attribute {
   border-bottom: 1px solid rgba(128, 128, 128, 0.2);
   padding: 2px 0;
+}
+
+/* Under the title's text, past its checkbox. */
+.progress-line {
+  padding-left: 44px;
+  margin-top: 0;
 }
 
 /* The title, larger, as in the wireframes. */

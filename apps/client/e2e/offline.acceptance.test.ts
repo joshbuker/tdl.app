@@ -33,6 +33,8 @@ test.describe('Offline use', () => {
     await bob.goBack();
     await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
     const title = bob.getByRole('textbox', { name: 'Title' });
+    // Typed only once the dialog shows "Paint fence", not the "Fix roof" it is leaving.
+    await expect(title).toHaveValue('Paint fence');
     await title.fill('Paint the fence');
     await title.press('Enter');
     await expect(status).toContainText('2 changes waiting');

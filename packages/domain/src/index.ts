@@ -8,6 +8,7 @@ export { hasPath, type PathOptions } from './graph/paths.ts';
 export * from './graph/link-rules.ts';
 export * from './graph/analysis.ts';
 export * from './next-up.ts';
+export * from './graph/progress.ts';
 export * from './access/roles.ts';
 export * from './access/resolver.ts';
 export * from './view.ts';

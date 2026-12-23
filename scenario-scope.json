@@ -16,6 +16,7 @@
   ],
   "tasks/create-task.md": ["Create a task with a title", "Title is required", "Title is too long", "Surrounding whitespace is stripped", "Duplicate titles are allowed"],
   "tasks/edit-task.md": [
+    "Progress of a task's prerequisites",
     "Rename a task",
     "Edit notes",
     "Navigate to a linked task",
@@ -53,6 +54,7 @@
   ],
   "dependencies/link-tasks.md": [
     "Add a prerequisite",
+    "Give a link a reason",
     "Reject a cycle",
     "Reject a redundant link",
     "Cycles through completed tasks are still rejected",
@@ -61,7 +63,8 @@
     "Existing link that becomes redundant is kept",
     "Can't link a task to itself",
     "Link already exists",
-    "Both tasks must be editable"
+    "Both tasks must be editable",
+    "Private prerequisite on a shared task"
   ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",

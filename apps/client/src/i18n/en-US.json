@@ -42,6 +42,13 @@
     "title": "Devices",
     "unknownDevice": "Unknown device"
   },
+  "editReason": {
+    "cancel": "Cancel",
+    "reason": "Reason",
+    "save": "Save",
+    "subtitle": "The link with “{title}”",
+    "title": "Edit reason"
+  },
   "empty": {
     "all": "You have no tasks yet. Tasks from all your lists show up here.",
     "filtered": "1 task here is hidden. | {count} tasks here are hidden.",
@@ -409,22 +416,28 @@
     "delete": "Delete",
     "dialog": "Task",
     "done": "Done",
+    "editReason": "Edit reason",
     "inLoop": "In a loop",
     "linkCopied": "Link copied",
+    "linkMenu": "More for {title}",
     "list": "List",
     "more": "More",
     "moveTo": "Move to a list",
+    "nextUp": "Next up",
     "notDone": "Not done",
     "notes": "Notes",
+    "open": "Open",
+    "openPrerequisites": "1 open prerequisite | {count} open prerequisites",
     "organize": "Organize",
     "postrequisites": "Postrequisites",
     "prerequisites": "Prerequisites",
+    "progress": "{done} of {total} done · {nextUp} next up",
     "redundant": "Redundant",
-    "removeLink": "Remove the link to {title}",
     "share": "Share",
     "showInGraph": "Show in graph",
     "subtasks": "Subtasks",
-    "title": "Title"
+    "title": "Title",
+    "unlink": "Unlink"
   },
   "undo": {
     "completed": "Completed “{title}”",
@@ -435,6 +448,7 @@
     "listMoved": "Moved “{title}”",
     "listRenamed": "Renamed the list to “{title}”",
     "listStyled": "Changed how “{title}” looks",
+    "reasonEdited": "Changed the link’s reason",
     "removed": "Removed their access",
     "renamed": "Renamed to “{title}”",
     "taskCreated": "Added “{title}”",

@@ -44,6 +44,52 @@ test('a refused link shows why, and next up follows the links', async ({ page, s
   await expect(rowOf('B').getByRole('status')).toHaveCount(0);
 });
 
+test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({ page, signUp }) => {
+  await signUp(page, 'pages-link-menu');
+  await addTask(page, 'Buy paint');
+  await openNewTask(page, 'Paint fence');
+  await addLink(page, 'Buy paint');
+  const dialog = taskDialog(page);
+  const prerequisites = dialog.getByRole('region', { name: 'Prerequisites' });
+  await expect(dialog.getByText('1 open prerequisite', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('0 of 1 done · 1 next up')).toBeVisible();
+  await expect(prerequisites.getByText('Next up', { exact: true })).toBeVisible();
+
+  const menu = (action: string) => async (): Promise<void> => {
+    await prerequisites.getByRole('button', { name: 'More for Buy paint' }).click();
+    await page.getByRole('menuitem', { name: action }).click();
+  };
+  const editReason = async (reason: string): Promise<void> => {
+    await menu('Edit reason')();
+    const editing = page.getByRole('dialog', { name: 'Edit reason' });
+    await editing.getByRole('textbox', { name: 'Reason' }).fill(reason);
+    await editing.getByRole('button', { name: 'Save' }).click();
+    await expect(editing).toBeHidden();
+  };
+
+  // A held edit: shown at once, with Undo.
+  await editReason('Need the right color first\nThe grey from last time');
+  const reason = prerequisites.getByText('Need the right color first');
+  await expect(reason).toBeVisible();
+  await expect(reason).toHaveText('Need the right color first\nThe grey from last time');
+  await expect(undoNotice(page)).toContainText('Changed the link’s reason');
+  await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(reason).toHaveCount(0);
+
+  await editReason('Need the right color first');
+  await expect(reason).toBeVisible();
+
+  await menu('Unlink')();
+  await expect(prerequisites.getByRole('link', { name: 'Buy paint' })).toHaveCount(0);
+  await expect(undoNotice(page)).toContainText('Removed the link');
+  await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(prerequisites.getByRole('link', { name: 'Buy paint' })).toBeVisible();
+
+  await menu('Open')();
+  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('Buy paint');
+  await expect(dialog.getByRole('button', { name: 'Back to Paint fence' })).toBeVisible();
+});
+
 test('a postrequisite added from task detail', async ({ page, signUp }) => {
   await signUp(page, 'pages-postrequisite');
   await addTask(page, 'B');

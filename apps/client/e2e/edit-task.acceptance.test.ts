@@ -1,6 +1,7 @@
 import {
   addLink,
   addTask,
+  closeTask,
   expect,
   openNewTask,
   openTask,
@@ -10,6 +11,40 @@ import {
 } from './fixtures.ts';
 
 test.describe('Edit a task', () => {
+  test("Progress of a task's prerequisites", async ({ page, signUp }) => {
+    test.slow();
+    await signUp(page, 'edit-progress');
+    // Given "Kitchen remodel done" has 12 prerequisites, directly or through others, and 7 of
+    // them are done: Step 01 … Step 10 directly; Step 11 and Step 12 before Step 01, and
+    // Step 11 before Step 02 too (reached two ways, counted once).
+    const step = (n: number): string => `Step ${String(n).padStart(2, '0')}`;
+    for (let n = 1; n <= 12; n += 1) await addTask(page, step(n));
+    await openNewTask(page, 'Kitchen remodel done');
+    for (let n = 1; n <= 10; n += 1) await addLink(page, step(n));
+    const prerequisites = taskDialog(page).getByRole('region', { name: 'Prerequisites' });
+    const choose = async (name: string): Promise<void> => {
+      await prerequisites.getByRole('link', { name, exact: true }).click();
+      await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(name);
+    };
+    await choose(step(1));
+    await addLink(page, step(11));
+    await addLink(page, step(12));
+    await taskDialog(page).getByRole('button', { name: 'Back to Kitchen remodel done' }).click();
+    await choose(step(2));
+    await addLink(page, step(11));
+    await closeTask(page);
+    for (let n = 4; n <= 10; n += 1) {
+      await page.getByRole('checkbox', { name: `Complete ${step(n)}` }).click();
+    }
+
+    // When the user opens "Kitchen remodel done"
+    await openTask(page, 'Kitchen remodel done');
+
+    // Then it shows 7 of 12 done, and how many of the rest are next up: Step 03, Step 11 and
+    // Step 12 (Step 01 and Step 02 wait for them)
+    await expect(taskDialog(page).getByText('7 of 12 done · 3 next up')).toBeVisible();
+  });
+
   test('Rename a task', async ({ page, signUp }) => {
     await signUp(page, 'edit-rename');
     // Given a task "Buy milk"

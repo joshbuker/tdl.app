@@ -46,13 +46,19 @@ function addTask(state: DeviceState, id: Id, title: string, listId = 'inbox', do
   });
 }
 
-function link(state: DeviceState, id: Id, prerequisiteId: Id, postrequisiteId: Id): void {
+function link(
+  state: DeviceState,
+  id: Id,
+  prerequisiteId: Id,
+  postrequisiteId: Id,
+  { kind = 'hard', reason = '' }: { kind?: 'hard' | 'soft'; reason?: string } = {},
+): void {
   state.links.set(id, {
     id,
     prerequisiteId,
     postrequisiteId,
-    kind: 'hard',
-    reason: '',
+    kind,
+    reason,
     createdAt: at(0),
   });
 }
@@ -100,7 +106,7 @@ describe('taskDetailView', () => {
     addTask(state, 'paint', 'Buy paint');
     addTask(state, 'colour', 'Pick a colour', 'inbox', true);
     addTask(state, 'brushes', 'Sell old brushes');
-    link(state, 'l1', 'paint', 'fence');
+    link(state, 'l1', 'paint', 'fence', { reason: 'Need the right color first' });
     link(state, 'l2', 'colour', 'fence');
     link(state, 'l3', 'fence', 'brushes');
 
@@ -111,7 +117,10 @@ describe('taskDetailView', () => {
         linkId: 'l1',
         taskId: 'paint',
         title: 'Buy paint',
+        reason: 'Need the right color first',
         done: false,
+        nextUp: true,
+        openPrerequisites: 0,
         inLoop: false,
         redundant: false,
       },
@@ -119,7 +128,10 @@ describe('taskDetailView', () => {
         linkId: 'l2',
         taskId: 'colour',
         title: 'Pick a colour',
+        reason: '',
         done: true,
+        nextUp: false,
+        openPrerequisites: 0,
         inLoop: false,
         redundant: false,
       },
@@ -129,11 +141,52 @@ describe('taskDetailView', () => {
         linkId: 'l3',
         taskId: 'brushes',
         title: 'Sell old brushes',
+        reason: '',
         done: false,
+        nextUp: false,
+        openPrerequisites: 1,
         inLoop: false,
         redundant: false,
       },
     ]);
+  });
+
+  test("progress of the task's prerequisites, directly or through others", () => {
+    const state = syncedState();
+    addTask(state, 'remodel', 'Kitchen remodel done');
+    addTask(state, 'cabinets', 'Fit cabinets');
+    addTask(state, 'order', 'Order cabinets', 'inbox', true);
+    addTask(state, 'measure', 'Measure', 'inbox', true);
+    addTask(state, 'tiles', 'Pick tiles');
+    link(state, 'l1', 'cabinets', 'remodel');
+    link(state, 'l2', 'order', 'cabinets');
+    link(state, 'l3', 'measure', 'order');
+    link(state, 'l4', 'tiles', 'remodel', { kind: 'soft' });
+
+    const view = taskDetailView(state, me, 'remodel', noPeople);
+
+    expect(view?.progress).toEqual({ total: 4, done: 2, nextUp: 2 });
+    // Only "Fit cabinets": the soft link doesn't block.
+    expect(view?.openPrerequisites).toBe(1);
+    expect(taskDetailView(state, me, 'measure', noPeople)).toMatchObject({
+      progress: null,
+      openPrerequisites: 0,
+    });
+  });
+
+  test('progress counts only prerequisites the user can see', () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addList(state, 'bobs', "Bob's", 'bob');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    addTask(state, 'paid', 'Get paid', 'bobs');
+    link(state, 'l1', 'paid', 'fence');
+
+    expect(taskDetailView(state, me, 'fence', noPeople)).toMatchObject({
+      progress: null,
+      openPrerequisites: 0,
+    });
   });
 
   test('flags redundant links', () => {

@@ -1,0 +1,93 @@
+<template>
+  <q-item class="q-px-none linked-task">
+    <q-item-section side top class="q-pt-xs">
+      <span role="img" :aria-label="link.done ? $t('task.done') : $t('task.notDone')">
+        <q-icon
+          :name="link.done ? 'check_circle' : 'radio_button_unchecked'"
+          :color="link.done ? 'grey' : undefined"
+          size="20px"
+        />
+      </span>
+    </q-item-section>
+    <q-item-section>
+      <q-item-label class="row items-center q-gutter-x-xs">
+        <!-- Opens the linked task in place (Edit a task spec). -->
+        <router-link
+          :to="linkTo(link.taskId)"
+          class="linked-title"
+          :class="{ 'text-strike text-grey': link.done }"
+          >{{ link.title }}</router-link
+        >
+        <TaskBadges
+          :next-up="link.nextUp"
+          :open-prerequisites="link.openPrerequisites"
+          :in-loop="link.inLoop"
+          :redundant="link.redundant"
+        />
+      </q-item-label>
+      <q-item-label v-if="link.reason !== ''" caption>
+        <NoteText :text="link.reason" />
+      </q-item-label>
+    </q-item-section>
+    <q-item-section side top>
+      <q-btn
+        flat
+        round
+        dense
+        icon="more_vert"
+        :aria-label="$t('task.linkMenu', { title: link.title })"
+        aria-haspopup="menu"
+      >
+        <q-menu>
+          <q-list dense style="min-width: 160px">
+            <q-item v-close-popup clickable role="menuitem" :to="linkTo(link.taskId)">
+              <q-item-section>{{ $t('task.open') }}</q-item-section>
+            </q-item>
+            <template v-if="editable">
+              <q-item v-close-popup clickable role="menuitem" @click="emit('editReason')">
+                <q-item-section>{{ $t('task.editReason') }}</q-item-section>
+              </q-item>
+              <q-item v-close-popup clickable role="menuitem" @click="emit('unlink')">
+                <q-item-section>{{ $t('task.unlink') }}</q-item-section>
+              </q-item>
+            </template>
+          </q-list>
+        </q-menu>
+      </q-btn>
+    </q-item-section>
+  </q-item>
+</template>
+
+<script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router';
+import NoteText from '@/components/NoteText.vue';
+import TaskBadges from '@/components/TaskBadges.vue';
+import type { LinkedTask } from '@/display/task-detail-display.ts';
+
+/**
+ * One linked task in task detail: its title (choosing it opens it in place), its badges, its
+ * reason beneath, and a ⋮ with Open, and when the user may change the links, Edit reason and
+ * Unlink.
+ */
+defineProps<{
+  link: LinkedTask;
+  editable: boolean;
+  linkTo: (taskId: string) => RouteLocationRaw;
+}>();
+const emit = defineEmits<{ editReason: []; unlink: [] }>();
+</script>
+
+<style scoped>
+.linked-title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.linked-title:hover {
+  text-decoration: underline;
+}
+
+.linked-title.text-strike {
+  text-decoration: line-through;
+}
+</style>

@@ -1,9 +1,23 @@
-import { buildGraph, newId, postrequisitesOf, prerequisitesOf, redundantLinkIds, type Id } from '@tdl/domain';
-import type { Replica } from '@tdl/sync';
+import {
+  buildGraph,
+  newId,
+  nextUpTaskIds,
+  postrequisitesOf,
+  prerequisitesOf,
+  redundantLinkIds,
+  userGraph,
+  type Id,
+} from '@tdl/domain';
+import { accessData, type Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ok, settle, startServer, type TestServer, type User } from './harness.ts';
 
 const graphOf = (replica: Replica) => buildGraph(replica.state().tasks.values(), replica.state().links.values());
+/** What the replica's user sees: only the tasks they can see, and the links between them. */
+const visibleGraphOf = (replica: Replica, user: User) => {
+  const state = replica.state();
+  return userGraph(accessData(state), state.tasks.values(), state.links.values(), user.userId);
+};
 
 describe('Link tasks', () => {
   let server: TestServer;
@@ -56,6 +70,23 @@ describe('Link tasks', () => {
     const g = graphOf(laptop);
     expect(prerequisitesOf(g, paintFence)).toMatchObject([{ id: link, prerequisiteId: buyPaint }]);
     expect(postrequisitesOf(g, buyPaint)).toMatchObject([{ id: link, postrequisiteId: paintFence }]);
+  });
+
+  test('Give a link a reason', async () => {
+    // Given "Buy paint" is a prerequisite of "Paint fence"
+    const { phone, laptop, ids } = await setUp('Buy paint', 'Paint fence');
+    const [buyPaint, paintFence] = ids as [Id, Id];
+    const link = await addLink(phone, buyPaint, paintFence);
+    await settle(phone, laptop);
+
+    // When the user gives the link the reason "Need the right color first"
+    ok(await laptop.setLinkField(link, 'reason', 'Need the right color first'));
+    await settle(phone, laptop);
+
+    // Then the link shows that reason
+    for (const replica of [phone, laptop]) {
+      expect(replica.state().links.get(link)).toMatchObject({ reason: 'Need the right color first' });
+    }
   });
 
   test('Reject a cycle', async () => {
@@ -193,5 +224,32 @@ describe('Link tasks', () => {
       const pushed = await server.push(bob, { type: 'link', id: newId() }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId }, content: null });
       expect(pushed).toMatchObject({ status: 'rejected', code: 'forbidden' });
     }
+  });
+
+  test('Private prerequisite on a shared task', async () => {
+    // Given "bob" is an editor of alice's shared list "House", which contains "Paint fence"
+    const alice = await server.signUp('alice');
+    const bob = await server.signUp('bob');
+    const alicePhone = await server.device(alice);
+    const house = ok(await alicePhone.createList('House'));
+    const paintFence = ok(await alicePhone.createTask(house, 'Paint fence'));
+    await settle(alicePhone);
+    await server.share(alice, { kind: 'list', id: house }, bob, 'editor');
+    const bobPhone = await server.device(bob);
+    const buyPaint = ok(await bobPhone.createTask(bob.defaultListId, 'Buy paint'));
+    await settle(bobPhone);
+
+    // When he makes his own task "Buy paint" a prerequisite of "Paint fence"
+    const link = await addLink(bobPhone, buyPaint, paintFence);
+    await settle(bobPhone, alicePhone);
+
+    // Then the link is added, and "Paint fence" is blocked for "bob"
+    expect(bobPhone.state().links.get(link)).toMatchObject({ prerequisiteId: buyPaint, postrequisiteId: paintFence });
+    expect(nextUpTaskIds(visibleGraphOf(bobPhone, bob)).has(paintFence)).toBe(false);
+
+    // And "alice" doesn't see "Buy paint", and "Paint fence" is still next up for her
+    const forAlice = visibleGraphOf(alicePhone, alice);
+    expect(forAlice.tasks.has(buyPaint)).toBe(false);
+    expect(nextUpTaskIds(forAlice).has(paintFence)).toBe(true);
   });
 });

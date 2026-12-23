@@ -3,6 +3,9 @@ import {
   can,
   canMoveTask,
   findLoops,
+  nextUpTaskIds,
+  openHardPrerequisites,
+  prerequisiteProgress,
   redundantLinkIds,
   userGraph,
   type Graph,
@@ -10,6 +13,7 @@ import {
   type Link,
   type List,
   type Person,
+  type Progress,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
 import { listChip } from './preset-display.ts';
@@ -33,7 +37,12 @@ export interface LinkedTask {
   /** The task at the other end of the link. */
   taskId: Id;
   title: string;
+  /** Why the link exists, as the user wrote it; '' when there's none. */
+  reason: string;
   done: boolean;
+  nextUp: boolean;
+  /** How many of the linked task's own hard prerequisites are open (its badge). */
+  openPrerequisites: number;
   inLoop: boolean;
   redundant: boolean;
 }
@@ -51,6 +60,10 @@ export interface TaskDetailView {
   list: DetailList | null;
   /** The other lists the user may move the task to, by title. */
   moveTo: DetailList[];
+  /** How its prerequisites, directly or through others, have got; null when it has none. */
+  progress: Progress | null;
+  /** How many of its direct hard prerequisites are open (the "1 open prerequisite" badge). */
+  openPrerequisites: number;
   /** By title. */
   prerequisites: LinkedTask[];
   /** By title. */
@@ -88,7 +101,9 @@ export function taskDetailView(
     .map(detailList);
 
   const graph = userGraph(access, state.tasks.values(), state.links.values(), me.userId);
-  const linked = linkedTasks(graph);
+  const nextUp = nextUpTaskIds(graph);
+  const linked = linkedTasks(graph, nextUp);
+  const progress = prerequisiteProgress(graph, taskId, nextUp);
   return {
     id: task.id,
     title: task.title,
@@ -98,14 +113,20 @@ export function taskDetailView(
     canShare: hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
     list: list === undefined ? null : detailList(list),
     moveTo,
+    progress: progress.total === 0 ? null : progress,
+    openPrerequisites: openHardPrerequisites(graph, taskId).length,
     prerequisites: linked(graph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
     postrequisites: linked(graph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
   };
 }
 
-/** The rows of a task's links, by title, each flagged if done, part of a loop or redundant. */
+/**
+ * The rows of a task's links, by title, each with its reason and flagged if done, next up,
+ * blocked, part of a loop or redundant.
+ */
 function linkedTasks(
   graph: Graph,
+  nextUp: ReadonlySet<Id>,
 ): (links: readonly Link[], other: (l: Link) => Id) => LinkedTask[] {
   const inLoop = new Set(findLoops(graph).flatMap((loop) => loop.linkIds));
   const redundant = redundantLinkIds(graph);
@@ -117,7 +138,10 @@ function linkedTasks(
           linkId: l.id,
           taskId: other(l),
           title: task?.title ?? '',
+          reason: l.reason,
           done: task !== undefined && task.completedAt !== null,
+          nextUp: nextUp.has(other(l)),
+          openPrerequisites: openHardPrerequisites(graph, other(l)).length,
           inLoop: inLoop.has(l.id),
           redundant: redundant.has(l.id),
         };

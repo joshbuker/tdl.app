@@ -22,7 +22,8 @@ The task detail view is where most editing happens, so it needs to show the task
 - Linked tasks are shown under the headings Prerequisites and Postrequisites, and choosing one opens it in place. A Back button returns along the path the user took, one task at a time. It works the same on every platform: it shows only once the user has moved to a linked task, and Close always closes the dialog. The address changes with the open task, so the browser's back button and links work (see [Deep links](../app/deep-links.md)).
 - On phones, task detail fills the screen. The attributes are chips under the title that wrap, showing only those that are set, plus "+ Add" for the rest. Tapping a chip opens its picker in a sheet from the bottom. Empty sections stay as one-line headings with "+ Add", so the order never shifts. The comment box is pinned to the bottom of the screen. The phone's back gesture works like Back, and closes the dialog from the first task.
 - Done subtasks, prerequisites and postrequisites stay listed, crossed out, as Todoist shows done subtasks.
-- Each linked task has a menu with Open and Unlink.
+- Each linked task has a menu with Open, Edit reason and Unlink, and the link's reason (see [Link tasks](../dependencies/link-tasks.md)) shows beneath it.
+- A task with open hard prerequisites says how many, e.g. "1 open prerequisite", counting only its direct prerequisites.
 - The dialog offers Copy link and Show in graph. Less common actions, such as Delete, are in a ⋯ menu.
 - A task with prerequisites shows its progress: how many of its prerequisites, directly or through others, are done, and how many are next up. So a final task (e.g. "Kitchen remodel done") works as a project's progress view. Only tasks the user can see are counted (see [Sharing](../app/sharing.md)).
 - Every date field is editable, grouped in one Dates section: the schedule (date, time and duration, see [Schedule](../scheduling/schedule.md)), deadline (see [Deadlines](../scheduling/deadlines.md)), prioritize date (see [Prioritize date](../scheduling/prioritize-date.md)), recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)) and reminders (see [Reminders](../scheduling/reminders.md)).
@@ -81,5 +82,5 @@ The task detail view is where most editing happens, so it needs to show the task
 
 ## Open questions
 
-- **Formatted notes.** Notes are shown as plain text until a markdown renderer is chosen; the options are in [Open items](../../open-items.md) ("Open questions from plan 1b"). This spec stays short of Implemented until then.
+- **Formatted notes.** Notes and link reasons are shown as plain text, line breaks kept, until a markdown renderer is chosen; the options are in [Open items](../../open-items.md) ("Open questions from plan 1b"). This spec stays short of Implemented until then.
 - **Android's Back.** The hardware back button closes task detail rather than going back one linked task; options in [Open items](../../open-items.md).
