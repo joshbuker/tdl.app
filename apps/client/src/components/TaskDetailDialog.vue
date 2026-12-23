@@ -117,9 +117,11 @@
             <q-chip outline disable icon="add" :label="$t('task.addAttribute')" />
           </div>
 
+          <!-- Notes: markdown shown formatted, edited as text (useNotesEditing). -->
           <q-input
+            v-if="showEditor"
+            ref="notesEditor"
             v-model="notes"
-            :readonly="!view.editable"
             type="textarea"
             autogrow
             outlined
@@ -127,7 +129,36 @@
             :error="notesError !== null"
             :error-message="notesError === null ? undefined : $t(notesError)"
             @update:model-value="scheduleNotes"
+            @focus="notesFocused"
+            @blur="notesBlurred"
           />
+          <div
+            v-else
+            role="group"
+            :aria-label="$t('task.notes')"
+            class="notes-view"
+            :class="{ editable: view.editable }"
+            @click="view.editable && editNotesFromClick($event)"
+          >
+            <div class="row items-center no-wrap">
+              <span class="col text-caption text-grey-5">{{ $t('task.notes') }}</span>
+              <q-btn
+                v-if="view.editable"
+                flat
+                round
+                dense
+                size="sm"
+                icon="edit"
+                :aria-label="$t('task.editNotes')"
+                class="edit-notes"
+                @click="editNotes"
+              />
+            </div>
+            <NoteText :key="view.id" :text="notes" />
+            <div v-if="notesError !== null" role="alert" class="text-negative text-caption">
+              {{ $t(notesError) }}
+            </div>
+          </div>
           <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
 
           <TaskLinks
@@ -270,6 +301,7 @@ import AddLinkDialog from '@/components/AddLinkDialog.vue';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
+import NoteText from '@/components/NoteText.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
@@ -278,6 +310,7 @@ import TitleField from '@/components/TitleField.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
+import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
@@ -390,6 +423,12 @@ async function copyLink(): Promise<void> {
 const notes = ref('');
 const notesError = ref<string | null>(null);
 const error = ref<string | null>(null);
+const { notesEditor, showEditor, editNotes, editNotesFromClick, notesFocused, notesBlurred } =
+  useNotesEditing(
+    shownTaskId,
+    notes,
+    computed(() => view.value?.editable ?? false),
+  );
 
 /**
  * Renames the task, held with an Undo notice (TitleField saves on Enter or leaving the field).
@@ -524,6 +563,29 @@ const {
 .attribute {
   border-bottom: 1px solid rgba(128, 128, 128, 0.2);
   padding: 2px 0;
+}
+
+/* Formatted notes, in a box like the text box they're edited in. */
+.notes-view {
+  /* Its full height: the column it's in would otherwise squeeze it. */
+  flex: none;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 4px;
+  padding: 4px 12px 12px;
+  min-height: 56px;
+}
+
+.notes-view.editable {
+  cursor: text;
+}
+
+.notes-view.editable:hover {
+  border-color: rgba(128, 128, 128, 0.9);
+}
+
+.edit-notes {
+  min-width: 24px;
+  min-height: 24px;
 }
 
 /* Under the title's text, past its checkbox. */

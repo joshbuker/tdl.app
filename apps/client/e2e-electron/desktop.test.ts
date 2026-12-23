@@ -1,6 +1,14 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, launchArgs, openedExternally, PASSWORD, SERVER_URL, test } from './fixtures.ts';
+import {
+  expect,
+  launchArgs,
+  openedExternally,
+  PASSWORD,
+  SERVER_URL,
+  signUp,
+  test,
+} from './fixtures.ts';
 
 test.describe('Desktop window', () => {
   test('the page is served from tdl://app, without Node', async ({ launch }) => {
@@ -115,11 +123,35 @@ test.describe('Desktop window', () => {
     ).toMatch(/^tdl:\/\/app\//);
 
     expect(await page.evaluate(() => window.open('https://example.com/') === null)).toBe(true);
-    await expect.poll(() => openedExternally(app)).toEqual(['https://example.com/']);
+    expect(await page.evaluate(() => window.open('file:///etc/passwd') === null)).toBe(true);
+    // Mail links open in the mail app; asked for last, so the file link has been refused by now.
+    expect(await page.evaluate(() => window.open('mailto:a@b.co') === null)).toBe(true);
+    await expect
+      .poll(() => openedExternally(app))
+      .toEqual(['https://example.com/', 'mailto:a@b.co']);
     // A window the main process failed to refuse would appear shortly after: watch for a second.
     for (let check = 0; check < 5; check += 1) {
       expect(app.windows()).toHaveLength(1);
       await page.waitForTimeout(200);
     }
+  });
+
+  test('a link in notes opens in the system browser', async ({ launch }) => {
+    const { app, page } = await launch();
+    await signUp(page, 'desktop-note-link');
+    const newTask = page.getByRole('textbox', { name: 'New task' });
+    await newTask.fill('Paint fence');
+    await newTask.press('Enter');
+    await page.getByRole('link', { name: 'Paint fence', exact: true }).click();
+    const notes = page.getByRole('textbox', { name: 'Notes' });
+    await notes.fill('See [site](https://example.com/colours)');
+    await notes.blur();
+
+    await page.getByRole('group', { name: 'Notes' }).getByRole('link', { name: 'site' }).click();
+    await expect.poll(() => openedExternally(app)).toEqual(['https://example.com/colours']);
+    expect(app.windows()).toHaveLength(1);
+    expect(await page.evaluate(() => location.href)).toMatch(/^tdl:\/\/app\//);
+    // Closing while the new task is held for Undo would ask first.
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0, { timeout: 10_000 });
   });
 });

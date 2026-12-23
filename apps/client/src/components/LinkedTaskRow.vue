@@ -26,7 +26,7 @@
         />
       </q-item-label>
       <q-item-label v-if="link.reason !== ''" caption>
-        <NoteText :text="link.reason" />
+        <NoteText :text="link.reason" inline />
       </q-item-label>
     </q-item-section>
     <q-item-section side top>

@@ -67,6 +67,9 @@ export default defineConfigWithVueTs(
       'prefer-promise-reject-errors': 'off',
       // slots use the "#" shorthand everywhere, as in the Quasar docs
       'vue/v-slot-style': ['warn', 'shorthand'],
+      // Text other people write (notes, link reasons) is never turned into HTML: NoteText.vue builds
+      // elements from a checked tree (docs/design-decisions/markdown-rendering.md).
+      'vue/no-v-html': 'error',
 
       // allow debugger during development only
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',

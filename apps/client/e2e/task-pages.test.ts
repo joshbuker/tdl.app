@@ -3,6 +3,7 @@ import {
   addTask,
   closeTask,
   expect,
+  notesView,
   openNewTask,
   openTask,
   openTaskId,
@@ -124,12 +125,12 @@ test('edits made just before leaving the task are saved', async ({ page, signUp 
   await notes.pressSequentially('Notes of A');
   await dialog.getByRole('button', { name: 'Back to B' }).click();
   await expect(title).toHaveValue('B');
-  await expect(notes).toHaveValue('Notes of B');
+  await expect(notesView(page)).toHaveText(/Notes of B/);
 
   // Closing the dialog.
   await dialog.getByRole('button', { name: 'Close' }).click();
   await openTask(page, 'A');
-  await expect(notes).toHaveValue('Notes of A');
+  await expect(notesView(page)).toHaveText(/Notes of A/);
 
   // A title edited and closed without leaving the field.
   await title.fill('A renamed');
@@ -165,7 +166,7 @@ test('a title and notes typed just before a reload are kept', async ({ page, sig
   await page.reload();
 
   await expect(title).toHaveValue('Paint the fence');
-  await expect(notes).toHaveValue('Use oil paint');
+  await expect(notesView(page)).toHaveText(/Use oil paint/);
 });
 
 // Review Focus 4.
@@ -292,4 +293,100 @@ test.describe('on a phone', () => {
 
     await expect(taskDialog(page).getByRole('button', { name: 'List: Inbox' })).toBeVisible();
   });
+});
+
+test('notes show formatted, with only safe links', async ({ page, signUp }) => {
+  await signUp(page, 'pages-markdown');
+  await openNewTask(page, 'Paint fence');
+  const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
+  await notes.fill(
+    '**Two coats**\n\n- sand\n- paint\n\n[site](https://example.com)\n\n[x](javascript:alert(1))',
+  );
+  await notes.blur();
+
+  const view = notesView(page);
+  await expect(notes).toHaveCount(0);
+  await expect(view.locator('strong')).toHaveText('Two coats');
+  await expect(view.getByRole('listitem')).toHaveText(['sand', 'paint']);
+  const site = view.getByRole('link', { name: 'site' });
+  await expect(site).toHaveAttribute('href', 'https://example.com/');
+  await expect(site).toHaveAttribute('target', '_blank');
+  await expect(site).toHaveAttribute('rel', 'noopener noreferrer nofollow ugc');
+  // The javascript: link stays as its text, not a link.
+  await expect(view.getByRole('link')).toHaveCount(1);
+  await expect(view).toContainText('[x](javascript:alert(1))');
+});
+
+test('a link in notes opens the site, not the editor', async ({ context, page, signUp }) => {
+  await context.route('https://example.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Example</title>' }),
+  );
+  await signUp(page, 'pages-markdown-link');
+  await openNewTask(page, 'Paint fence');
+  const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
+  await notes.fill('See [site](https://example.com)');
+  await notes.blur();
+
+  const popup = page.waitForEvent('popup');
+  await notesView(page).getByRole('link', { name: 'site' }).click();
+  await expect(await popup).toHaveURL('https://example.com/');
+  await expect(notes).toHaveCount(0);
+});
+
+test('clicking formatted notes edits their text, and typing still saves', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'pages-markdown-edit');
+  await openNewTask(page, 'Paint fence');
+  const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
+  await notes.fill('Use **oil** paint');
+  await notes.blur();
+
+  await notesView(page).getByText('oil').click();
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveValue('Use **oil** paint');
+  await notes.press('End');
+  await notes.pressSequentially(', two coats');
+  await page.reload();
+  await expect(notesView(page)).toHaveText(/Use oil paint, two coats/);
+
+  // From the keyboard, through Edit notes.
+  await notesView(page).getByRole('button', { name: 'Edit notes' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(notes).toBeFocused();
+});
+
+test('long notes show their start, with Show all', async ({ page, signUp }) => {
+  await signUp(page, 'pages-markdown-long');
+  await openNewTask(page, 'Paint fence');
+  const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
+  await notes.fill(`${'a'.repeat(20_000)}END`);
+  await notes.blur();
+
+  const view = notesView(page);
+  await expect(view).not.toContainText('END');
+  await view.getByRole('button', { name: 'Show all' }).click();
+  await expect(view).toContainText('END');
+  await expect(view.getByRole('button', { name: 'Show all' })).toHaveCount(0);
+  await expect(notes).toHaveCount(0);
+});
+
+test("a link's reason shows formatted, inline", async ({ page, signUp }) => {
+  await signUp(page, 'pages-markdown-reason');
+  await addTask(page, 'Buy paint');
+  await openNewTask(page, 'Paint fence');
+  await addLink(page, 'Buy paint');
+  const prerequisites = taskDialog(page).getByRole('region', { name: 'Prerequisites' });
+  await prerequisites.getByRole('button', { name: 'More for Buy paint' }).click();
+  await page.getByRole('menuitem', { name: 'Edit reason' }).click();
+  const editing = page.getByRole('dialog', { name: 'Edit reason' });
+  await editing.getByRole('textbox', { name: 'Reason' }).fill('Need the *right* color first');
+  await editing.getByRole('button', { name: 'Save' }).click();
+  await expect(editing).toBeHidden();
+
+  const reason = prerequisites.locator('.note-text');
+  await expect(reason).toHaveText('Need the right color first');
+  await expect(reason.locator('em')).toHaveText('right');
+  await expect(reason.locator('p')).toHaveCount(0);
 });

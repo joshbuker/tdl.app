@@ -1,4 +1,5 @@
-// Which frames may use the app's IPC. No Electron import, so Vitest tests it with fakes.
+// Which frames may use the app's IPC, and which links leave it. No Electron import, so Vitest
+// tests it with fakes.
 import { APP_ORIGIN } from './app-protocol.ts';
 
 /** The parts of Electron's IPC event the sender check reads. */
@@ -36,4 +37,20 @@ export function isTrustedSender(
     frame === window.webContents.mainFrame &&
     isAppFrame(frame.url, devServerUrl)
   );
+}
+
+const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+
+/**
+ * The link to hand to the system's browser or mail app, in its parsed form, or null to open
+ * nothing: only web and mail links leave the app, as notes' links are limited to (markdown.ts).
+ */
+export function externalLink(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  return EXTERNAL_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
 }

@@ -5,6 +5,7 @@ import {
   defaultListUrl,
   expect,
   invite,
+  notesView,
   taskDialog,
   test,
   undoNotice,
@@ -35,7 +36,10 @@ test.describe('Sharing', () => {
     await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
     await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
     await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveAttribute('readonly');
-    await expect(bob.getByRole('textbox', { name: 'Notes' })).toHaveAttribute('readonly');
+    // Notes show only formatted, with no way to edit them.
+    await expect(notesView(bob)).toBeVisible();
+    await expect(bob.getByRole('textbox', { name: 'Notes' })).toHaveCount(0);
+    await expect(bob.getByRole('button', { name: 'Edit notes' })).toHaveCount(0);
     await expect(bob.getByRole('checkbox', { name: 'Completed' })).toHaveAttribute(
       'aria-disabled',
       'true',

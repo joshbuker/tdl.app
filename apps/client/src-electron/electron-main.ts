@@ -28,7 +28,7 @@ import { registerIpc } from './ipc.ts';
 import { guardConnection } from './sql-guard.ts';
 import { openStorage } from './storage.ts';
 import { fileTokenStore } from './token-store.ts';
-import { isAppFrame, isTrustedSender } from './trusted-sender.ts';
+import { externalLink, isAppFrame, isTrustedSender } from './trusted-sender.ts';
 
 // Tests give each run its own data folder. First, before anything reads the user-data path: the
 // single-instance lock below is keyed on it.
@@ -114,18 +114,14 @@ function start(): void {
       if (mainWindow === window) mainWindow = null;
     });
 
-    // The window never leaves the app; new windows are refused, and web links open in the system browser.
+    // The window never leaves the app; new windows are refused, and web and mail links open in the
+    // system's browser or mail app.
     window.webContents.on('will-navigate', (event, url) => {
       if (!isAppFrame(url, devServerUrl)) event.preventDefault();
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-      let protocolName = '';
-      try {
-        protocolName = new URL(url).protocol;
-      } catch {
-        // not a URL: nothing to open
-      }
-      if (protocolName === 'https:' || protocolName === 'http:') void shell.openExternal(url);
+      const external = externalLink(url);
+      if (external !== null) void shell.openExternal(external);
       return { action: 'deny' };
     });
     window.webContents.on('will-attach-webview', (event) => {

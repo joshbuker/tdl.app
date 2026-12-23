@@ -25,6 +25,7 @@ The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: al
      - `ORIGIN=https://tdl.app` (the server ignores a trailing slash and capital letters).
      - Live edits still arrive within a second or two over the LAN and through the proxy, and the image builds and runs on the VM.
      - The Android app on a real phone over HTTPS at `https://tdl.app`: a release build, so no cleartext.
+     - A link in a task's notes opens the phone's browser, and a `mailto:` link its mail app (Capacitor hands any address outside the app to Android; not checked on a device yet).
      - Real airplane mode on the phone: offline changes, then catching up.
      - The desktop app built for and running against `https://tdl.app`.
 4. [Android and Electron](superpowers/plans/2026-11-26-thin-slice-4-android-and-electron.md): done and merged into `main` on 2026-11-30 (reviewed, CI green). Task 9 walked the phone and desktop demo locally on 2026-11-29 and 2026-11-30, with the emulator headless and the desktop app driven by Playwright under `xvfb-run` (see [Building the apps](building-the-apps.md)), and every item passed with no fixes: the emulator synced its offline changes 14.5 s after reconnecting; notes edits took about 1.3 s each way between the browser and the desktop app; a revoked emulator showed the login page and emptied its database, and an expired one kept its unsynced changes and synced them after logging in again; with the server stopped, the emulator and the desktop app each linked A and B the opposite way, and about 8 s after the server started both showed both links flagged "In a loop"; and after 200 changes in the browser while the emulator was offline, it showed them all 12.7 s after reconnecting (mostly the socket's backoff), or 2.2 s from a cold start. The full suites passed. The whole-branch review found 1 important and 6 minor issues; one fix round handled them, and the rest are listed below under "Follow-ups from plan 4". Parked review findings are in `.superpowers/sdd/` on the machine that ran them (git-ignored); the deferred ones are listed below under "Follow-ups from plan 4". Covers the Capacitor and Electron SQLite drivers, bearer-token platforms, the Capacitor and Electron Quasar modes, and the phone and desktop parts of the demo checklist. Researched 2026-11-13 (rechecked 2026-11-26: `@capacitor-community/sqlite` 8.1.1, Capacitor 8.6, Electron 45.3.4 in nixpkgs with `node:sqlite` working in it):
@@ -44,6 +45,7 @@ The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: al
 
 ### Release-age exceptions to remove
 
+- **On or after 2026-12-30, remove markdown-it from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 15.2.1 was let through the release-age gate by name for GHSA-fr4w-pm8g-6jv6; see [Markdown rendering](design-decisions/markdown-rendering.md).
 - **`@capacitor/cli@8.7.1`** is let through the 7-day release-age gate in `apps/client/src-capacitor/pnpm-workspace.yaml` (added 2026-12-14): it's the first Capacitor 8 CLI on tar 8, which fixes high-severity tar advisories. Remove the `minimumReleaseAgeExclude` entry after 2026-12-18.
 
 ### Screen map and core flows: in progress
@@ -242,9 +244,6 @@ Minor findings from plan 4's task reviews, deferred. Fix each when its area is n
 
 Choices deferred while building plan 1b, the dialogs. Each lists every option.
 
-- **Notes shown as formatted markdown.** [Edit a task](features/tasks/edit-task.md) says notes are CommonMark, shown formatted with clickable links. Task detail (plan 1b, Task 6) shows them as plain text in the box they're edited in, as the slice did, because no markdown library has been chosen. Link reasons (plan 1b, Task 7) need the same answer: they show beneath each linked task as plain text with line breaks kept. They render through one component, `NoteText.vue`, which formatted notes can share, so a renderer is dropped in once for both. Until this is settled, Edit a task can't be marked Implemented. Options:
-  - **Pick a CommonMark renderer and a sanitiser** after a library evaluation (CLAUDE.md's rules), and show notes and link reasons formatted, edited as text when tapped.
-  - **Keep plain text for v1,** and change the spec's rule to match.
 - **Android's Back in task detail.** The spec says the phone's back gesture works like Back: one linked task back, closing the dialog from the first task. On Android (Capacitor), Quasar handles the hardware back button itself and closes any open dialog, so back from a linked task closes task detail instead. Not checked on a device yet. `@capacitor/app` isn't a dependency. Options:
   - **Turn off Quasar's handling** (`framework.config.capacitor.backButton: false`): back then goes back in the web view's history, as in a browser. App-wide: other dialogs (share, list style) would then go back a page rather than just close.
   - **Add `@capacitor/app` and a `backButton` listener** that calls `router.back()` while task detail is open (and leaves Quasar's behaviour elsewhere). Needs the dependency checks.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isAppFrame, isTrustedSender, type IpcEventLike } from './trusted-sender.ts';
+import { externalLink, isAppFrame, isTrustedSender, type IpcEventLike } from './trusted-sender.ts';
 
 describe('isAppFrame', () => {
   test('accepts the app scheme and host', () => {
@@ -65,5 +65,26 @@ describe('isTrustedSender', () => {
     const devEvent = { sender: devWindow.webContents, senderFrame: dev };
     expect(isTrustedSender(devEvent, devWindow)).toBe(false);
     expect(isTrustedSender(devEvent, devWindow, 'http://localhost:9000')).toBe(true);
+  });
+});
+
+describe('externalLink', () => {
+  test('opens web and mail links in the system’s own apps, as parsed', () => {
+    expect(externalLink('https://example.com')).toBe('https://example.com/');
+    expect(externalLink('http://example.com/a')).toBe('http://example.com/a');
+    expect(externalLink('mailto:a@b.co')).toBe('mailto:a@b.co');
+  });
+
+  test('opens nothing else', () => {
+    for (const url of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'data:text/html,x',
+      'tdl://app/index.html',
+      'smb://host/share',
+      'not a url',
+    ]) {
+      expect(externalLink(url), url).toBeNull();
+    }
   });
 });
