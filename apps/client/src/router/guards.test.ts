@@ -10,6 +10,8 @@ const loginPage = { meta: { public: true, guest: true } };
 const publicPage = { meta: { public: true } };
 const homePage = { meta: { home: true } };
 const listAddress = { meta: { listRedirect: true }, params: { listId: 'house-id' } };
+const TASK = '0193f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e5f';
+const taskAddress = { meta: { taskRedirect: true }, params: { taskId: TASK } };
 
 const HOME = '/presets/inbox/list';
 const home = (): string => HOME;
@@ -52,6 +54,14 @@ describe('redirectFor', () => {
 
   test('logged out, the home page goes to the login page', () => {
     expect(redirectFor({ kind: 'logged-out' }, homePage, home)).toBe('/login');
+  });
+
+  test("logged in, a task's address opens it over the page the app opens on", () => {
+    expect(redirectFor(ready, taskAddress, home)).toBe(`${HOME}?task=${TASK}`);
+  });
+
+  test("logged out, a task's address goes to the login page", () => {
+    expect(redirectFor({ kind: 'logged-out' }, taskAddress, home)).toBe('/login');
   });
 
   test('open in another tab, nothing redirects', () => {

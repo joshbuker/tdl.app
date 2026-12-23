@@ -11,6 +11,10 @@ export const notices = {
   completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
   uncompleted: (title: string): NoticeText => ({ key: 'undo.uncompleted', params: { title } }),
   renamed: (title: string): NoticeText => ({ key: 'undo.renamed', params: { title } }),
+  taskMoved: (title: string, list: string): NoticeText => ({
+    key: 'undo.taskMoved',
+    params: { title, list },
+  }),
   listCreated: (title: string): NoticeText => ({ key: 'undo.listCreated', params: { title } }),
   listRenamed: (title: string): NoticeText => ({ key: 'undo.listRenamed', params: { title } }),
   listStyled: (title: string): NoticeText => ({ key: 'undo.listStyled', params: { title } }),
@@ -28,6 +32,7 @@ export const NOTICE_KEYS = [
   'undo.completed',
   'undo.uncompleted',
   'undo.renamed',
+  'undo.taskMoved',
   'undo.listCreated',
   'undo.listRenamed',
   'undo.listStyled',

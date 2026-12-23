@@ -46,7 +46,8 @@ import { useRouter } from 'vue-router';
 import { useApp } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { formErrors } from '@/forms/account-forms.ts';
-import { rememberedPath } from '@/shell/navigation.ts';
+import { taskLinkPath } from '@/shell/dialogs.ts';
+import { homePath, rememberedPath } from '@/shell/navigation.ts';
 
 const { state, controller } = useApp();
 const router = useRouter();
@@ -68,9 +69,12 @@ async function accept(invitation: Invitation): Promise<void> {
   if (state.value.kind === 'ready') await state.value.replica.sync();
   await refresh();
   // A list opens on its preset, even if it hasn't synced yet: its page shows that it's loading.
+  // A task opens in its dialog over the page the app opens on.
   const { kind, id } = invitation.target;
   await router.push(
-    kind === 'list' ? rememberedPath(listPresetId(id), controller.settings()) : `/tasks/${id}`,
+    kind === 'list'
+      ? rememberedPath(listPresetId(id), controller.settings())
+      : taskLinkPath(id, homePath(controller)),
   );
 }
 

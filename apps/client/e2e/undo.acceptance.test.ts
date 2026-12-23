@@ -13,7 +13,8 @@ import {
 /** The ID of a task on the page, from its link. */
 async function taskIdOf(page: Page, title: string): Promise<string> {
   const href = await page.getByRole('link', { name: title, exact: true }).getAttribute('href');
-  return href?.split('/').at(-1) ?? '';
+  // The row's link opens the task's dialog over the page: `?task=<id>`.
+  return new URL(href ?? '', page.url()).searchParams.get('task') ?? '';
 }
 
 const completedChanges = (changes: unknown[]): unknown[] =>

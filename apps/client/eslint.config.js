@@ -106,7 +106,7 @@ export default defineConfigWithVueTs(
             '/^pages\\./',
             '/^empty\\.(inbox|shared|all|list)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
-            '/^placeholders\\.(quickFilters|deleteList|settings\\..+)$/',
+            '/^placeholders\\.(quickFilters|deleteList|deleteTask|showInGraph|subtasks|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',

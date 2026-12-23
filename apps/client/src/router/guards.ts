@@ -1,11 +1,13 @@
 import { watch, type ShallowRef, type WatchStopHandle } from 'vue';
 import type { AppViewState } from '../composables/useApp.ts';
+import { taskLinkPath } from '../shell/dialogs.ts';
 
 /**
  * The part of a route the guard reads: `meta.public` marks the pages open without logging in,
  * `meta.guest` those only for logged-out users (login and sign-up), and `meta.home` the home page,
  * which goes where the app opens. `meta.listRedirect` marks `/lists/:listId`, the slice's address
- * of a list, which goes to the list's preset.
+ * of a list, which goes to the list's preset, and `meta.taskRedirect` marks `/tasks/:taskId`, a
+ * task's link, which opens the task over the page the app opens on.
  */
 export interface GuardedRoute {
   meta: Record<PropertyKey, unknown>;
@@ -15,7 +17,7 @@ export interface GuardedRoute {
 /**
  * Where a navigation must go instead, or null to let it through. Pages other than login require
  * being logged in, and a logged-in user who opens the home page, or the login or sign-up page, is
- * taken where the app opens (`home`).
+ * taken where the app opens (`home`); a task's link opens the task's dialog there.
  */
 export function redirectFor(
   state: AppViewState,
@@ -23,7 +25,9 @@ export function redirectFor(
   home: () => string,
 ): string | null {
   if (state.kind === 'logged-out' && to.meta.public !== true) return '/login';
-  if (state.kind === 'ready' && (to.meta.home === true || to.meta.guest === true)) return home();
+  if (state.kind !== 'ready') return null;
+  if (to.meta.home === true || to.meta.guest === true) return home();
+  if (to.meta.taskRedirect === true) return taskLinkPath(String(to.params?.taskId), home());
   return null;
 }
 

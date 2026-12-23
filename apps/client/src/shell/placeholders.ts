@@ -16,6 +16,10 @@ export type PlaceholderKey =
   | 'tags'
   | 'trash'
   | 'deleteList'
+  | 'deleteTask'
+  | 'showInGraph'
+  | 'subtasks'
+  | 'comments'
   | 'notifications'
   | 'quickFilters'
   | 'sort'
@@ -52,6 +56,10 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   tags: { labelKey: 'nav.tags', plan: '4' },
   trash: { labelKey: 'nav.trash', plan: '3' },
   deleteList: { labelKey: 'placeholders.deleteList', plan: '3' },
+  deleteTask: { labelKey: 'placeholders.deleteTask', plan: '3' },
+  showInGraph: { labelKey: 'placeholders.showInGraph', plan: '5' },
+  subtasks: { labelKey: 'placeholders.subtasks', plan: '3' },
+  comments: { labelKey: 'placeholders.comments', plan: '7' },
   notifications: { labelKey: 'nav.notifications', plan: '6' },
   quickFilters: { labelKey: 'placeholders.quickFilters', plan: '4' },
   sort: { labelKey: 'nav.sort', plan: '4' },

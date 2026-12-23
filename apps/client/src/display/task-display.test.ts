@@ -1,7 +1,7 @@
 import type { Id } from '@tdl/domain';
 import type { DeviceState, HistoryEntry } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { historyRows, hlcTime, listRows, taskLinks, taskOptions } from './task-display.ts';
+import { historyRows, hlcTime, listRows, taskOptions } from './task-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 13, 0, 0, n)).toISOString();
 
@@ -60,62 +60,6 @@ describe('listRows', () => {
       { id: 'l2', title: 'Inbox' },
       { id: 'l1', title: 'Shed' },
     ]);
-  });
-});
-
-describe('taskLinks', () => {
-  test('lists prerequisites and postrequisites with the task at the other end', () => {
-    const state = stateOf(
-      [
-        { id: 'a', title: 'A' },
-        { id: 'b', title: 'B' },
-        { id: 'c', title: 'C' },
-      ],
-      [
-        ['ab', 'a', 'b'],
-        ['bc', 'b', 'c'],
-      ],
-    );
-    expect(taskLinks(state, 'b')).toEqual({
-      prerequisites: [{ linkId: 'ab', taskId: 'a', title: 'A', inLoop: false, redundant: false }],
-      postrequisites: [{ linkId: 'bc', taskId: 'c', title: 'C', inLoop: false, redundant: false }],
-    });
-  });
-
-  test('flags redundant links', () => {
-    const state = stateOf(
-      [
-        { id: 'a', title: 'A' },
-        { id: 'b', title: 'B' },
-        { id: 'c', title: 'C' },
-      ],
-      [
-        ['ab', 'a', 'b'],
-        ['bc', 'b', 'c'],
-        ['ac', 'a', 'c'],
-      ],
-    );
-    expect(taskLinks(state, 'a').postrequisites).toEqual([
-      { linkId: 'ab', taskId: 'b', title: 'B', inLoop: false, redundant: false },
-      { linkId: 'ac', taskId: 'c', title: 'C', inLoop: false, redundant: true },
-    ]);
-  });
-
-  test('flags links in a loop', () => {
-    const state = stateOf(
-      [
-        { id: 'a', title: 'A' },
-        { id: 'b', title: 'B' },
-      ],
-      [
-        ['ab', 'a', 'b'],
-        ['ba', 'b', 'a'],
-      ],
-    );
-    expect(taskLinks(state, 'a')).toEqual({
-      prerequisites: [{ linkId: 'ba', taskId: 'b', title: 'B', inLoop: true, redundant: false }],
-      postrequisites: [{ linkId: 'ab', taskId: 'b', title: 'B', inLoop: true, redundant: false }],
-    });
   });
 });
 

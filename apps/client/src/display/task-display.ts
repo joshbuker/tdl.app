@@ -1,8 +1,8 @@
-import { buildGraph, findLoops, redundantLinkIds, type Id } from '@tdl/domain';
+import type { Id } from '@tdl/domain';
 import { HLC_PATTERN, type DeviceState, type HistoryEntry } from '@tdl/sync';
 
-// What the list and task pages show, worked out from the replica's state. The rules (next up,
-// loops, redundant links) come from @tdl/domain; this module only picks and orders.
+// What the list pages and task detail show, worked out from the replica's state. The rules come
+// from @tdl/domain; this module only picks and orders.
 
 export interface ListRow {
   id: Id;
@@ -27,20 +27,6 @@ export interface ListChip {
   textColor: string;
 }
 
-export interface LinkRow {
-  linkId: Id;
-  /** The task at the other end of the link. */
-  taskId: Id;
-  title: string;
-  inLoop: boolean;
-  redundant: boolean;
-}
-
-export interface TaskLinks {
-  prerequisites: LinkRow[];
-  postrequisites: LinkRow[];
-}
-
 export interface TaskOption {
   value: Id;
   label: string;
@@ -59,34 +45,6 @@ export function listRows(state: DeviceState): ListRow[] {
   return [...state.lists.values()]
     .map(({ id, title }) => ({ id, title }))
     .sort((a, b) => a.title.localeCompare(b.title) || byText(a.id, b.id));
-}
-
-function graphOf(state: DeviceState) {
-  return buildGraph(state.tasks.values(), state.links.values());
-}
-
-/** The task's prerequisites and postrequisites, each flagged if it is part of a loop or redundant. */
-export function taskLinks(state: DeviceState, taskId: Id): TaskLinks {
-  const graph = graphOf(state);
-  const inLoop = new Set(findLoops(graph).flatMap((loop) => loop.linkIds));
-  const redundant = redundantLinkIds(graph);
-  const row = (linkId: Id, otherId: Id): LinkRow => ({
-    linkId,
-    taskId: otherId,
-    title: graph.tasks.get(otherId)?.title ?? '',
-    inLoop: inLoop.has(linkId),
-    redundant: redundant.has(linkId),
-  });
-  const byTitle = (a: LinkRow, b: LinkRow): number =>
-    a.title.localeCompare(b.title) || byText(a.linkId, b.linkId);
-  return {
-    prerequisites: (graph.incoming.get(taskId) ?? [])
-      .map((link) => row(link.id, link.prerequisiteId))
-      .sort(byTitle),
-    postrequisites: (graph.outgoing.get(taskId) ?? [])
-      .map((link) => row(link.id, link.postrequisiteId))
-      .sort(byTitle),
-  };
 }
 
 /**

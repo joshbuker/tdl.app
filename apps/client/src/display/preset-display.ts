@@ -6,6 +6,7 @@ import {
   presetTasks,
   spansLists,
   type Id,
+  type List,
   type PresetId,
   type PresetView,
 } from '@tdl/domain';
@@ -136,7 +137,11 @@ export function presetPageView(
 
 function listName(state: DeviceState, listId: Id): ListChip | null {
   const list = state.lists.get(listId);
-  if (list === undefined) return null;
+  return list === undefined ? null : listChip(list);
+}
+
+/** A list's chip: its title, and its icon on its colour, in the text colour that contrasts. */
+export function listChip(list: List): ListChip {
   const color = listColor(list);
   return {
     id: list.id,

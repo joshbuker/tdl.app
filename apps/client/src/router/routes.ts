@@ -10,7 +10,6 @@ import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import PresetPage from '@/pages/PresetPage.vue';
 import SettingsPage from '@/pages/SettingsPage.vue';
 import SignUpPage from '@/pages/SignUpPage.vue';
-import TaskPage from '@/pages/TaskPage.vue';
 import { isPlaceholderKey, PLACEHOLDERS } from '@/shell/placeholders.ts';
 
 // Pages are imported, not loaded when first opened, so that once the app has loaded every page
@@ -35,7 +34,8 @@ const routes: RouteRecordRaw[] = [
           return isPlaceholderKey(key) ? PLACEHOLDERS[key] : { labelKey: null, plan: null };
         },
       },
-      { path: 'tasks/:taskId', component: TaskPage, props: true },
+      // A task's link: the guard opens the task's dialog over the page the app opens on.
+      { path: 'tasks/:taskId', component: IndexPage, meta: { taskRedirect: true } },
       { path: 'couldnt-sync', component: CouldntSyncPage },
       { path: 'invitations', component: InvitationsPage },
       // The slice's Devices page is now part of Settings → Account.

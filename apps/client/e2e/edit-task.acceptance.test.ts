@@ -1,36 +1,154 @@
-import { expect, test } from './fixtures.ts';
+import {
+  addLink,
+  addTask,
+  expect,
+  openNewTask,
+  openTask,
+  openTaskId,
+  taskDialog,
+  test,
+} from './fixtures.ts';
 
 test.describe('Edit a task', () => {
+  test('Rename a task', async ({ page, signUp }) => {
+    await signUp(page, 'edit-rename');
+    // Given a task "Buy milk"
+    await openNewTask(page, 'Buy milk');
+
+    // When the user changes its title to "Buy oat milk"
+    const title = taskDialog(page).getByRole('textbox', { name: 'Title' });
+    await title.fill('Buy oat milk');
+    await title.press('Enter');
+    await taskDialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(taskDialog(page)).toBeHidden();
+
+    // Then the task is shown as "Buy oat milk" everywhere
+    const list = page.getByRole('main');
+    await expect(list.getByRole('link', { name: 'Buy oat milk', exact: true })).toBeVisible();
+    await expect(list.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
+  });
+
+  test('Edit notes', async ({ page, signUp, contentChanges }) => {
+    await signUp(page, 'edit-notes');
+    const taskId = await openNewTask(page, 'Paint fence');
+
+    // When the user types notes on a task and pauses
+    await taskDialog(page).getByRole('textbox', { name: 'Notes' }).fill('Two coats, **white**');
+
+    // Then the notes are saved: they reach the server without the dialog closing
+    await expect
+      .poll(
+        async () =>
+          (await contentChanges(taskId)).map((change) => (change as { field: string }).field),
+        { timeout: 15_000 },
+      )
+      .toContain('notes');
+    await expect(taskDialog(page)).toBeVisible();
+  });
+
   test('Navigate to a linked task', async ({ page, signUp }) => {
     await signUp(page, 'edit-navigate');
-    await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
-    const newTask = page.getByRole('textbox', { name: 'New task' });
-    for (const title of ['A', 'B']) {
-      await newTask.fill(title);
-      await newTask.press('Enter');
-      await expect(newTask).toHaveValue('');
-      await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
-    }
+    await addTask(page, 'A');
+    const bId = await openNewTask(page, 'B');
+    await addLink(page, 'A');
 
-    await page.getByRole('link', { name: 'A', exact: true }).click();
-    await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]+$/);
-    const aUrl = page.url();
-    await page.goBack();
-
-    await page.getByRole('link', { name: 'B', exact: true }).click();
-    const title = page.getByRole('textbox', { name: 'Title' });
-    await expect(title).toHaveValue('B');
-    await page.getByRole('button', { name: 'Add prerequisite' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('combobox', { name: 'Task' }).fill('A');
-    await page.getByRole('option', { name: 'A', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(dialog).toBeHidden();
-
-    const prerequisites = page.getByRole('region', { name: 'Prerequisites' });
+    // Given "A" is a prerequisite of "B" and "B" is open
+    // When the user chooses "A" from the prerequisites
+    const prerequisites = taskDialog(page).getByRole('region', { name: 'Prerequisites' });
     await prerequisites.getByRole('link', { name: 'A', exact: true }).click();
 
-    await expect(page).toHaveURL(aUrl);
-    await expect(title).toHaveValue('A');
+    // Then "A" is shown, over the same page, with its address
+    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('A');
+    expect(openTaskId(page)).not.toBe(bId);
+    await expect(page).toHaveURL(/\/presets\/inbox\/list\?task=[0-9a-f-]+$/);
+  });
+
+  test('Go back along the chain', async ({ page, signUp }) => {
+    await signUp(page, 'edit-back');
+    // Given "A" is a prerequisite of "B", and "B" is a prerequisite of "C"
+    await addTask(page, 'A');
+    await addTask(page, 'B');
+    await openNewTask(page, 'C');
+    await addLink(page, 'B');
+    const dialog = taskDialog(page);
+    const title = dialog.getByRole('textbox', { name: 'Title' });
+    const choose = async (name: string): Promise<void> => {
+      await dialog
+        .getByRole('region', { name: 'Prerequisites' })
+        .getByRole('link', { name, exact: true })
+        .click();
+      await expect(title).toHaveValue(name);
+    };
+    await choose('B');
+    await addLink(page, 'A');
+
+    // And "C" is open, and the user chose "B" and then "A"
+    await choose('A');
+
+    // When the user chooses Back
+    await dialog.getByRole('button', { name: 'Back to B' }).click();
+
+    // Then "B" is shown, and choosing Back again shows "C"
+    await expect(title).toHaveValue('B');
+    await dialog.getByRole('button', { name: 'Back to C' }).click();
+    await expect(title).toHaveValue('C');
+    // Back shows only once the user has moved to a linked task.
+    await expect(dialog.getByRole('button', { name: /^Back/ })).toHaveCount(0);
+  });
+
+  test('Closing returns to the page', async ({ page, signUp }) => {
+    await signUp(page, 'edit-close');
+    // A list long enough to scroll. Today is a placeholder until plan 2, so Inbox stands in.
+    for (let i = 1; i <= 30; i += 1) await addTask(page, `Task ${String(i).padStart(2, '0')}`);
+    await addTask(page, 'A');
+    await openNewTask(page, 'B');
+    await addLink(page, 'A');
+    await taskDialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(taskDialog(page)).toBeHidden();
+    const listUrl = page.url();
+
+    // Given the user opened "B" from the list and then chose its prerequisite "A"
+    const row = page.getByRole('main').getByRole('link', { name: 'B', exact: true });
+    await row.scrollIntoViewIfNeeded();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled).toBeGreaterThan(0);
+    await openTask(page, 'B');
+    await taskDialog(page)
+      .getByRole('region', { name: 'Prerequisites' })
+      .getByRole('link', { name: 'A', exact: true })
+      .click();
+    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('A');
+
+    // When the user closes the task detail
+    await taskDialog(page).getByRole('button', { name: 'Close' }).click();
+
+    // Then the list is shown as it was
+    await expect(taskDialog(page)).toBeHidden();
+    await expect(page).toHaveURL(listUrl);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await expect(row).toBeInViewport();
+  });
+
+  test('Done linked tasks stay visible', async ({ page, signUp }) => {
+    await signUp(page, 'edit-done-links');
+    // Given "A" and "B" are prerequisites of "C", and "A" is done
+    await addTask(page, 'A');
+    await addTask(page, 'B');
+    await openNewTask(page, 'C');
+    await addLink(page, 'A');
+    await addLink(page, 'B');
+    await taskDialog(page).getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('checkbox', { name: 'Complete A' }).click();
+
+    // When the user opens "C"
+    await openTask(page, 'C');
+
+    // Then both are listed under Prerequisites, with "A" crossed out
+    const prerequisites = taskDialog(page).getByRole('region', { name: 'Prerequisites' });
+    const a = prerequisites.getByRole('link', { name: 'A', exact: true });
+    const b = prerequisites.getByRole('link', { name: 'B', exact: true });
+    await expect(a).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(b).not.toHaveCSS('text-decoration-line', 'line-through');
+    await expect(prerequisites.getByRole('img', { name: 'Done', exact: true })).toHaveCount(1);
   });
 });

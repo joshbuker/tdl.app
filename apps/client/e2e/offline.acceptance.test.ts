@@ -1,6 +1,7 @@
 import {
   acceptInvitation,
   addTask,
+  closeTask,
   createList,
   expect,
   invite,
@@ -19,7 +20,7 @@ test.describe('Offline use', () => {
     await createList(page, 'House');
     await addTask(page, 'Fix roof');
     await openNewTask(page, 'Paint fence');
-    await page.goBack();
+    await closeTask(page);
     await invite(page, 'rejected-bob', 'Editor');
     await acceptInvitation(bob, 'rejected-alice');
     const status = bob.getByRole('status', { name: 'Sync status' });
@@ -35,6 +36,7 @@ test.describe('Offline use', () => {
     await title.fill('Paint the fence');
     await title.press('Enter');
     await expect(status).toContainText('2 changes waiting');
+    await closeTask(bob);
 
     // and meanwhile lost access to "House"
     await page.getByRole('button', { name: 'Share' }).click();

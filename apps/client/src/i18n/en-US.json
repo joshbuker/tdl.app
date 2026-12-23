@@ -3,8 +3,7 @@
     "add": "Add",
     "cancel": "Cancel",
     "noOptions": "No matching tasks",
-    "task": "Task",
-    "title": "Add prerequisite"
+    "task": "Task"
   },
   "app": {
     "name": "TDL App"
@@ -203,7 +202,9 @@
   },
   "placeholders": {
     "back": "Go back",
+    "comments": "Comments",
     "deleteList": "Deleting a list",
+    "deleteTask": "Deleting a task",
     "message": "{feature} isn't built yet. Plan {plan} builds it.",
     "notFound": "There's nothing here.",
     "quickFilters": "Quick filters",
@@ -224,6 +225,8 @@
       "tasks": "Task settings",
       "timeZone": "Time zone"
     },
+    "showInGraph": "Show in graph",
+    "subtasks": "Subtasks",
     "title": "Not built yet"
   },
   "presets": {
@@ -391,17 +394,37 @@
     "reload": "Reload"
   },
   "task": {
+    "activity": "Activity",
+    "addAttribute": "Add",
+    "addComment": "Add comment",
+    "addPostrequisite": "Add postrequisite",
     "addPrerequisite": "Add prerequisite",
+    "addSubtask": "Add subtask",
+    "back": "Back",
+    "backTo": "Back to {title}",
+    "close": "Close",
+    "comments": "Comments",
     "completed": "Completed",
+    "copyLink": "Copy link",
+    "delete": "Delete",
+    "dialog": "Task",
+    "done": "Done",
     "history": "History",
     "inLoop": "In a loop",
-    "noLinks": "None",
+    "linkCopied": "Link copied",
+    "list": "List",
+    "more": "More",
+    "moveTo": "Move to a list",
+    "notDone": "Not done",
     "notes": "Notes",
+    "organize": "Organize",
     "postrequisites": "Postrequisites",
     "prerequisites": "Prerequisites",
     "redundant": "Redundant",
     "removeLink": "Remove the link to {title}",
     "share": "Share",
+    "showInGraph": "Show in graph",
+    "subtasks": "Subtasks",
     "title": "Title"
   },
   "undo": {
@@ -416,6 +439,7 @@
     "removed": "Removed their access",
     "renamed": "Renamed to “{title}”",
     "taskCreated": "Added “{title}”",
+    "taskMoved": "Moved “{title}” to {list}",
     "uncompleted": "Marked “{title}” incomplete",
     "unlinked": "Removed the link"
   }

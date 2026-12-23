@@ -1,12 +1,13 @@
 <template>
   <q-dialog
     :model-value="modelValue"
+    aria-labelledby="add-link-title"
     @update:model-value="(open: boolean) => emit('update:modelValue', open)"
   >
     <q-card style="min-width: 320px">
       <q-form @submit="submit">
         <q-card-section>
-          <div class="text-h6">{{ $t('addLink.title') }}</div>
+          <div id="add-link-title" class="text-h6">{{ title }}</div>
         </q-card-section>
         <q-card-section>
           <q-select
@@ -46,6 +47,8 @@ import type { TaskOption } from '@/display/task-display.ts';
 
 const props = defineProps<{
   modelValue: boolean;
+  /** What is being added: "Add prerequisite" or "Add postrequisite". */
+  title: string;
   /** The tasks matching a search. */
   options: (search: string) => TaskOption[];
   /** Translation key of why the last pick was refused, if it was. */

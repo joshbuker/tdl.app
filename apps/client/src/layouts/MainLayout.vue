@@ -44,6 +44,7 @@
       </q-page-sticky>
     </q-page-container>
 
+    <TaskDetailDialog v-if="ready !== null" />
     <NoticeHost :bottom="noticeBottom" />
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
     <LogOutDialog :warning="warning" @close="warning = null" @discard="discard" />
@@ -57,6 +58,7 @@ import { useRouter } from 'vue-router';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import NoticeHost from '@/components/NoticeHost.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
+import TaskDetailDialog from '@/components/TaskDetailDialog.vue';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import AppHeader from '@/components/shell/AppHeader.vue';
 import AppSidebar from '@/components/shell/AppSidebar.vue';
@@ -69,6 +71,7 @@ import { useShortcuts } from '@/composables/useShortcuts.ts';
 import { useCloseWarning, useHeld } from '@/composables/useUndo.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
 import { barColour, contentSurface } from '@/shell/appearance.ts';
+import { dialogOf } from '@/shell/dialogs.ts';
 import { errorNoticeOf } from '@/shell/notices.ts';
 
 // The app shell: the header, and the sidebar on wide screens or the tab bar on phones. Which one
@@ -96,16 +99,20 @@ const noticeBottom = computed(() =>
 const held = useHeld();
 const notices = useNotices();
 useCloseWarning(held);
-useShortcuts({
-  undo: () => {
-    if (ready.value === null || held.value === null) return false;
-    ready.value.undo.undo().catch((error: unknown) => {
-      console.error(error);
-      notices.error(errorNoticeOf(error));
-    });
-    return true;
+useShortcuts(
+  {
+    undo: () => {
+      if (ready.value === null || held.value === null) return false;
+      ready.value.undo.undo().catch((error: unknown) => {
+        console.error(error);
+        notices.error(errorNoticeOf(error));
+      });
+      return true;
+    },
   },
-});
+  // Task detail is open: no shortcut opens another dialog on top of it.
+  () => dialogOf(router.currentRoute.value.query).kind !== 'none',
+);
 
 const settings = useSettings();
 const surface = computed(() => contentSurface(settings.value.background, $q.dark.isActive));

@@ -60,15 +60,54 @@ export async function useFastNotices(page: Page): Promise<void> {
   await page.goto(back);
 }
 
-/** Adds a task to the list on the page, and opens it. Returns the task's ID. */
+/** Task detail, the dialog over the page. */
+export function taskDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Task' });
+}
+
+/** The ID of the task open in task detail, from the address (`?task=<id>`). */
+export function openTaskId(page: Page): string {
+  return new URL(page.url()).searchParams.get('task') ?? '';
+}
+
+/** Opens a task on the page in task detail, by its row's link. */
+export async function openTask(page: Page, title: string): Promise<void> {
+  await page.getByRole('main').getByRole('link', { name: title, exact: true }).click();
+  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(title);
+}
+
+/** Adds a task to the list on the page, and opens it in task detail. Returns the task's ID. */
 export async function openNewTask(page: Page, title: string): Promise<string> {
   const newTask = page.getByRole('textbox', { name: 'New task' });
   await newTask.fill(title);
   await newTask.press('Enter');
   await expect(newTask).toHaveValue('');
-  await page.getByRole('link', { name: title, exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(title);
-  return page.url().split('/').at(-1) ?? '';
+  await openTask(page, title);
+  return openTaskId(page);
+}
+
+/** Closes task detail, and waits for it to go. */
+export async function closeTask(page: Page): Promise<void> {
+  await taskDialog(page).getByRole('button', { name: 'Close' }).click();
+  await expect(taskDialog(page)).toBeHidden();
+}
+
+/**
+ * Links the task open in task detail to the task titled `title`, as its prerequisite or
+ * postrequisite, through "+ Add".
+ */
+export async function addLink(
+  page: Page,
+  title: string,
+  direction: 'prerequisite' | 'postrequisite' = 'prerequisite',
+): Promise<void> {
+  const name = direction === 'prerequisite' ? 'Add prerequisite' : 'Add postrequisite';
+  await taskDialog(page).getByRole('button', { name }).click();
+  const dialog = page.getByRole('dialog', { name });
+  await dialog.getByRole('combobox', { name: 'Task' }).fill(title);
+  await page.getByRole('option', { name: title, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog).toBeHidden();
 }
 
 /** Creates a list from the sidebar (from Browse, on a phone), ending on it. */

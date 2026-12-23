@@ -5,6 +5,7 @@ import {
   defaultListUrl,
   expect,
   invite,
+  taskDialog,
   test,
   waitForApplied,
 } from './fixtures.ts';
@@ -74,7 +75,9 @@ test.describe('Sharing', () => {
     await waitForApplied(page);
 
     // Then he no longer sees "House" or its tasks
-    await expect(bob.getByRole('alert')).toHaveText("This doesn't exist, or you can't see it.");
+    await expect(taskDialog(bob).getByRole('alert')).toHaveText(
+      "This doesn't exist, or you can't see it.",
+    );
     await expect(bob.getByRole('link', { name: 'House' })).toHaveCount(0);
     await bob.goto('/');
     await expect(bob).toHaveURL(defaultListUrl);
@@ -83,7 +86,9 @@ test.describe('Sharing', () => {
 
     // And edits he makes to its tasks afterwards are refused: there is nothing left to edit
     await bob.goto(taskUrl);
-    await expect(bob.getByRole('alert')).toHaveText("This doesn't exist, or you can't see it.");
+    await expect(taskDialog(bob).getByRole('alert')).toHaveText(
+      "This doesn't exist, or you can't see it.",
+    );
     await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveCount(0);
     await bobContext.close();
   });

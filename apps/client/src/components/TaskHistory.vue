@@ -1,6 +1,5 @@
 <template>
   <section :aria-label="$t('task.history')">
-    <h2 class="text-h6">{{ $t('task.history') }}</h2>
     <q-list dense>
       <q-item v-for="row in rows" :key="row.entry.opId">
         <q-item-section>

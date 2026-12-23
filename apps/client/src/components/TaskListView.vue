@@ -14,9 +14,9 @@
       </q-item-section>
       <q-item-section>
         <q-item-label class="row items-center no-wrap q-gutter-x-sm">
-          <!-- Plain text in the theme's colour; still a link to the task. -->
+          <!-- Plain text in the theme's colour; still a link, which opens the task's dialog. -->
           <router-link
-            :to="`/tasks/${task.id}`"
+            :to="taskLink(task.id)"
             class="task-title ellipsis"
             :class="{ 'text-strike': task.completed }"
           >
@@ -42,10 +42,12 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useRoute, type RouteLocationRaw } from 'vue-router';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
+import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { notices } from '@/shell/notices.ts';
 import { playCompletionSound } from '@/shell/sounds.ts';
 
@@ -65,6 +67,13 @@ const editable = computed(() => {
 });
 
 const error = ref<string | null>(null);
+
+const route = useRoute();
+
+/** A row's link: the task's dialog over this page. */
+function taskLink(taskId: string): RouteLocationRaw {
+  return { query: withDialog(route.query, { kind: 'task', taskId }), state: openedState() };
+}
 
 /** Completes or reopens a task, held with an Undo notice. */
 async function setCompleted(task: TaskRow, done: boolean): Promise<void> {

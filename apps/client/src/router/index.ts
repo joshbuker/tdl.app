@@ -25,7 +25,9 @@ export default defineRouter((/* { store, ssrContext } */) => {
       : createWebHashHistory;
 
   const Router = createRouter({
-    scrollBehavior: () => ({ left: 0, top: 0 }),
+    // A new page opens at the top. Opening or closing a dialog over the page (only the query
+    // changes, see shell/dialogs.ts) leaves the page where it was scrolled.
+    scrollBehavior: (to, from) => (to.path === from.path ? false : { left: 0, top: 0 }),
     routes,
 
     // Leave this as is and make changes in quasar.conf.js instead!
