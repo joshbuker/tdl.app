@@ -22,4 +22,5 @@ Task detail opens as a dialog over whatever page the user was on, and search wil
 
 - Any page link must keep the query it doesn't own: `withDialog` keeps the page's other query values.
 - Quasar dialogs bound to the address need `no-route-dismiss`, or the route change that opens a linked task would close them.
-- On Android (Capacitor), Quasar's back-button handling closes an open dialog rather than going back one entry; matching the browser's Back there is left to the Android work.
+- On Android (Capacitor), Quasar's back-button handling closes an open dialog rather than going back one entry. The options are an open question in [Open items](../open-items.md) ("Open questions from plan 1b").
+- Copy link uses the server's address (which also serves the web app), not the app's own origin, which is `https://localhost` on Android and `tdl://app` on the desktop.

@@ -238,6 +238,18 @@ Minor findings from plan 4's task reviews, deferred. Fix each when its area is n
   - **A GC root plus a pinned nixpkgs for the Android SDK** (a fixed commit and sha256): the SDK only changes when someone bumps the pin by hand, as `PINS.md` does for Playwright.
   - **Put the SDK in the developer's dotfiles** (system or Home Manager profile): the profile protects it from garbage collection. But it goes against "install nothing globally", ties the SDK's versions to the machine's nixpkgs rather than the repository's, and every other developer has to repeat the setup.
 
+## Open questions from plan 1b
+
+Choices deferred while building plan 1b, the dialogs. Each lists every option.
+
+- **Notes shown as formatted markdown.** [Edit a task](features/tasks/edit-task.md) says notes are CommonMark, shown formatted with clickable links. Task detail (plan 1b, Task 6) shows them as plain text in the box they're edited in, as the slice did, because no markdown library has been chosen. Link reasons (plan 1b, Task 7) need the same answer. Until this is settled, Edit a task can't be marked Implemented. Options:
+  - **Pick a CommonMark renderer and a sanitiser** after a library evaluation (CLAUDE.md's rules), and show notes and link reasons formatted, edited as text when tapped.
+  - **Keep plain text for v1,** and change the spec's rule to match.
+- **Android's Back in task detail.** The spec says the phone's back gesture works like Back: one linked task back, closing the dialog from the first task. On Android (Capacitor), Quasar handles the hardware back button itself and closes any open dialog, so back from a linked task closes task detail instead. Not checked on a device yet. `@capacitor/app` isn't a dependency. Options:
+  - **Turn off Quasar's handling** (`framework.config.capacitor.backButton: false`): back then goes back in the web view's history, as in a browser. App-wide: other dialogs (share, list style) would then go back a page rather than just close.
+  - **Add `@capacitor/app` and a `backButton` listener** that calls `router.back()` while task detail is open (and leaves Quasar's behaviour elsewhere). Needs the dependency checks.
+  - **Leave it to the Android work** (the homelab check and later plans), as it is now.
+
 ## Ideas for later
 
 Ideas from earlier notes that aren't planned for v1, kept so they aren't lost. Each becomes a spec when it's picked up.

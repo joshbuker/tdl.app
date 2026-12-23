@@ -22,8 +22,9 @@ export default defineBoot(({ app, router }) => {
   // Failures the app core reports without stopping (e.g. a held sharing request the server
   // refuses once it's made) show as error notices.
   const errorNotices = new ErrorNotices();
+  const server = serverUrl(mode, import.meta.env, location.origin);
   const controller = new AppController({
-    baseUrl: serverUrl(mode, import.meta.env, location.origin),
+    baseUrl: server,
     platform: deferredPlatform(mode === 'web' ? 'cookie' : 'token', loaded),
     onError: (error) => {
       console.error(error);
@@ -31,7 +32,7 @@ export default defineBoot(({ app, router }) => {
     },
   });
   const state = startApp(controller, async (onWaiting) => (await loaded).acquireLock(onWaiting));
-  app.provide(appKey, { state, controller });
+  app.provide(appKey, { state, controller, serverUrl: server });
   app.provide(errorNoticesKey, errorNotices);
   applyAppearance(
     computed((): Settings => {

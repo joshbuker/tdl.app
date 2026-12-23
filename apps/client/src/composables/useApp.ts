@@ -23,6 +23,8 @@ export type AppViewState = AppState | { kind: 'other-tab' } | { kind: 'failed'; 
 export interface AppContext {
   state: ShallowRef<AppViewState>;
   controller: AppController;
+  /** The server's address, without a trailing slash: it also serves the web app, so links point there. */
+  serverUrl: string;
 }
 
 export const appKey: InjectionKey<AppContext> = Symbol('app');

@@ -1,21 +1,20 @@
 <template>
-  <section :aria-label="$t('task.history')">
-    <q-list dense>
-      <q-item v-for="row in rows" :key="row.entry.opId">
-        <q-item-section>
-          <q-item-label>{{ describe(row.entry) }}</q-item-label>
-          <q-item-label caption>
-            {{
-              $t('history.madeBy', {
-                who: authorLabel(row),
-                when: row.at.toLocaleString(locale),
-              })
-            }}
-          </q-item-label>
-        </q-item-section>
-      </q-item>
-    </q-list>
-  </section>
+  <!-- Inside task detail's Activity section, which names it. -->
+  <q-list dense>
+    <q-item v-for="row in rows" :key="row.entry.opId">
+      <q-item-section>
+        <q-item-label>{{ describe(row.entry) }}</q-item-label>
+        <q-item-label caption>
+          {{
+            $t('history.madeBy', {
+              who: authorLabel(row),
+              when: row.at.toLocaleString(locale),
+            })
+          }}
+        </q-item-label>
+      </q-item-section>
+    </q-item>
+  </q-list>
 </template>
 
 <script setup lang="ts">

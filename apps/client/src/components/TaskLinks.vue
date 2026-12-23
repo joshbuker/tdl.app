@@ -8,7 +8,6 @@
         flat
         dense
         no-caps
-        size="sm"
         color="primary"
         icon="add"
         :label="addLabel"

@@ -16,7 +16,7 @@
           dense
           no-caps
           icon="chevron_left"
-          :label="phone ? (back.title ?? $t('task.back')) : backLabel"
+          :label="phone ? (backTitle ?? $t('task.back')) : backLabel"
           :aria-label="backLabel"
           class="ellipsis back-button"
           @click="router.back()"
@@ -146,7 +146,6 @@
               flat
               dense
               no-caps
-              size="sm"
               color="primary"
               icon="add"
               :label="$t('task.addSubtask')"
@@ -159,7 +158,6 @@
               flat
               dense
               no-caps
-              size="sm"
               color="primary"
               icon="add"
               :label="$t('task.addComment')"
@@ -190,24 +188,7 @@
               <span class="q-ml-xs text-weight-medium ellipsis">{{ view.list.title }}</span>
               <q-menu v-if="view.moveTo.length > 0">
                 <q-list dense style="min-width: 200px" :aria-label="$t('task.moveTo')">
-                  <q-item
-                    v-for="list in view.moveTo"
-                    :key="list.id"
-                    v-close-popup
-                    clickable
-                    role="menuitem"
-                    @click="moveTo(list)"
-                  >
-                    <q-item-section side>
-                      <q-icon :name="list.icon" :style="{ color: list.color }" />
-                    </q-item-section>
-                    <q-item-section>
-                      <q-item-label>{{ list.title }}</q-item-label>
-                      <q-item-label v-if="list.owner !== null" caption>
-                        {{ ownerLabel(list.owner) }}
-                      </q-item-label>
-                    </q-item-section>
-                  </q-item>
+                  <ListPickerItems :lists="view.moveTo" menu @pick="moveTo" />
                 </q-list>
               </q-menu>
             </q-btn>
@@ -227,23 +208,7 @@
       <q-card v-if="view !== null" class="full-width">
         <q-card-section class="text-subtitle1">{{ $t('task.moveTo') }}</q-card-section>
         <q-list>
-          <q-item
-            v-for="list in view.moveTo"
-            :key="list.id"
-            v-close-popup
-            clickable
-            @click="moveTo(list)"
-          >
-            <q-item-section side>
-              <q-icon :name="list.icon" :style="{ color: list.color }" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label>{{ list.title }}</q-item-label>
-              <q-item-label v-if="list.owner !== null" caption>
-                {{ ownerLabel(list.owner) }}
-              </q-item-label>
-            </q-item-section>
-          </q-item>
+          <ListPickerItems :lists="view.moveTo" @pick="moveTo" />
         </q-list>
       </q-card>
     </q-dialog>
@@ -273,28 +238,22 @@ import type { Id, Person, Validated } from '@tdl/domain';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import AddLinkDialog from '@/components/AddLinkDialog.vue';
+import ListPickerItems from '@/components/ListPickerItems.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TitleField from '@/components/TitleField.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
-import { peopleLabel, SHARE_PEOPLE_KEYS } from '@/display/sharing-display.ts';
+import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
-import { taskDetailView, type DetailList, type ListOwner } from '@/display/task-detail-display.ts';
+import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { historyRows, taskOptions, type TaskOption } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
-import {
-  closeStep,
-  dialogEntryOf,
-  dialogOf,
-  linkedState,
-  taskLinkPath,
-  withDialog,
-} from '@/shell/dialogs.ts';
+import { dialogOf, taskLinkUrl } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
 import { notices } from '@/shell/notices.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
@@ -303,7 +262,7 @@ import { playCompletionSound } from '@/shell/sounds.ts';
 // Task detail, mounted once in the layout and opened by `?task=<id>` over any page (see
 // shell/dialogs.ts for the history it keeps). Choosing a linked task opens it in place, one
 // history entry deeper; Back goes back one entry, and Close leaves every entry of the dialog.
-const { state, controller } = useApp();
+const { state, controller, serverUrl } = useApp();
 const device = useDevice();
 const route = useRoute();
 const router = useRouter();
@@ -323,23 +282,14 @@ watch(
   { immediate: true },
 );
 
-// The history entry's dialog state (read again on every navigation, after the entry changes).
-const entry = computed(() => {
-  void route.fullPath;
-  return dialogEntryOf(router.options.history.state);
-});
-
-/** Back, once the user has moved to a linked task: the task it returns to, when known. */
-const back = computed((): { title: string | null } | null => {
-  if (entry.value === null || entry.value.depth === 0) return null;
-  const previous = router.options.history.state.back;
-  if (typeof previous !== 'string') return { title: null };
-  const before = dialogOf(router.resolve(previous).query);
-  const title = before.kind === 'task' ? device.value?.tasks.get(before.taskId)?.title : undefined;
-  return { title: title ?? null };
+const { back, linkTo, close: closeDialog } = useTaskDialogHistory(router, route);
+/** Back's task title, when the task it returns to is on the device. */
+const backTitle = computed(() => {
+  const taskId = back.value?.taskId;
+  return taskId == null ? null : (device.value?.tasks.get(taskId)?.title ?? null);
 });
 const backLabel = computed(() =>
-  back.value?.title == null ? t('task.back') : t('task.backTo', { title: back.value.title }),
+  backTitle.value === null ? t('task.back') : t('task.backTo', { title: backTitle.value }),
 );
 
 const person = usePeople();
@@ -386,42 +336,9 @@ const history = computed(() =>
     : historyRows(state.value.replica.history(shownTaskId.value), state.value.me.userId),
 );
 
-function ownerLabel(owner: ListOwner): string {
-  const label = peopleLabel(owner.person, false, 'short', SHARE_PEOPLE_KEYS);
-  return 'key' in label ? t(label.key) : label.text;
-}
-
-/** Where choosing a linked task goes: the same page, one dialog entry deeper. */
-function linkTo(taskId: Id): RouteLocationRaw {
-  return {
-    query: withDialog(route.query, { kind: 'task', taskId }),
-    state: linkedState(entry.value),
-  };
-}
-
-/** Goes `steps` entries back in the history, once the router has followed. */
-function goBack(steps: number): Promise<void> {
-  return new Promise((resolve) => {
-    const stop = router.afterEach(() => {
-      stop();
-      resolve();
-    });
-    router.go(-steps);
-  });
-}
-
-/**
- * Closes the dialog: back past its entries to the page it opened over, so the page is as it was
- * (closeStep); or, when the dialog came with the address, to the same address without it.
- */
-async function close(): Promise<void> {
-  if (dialogOf(route.query).kind !== 'task') return;
-  await savePending();
-  const step = closeStep(entry.value);
-  if (step.back > 0) await goBack(step.back);
-  if (step.thenReplace) {
-    await router.replace({ query: withDialog(route.query, { kind: 'none' }) });
-  }
+/** Closes the dialog, saving typed notes first (useTaskDialogHistory). */
+function close(): Promise<void> {
+  return closeDialog(savePending);
 }
 
 /** After leaving the task, it is gone from the device: go to the user's own tasks. */
@@ -432,8 +349,7 @@ async function goHome(): Promise<void> {
 /** Copies the task's link: the task over the page the app opens on, as a full address. */
 async function copyLink(): Promise<void> {
   if (shownTaskId.value === null) return;
-  const path = router.resolve(taskLinkPath(shownTaskId.value, homePath(controller))).href;
-  await copyToClipboard(new URL(path, location.origin).href);
+  await copyToClipboard(taskLinkUrl(serverUrl, shownTaskId.value, homePath(controller)));
   $q.notify({ message: t('task.linkCopied'), position: 'bottom', timeout: 1500 });
 }
 

@@ -60,7 +60,7 @@ test.describe('sharing pages', () => {
     await title.press('Enter');
 
     // The short label, without the username.
-    const history = bob.getByRole('region', { name: 'History' });
+    const history = bob.getByRole('region', { name: 'Activity' });
     await expect(history.getByText(/^Alice Smith · /).first()).toBeVisible();
     await expect(history.getByText(/^You · /).first()).toBeVisible();
     await bobContext.close();

@@ -35,6 +35,15 @@ export function taskLinkPath(taskId: Id, startPath: string): string {
 }
 
 /**
+ * A task's link as a full address, to copy and share: on the server's address (`base`, which
+ * serves the web app), not the app's own origin, which is `https://localhost` on Android and
+ * `tdl://app` on the desktop.
+ */
+export function taskLinkUrl(base: string, taskId: Id, startPath: string): string {
+  return `${base.replace(/\/+$/, '')}${taskLinkPath(taskId, startPath)}`;
+}
+
+/**
  * A history entry of a dialog the app opened: its depth, and whether the entry before its first
  * task is the page it opened over (not so when the dialog came with the address, e.g. a link).
  */

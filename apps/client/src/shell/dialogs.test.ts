@@ -6,6 +6,7 @@ import {
   linkedState,
   openedState,
   taskLinkPath,
+  taskLinkUrl,
   withDialog,
 } from './dialogs.ts';
 
@@ -64,6 +65,23 @@ describe('taskLinkPath', () => {
   test('opens the task over the start page', () => {
     expect(taskLinkPath(TASK, '/presets/inbox/list')).toBe(`/presets/inbox/list?task=${TASK}`);
     expect(taskLinkPath(TASK, '/presets/all/list')).toBe(`/presets/all/list?task=${TASK}`);
+  });
+});
+
+describe('taskLinkUrl', () => {
+  test("the task's link on the server's address, not the app's own origin", () => {
+    expect(taskLinkUrl('https://tdl.app', TASK, '/presets/inbox/list')).toBe(
+      `https://tdl.app/presets/inbox/list?task=${TASK}`,
+    );
+  });
+
+  test('a trailing slash or a path on the address is kept, without doubling the slash', () => {
+    expect(taskLinkUrl('https://example.com/tdl/', TASK, '/presets/all/list')).toBe(
+      `https://example.com/tdl/presets/all/list?task=${TASK}`,
+    );
+    expect(taskLinkUrl('http://localhost:3000', TASK, '/presets/inbox/list')).toBe(
+      `http://localhost:3000/presets/inbox/list?task=${TASK}`,
+    );
   });
 });
 

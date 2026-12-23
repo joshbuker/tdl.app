@@ -78,3 +78,8 @@ The task detail view is where most editing happens, so it needs to show the task
 - Given "A" and "B" are prerequisites of "C", and "A" is done
 - When the user opens "C"
 - Then both are listed under Prerequisites, with "A" crossed out
+
+## Open questions
+
+- **Formatted notes.** Notes are shown as plain text until a markdown renderer is chosen; the options are in [Open items](../../open-items.md) ("Open questions from plan 1b"). This spec stays short of Implemented until then.
+- **Android's Back.** The hardware back button closes task detail rather than going back one linked task; options in [Open items](../../open-items.md).
