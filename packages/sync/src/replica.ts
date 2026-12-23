@@ -19,7 +19,7 @@ import {
 import { createClock, type Clock } from './hlc.ts';
 import { parseFeedEntry, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
 import { accessData, historyOf, materialize, type DeviceState, type HistoryEntry } from './state.ts';
-import { forgetOps, type FeedOp, type RejectedOp, type ReplicaStore } from './store.ts';
+import { forgetOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
 
@@ -50,6 +50,14 @@ const rethrow = (error: unknown): void => {
   void Promise.reject(error instanceof Error ? error : new Error(String(error)));
 };
 
+/**
+ * `action`: holds the edit with the others of that user action, so they can be undone together
+ * (see `heldAction`). Without one the edit goes straight to the outbox.
+ */
+export interface EditOptions {
+  action?: ActionId;
+}
+
 const PUSH_MAX_OPS = 500;
 /** Kept under the server's 1 MiB body limit, counting every character as three bytes (an upper bound on UTF-8). */
 export const PUSH_MAX_ESTIMATED_BYTES = 768 * 1024;
@@ -60,8 +68,10 @@ const done: Validated<void> = { ok: true, value: undefined };
 
 /**
  * One device's copy of the user's data: confirmed operations from the feed, pending operations
- * in an outbox, and rejected ones. The state is always recomputed from confirmed and pending
- * operations. Edits apply at once; `sync` pushes the outbox and pulls the feed.
+ * in an outbox, at most one held group, and rejected ones. The state is always recomputed from
+ * confirmed, pending and held operations. Edits apply at once; `sync` pushes the outbox and pulls
+ * the feed. A held group (one user action's edits) is never pushed: `applyHeld` moves it to the
+ * outbox and `undoHeld` drops it.
  */
 export class Replica {
   private readonly store: ReplicaStore;
@@ -85,6 +95,16 @@ export class Replica {
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
   private outbox: Operation[] = [];
+  /** The held group as shown: its operations are stored. */
+  private held: HeldGroup | null = null;
+  /**
+   * The action held once every queued step has run (see `enqueue`), set as each edit starts, so
+   * an edit made before an earlier one is stored still knows whether to apply its group first.
+   */
+  private holding: ActionId | null = null;
+  /** Steps that hold, apply or undo, run one at a time in the order they were asked for. */
+  private queue: Promise<void> = Promise.resolve();
+  private queued = 0;
   private refused: RejectedOp[] = [];
   private cursor = 0;
   private current: DeviceState = materialize([]);
@@ -116,9 +136,12 @@ export class Replica {
     if (stored?.userId === options.userId && stored.deviceId === options.deviceId) {
       replica.cursor = stored.cursor;
       for (const op of stored.confirmed) replica.confirmed.set(op.id, op);
-      replica.outbox = [...stored.pending];
+      // A group held when the app closed is applied now, before anything syncs.
+      const held = stored.held?.ops ?? [];
+      if (held.length > 0) await options.store.releaseHeld();
+      replica.outbox = [...stored.pending, ...held];
       replica.refused = [...stored.rejected];
-      for (const op of [...stored.confirmed, ...stored.pending, ...stored.rejected.map((r) => r.op)]) {
+      for (const op of [...stored.confirmed, ...replica.outbox, ...stored.rejected.map((r) => r.op)]) {
         replica.receive(op.hlc);
       }
       await replica.reparseUnknown(stored.unknown, stored.cursor);
@@ -141,6 +164,11 @@ export class Replica {
 
   pending(): Operation[] {
     return [...this.outbox];
+  }
+
+  /** The action whose edits are held, or null if none is. */
+  heldAction(): ActionId | null {
+    return this.held?.action ?? null;
   }
 
   rejected(): RejectedOp[] {
@@ -174,7 +202,12 @@ export class Replica {
 
   // Local edits
 
-  async createList(title: string): Promise<Validated<Id>> {
+  /** A new action, to pass to the edits of one user action (see `EditOptions`). */
+  newAction(): ActionId {
+    return this.newId();
+  }
+
+  async createList(title: string, options?: EditOptions): Promise<Validated<Id>> {
     const input = validateListInput({ title });
     if (!input.ok) return input;
     const id = this.newId();
@@ -182,43 +215,54 @@ export class Replica {
     await this.emit([
       this.meta(record, { kind: 'createList' }),
       this.content(record, { field: 'title', value: input.value.title }),
-    ]);
+    ], options);
     return { ok: true, value: id };
   }
 
-  async createTask(listId: Id, title: string, notes?: string): Promise<Validated<Id>> {
+  async createTask(listId: Id, title: string, notes = '', options?: EditOptions): Promise<Validated<Id>> {
     const access = accessData(this.latest);
     const list = this.latest.lists.get(listId);
     const role = listRole(access, this.userId, listId);
     if (list === undefined || role === null || !roleAllows(role, 'addTask', 'list', list)) return forbidden('listId');
-    const input = validateTaskInput(notes === undefined ? { title } : { title, notes });
+    const input = validateTaskInput({ title, notes });
     if (!input.ok) return input;
     const id = this.newId();
     const record: RecordRef = { type: 'task', id };
     const ops = [this.meta(record, { kind: 'createTask', listId }), this.content(record, { field: 'title', value: input.value.title })];
     if (input.value.notes !== '') ops.push(this.content(record, { field: 'notes', value: input.value.notes }));
-    await this.emit(ops);
+    await this.emit(ops, options);
     return { ok: true, value: id };
   }
 
-  async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt', value: unknown): Promise<Validated<void>> {
+  async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt', value: unknown, options?: EditOptions): Promise<Validated<void>> {
     if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })]);
+    await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })], options);
     return done;
   }
 
-  async setSetting(field: string, value: unknown): Promise<Validated<void>> {
+  async setListField(listId: Id, field: 'title' | 'color' | 'icon', value: unknown, options?: EditOptions): Promise<Validated<void>> {
+    const list = this.latest.lists.get(listId);
+    const role = listRole(accessData(this.latest), this.userId, listId);
+    if (list === undefined || role === null || !roleAllows(role, 'edit', 'list', list)) return forbidden('listId');
+    const valid = validateField('list', field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'list', id: listId }, { field, value: valid.value as ContentChange['value'] })], options);
+    return done;
+  }
+
+  /** Only the list order is ever held; other settings have no Undo, so callers pass no action. */
+  async setSetting(field: string, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     const valid = validateSetting(field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })]);
+    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })], options);
     return done;
   }
 
-  async moveTask(taskId: Id, listId: Id): Promise<Validated<void>> {
+  async moveTask(taskId: Id, listId: Id, options?: EditOptions): Promise<Validated<void>> {
     if (!canMoveTask(accessData(this.latest), this.userId, taskId, listId)) return forbidden('listId');
-    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })]);
+    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })], options);
     return done;
   }
 
@@ -227,6 +271,7 @@ export class Replica {
     postrequisiteId: Id,
     kind: LinkKind = 'hard',
     reason = '',
+    options?: EditOptions,
   ): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
     const access = accessData(this.latest);
     const graph = buildGraph(this.latest.tasks.values(), this.latest.links.values());
@@ -239,22 +284,43 @@ export class Replica {
     const ops = [this.meta(record, { kind: 'createLink', prerequisiteId, postrequisiteId })];
     if (kind !== 'hard') ops.push(this.content(record, { field: 'kind', value: kind }));
     if (reason !== '') ops.push(this.content(record, { field: 'reason', value: reason }));
-    await this.emit(ops);
+    await this.emit(ops, options);
     return { ok: true, id };
   }
 
-  async removeLink(linkId: Id): Promise<Validated<void>> {
+  async removeLink(linkId: Id, options?: EditOptions): Promise<Validated<void>> {
     if (!this.canEditLink(linkId)) return forbidden('linkId');
-    await this.emit([this.meta({ type: 'link', id: linkId }, { kind: 'removeLink' })]);
+    await this.emit([this.meta({ type: 'link', id: linkId }, { kind: 'removeLink' })], options);
     return done;
   }
 
-  async setLinkField(linkId: Id, field: 'kind' | 'reason', value: unknown): Promise<Validated<void>> {
+  async setLinkField(linkId: Id, field: 'kind' | 'reason', value: unknown, options?: EditOptions): Promise<Validated<void>> {
     if (!this.canEditLink(linkId)) return forbidden('linkId');
     const valid = validateField('link', field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })]);
+    await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })], options);
     return done;
+  }
+
+  /** Moves the held group, if any, to the outbox, which syncs as usual. */
+  applyHeld(): Promise<void> {
+    this.holding = null;
+    return this.enqueue(async () => {
+      if (await this.release()) this.notify();
+    });
+  }
+
+  /** Drops the held group, if any: it was never sent, so nothing else needs undoing. */
+  undoHeld(): Promise<void> {
+    this.holding = null;
+    return this.enqueue(async () => {
+      if (this.held === null) return;
+      const wipes = this.wipes;
+      await this.store.dropHeld();
+      if (this.wipes !== wipes) return;
+      this.held = null;
+      this.recompute();
+    });
   }
 
   /** Forgets a rejected operation, by its operation ID. */
@@ -502,6 +568,8 @@ export class Replica {
     this.folded = new Map();
     this.confirmed = new Map();
     this.outbox = [];
+    this.held = null;
+    this.holding = null;
     this.refused = [];
     this.cursor = 0;
     this.currentStatus = 'revoked';
@@ -557,44 +625,94 @@ export class Replica {
 
   /**
    * Stores new local operations together, so none is kept without the others, and only then
-   * applies them: an edit that has been shown is never lost to a crash or a reload.
+   * applies them: an edit that has been shown is never lost to a crash or a reload. With an
+   * action they join that action's held group; a group held for another action, or any edit
+   * with none, applies the held group first, so nothing reaches the server ahead of it.
    */
-  private async emit(ops: Operation[]): Promise<void> {
+  private async emit(ops: Operation[], options: EditOptions = {}): Promise<void> {
+    const action = options.action ?? null;
+    // While anything is held or queued, writes go through the queue, after what's ahead of them.
+    const queue = action !== null || this.holding !== null || this.queued > 0;
+    const releaseFirst = this.holding !== null && this.holding !== action;
+    this.holding = action;
     // Checks of later edits see these operations at once, and their writes start at once, in
     // order, so an edit made just before the page goes away still reaches storage.
     const checkedAgainst = [...this.storing];
     const wipes = this.wipes;
     this.storing.push(...ops);
     this.checked = null;
-    try {
+    const run = async (): Promise<void> => {
       try {
-        await this.store.putPending(ops);
-      } catch (error) {
-        for (const op of ops) this.failedWrites.set(op, error);
-        throw error;
+        try {
+          if (releaseFirst) await this.release();
+          await (action === null ? this.store.putPending(ops) : this.store.putHeld(action, ops));
+        } catch (error) {
+          for (const op of ops) this.failedWrites.set(op, error);
+          throw error;
+        }
+        // An edit checked against one whose write failed may depend on it (a title for a task that
+        // was never stored), so it fails too, and is taken back out of storage.
+        const failed = checkedAgainst.find((op) => this.failedWrites.has(op));
+        if (failed !== undefined) {
+          const error = this.failedWrites.get(failed);
+          for (const op of ops) this.failedWrites.set(op, error);
+          for (const op of ops) await this.store.removePending(op.id);
+          throw error;
+        }
+      } finally {
+        this.storing = this.storing.filter((op) => !ops.includes(op));
+        this.checked = null;
+        if (this.storing.length === 0) this.failedWrites.clear();
       }
-      // An edit checked against one whose write failed may depend on it (a title for a task that
-      // was never stored), so it fails too, and is taken back out of storage.
-      const failed = checkedAgainst.find((op) => this.failedWrites.has(op));
-      if (failed !== undefined) {
-        const error = this.failedWrites.get(failed);
-        for (const op of ops) this.failedWrites.set(op, error);
-        for (const op of ops) await this.store.removePending(op.id);
-        throw error;
+      if (this.wipes !== wipes) return; // Wiped while storing: the store no longer holds it.
+      if (action === null) {
+        await this.addToOutbox(ops);
+      } else {
+        this.held = { action, ops: this.held?.action === action ? [...this.held.ops, ...ops] : ops };
       }
-    } finally {
-      this.storing = this.storing.filter((op) => !ops.includes(op));
-      this.checked = null;
-      if (this.storing.length === 0) this.failedWrites.clear();
-    }
-    if (this.wipes !== wipes) return; // Wiped while storing: the store no longer holds it.
+      this.recompute();
+      if (action === null) this.pushIfLive();
+    };
+    if (queue) return this.enqueue(run);
+    return run();
+  }
+
+  /** Runs `step` once every step queued before it has finished, failed or not. */
+  private enqueue(step: () => Promise<void>): Promise<void> {
+    this.queued += 1;
+    const run = this.queue.then(step).finally(() => {
+      this.queued -= 1;
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * Moves the held group to the outbox, stored first. Returns whether there was one. The state
+   * shows the same operations either way, so it isn't recomputed here.
+   */
+  private async release(): Promise<boolean> {
+    const group = this.held;
+    if (group === null) return false;
+    const wipes = this.wipes;
+    await this.store.releaseHeld();
+    if (this.wipes !== wipes) return false;
+    this.held = null;
+    await this.addToOutbox(group.ops);
+    this.pushIfLive();
+    return true;
+  }
+
+  private async addToOutbox(ops: Operation[]): Promise<void> {
     this.outbox.push(...ops);
-    // A link folded while this edit was storing: fold the edit into the server's link too.
+    // A link folded while this edit was storing (or held): fold the edit into the server's link too.
     for (const id of new Set(ops.filter((op) => op.record.type === 'link').map((op) => op.record.id))) {
       const existing = this.folded.get(id);
       if (existing !== undefined) await this.foldLink(id, existing);
     }
-    this.recompute();
+  }
+
+  private pushIfLive(): void {
     // Once the session has ended, nothing is sent until the app logs in again: the session the
     // transport would use may by then be another user's.
     if (this.live > 0 && this.currentStatus !== 'logged-out') this.syncInBackground();
@@ -606,12 +724,13 @@ export class Replica {
     for (const id of ids) await this.store.removePending(id);
   }
 
-  /** Confirmed operations, plus pending ones not yet confirmed, authored by this user. */
+  /** Confirmed operations, plus pending ones not yet confirmed and held ones, authored by this user. */
   private *merged(): Iterable<FeedOp | (Operation & { authorId: Id })> {
     yield* this.confirmed.values();
     for (const op of this.outbox) {
       if (!this.confirmed.has(op.id)) yield { ...op, authorId: this.userId };
     }
+    for (const op of this.held?.ops ?? []) yield { ...op, authorId: this.userId };
   }
 
   private recompute(): void {
@@ -620,7 +739,7 @@ export class Replica {
     this.notify();
   }
 
-  /** The state from confirmed and pending operations, plus `extra` local ones. */
+  /** The state from confirmed, pending and held operations, plus `extra` local ones. */
   private materialize(extra: Operation[]): DeviceState {
     const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))];
     // Settings are private to their user: a settings operation on any other ID is ignored.

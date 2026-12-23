@@ -1,5 +1,5 @@
 import { newId, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
-import { NetworkError, Replica, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { NetworkError, Replica, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import type { KeyValue, Platform } from './platform.ts';
 import { ApiError, meSchema, ServerApi, type Me } from './server-api.ts';
@@ -107,9 +107,9 @@ export class AppController {
     return this.settingsStore.get(field);
   }
 
-  /** Changes a setting for the whole account; it syncs. */
-  async setAccountSetting(field: string, value: unknown): Promise<Validated<void>> {
-    return this.readyState().replica.setSetting(field, value);
+  /** Changes a setting for the whole account; it syncs. Only the list order is held with an action (see `Replica.setSetting`). */
+  async setAccountSetting(field: string, value: unknown, options?: EditOptions): Promise<Validated<void>> {
+    return this.readyState().replica.setSetting(field, value, options);
   }
 
   /** Changes a setting for this device only; it is never synced. */

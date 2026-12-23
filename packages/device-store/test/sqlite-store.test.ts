@@ -57,6 +57,8 @@ describe('SQLite store', () => {
     await replicaStore.appendConfirmed([confirmed], 1);
     await replicaStore.putUnknown([unknown], 2);
     await replicaStore.putPending([pending]);
+    const held = ops.setTitle('list', 'a', 'Home');
+    await replicaStore.putHeld('action-1', [held]);
     await replicaStore.putRejected(rejected);
     await keyValue.set('session', { expiresAt: '2026-12-01T00:00:00.000Z' });
     first.close();
@@ -70,6 +72,7 @@ describe('SQLite store', () => {
       pending: [pending],
       rejected: [rejected],
       unknown: [unknown],
+      held: { action: 'action-1', ops: [held] },
     });
     expect(await reopened.keyValue.get('session')).toEqual({ expiresAt: '2026-12-01T00:00:00.000Z' });
   });

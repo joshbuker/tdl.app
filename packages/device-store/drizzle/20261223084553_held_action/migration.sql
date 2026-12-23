@@ -1,0 +1,1 @@
+ALTER TABLE `pending_ops` ADD `held_action` text;

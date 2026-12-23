@@ -88,6 +88,9 @@ function crashingStore(): {
     removeUnknown: write('removeUnknown', (ids: number[]) => inner.removeUnknown(ids)),
     putRejected: write('putRejected', (r: Parameters<ReplicaStore['putRejected']>[0]) => inner.putRejected(r)),
     removeRejected: write('removeRejected', (id: string) => inner.removeRejected(id)),
+    putHeld: write('putHeld', (a: string, ops: Parameters<ReplicaStore['putHeld']>[1]) => inner.putHeld(a, ops)),
+    releaseHeld: write('releaseHeld', () => inner.releaseHeld()),
+    dropHeld: write('dropHeld', () => inner.dropHeld()),
     wipe: write('wipe', () => inner.wipe()),
   };
   return {
@@ -183,6 +186,177 @@ describe('Replica', () => {
       expect(await replica.setSetting('theme', 'neon')).toMatchObject({ ok: false });
       expect(replica.pending()).toEqual([]);
       expect(replica.state().settings.size).toBe(0);
+    });
+  });
+
+  describe('held changes', () => {
+    test("an edit with an action shows at once but isn't pushed", async () => {
+      const server = world();
+      const { replica } = await device(server);
+      const action = replica.newAction();
+
+      expect(await replica.setTaskField('paint', 'title', 'Stain fence', { action })).toEqual({ ok: true, value: undefined });
+      await replica.sync();
+
+      expect(replica.state().tasks.get('paint')?.title).toBe('Stain fence');
+      expect(replica.heldAction()).toBe(action);
+      expect(replica.pending()).toEqual([]);
+      expect(server.entries.some((e) => e.kind === 'op' && e.op.content?.value === 'Stain fence')).toBe(false);
+    });
+
+    test('applyHeld moves the group to the outbox and it syncs', async () => {
+      const server = world();
+      const { replica, store } = await device(server);
+      await replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() });
+
+      await replica.applyHeld();
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.pending()).toHaveLength(1);
+      expect((await store.load())?.held).toBeNull();
+      await replica.sync();
+
+      expect(replica.pending()).toEqual([]);
+      expect(server.entries.some((e) => e.kind === 'op' && e.op.content?.value === 'Stain fence')).toBe(true);
+      expect(replica.state().tasks.get('paint')?.title).toBe('Stain fence');
+    });
+
+    test('undoHeld drops the group: state, store and outbox are as before', async () => {
+      const server = world();
+      const { replica, store, net } = await device(server);
+      net.use(offline());
+      await replica.setTaskField('fence', 'notes', 'Two coats');
+      const before = { state: replica.state(), stored: await store.load(), pending: replica.pending() };
+      const action = replica.newAction();
+      const id = unwrap(await replica.createTask('inbox', 'Buy brush', '', { action }));
+      expect(replica.state().tasks.has(id)).toBe(true);
+
+      await replica.undoHeld();
+
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.state()).toEqual(before.state);
+      expect(await store.load()).toEqual(before.stored);
+      expect(replica.pending()).toEqual(before.pending);
+    });
+
+    test('edits with the same action join one group', async () => {
+      const { replica } = await device(world());
+      const action = replica.newAction();
+      const done = '2026-12-23T10:00:00.000Z';
+      await replica.setTaskField('fence', 'completedAt', done, { action });
+      await replica.setTaskField('paint', 'completedAt', done, { action });
+      expect(replica.state().tasks.get('fence')?.completedAt).toBe(done);
+      expect(replica.state().tasks.get('paint')?.completedAt).toBe(done);
+
+      await replica.undoHeld();
+
+      expect(replica.state().tasks.get('fence')?.completedAt).toBeNull();
+      expect(replica.state().tasks.get('paint')?.completedAt).toBeNull();
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('an edit with another action, or none, applies the held group first', async () => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      const first = replica.newAction();
+      const id = unwrap(await replica.createTask('inbox', 'Buy brush', '', { action: first }));
+      const second = replica.newAction();
+      await replica.setTaskField('paint', 'title', 'Buy blue paint', { action: second });
+
+      expect(replica.heldAction()).toBe(second);
+      expect(replica.pending().map((op) => op.record.id)).toEqual([id, id]);
+
+      // Typing, with no action, applies the held group first: the typed text never goes ahead of it.
+      await replica.setTaskField('paint', 'notes', 'Two tins');
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.pending().map((op) => op.content?.field ?? op.meta?.kind)).toEqual(['createTask', 'title', 'title', 'notes']);
+      expect(replica.state().tasks.get('paint')).toMatchObject({ title: 'Buy blue paint', notes: 'Two tins' });
+    });
+
+    test('an edit made at once after a held one, before it is stored, still follows it', async () => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      const action = replica.newAction();
+      const creating = replica.createTask('inbox', 'Buy brush', '', { action });
+      const typing = replica.setTaskField('paint', 'notes', 'Two tins');
+      await Promise.all([creating, typing]);
+
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.pending().map((op) => op.content?.field ?? op.meta?.kind)).toEqual(['createTask', 'title', 'notes']);
+    });
+
+    test('checks see held operations', async () => {
+      const { replica } = await device(world());
+      const action = replica.newAction();
+      expect((await replica.addLink('paint', 'fence', 'hard', '', { action })).ok).toBe(true);
+      expect(await replica.addLink('fence', 'paint')).toEqual({
+        ok: false,
+        rejection: { code: 'cycle', prerequisiteId: 'fence', postrequisiteId: 'paint' },
+      });
+    });
+
+    test('a held list edit is checked and validated like any list edit', async () => {
+      const { replica } = await device(world());
+      const action = replica.newAction();
+      expect(await replica.setListField('shed', 'title', 'Garden shed', { action })).toEqual({
+        ok: false,
+        errors: [{ field: 'listId', code: 'forbidden' }],
+      });
+      expect(await replica.setListField('inbox', 'title', '   ', { action })).toMatchObject({ ok: false });
+      expect(replica.heldAction()).toBeNull();
+
+      expect(await replica.setListField('inbox', 'title', 'In tray', { action })).toEqual({ ok: true, value: undefined });
+      expect(replica.state().lists.get('inbox')?.title).toBe('In tray');
+      expect(replica.heldAction()).toBe(action);
+    });
+
+    test('a held group in storage is applied on open, before sync', async () => {
+      const { replica, store } = await device(world());
+      await replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() });
+      const held = (await store.load())?.held;
+      expect(held?.ops).toHaveLength(1);
+
+      const reopened = await Replica.open({ store, transport: offline(), userId: alice, deviceId: 'phone' });
+
+      expect(reopened.heldAction()).toBeNull();
+      expect(reopened.pending()).toEqual(held?.ops);
+      expect(reopened.state().tasks.get('paint')?.title).toBe('Stain fence');
+      expect(await store.load()).toMatchObject({ held: null, pending: held?.ops });
+    });
+
+    test('a remote change under a held one', async () => {
+      const server = world();
+      const { replica } = await device(server);
+      await replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() });
+
+      server.seed(setField('task', 'paint', 'title', 'Buy primer', at(9, 'b'), bob));
+      await replica.sync();
+      expect(replica.state().tasks.get('paint')?.title).toBe('Stain fence');
+
+      await replica.undoHeld();
+      expect(replica.state().tasks.get('paint')?.title).toBe('Buy primer');
+    });
+
+    test('wipe drops the held group', async () => {
+      const { replica, store, net } = await device(world());
+      await replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() });
+      net.use(failing(new SessionError('session-revoked')));
+
+      await replica.sync();
+
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.state().tasks.size).toBe(0);
+      expect(await store.load()).toBeNull();
+    });
+
+    test('a held edit that fails to store is not shown', async () => {
+      const crashing = crashingStore();
+      const { replica } = await device(world(), { store: crashing.store });
+
+      crashing.crashAt('putHeld');
+      await expect(replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() })).rejects.toThrow('store-crashed');
+
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.state().tasks.get('paint')?.title).toBe('Buy paint');
     });
   });
 

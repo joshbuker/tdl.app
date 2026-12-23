@@ -2,6 +2,8 @@
 
 Date: 2026-12-23. Brainstormed on 2026-12-22 and 2026-12-23.
 
+Approved by the user on 2026-12-23.
+
 ## Intent
 
 Plan 1b is the second plan after the thin slice ([v1 build order](2026-12-15-v1-build-order-design.md)). Plan 1a built the frame; 1b fills it with the dialogs every later plan adds fields to: task detail, the create dialog, search with the command palette, and Undo with its notices. It also finishes the slice's half-built specs (list colour, icon and order; reasons on links; creating and linking in one step; completing a task with its prerequisites).
@@ -58,11 +60,12 @@ As with 1a, the author switches from Todoist only once all of v1 is built, so 1b
 
 ### Undo and held changes
 
-- **A third group of operations in the replica: held.** Beside confirmed operations and the outbox, the replica keeps at most one held group: the operations of one user action, with the time it's due to be applied. The device's state is computed from confirmed, outbox and held operations, so a held change shows everywhere at once. Checks (cycles, permissions) run against that state too, so a held link still blocks a cycle.
+- **A third group of operations in the replica: held.** Beside confirmed operations and the outbox, the replica keeps at most one held group: the operations of one user action, applied when its notice goes (the Undo controller keeps the timer). The device's state is computed from confirmed, outbox and held operations, so a held change shows everywhere at once. Checks (cycles, permissions) run against that state too, so a held link still blocks a cycle.
 - **Sync never sends held operations.** Push sends the outbox only.
 - **Applying** moves the group into the outbox, which then syncs as usual (offline, it waits there). This happens when the notice goes, when the user starts a new action (the new action's group replaces it, as the spec's "one held at a time" says), or when the app opens and finds a stored group.
 - **Undo** drops the group and recomputes the state. Nothing is synced or written to history, and no reverse operations are needed.
-- **Stored before shown.** The held group is written to the device store before the state shows it, like every edit today, and removed when applied or undone. A group stored with a past due time is applied on the next start, before sync runs.
+- **Stored before shown.** The held group is written to the device store before the state shows it, like every edit today, and removed when applied or undone. A stored group is applied on the next start, before sync runs.
+- **Deviation: no due time is stored** (recorded in the plan's Task 1). A held group stored when the app closed is applied on the next start whatever its due time, so the stored group carries none. The [Undo](../../features/tasks/undo.md) spec says "applied the next time the app opens"; a due time would only matter for resuming a notice after a quick reload, which the spec doesn't ask for.
 - **One action, one group.** The replica's edit methods gain a way to collect several edits into one group: completing a task with its prerequisites, creating a task and linking it, or moving a list in the order.
 - **Typing isn't held.** Notes typing goes straight to the outbox, as today, with no notice. Settings changes aren't held either.
 - **A rename is one held change** (chosen by the author on 2026-12-23): a task's or list's title saves when the user presses Enter or leaves the box, and is held with an Undo notice. A crash mid-typing loses only the unfinished title. Considered: titles saving as typed with no Undo, rewriting the spec's three rename scenarios. The Undo and Edit a task specs are updated to match.

@@ -1,5 +1,16 @@
-import { forgetOps, type FeedOp, type JsonValue, type Operation, type RecordRef, type RejectedOp, type ReplicaStore, type StoredReplica } from '@tdl/sync';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  forgetOps,
+  type ActionId,
+  type FeedOp,
+  type HeldGroup,
+  type JsonValue,
+  type Operation,
+  type RecordRef,
+  type RejectedOp,
+  type ReplicaStore,
+  type StoredReplica,
+} from '@tdl/sync';
+import { asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { confirmedOps, keyValue, pendingOps, rejectedOps, replica, unknownEntries } from './schema.ts';
@@ -49,7 +60,7 @@ export class SqliteReplicaStore implements ReplicaStore {
     const [rows, confirmed, pending, rejected, unknown] = await this.db.batch([
       this.db.select().from(replica),
       this.db.select({ op: confirmedOps.op }).from(confirmedOps).orderBy(asc(rowid)),
-      this.db.select({ op: pendingOps.op }).from(pendingOps).orderBy(asc(pendingOps.position)),
+      this.db.select({ op: pendingOps.op, heldAction: pendingOps.heldAction }).from(pendingOps).orderBy(asc(pendingOps.position)),
       this.db.select({ rejected: rejectedOps.rejected }).from(rejectedOps).orderBy(asc(rowid)),
       this.db.select({ raw: unknownEntries.raw }).from(unknownEntries).orderBy(asc(unknownEntries.feedId)),
     ]);
@@ -57,14 +68,21 @@ export class SqliteReplicaStore implements ReplicaStore {
     if (row === undefined) return null;
     // The replica row is there, so writes needn't check for it first.
     this.initialized = true;
+    let held: HeldGroup | null = null;
+    for (const r of pending) {
+      if (r.heldAction === null) continue;
+      held ??= { action: r.heldAction, ops: [] };
+      held.ops.push(JSON.parse(r.op) as Operation);
+    }
     return {
       userId: row.userId,
       deviceId: row.deviceId,
       cursor: row.cursor,
       confirmed: confirmed.map((r) => JSON.parse(r.op) as FeedOp),
-      pending: pending.map((r) => JSON.parse(r.op) as Operation),
+      pending: pending.filter((r) => r.heldAction === null).map((r) => JSON.parse(r.op) as Operation),
       rejected: rejected.map((r) => JSON.parse(r.rejected) as RejectedOp),
       unknown: unknown.map((r) => JSON.parse(r.raw) as JsonValue),
+      held,
     };
   }
 
@@ -114,6 +132,26 @@ export class SqliteReplicaStore implements ReplicaStore {
   async removePending(id: string): Promise<void> {
     await this.requireInitialized();
     await this.db.delete(pendingOps).where(eq(pendingOps.id, id));
+  }
+
+  async putHeld(action: ActionId, ops: Operation[]): Promise<void> {
+    await this.requireInitialized();
+    await this.batch(ops.map((op) => this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op), heldAction: action })));
+  }
+
+  async releaseHeld(): Promise<void> {
+    await this.requireInitialized();
+    // Pending operations made while the group was held come after it in `position`, so the
+    // released ones move past every row, keeping their own order.
+    await this.db
+      .update(pendingOps)
+      .set({ position: sql`${pendingOps.position} + (SELECT max(${pendingOps.position}) FROM ${pendingOps})`, heldAction: null })
+      .where(isNotNull(pendingOps.heldAction));
+  }
+
+  async dropHeld(): Promise<void> {
+    await this.requireInitialized();
+    await this.db.delete(pendingOps).where(isNotNull(pendingOps.heldAction));
   }
 
   async putRejected(rejected: RejectedOp): Promise<void> {

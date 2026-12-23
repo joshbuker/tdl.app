@@ -16,11 +16,12 @@ export const confirmedOps = sqliteTable('confirmed_ops', {
   op: text('op').notNull(),
 });
 
-/** Pending operations, in the order they were made. */
+/** Pending operations, in the order they were made. Those with a `held_action` form the held group, which isn't pushed until released. */
 export const pendingOps = sqliteTable('pending_ops', {
   position: integer('position').primaryKey({ autoIncrement: true }),
   id: text('id').notNull().unique(),
   op: text('op').notNull(),
+  heldAction: text('held_action'),
 });
 
 /** Operations the server refused, by operation ID. */

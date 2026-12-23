@@ -5,4 +5,8 @@ export const migrations: { tag: string; sql: string }[] = [
     tag: "20261113045656_init",
     sql: "CREATE TABLE `confirmed_ops` (\n\t`id` text PRIMARY KEY,\n\t`op` text NOT NULL\n);\n--> statement-breakpoint\nCREATE TABLE `key_value` (\n\t`key` text PRIMARY KEY,\n\t`value` text NOT NULL\n);\n--> statement-breakpoint\nCREATE TABLE `pending_ops` (\n\t`position` integer PRIMARY KEY AUTOINCREMENT,\n\t`id` text NOT NULL UNIQUE,\n\t`op` text NOT NULL\n);\n--> statement-breakpoint\nCREATE TABLE `rejected_ops` (\n\t`op_id` text PRIMARY KEY,\n\t`rejected` text NOT NULL\n);\n--> statement-breakpoint\nCREATE TABLE `replica` (\n\t`user_id` text NOT NULL,\n\t`device_id` text NOT NULL,\n\t`cursor` integer NOT NULL\n);\n--> statement-breakpoint\nCREATE TABLE `unknown_entries` (\n\t`feed_id` integer PRIMARY KEY,\n\t`raw` text NOT NULL\n);\n",
   },
+  {
+    tag: "20261223084553_held_action",
+    sql: "ALTER TABLE `pending_ops` ADD `held_action` text;",
+  },
 ];

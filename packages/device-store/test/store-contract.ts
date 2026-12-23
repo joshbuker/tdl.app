@@ -44,6 +44,7 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
         pending: [],
         rejected: [],
         unknown: [],
+        held: null,
       });
     });
 
@@ -139,10 +140,63 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect((await store.load())?.pending).toEqual([existing]);
     });
 
+    test('putHeld keeps operations under held, not pending', async () => {
+      const store = await initialized();
+      const pending = ops.createList('a');
+      const [first, second] = [ops.setTitle('list', 'a', 'Home'), ops.setTitle('list', 'a', 'House')];
+      await store.putPending([pending]);
+      await store.putHeld('action-1', [first]);
+      await store.putHeld('action-1', [second]);
+      const loaded = await store.load();
+      expect(loaded?.pending).toEqual([pending]);
+      expect(loaded?.held).toEqual({ action: 'action-1', ops: [first, second] });
+    });
+
+    test('releaseHeld makes held operations pending, after those already pending', async () => {
+      const store = await initialized();
+      const [a, b, c] = [ops.createList('a'), ops.createList('b'), ops.createList('c')];
+      await store.putHeld('action-1', [b, c]);
+      await store.putPending([a]);
+      await store.releaseHeld();
+      const d = ops.createList('d');
+      await store.putPending([d]);
+      const loaded = await store.load();
+      expect(loaded?.pending).toEqual([a, b, c, d]);
+      expect(loaded?.held).toBeNull();
+    });
+
+    test('dropHeld removes held operations and keeps pending ones', async () => {
+      const store = await initialized();
+      const [a, b] = [ops.createList('a'), ops.createList('b')];
+      await store.putPending([a]);
+      await store.putHeld('action-1', [b]);
+      await store.dropHeld();
+      const loaded = await store.load();
+      expect(loaded?.pending).toEqual([a]);
+      expect(loaded?.held).toBeNull();
+    });
+
+    test('removePending removes a held operation too', async () => {
+      const store = await initialized();
+      const [a, b] = [ops.createList('a'), ops.createList('b')];
+      await store.putHeld('action-1', [a, b]);
+      await store.removePending(a.id);
+      expect((await store.load())?.held).toEqual({ action: 'action-1', ops: [b] });
+    });
+
+    test("putHeld stores one edit's operations all or none", async () => {
+      const store = await initialized();
+      const existing = ops.createList('a');
+      await store.putHeld('action-1', [existing]);
+      await expect(store.putHeld('action-1', [ops.createList('b'), existing])).rejects.toThrow();
+      expect((await store.load())?.held).toEqual({ action: 'action-1', ops: [existing] });
+    });
+
     test('wipe makes load return null', async () => {
       const store = await initialized();
       await store.appendConfirmed([confirmed(ops.createList('a'), 1)], 1);
       await store.putPending([ops.createList('b')]);
+      await store.putHeld('action-1', [ops.createList('c')]);
       await store.wipe();
       expect(await store.load()).toBeNull();
     });
@@ -159,6 +213,9 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
         () => store.removePending(op.id),
         () => store.putRejected({ op, code: 'invalid', at: '2026-11-13T10:00:00.000Z' }),
         () => store.removeRejected(op.id),
+        () => store.putHeld('action-1', [op]),
+        () => store.releaseHeld(),
+        () => store.dropHeld(),
       ];
       // MemoryStore throws synchronously; callers await either way, so both count.
       for (const call of calls) await expect((async () => call())()).rejects.toThrow('store-not-initialized');

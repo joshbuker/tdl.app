@@ -14,6 +14,15 @@ export interface RejectedOp {
   title?: string;
 }
 
+/** Identifies one user action, whose edits are held together until applied or undone. */
+export type ActionId = Id;
+
+/** The operations of one user action, kept on the device and never pushed until applied. In the order they were made. */
+export interface HeldGroup {
+  action: ActionId;
+  ops: Operation[];
+}
+
 export interface StoredReplica {
   userId: Id;
   deviceId: string;
@@ -25,6 +34,8 @@ export interface StoredReplica {
   rejected: RejectedOp[];
   /** Feed entries this version didn't understand, as they came (each has an integer `id`), kept until an app that knows them applies them. */
   unknown: JsonValue[];
+  /** The held group, if one was stored and neither applied nor undone. */
+  held: HeldGroup | null;
 }
 
 /** Durable storage for one device's replica. Platforms implement it over their own storage. */
@@ -46,7 +57,17 @@ export interface ReplicaStore {
    * task and its title) are stored together, so a crash or reload never keeps only some of them.
    */
   putPending(ops: Operation[]): Promise<void>;
+  /** Removes a pending or held operation. */
   removePending(id: Id): Promise<void>;
+  /**
+   * Appends operations to the held group, in order, all or none, as `putPending` does. The caller
+   * keeps one action held at a time: it releases or drops the group before holding another.
+   */
+  putHeld(action: ActionId, ops: Operation[]): Promise<void>;
+  /** Makes the held operations pending, in order, after those already pending. */
+  releaseHeld(): Promise<void>;
+  /** Deletes the held operations. */
+  dropHeld(): Promise<void>;
   putRejected(rejected: RejectedOp): Promise<void>;
   /** Removes a rejected operation by its operation ID. */
   removeRejected(id: Id): Promise<void>;
@@ -83,6 +104,7 @@ const copy = (data: StoredReplica): StoredReplica => ({
   pending: [...data.pending],
   rejected: [...data.rejected],
   unknown: [...data.unknown],
+  held: data.held === null ? null : { action: data.held.action, ops: [...data.held.ops] },
 });
 
 /** A ReplicaStore in memory, for tests and headless use. */
@@ -99,7 +121,7 @@ export class MemoryStore implements ReplicaStore {
   }
 
   init(userId: Id, deviceId: string): Promise<void> {
-    this.data = { userId, deviceId, cursor: 0, confirmed: [], pending: [], rejected: [], unknown: [] };
+    this.data = { userId, deviceId, cursor: 0, confirmed: [], pending: [], rejected: [], unknown: [], held: null };
     return Promise.resolve();
   }
 
@@ -144,21 +166,50 @@ export class MemoryStore implements ReplicaStore {
   }
 
   putPending(ops: Operation[]): Promise<void> {
-    const pending = this.stored.pending;
-    // All or none: a batch with an ID already stored (or repeated in it) is rejected whole.
-    const seen = new Set(pending.map((op) => op.id));
-    for (const op of ops) {
-      if (seen.has(op.id)) return Promise.reject(new Error('duplicate-operation-id'));
-      seen.add(op.id);
-    }
-    pending.push(...ops);
+    const data = this.stored;
+    if (this.hasDuplicate(ops)) return Promise.reject(new Error('duplicate-operation-id'));
+    data.pending.push(...ops);
     return Promise.resolve();
   }
 
   removePending(id: Id): Promise<void> {
     const data = this.stored;
     data.pending = data.pending.filter((op) => op.id !== id);
+    if (data.held !== null) {
+      const ops = data.held.ops.filter((op) => op.id !== id);
+      data.held = ops.length === 0 ? null : { action: data.held.action, ops };
+    }
     return Promise.resolve();
+  }
+
+  putHeld(action: ActionId, ops: Operation[]): Promise<void> {
+    const data = this.stored;
+    if (this.hasDuplicate(ops)) return Promise.reject(new Error('duplicate-operation-id'));
+    if (ops.length > 0) data.held = { action, ops: [...(data.held?.ops ?? []), ...ops] };
+    return Promise.resolve();
+  }
+
+  releaseHeld(): Promise<void> {
+    const data = this.stored;
+    if (data.held !== null) data.pending.push(...data.held.ops);
+    data.held = null;
+    return Promise.resolve();
+  }
+
+  dropHeld(): Promise<void> {
+    this.stored.held = null;
+    return Promise.resolve();
+  }
+
+  /** All or none: a batch with an ID already stored, pending or held (or repeated in it), is rejected whole. */
+  private hasDuplicate(ops: Operation[]): boolean {
+    const data = this.stored;
+    const seen = new Set([...data.pending, ...(data.held?.ops ?? [])].map((op) => op.id));
+    for (const op of ops) {
+      if (seen.has(op.id)) return true;
+      seen.add(op.id);
+    }
+    return false;
   }
 
   putRejected(rejected: RejectedOp): Promise<void> {
