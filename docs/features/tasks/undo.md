@@ -24,7 +24,8 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 - Other people and the user's other devices see a change only once it's applied.
 - Holding and undoing work offline: an applied change waits in the outbox as usual.
 - Only one change is held at a time: a new action applies the held one at once, and its notice replaces the old one.
-- Typing in a title or notes shows no Undo notice and isn't held: text saves as it's typed, the text box's own undo (Ctrl+Z) works while editing, and history covers it afterwards.
+- A rename is one change: a task's or list's title saves when the user presses Enter or leaves the box, and is held with an Undo notice like any other change (decided 2026-12-23).
+- Typing in notes shows no Undo notice and isn't held: notes save as they're typed, the text box's own undo (Ctrl+Z) works while editing, and history covers it afterwards.
 - Closing the app while a change is held warns that it hasn't been applied yet, where the platform allows (closing a browser tab or the desktop window). If the app closes anyway, or is closed in a way that can't be warned about (e.g. swiped away on a phone), the held change is kept on the device and applied the next time the app opens.
 - A shortcut undoes the most recent change while its notice is showing (see [Keyboard shortcuts](../app/keyboard-shortcuts.md)).
 
@@ -50,7 +51,7 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 ### Undone change never syncs
 
 - Given "alice" and "bob" share the list "Home"
-- When "alice" changes the schedule of "Call plumber" and chooses Undo
+- When "alice" moves "Call plumber" to another list and chooses Undo
 - Then "bob" never sees the change
 - And the task's history doesn't show it
 
