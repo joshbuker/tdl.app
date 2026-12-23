@@ -1,4 +1,6 @@
-import { expect, openedExternally, PASSWORD, SERVER_URL, test } from './fixtures.ts';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, launchArgs, openedExternally, PASSWORD, SERVER_URL, test } from './fixtures.ts';
 
 test.describe('Desktop window', () => {
   test('the page is served from tdl://app, without Node', async ({ launch }) => {
@@ -23,6 +25,40 @@ test.describe('Desktop window', () => {
       return response.headers.get('content-security-policy');
     });
     expect(csp).toContain("default-src 'self'");
+  });
+
+  test('the task sounds and the background photo load from tdl://app', async ({ launch }) => {
+    const { page } = await launch();
+    await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
+    // The built files' names are hashed.
+    const assets = await readdir(join(launchArgs[0] ?? '', 'assets'));
+    const named = (pattern: RegExp): string =>
+      `tdl://app/assets/${assets.find((name) => pattern.test(name)) ?? 'missing'}`;
+
+    const loaded = await page.evaluate(
+      async ({ sound, photo }) => {
+        // The task sounds play through an audio element, as `playCompletionSound` does.
+        const audio = new Audio(sound);
+        const playable = await new Promise<boolean>((resolve) => {
+          audio.addEventListener('canplaythrough', () => {
+            resolve(true);
+          });
+          audio.addEventListener('error', () => {
+            resolve(false);
+          });
+          audio.load();
+        });
+        const image = new Image();
+        image.src = photo;
+        const shown = await image.decode().then(
+          () => true,
+          () => false,
+        );
+        return { playable, shown, type: (await fetch(sound)).headers.get('content-type') };
+      },
+      { sound: named(/^task-checked-.+\.wav$/), photo: named(/^background-.+\.webp$/) },
+    );
+    expect(loaded).toEqual({ playable: true, shown: true, type: 'audio/wav' });
   });
 
   test('the server accepts requests from tdl://app with a bearer token', async ({

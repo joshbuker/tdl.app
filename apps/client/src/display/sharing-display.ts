@@ -3,9 +3,11 @@ import {
   listRole,
   mayRemoveGrant,
   mayShare,
+  personLabel,
   roleAllows,
   type Grant,
   type Id,
+  type Person,
   type ShareTarget,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
@@ -15,6 +17,8 @@ import { accessData, type DeviceState } from '@tdl/sync';
 
 export interface CollaboratorRow {
   grantId: Id;
+  /** Who holds the grant. */
+  userId: Id;
   role: Grant['role'];
   /** The grant is the user's own. */
   you: boolean;
@@ -40,6 +44,7 @@ export function shareView(state: DeviceState, userId: Id, target: ShareTarget): 
     canInvite: mayShare(access, userId, target),
     collaborators: grants.map((grant) => ({
       grantId: grant.id,
+      userId: grant.userId,
       role: grant.role,
       you: grant.userId === userId,
       removable: grant.userId !== userId && mayRemoveGrant(access, userId, grant),
@@ -78,4 +83,22 @@ export function listControls(state: DeviceState, userId: Id, listId: Id): ListCo
 /** Whether the user may edit, complete and link the task. */
 export function canEditTask(state: DeviceState, userId: Id, taskId: Id): boolean {
   return can(accessData(state), userId, 'edit', taskId);
+}
+
+/** The words for the user and for someone not known yet (i18n keys, checked by keys.test.ts). */
+export const SHARE_PEOPLE_KEYS = { you: 'share.you', someone: 'share.someone' } as const;
+export const HISTORY_PEOPLE_KEYS = { you: 'history.byYou', someone: 'history.byOther' } as const;
+
+/**
+ * How a person is named (sharing.md, "Rules"): `keys.you` for the user, `keys.someone` until
+ * their name is known, else their name, with the username when there is `'full'` room.
+ */
+export function peopleLabel(
+  person: Person | null,
+  you: boolean,
+  room: 'full' | 'short',
+  keys: { you: string; someone: string },
+): { key: string } | { text: string } {
+  if (you) return { key: keys.you };
+  return person === null ? { key: keys.someone } : { text: personLabel(person, room) };
 }

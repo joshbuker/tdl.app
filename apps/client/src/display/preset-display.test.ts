@@ -1,0 +1,210 @@
+import type { Me } from '@tdl/app-core';
+import { DEFAULT_PRESET_VIEW, listPresetId, type Id } from '@tdl/domain';
+import type { DeviceState } from '@tdl/sync';
+import { describe, expect, test } from 'vitest';
+import { presetHeaderView, presetPageView, type ListedPreset } from './preset-display.ts';
+
+const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
+
+/** A list's preset. */
+const listPreset = (listId: Id): ListedPreset => listPresetId(listId) as ListedPreset;
+
+const me: Me = { userId: 'me', username: 'alice', defaultListId: 'inbox' };
+
+function emptyState(): DeviceState {
+  return {
+    lists: new Map(),
+    tasks: new Map(),
+    links: new Map(),
+    grants: new Map(),
+    settings: new Map(),
+  };
+}
+
+function addList(state: DeviceState, id: Id, title: string, ownerId: Id = me.userId): void {
+  state.lists.set(id, { id, title, ownerId, editorsCanShare: false, createdAt: at(0) });
+}
+
+function addTask(state: DeviceState, id: Id, title: string, listId: Id, completed = false): void {
+  state.tasks.set(id, {
+    id,
+    listId,
+    title,
+    notes: '',
+    completedAt: completed ? at(100) : null,
+    createdAt: at(state.tasks.size),
+  });
+}
+
+/** After the first sync: the user's default list is on the device. */
+function syncedState(): DeviceState {
+  const state = emptyState();
+  addList(state, 'inbox', 'Inbox');
+  return state;
+}
+
+describe('presetPageView', () => {
+  test('a list not on the device is loading before the first sync, and not found after it', () => {
+    const preset = listPreset('house');
+    expect(presetPageView(emptyState(), me, preset, DEFAULT_PRESET_VIEW).content).toBe('loading');
+    expect(presetPageView(syncedState(), me, preset, DEFAULT_PRESET_VIEW).content).toBe(
+      'not-found',
+    );
+  });
+
+  test('built-in presets are loading until the first sync', () => {
+    expect(presetPageView(emptyState(), me, 'all', DEFAULT_PRESET_VIEW).content).toBe('loading');
+    expect(presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW).content).toBe('found');
+  });
+
+  test('Inbox is named by its key, and new tasks go to the default list', () => {
+    const view = presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW);
+    expect(view.titleKey).toBe('presets.inbox');
+    expect(view.title).toBeNull();
+    expect(view.addToListId).toBe(me.defaultListId);
+  });
+
+  test("a list preset is named by the list's title, and new tasks go to the list", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House');
+    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW);
+    expect(view.titleKey).toBeNull();
+    expect(view.title).toBe('House');
+    expect(view.addToListId).toBe('house');
+    expect(view.sharedBy).toBeNull();
+  });
+
+  test("All tasks and Shared with me don't take new tasks", () => {
+    expect(presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW).addToListId).toBeNull();
+    expect(presetPageView(syncedState(), me, 'shared', DEFAULT_PRESET_VIEW).addToListId).toBeNull();
+  });
+
+  test("a viewer's list doesn't take new tasks, and says who shares it", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    state.grants.set('g1', {
+      id: 'g1',
+      userId: me.userId,
+      target: { kind: 'list', id: 'house' },
+      role: 'viewer',
+    });
+    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW);
+    expect(view.addToListId).toBeNull();
+    expect(view.sharedBy).toBe('bob');
+  });
+
+  test('All tasks rows carry their list when the tasks span two lists', () => {
+    const state = syncedState();
+    addList(state, 'groceries', 'Groceries');
+    addList(state, 'house', 'House');
+    addTask(state, 'milk', 'Buy milk', 'groceries');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    expect(presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW).rows).toEqual([
+      {
+        id: 'milk',
+        title: 'Buy milk',
+        completed: false,
+        nextUp: true,
+        list: { id: 'groceries', title: 'Groceries' },
+      },
+      {
+        id: 'fence',
+        title: 'Paint fence',
+        completed: false,
+        nextUp: true,
+        list: { id: 'house', title: 'House' },
+      },
+    ]);
+  });
+
+  test("rows don't carry their list when the tasks are all in one", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House');
+    addTask(state, 'paint', 'Buy paint', 'house');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    const rows = presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW).rows;
+    expect(rows.map((row) => row.list)).toEqual([null, null]);
+  });
+
+  test('rows mark next-up and completed tasks', () => {
+    const state = syncedState();
+    addTask(state, 'paint', 'Buy paint', 'inbox');
+    addTask(state, 'fence', 'Paint fence', 'inbox');
+    addTask(state, 'done', 'Done', 'inbox', true);
+    state.links.set('l1', {
+      id: 'l1',
+      prerequisiteId: 'paint',
+      postrequisiteId: 'fence',
+      kind: 'hard',
+      reason: '',
+      createdAt: at(0),
+    });
+    const rows = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW).rows;
+    expect(rows.map(({ id, completed, nextUp }) => ({ id, completed, nextUp }))).toEqual([
+      { id: 'paint', completed: false, nextUp: true },
+      { id: 'fence', completed: false, nextUp: false },
+      { id: 'done', completed: true, nextUp: false },
+    ]);
+  });
+
+  test('with no tasks, the empty state says what belongs here', () => {
+    expect(presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW).empty).toEqual({
+      kind: 'nothing',
+      messageKey: 'empty.inbox',
+    });
+    const state = syncedState();
+    addList(state, 'house', 'House');
+    expect(presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW).empty).toEqual({
+      kind: 'nothing',
+      messageKey: 'empty.list',
+    });
+  });
+
+  test('when the toggles hide every task, the empty state says how many', () => {
+    const state = syncedState();
+    addTask(state, 'done', 'Done', 'inbox', true);
+    const view = presetPageView(state, me, 'inbox', {
+      ...DEFAULT_PRESET_VIEW,
+      showCompleted: false,
+    });
+    expect(view.rows).toEqual([]);
+    expect(view.empty).toEqual({ kind: 'filtered', hiddenCount: 1 });
+    expect(presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW).empty).toBeNull();
+  });
+});
+
+describe('presetHeaderView', () => {
+  test('Inbox and lists offer sharing their list; other presets offer nothing', () => {
+    const state = syncedState();
+    addList(state, 'house', 'House');
+    expect(presetHeaderView(state, me, 'inbox')).toEqual({ shareListId: 'inbox', sharedBy: null });
+    expect(presetHeaderView(state, me, listPresetId('house'))).toEqual({
+      shareListId: 'house',
+      sharedBy: null,
+    });
+    expect(presetHeaderView(state, me, 'all')).toEqual({ shareListId: null, sharedBy: null });
+    expect(presetHeaderView(state, me, 'today')).toEqual({ shareListId: null, sharedBy: null });
+  });
+
+  test("a list that isn't on the device offers nothing", () => {
+    expect(presetHeaderView(syncedState(), me, listPresetId('gone'))).toEqual({
+      shareListId: null,
+      sharedBy: null,
+    });
+  });
+
+  test('a list someone else owns says who shares it', () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    state.grants.set('g1', {
+      id: 'g1',
+      userId: me.userId,
+      target: { kind: 'list', id: 'house' },
+      role: 'editor',
+    });
+    expect(presetHeaderView(state, me, listPresetId('house'))).toEqual({
+      shareListId: 'house',
+      sharedBy: 'bob',
+    });
+  });
+});

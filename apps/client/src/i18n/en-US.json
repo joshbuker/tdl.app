@@ -9,6 +9,9 @@
   "app": {
     "name": "TDL App"
   },
+  "browse": {
+    "title": "Browse"
+  },
   "couldntStart": {
     "message": "Something stopped TDL App from opening your tasks on this device. Often it's the storage: the browser may be blocking it (for example in a private window), or the disk may be full.",
     "reason": "Reason: {reason}",
@@ -22,6 +25,7 @@
     "discardTitle": "Discard the change to {title}",
     "empty": "Nothing here: every change has synced.",
     "message": "The server refused these changes. They stay on this device until you copy them into your own tasks as a new task, or discard them.",
+    "setting": "A setting",
     "title": "Couldn't sync"
   },
   "devices": {
@@ -32,6 +36,14 @@
     "revokeDevice": "Revoke {device}",
     "title": "Devices",
     "unknownDevice": "Unknown device"
+  },
+  "empty": {
+    "all": "You have no tasks yet. Tasks from all your lists show up here.",
+    "filtered": "1 task here is hidden. | {count} tasks here are hidden.",
+    "inbox": "Your Inbox is empty. New tasks land here until you sort them into lists.",
+    "list": "This list has no tasks yet.",
+    "reset": "Reset",
+    "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here."
   },
   "errors": {
     "already-shared": "This is already shared with them.",
@@ -92,17 +104,24 @@
   },
   "layout": {
     "devices": "Devices",
-    "invitations": "Invitations",
     "lists": "Lists",
     "logOut": "Log out",
-    "menu": "Menu",
-    "newList": "New list"
+    "more": "More",
+    "navigation": "Navigation",
+    "newList": "New list",
+    "page": "Page",
+    "showAs": "Show {preset} as",
+    "showBlocked": "Show blocked tasks",
+    "showCompleted": "Show completed tasks",
+    "sidebar": "Sidebar",
+    "tabs": "Tabs"
   },
   "list": {
     "complete": "Complete {title}",
     "newTask": "New task",
     "nextUp": "Next up",
-    "share": "Share"
+    "share": "Share",
+    "sharedBy": "Shared by {who}"
   },
   "logOut": {
     "discard": "Discard and log out",
@@ -118,6 +137,21 @@
     "title": "Log in",
     "toSignUp": "Create an account"
   },
+  "nav": {
+    "addTask": "Add task",
+    "browse": "Browse",
+    "editTabs": "Edit tabs",
+    "invitations": "Invitations",
+    "newSavedFilter": "New saved filter",
+    "newTag": "New tag",
+    "notifications": "Notifications",
+    "savedFilters": "Saved filters",
+    "search": "Search",
+    "settings": "Settings",
+    "sort": "Sort",
+    "tags": "Tags",
+    "trash": "Trash"
+  },
   "notFound": {
     "home": "Go to my tasks",
     "message": "This page doesn't exist."
@@ -128,11 +162,152 @@
   "page": {
     "loading": "Loading"
   },
+  "pages": {
+    "calendar": "Calendar",
+    "graph": "Graph",
+    "list": "List",
+    "tree": "Tree"
+  },
+  "placeholders": {
+    "back": "Go back",
+    "message": "{feature} isn't built yet. Plan {plan} builds it.",
+    "notFound": "There's nothing here.",
+    "quickFilters": "Quick filters",
+    "settings": {
+      "account": {
+        "delete": "Delete account",
+        "password": "Change password",
+        "profile": "Username and email",
+        "twoStep": "Two-step login"
+      },
+      "admin": "Administration",
+      "importExport": "Import and export",
+      "integrations": "Integrations",
+      "language": "Language",
+      "notifications": "Notification settings",
+      "server": "Server",
+      "shortcuts": "Keyboard shortcuts",
+      "tasks": "Task settings",
+      "timeZone": "Time zone"
+    },
+    "title": "Not built yet"
+  },
+  "presets": {
+    "all": "All tasks",
+    "inbox": "Inbox",
+    "shared": "Shared with me",
+    "today": "Today",
+    "upcoming": "Upcoming"
+  },
+  "quickFilters": {
+    "deadline": "Deadline",
+    "list": "List",
+    "more": "Filter",
+    "nextUp": "Next up",
+    "priority": "Priority"
+  },
   "sessionEnded": {
     "logOut": "Log out",
     "message": "Your session has ended. Changes you make are kept on this device, and sync once you log in again.",
     "submit": "Log in",
     "title": "Log in again"
+  },
+  "settings": {
+    "appearance": {
+      "background": "Background",
+      "backgroundNote": "Shows in the dark theme",
+      "backgrounds": {
+        "black": "Black",
+        "darkRed": "Dark red",
+        "default": "Default",
+        "photo": "Photo"
+      },
+      "noticeDuration": "How long notices stay",
+      "noticeDurations": {
+        "fast": "Fast",
+        "medium": "Medium",
+        "slow": "Slow"
+      },
+      "noticesAndSounds": "Notices and sounds",
+      "sounds": "Sound when checking a task",
+      "soundsOff": "Off",
+      "soundsOn": "On",
+      "soundsSwitch": "Play a sound when a task is checked or unchecked",
+      "textScale": "Text size",
+      "textScales": {
+        "default": "Default (100%)",
+        "large": "Large (110%)",
+        "larger": "Larger (125%)",
+        "largest": "Largest (150%)",
+        "small": "Small (90%)"
+      },
+      "theme": "Theme",
+      "themes": {
+        "dark": "Dark",
+        "device": "Same as device",
+        "light": "Light"
+      }
+    },
+    "back": "Back to Settings",
+    "categories": {
+      "account": "Account",
+      "admin": "Administration",
+      "appearance": "Appearance",
+      "importExport": "Import and export",
+      "integrations": "Integrations",
+      "language": "Language and region",
+      "navigation": "Navigation",
+      "notifications": "Notifications",
+      "server": "Server",
+      "shortcuts": "Keyboard shortcuts",
+      "tasks": "Tasks"
+    },
+    "categoriesLabel": "Settings categories",
+    "device": {
+      "android": "Android app",
+      "browser": "{browser} on {os}",
+      "desktop": "Desktop app on {os}",
+      "unknown": "Unknown browser"
+    },
+    "deviceBanner": "This device: {device}",
+    "deviceBannerAccount": "Account settings are the same on every device: changes here apply to your whole account.",
+    "deviceBannerNote": "Changes here apply only to this device. Everything else follows your account.",
+    "language": {
+      "timeFormat": "Time format",
+      "timeFormats": {
+        "region": "From language and region",
+        "twelveHour": "12-hour (3:00 PM)",
+        "twentyFourHour": "24-hour (15:00)"
+      }
+    },
+    "mode": {
+      "account": "Account",
+      "device": "This device",
+      "label": "Edit settings for"
+    },
+    "navigation": {
+      "browseNote": "Always the last tab, so everything else stays in reach",
+      "choice": "{preset} on {page}",
+      "lastUsed": "Last used",
+      "noTab": "No tab",
+      "pagesShown": "Pages shown",
+      "reset": "Reset navigation",
+      "start": "Open the app on",
+      "startPage": "Page to open on",
+      "tab": "Tab {n}",
+      "tabPage": "Tab {n} page",
+      "tabs": "Phone tabs",
+      "unknownList": "A list that isn't on this device"
+    },
+    "notFound": "There's no such settings category.",
+    "row": {
+      "accountValue": "Account: {value}",
+      "overriddenHere": "This device uses its own value.",
+      "sameAsAccount": "Same as account",
+      "useAccount": "Use account",
+      "useAccountFor": "Use account for {setting}"
+    },
+    "title": "Settings"
   },
   "share": {
     "close": "Close",

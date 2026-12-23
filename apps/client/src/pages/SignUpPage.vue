@@ -46,7 +46,7 @@
       </div>
       <q-btn
         type="submit"
-        color="primary"
+        color="secondary"
         :label="$t('signUp.submit')"
         :loading="busy"
         :disable="!canSubmitAccountForm(state)"

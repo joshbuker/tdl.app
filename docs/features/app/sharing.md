@@ -81,6 +81,12 @@ Everyone can edit or delete their own comments and leave a list or task shared w
 - When she shares it with "bob" as an editor
 - Then "bob" sees "House" and its tasks, and can edit them
 
+### Collaborators shown by name
+
+- Given "bob", named "Bob Jones", has access to the list "Home"
+- When "alice" opens the sharing for "Home"
+- Then "Bob Jones (@bob)" is listed
+
 ### Commenter can comment but not edit
 
 - Given "bob" is a commenter on "House"

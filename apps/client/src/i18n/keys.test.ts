@@ -1,7 +1,18 @@
-import type { FieldError, LinkRejection, Role } from '@tdl/domain';
+import {
+  PAGES,
+  type BuiltInPreset,
+  type FieldError,
+  type LinkRejection,
+  type Role,
+} from '@tdl/domain';
 import { pushResultSchema, type ReplicaStatus } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 
+import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
+import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
+import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
+import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
+import { QUICK_FILTER_CHIPS } from '../shell/placeholders.ts';
 import enUS from './en-US.json';
 
 // Codes from unions that exist only as types are listed as object keys: `satisfies Record<…>`
@@ -44,6 +55,14 @@ const roles = Object.keys({
   viewer: true,
 } satisfies Record<Role, true>);
 
+const builtInPresets = Object.keys({
+  inbox: true,
+  today: true,
+  upcoming: true,
+  shared: true,
+  all: true,
+} satisfies Record<BuiltInPreset, true>);
+
 const pushRejectionCodes = pushResultSchema.options[1].shape.code.options;
 
 // `ApiError.code` is a plain string: these are the codes the server's routes send
@@ -70,6 +89,24 @@ const apiErrorCodes = [
 const errors: Record<string, string> = enUS.errors;
 const status: Record<string, string> = enUS.status;
 const roleNames: Record<string, string> = enUS.share.roles;
+const presetNames: Record<string, string> = enUS.presets;
+const pageNames: Record<string, string> = enUS.pages;
+const emptyMessages: Record<string, string> = enUS.empty;
+const categoryNames: Record<string, string> = enUS.settings.categories;
+const deviceNames: Record<string, string> = enUS.settings.device;
+
+/** The message at a dotted key, or undefined. */
+function messageAt(key: string): unknown {
+  return key
+    .split('.')
+    .reduce<unknown>(
+      (node, part) =>
+        typeof node === 'object' && node !== null
+          ? (node as Record<string, unknown>)[part]
+          : undefined,
+      enUS,
+    );
+}
 
 describe('translation keys', () => {
   test.each([
@@ -86,6 +123,49 @@ describe('translation keys', () => {
   test.each(roles)('share.roles.%s exists', (role) => {
     expect(roleNames[role]).toBeTypeOf('string');
   });
+
+  test.each(builtInPresets)('presets.%s exists', (preset) => {
+    expect(presetNames[preset]).toBeTypeOf('string');
+  });
+
+  test.each(PAGES)('pages.%s exists', (page) => {
+    expect(pageNames[page]).toBeTypeOf('string');
+  });
+
+  test.each(Object.values(EMPTY_MESSAGE_KEYS))('%s exists', (key) => {
+    expect(emptyMessages[key.replace(/^empty\./, '')]).toBeTypeOf('string');
+  });
+
+  test.each([...Object.values(SHARE_PEOPLE_KEYS), ...Object.values(HISTORY_PEOPLE_KEYS)])(
+    '%s exists',
+    (key) => {
+      expect(messageAt(key)).toBeTypeOf('string');
+    },
+  );
+
+  test.each(QUICK_FILTER_CHIPS.map((chip) => chip.labelKey))('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test(`${SETTING_TITLE_KEY} exists`, () => {
+    expect(messageAt(SETTING_TITLE_KEY)).toBeTypeOf('string');
+  });
+
+  test.each(SETTINGS_CATEGORIES.map((c) => c.labelKey))('%s exists', (key) => {
+    expect(categoryNames[key.replace(/^settings\.categories\./, '')]).toBeTypeOf('string');
+  });
+
+  // The keys deviceDescription gives.
+  test.each(['browser', 'desktop', 'android', 'unknown'])('settings.device.%s exists', (key) => {
+    expect(deviceNames[key]).toBeTypeOf('string');
+  });
+
+  test.each(Object.values(SETTING_CHOICES).flatMap((choices) => choices.map((c) => c.labelKey)))(
+    '%s exists',
+    (key) => {
+      expect(messageAt(key)).toBeTypeOf('string');
+    },
+  );
 
   test.each(replicaStatuses)('status.%s exists', (replicaStatus) => {
     expect(status[replicaStatus]).toBeTypeOf('string');

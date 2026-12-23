@@ -1,0 +1,232 @@
+import { type Locator } from '@playwright/test';
+import { createList, defaultListUrl, expect, test } from './fixtures.ts';
+
+// The app shell: the sidebar on wide screens, the tab bar and Browse on phones.
+
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 720 };
+
+/** Checks the links in `area` are named `names`, in that order. */
+async function expectLinks(area: Locator, names: string[]): Promise<void> {
+  const links = area.getByRole('link');
+  await expect(links).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    await expect(links.nth(index)).toHaveAccessibleName(name);
+  }
+}
+
+test('on desktop the sidebar shows every entry in order', async ({ page, signUp }) => {
+  await signUp(page, 'shell-sidebar');
+  await createList(page, 'House');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  await expectLinks(sidebar, [
+    'Add task',
+    'Search',
+    'Inbox',
+    'Today',
+    'Upcoming',
+    'Shared with me',
+    'All tasks',
+    'New saved filter',
+    'House',
+    'New tag',
+    'Invitations',
+    'Trash',
+    'Settings',
+  ]);
+  await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeHidden();
+
+  await sidebar.getByRole('link', { name: 'Trash' }).click();
+  await expect(page).toHaveURL('/placeholder/trash');
+  await expect(page.getByText("Trash isn't built yet. Plan 3 builds it.")).toBeVisible();
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.getByRole('heading', { name: 'House' })).toBeVisible();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: PHONE });
+
+  test('the tab bar shows the default tabs, and Browse lists Settings', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'shell-phone');
+    await expect(page.getByRole('navigation', { name: 'Navigation' })).toBeHidden();
+    const tabs = page.getByRole('navigation', { name: 'Tabs' }).getByRole('tab');
+    await expect(tabs).toHaveCount(5);
+    for (const [index, name] of ['Today', 'Inbox', 'Upcoming', 'Search', 'Browse'].entries()) {
+      await expect(tabs.nth(index)).toHaveAccessibleName(name);
+    }
+
+    await tabs.nth(4).click();
+    await expect(page).toHaveURL('/browse');
+    await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
+    // Presets that are tabs aren't repeated.
+    await expect(page.getByRole('link', { name: 'Shared with me' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Today' })).toHaveCount(0);
+
+    await tabs.nth(0).click();
+    await expect(page).toHaveURL('/presets/today/list');
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    await expect(page.getByText("Today isn't built yet. Plan 2 builds it.")).toBeVisible();
+
+    // The page switcher is a sheet from the bottom.
+    await page.getByRole('button', { name: 'List' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Show Today as' });
+    await sheet.getByRole('link', { name: 'Tree' }).click();
+    await expect(page).toHaveURL('/presets/today/tree');
+    await expect(sheet).toBeHidden();
+  });
+});
+
+test('resizing across the breakpoint keeps the page, swapping sidebar and tabs', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'shell-resize');
+  await expect(page).toHaveURL(defaultListUrl);
+  await createList(page, 'House');
+  await expect(page).toHaveURL(/\/presets\/list-[0-9a-f-]+\/list$/);
+  const houseUrl = page.url();
+  const heading = page.getByRole('heading', { name: 'House' });
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  const tabs = page.getByRole('navigation', { name: 'Tabs' });
+
+  await page.setViewportSize(PHONE);
+  await expect(tabs).toBeVisible();
+  await expect(sidebar).toBeHidden();
+  await expect(page).toHaveURL(houseUrl);
+  await expect(heading).toBeVisible();
+
+  await page.setViewportSize(DESKTOP);
+  await expect(sidebar).toBeVisible();
+  await expect(tabs).toBeHidden();
+  await expect(page).toHaveURL(houseUrl);
+  await expect(heading).toBeVisible();
+
+  // A collapsed sidebar stays collapsed across the swap.
+  await page.getByRole('button', { name: 'Sidebar' }).click();
+  await expect(sidebar).toBeHidden();
+  await page.setViewportSize(PHONE);
+  await expect(tabs).toBeVisible();
+  await page.setViewportSize(DESKTOP);
+  await expect(tabs).toBeHidden();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole('button', { name: 'Sidebar' }).click();
+  await expect(sidebar).toBeVisible();
+});
+
+for (const [device, viewport] of [
+  ['desktop', DESKTOP],
+  ['a phone', PHONE],
+] as const) {
+  test(`on ${device}, quick filters sit under the header and open their placeholder`, async ({
+    page,
+    signUp,
+  }) => {
+    await page.setViewportSize(viewport);
+    await signUp(page, `shell-quick-filters-${String(viewport.width)}`);
+    const quickFilters = page.getByRole('banner').getByRole('group', { name: 'Quick filters' });
+    const chips = quickFilters.getByRole('link');
+    await expect(chips).toHaveCount(5);
+    for (const [index, name] of ['List', 'Deadline', 'Priority', 'Next up', 'Filter'].entries()) {
+      await expect(chips.nth(index)).toHaveAccessibleName(new RegExp(`${name}$`));
+      const box = await chips.nth(index).boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(24);
+      expect(box?.width).toBeGreaterThanOrEqual(24);
+    }
+
+    await chips.nth(1).click();
+    await expect(page).toHaveURL('/placeholder/quickFilters');
+    await expect(page.getByText("Quick filters isn't built yet. Plan 4 builds it.")).toBeVisible();
+    // Only a preset's page has them.
+    await expect(quickFilters).toHaveCount(0);
+  });
+}
+
+// Just above the breakpoint, the sidebar leaves the header and the page little room.
+test('from the breakpoint up, nothing scrolls sideways and the header keeps its controls on one line', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'shell-widths');
+  await createList(page, 'A list with a name far too long to fit in the header');
+  const long = page.url();
+  await createList(page, 'House');
+  const house = page.url();
+  const header = page.getByRole('banner');
+
+  /** Checks the page fits the window, the sidebar included. */
+  async function expectFits(width: number): Promise<void> {
+    const fit = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(fit.scrollWidth, `at ${String(width)} px`).toBeLessThanOrEqual(fit.innerWidth);
+    const sidebar = await page.getByRole('navigation', { name: 'Navigation' }).boundingBox();
+    expect(sidebar?.x).toBeGreaterThanOrEqual(0);
+    expect((sidebar?.x ?? 0) + (sidebar?.width ?? Infinity)).toBeLessThanOrEqual(width);
+  }
+
+  for (const width of [600, 640, 700, 740, 760, 800, 820, 840, 1000, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(house);
+    await expect(page.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
+    await expectFits(width);
+    // The header stays on one line.
+    const bar = await header.locator('.header').boundingBox();
+    expect(bar?.height, `header at ${String(width)} px`).toBeLessThanOrEqual(56);
+    if (width < 840) {
+      // Too narrow beside the sidebar: Share and Sort move into ⋯.
+      await expect(header.getByRole('button', { name: 'Share' })).toHaveCount(0);
+      await expect(header.getByRole('link', { name: 'Sort' })).toHaveCount(0);
+      await header.getByRole('button', { name: 'More' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Sort' })).toBeVisible();
+      await page.keyboard.press('Escape');
+    } else {
+      // Share and Sort keep their names when they're icons, and are big enough to tap.
+      for (const name of ['Share', 'Sort']) {
+        const control = header.getByRole(name === 'Share' ? 'button' : 'link', { name });
+        await expect(control).toBeVisible();
+        const box = await control.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(24);
+        expect(box?.height).toBeGreaterThanOrEqual(24);
+      }
+    }
+    if (width < 760) {
+      // The page switcher: too narrow for joined buttons, so "List ▾" opens a menu of pages.
+      await expect(header.getByRole('navigation', { name: 'Page' })).toHaveCount(0);
+      await header.getByRole('button', { name: 'List' }).click();
+      for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
+        await expect(page.getByRole('menuitem', { name })).toBeVisible();
+      }
+      await page.getByRole('menuitem', { name: 'Tree' }).click();
+      await expect(page).toHaveURL(/\/tree$/);
+      await expect(header.getByRole('button', { name: 'Tree' })).toBeVisible();
+    } else {
+      // The page switcher: joined buttons right after the preset's name.
+      const switcher = header.getByRole('navigation', { name: 'Page' });
+      for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
+        await expect(switcher.getByRole('link', { name })).toBeVisible();
+      }
+      await expect(switcher.getByRole('link', { name: 'List' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    }
+
+    // A long name is cut short rather than pushing the header onto a second line.
+    await page.goto(long);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const longBar = await header.locator('.header').boundingBox();
+    expect(longBar?.height, `header with a long name at ${String(width)} px`).toBeLessThanOrEqual(
+      56,
+    );
+    await expectFits(width);
+
+    await page.goto('/settings/appearance');
+    await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
+    await expectFits(width);
+  }
+});

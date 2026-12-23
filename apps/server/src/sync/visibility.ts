@@ -45,8 +45,10 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
 /** The users whose view `op` can change: a moved task's audiences before and after, or a grant's grantee. */
 export function affectedUsers(op: Operation, before: AccessData, after: AccessData, links: readonly LinkEnds[]): Id[] {
   switch (op.meta?.kind) {
-    case 'moveTask':
-      return [...new Set([...audienceOf(before, links, op.record), ...audienceOf(after, links, op.record)])];
+    case 'moveTask': {
+      const moved = { type: 'task', id: op.record.id } as const;
+      return [...new Set([...audienceOf(before, links, moved), ...audienceOf(after, links, moved)])];
+    }
     case 'grant':
       return [op.meta.userId];
     case 'revokeGrant': {
@@ -74,7 +76,7 @@ export async function applyVisibilityChange(tx: Tx, op: Operation, before: Acces
   const isOther = (record: RecordKey) => !(op.record.type === 'grant' && record.id === op.record.id);
   for (const userId of change.affected) {
     const { gained, lost } = visibilityChange(before, after, change.links, userId);
-    const history = await historyOf(tx, gained.filter(isOther).map((r) => r.id), change.seq);
+    const history = await historyOf(tx, gained.filter(isOther), change.seq);
     await insertFeed(tx, [
       ...history.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: h.recordType, recordId: h.recordId })),
       ...lost.filter(isOther).map((r) => ({ userId, kind: 'forget', opSeq: null, recordType: r.type, recordId: r.id })),
@@ -82,13 +84,13 @@ export async function applyVisibilityChange(tx: Tx, op: Operation, before: Acces
   }
 }
 
-/** The records' operations before `seq`, in `seq` order. */
-async function historyOf(tx: Tx, recordIds: Id[], seq: number) {
-  if (recordIds.length === 0) return [];
+/** The records' operations before `seq`, in `seq` order. Matches type and ID together: IDs can collide across types (a settings record's ID is its user's ID). */
+async function historyOf(tx: Tx, records: RecordKey[], seq: number) {
+  if (records.length === 0) return [];
   return tx
     .select({ seq: operations.seq, recordType: operations.recordType, recordId: operations.recordId })
     .from(operations)
-    .where(and(inArray(operations.recordId, recordIds), lt(operations.seq, seq)))
+    .where(and(or(...records.map((r) => and(eq(operations.recordType, r.type), eq(operations.recordId, r.id)))), lt(operations.seq, seq)))
     .orderBy(asc(operations.seq));
 }
 

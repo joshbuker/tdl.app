@@ -16,6 +16,15 @@ const alice = 'alice';
 const bob = 'bob';
 
 describe('materialize', () => {
+  test('settings: the newest operation per field wins, with no create operation, whatever the input order', () => {
+    const ops = [
+      setField('settings', alice, 'theme', 'light', at(1), alice),
+      setField('settings', alice, 'theme', 'dark', at(2), alice),
+    ];
+    expect(materialize(ops).settings.get('theme')).toBe('dark');
+    expect(materialize([...ops].reverse()).settings.get('theme')).toBe('dark');
+  });
+
   test('create then title gives a task titled correctly', () => {
     const state = materialize([
       createTask('t1', 'l1', at(1), alice),

@@ -21,7 +21,7 @@ const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { 
 const createLink = (linkId: Id, prerequisiteId: Id, postrequisiteId: Id) =>
   op({ type: 'link', id: linkId }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId } });
 const removeLink = (linkId: Id) => op({ type: 'link', id: linkId }, { meta: { kind: 'removeLink' } });
-const set = (type: 'list' | 'task' | 'link', id: Id, field: string, value: JsonValue) =>
+const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) =>
   op({ type, id }, { content: { field, value } });
 
 describe('push', () => {
@@ -323,6 +323,24 @@ describe('push', () => {
     expect((await rows(sql`select user_id, role from grants where id = ${grantId}`))).toEqual([{ user_id: bobId, role: 'viewer' }]);
     const users = await server.db.execute<{ user_id: Id }>(sql`select user_id from feed where record_id = ${grantId} order by user_id`);
     expect(users.rows.map((r) => r.user_id)).toEqual([aliceId, bobId].sort());
+  });
+
+  test("a user's own settings are accepted; another user's settings record is not found", async () => {
+    const own = set('settings', aliceId, 'theme', 'dark');
+    expect((await push(alice, [own])).map((r) => [r.id, r.status])).toEqual([[own.id, 'accepted']]);
+    const others = set('settings', bobId, 'theme', 'dark');
+    expect(await push(alice, [others])).toEqual([{ id: others.id, status: 'rejected', code: 'not-found' }]);
+    expect(await rows(sql`select 1 from operations where id = ${others.id}`)).toEqual([]);
+  });
+
+  test('a setting value that is not valid is invalid, with its field error', async () => {
+    const bad = set('settings', aliceId, 'theme', 'neon');
+    expect(await push(alice, [bad])).toEqual([{ id: bad.id, status: 'rejected', code: 'invalid', errors: [{ field: 'theme', code: 'invalid' }] }]);
+  });
+
+  test('a metadata change on a settings record is invalid', async () => {
+    const meta = op({ type: 'settings', id: aliceId }, { meta: { kind: 'createList' } });
+    expect(await push(alice, [meta])).toEqual([{ id: meta.id, status: 'rejected', code: 'invalid', errors: [{ field: 'record.type', code: 'invalid' }] }]);
   });
 
   test('pushing without a session is 401', async () => {

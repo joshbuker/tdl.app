@@ -1,14 +1,7 @@
 import type { Id } from '@tdl/domain';
 import type { DeviceState, HistoryEntry } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import {
-  historyRows,
-  hlcTime,
-  listRows,
-  taskLinks,
-  taskOptions,
-  taskRows,
-} from './task-display.ts';
+import { historyRows, hlcTime, listRows, taskLinks, taskOptions } from './task-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 13, 0, 0, n)).toISOString();
 
@@ -21,6 +14,7 @@ function stateOf(
     tasks: new Map(),
     links: new Map(),
     grants: new Map(),
+    settings: new Map(),
   };
   for (const [i, t] of tasks.entries()) {
     state.tasks.set(t.id, {
@@ -57,34 +51,6 @@ describe('listRows', () => {
     expect(listRows(state)).toEqual([
       { id: 'l2', title: 'Inbox' },
       { id: 'l1', title: 'Shed' },
-    ]);
-  });
-});
-
-describe('taskRows', () => {
-  test("shows the list's tasks, incomplete first, then in creation order", () => {
-    const state = stateOf([
-      { id: 'a', title: 'A', done: true },
-      { id: 'b', title: 'B' },
-      { id: 'c', title: 'C', listId: 'other' },
-      { id: 'd', title: 'D' },
-    ]);
-    expect(taskRows(state, 'inbox').map((row) => row.id)).toEqual(['b', 'd', 'a']);
-  });
-
-  test('marks next-up and completed tasks', () => {
-    const state = stateOf(
-      [
-        { id: 'paint', title: 'Buy paint' },
-        { id: 'fence', title: 'Paint fence' },
-        { id: 'milk', title: 'Buy milk', done: true },
-      ],
-      [['l', 'paint', 'fence']],
-    );
-    expect(taskRows(state, 'inbox')).toEqual([
-      { id: 'paint', title: 'Buy paint', completed: false, nextUp: true },
-      { id: 'fence', title: 'Paint fence', completed: false, nextUp: false },
-      { id: 'milk', title: 'Buy milk', completed: true, nextUp: false },
     ]);
   });
 });

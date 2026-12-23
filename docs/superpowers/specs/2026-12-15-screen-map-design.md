@@ -16,7 +16,7 @@ It follows the user's day: **capture** (get a task in fast), **organise** (lists
 
 ## Non-goals
 
-- **The visual style.** The look stays Quasar's default until the UX and features are settled ([Visual style](../../design-decisions/visual-style.md)). Wireframes show layout, not looks.
+- **The visual style.** Until the UX and features are settled, the look is Quasar's, lightly tuned toward the wireframes ([Visual style](../../design-decisions/visual-style.md)). Wireframes show layout; screens follow it.
 - **v2 screens:** Focus, Board, Triage review, Statuses, voice capture, outline sharing and the other v2 specs are left out.
 - **Exact keyboard shortcuts:** settled with [Keyboard shortcuts](../../features/app/keyboard-shortcuts.md).
 - **Build order.** This is a map to build towards, not a plan. Which features and screens come first is the next decision (see `docs/open-items.md`). Most screens rest on features the slice hasn't built (dates, tags, comments, notifications, Trash and more), and each comes with its own record types, sync operations and domain logic. Until a feature is built, its controls are left out of these screens.
@@ -61,7 +61,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 **Desktop and tablet** (wider than the breakpoint, whatever the device):
 
 - **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me, All tasks); saved filters with +; lists with +; tags; Invitations (with a count while any are pending), Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
-- **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode).
+- **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode). It keeps to one line: as the window narrows beside the sidebar, Share and Sort move into ⋯, then the page switcher becomes "List ▾", and a long name is cut short.
 - **Quick filters** under the header: list, deadline, priority and next up in one tap, "+ Filter" for the rest, and "Changed · Reset" whenever the preset differs from its defaults.
 
 **Phones** (narrower than the breakpoint):

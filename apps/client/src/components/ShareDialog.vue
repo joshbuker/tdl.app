@@ -35,7 +35,7 @@
           </div>
           <q-btn
             type="submit"
-            color="primary"
+            color="secondary"
             :label="$t('share.invite')"
             :loading="busy"
             :disable="username.trim() === ''"
@@ -50,7 +50,7 @@
             <q-item v-for="row in view.collaborators" :key="row.grantId">
               <q-item-section>
                 <q-item-label>
-                  {{ row.you ? $t('share.you') : $t('share.someone') }}
+                  {{ collaboratorLabel(row) }}
                 </q-item-label>
                 <q-item-label caption>{{ $t(`share.roles.${row.role}`) }}</q-item-label>
               </q-item-section>
@@ -92,8 +92,13 @@ import type { ShareRole } from '@tdl/app-core';
 import type { ShareTarget } from '@tdl/domain';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useApp, useDevice } from '@/composables/useApp.ts';
-import { shareView } from '@/display/sharing-display.ts';
+import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
+import {
+  SHARE_PEOPLE_KEYS,
+  peopleLabel,
+  shareView,
+  type CollaboratorRow,
+} from '@/display/sharing-display.ts';
 import { formErrors, type FormErrors } from '@/forms/account-forms.ts';
 
 const props = defineProps<{ modelValue: boolean; target: ShareTarget }>();
@@ -101,6 +106,7 @@ const emit = defineEmits<{ 'update:modelValue': [open: boolean]; left: [] }>();
 
 const { state, controller } = useApp();
 const device = useDevice();
+const person = usePeople();
 const { t } = useI18n();
 
 const view = computed(() =>
@@ -108,6 +114,12 @@ const view = computed(() =>
     ? shareView(device.value, state.value.me.userId, props.target)
     : null,
 );
+
+/** Who holds the grant: the full label, since the dialog has room. */
+function collaboratorLabel(row: CollaboratorRow): string {
+  const label = peopleLabel(person.value(row.userId), row.you, 'full', SHARE_PEOPLE_KEYS);
+  return 'key' in label ? t(label.key) : label.text;
+}
 
 const roles: ShareRole[] = ['editor', 'commenter', 'viewer'];
 const roleOptions = computed(() =>

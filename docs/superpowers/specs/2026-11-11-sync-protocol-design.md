@@ -8,7 +8,7 @@ Pin down the sync protocol the [Custom sync](../../design-decisions/custom-sync.
 
 ## Records and fields
 
-The slice syncs four record types. Each field is either **metadata**, which the server reads to route and authorize (the "Visible to the server" list in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), or **content**, which only devices read and which v2 encrypts.
+Five record types are synced: lists, tasks, links, grants and settings. Each field is either **metadata**, which the server reads to route and authorize (the "Visible to the server" list in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), or **content**, which only devices read and which v2 encrypts.
 
 | Record | Metadata | Content |
 | --- | --- | --- |
@@ -16,6 +16,9 @@ The slice syncs four record types. Each field is either **metadata**, which the 
 | Task | `listId` | `title`, `notes`, `completedAt` |
 | Link | `prerequisiteId`, `postrequisiteId` (fixed at creation) | `kind`, `reason` |
 | Grant | user, target (list or task), role | none |
+| Settings | none (its ID is its user's ID) | one field per setting, e.g. `theme`, `tabs`, `preset.<preset>.page` |
+
+**Settings** ([Synced settings](../../design-decisions/synced-settings.md)): each user has exactly one settings record, whose ID is the user's own ID, so two devices never create two. It has no create operation: the first content operation on it brings it into being. Each setting is one content field, so two devices changing different settings never clash, and for the same setting the newest change wins. Device overrides are not part of sync: each device keeps them in its own key-value store.
 
 Every device and the server keep two separate things (see [Current state and history](../../design-decisions/current-state-and-history.md)):
 
@@ -32,7 +35,7 @@ A device changes data only by creating operations:
 interface Operation {
   id: Id;            // UUIDv7 made on the device. A retry reuses it, so pushing twice changes nothing.
   hlc: string;       // hybrid logical clock, compared as a string
-  record: { type: 'list' | 'task' | 'link' | 'grant'; id: Id };
+  record: { type: 'list' | 'task' | 'link' | 'grant' | 'settings'; id: Id };
   meta: MetaChange | null;      // routing metadata, plaintext forever
   content: ContentChange | null; // { field, value }, encrypted from v2
 }
@@ -47,7 +50,7 @@ Exactly one of `meta` and `content` is set. The metadata changes are:
 - `removeLink`
 - `grant { userId, target, role }` and `revokeGrant`, both made only by the server (see Sharing below).
 
-A content change sets one field to a JSON value. Creating a task is a `createTask` operation followed by a `title` operation in the same push.
+Settings records have no metadata changes. A content change sets one field to a JSON value. Creating a task is a `createTask` operation followed by a `title` operation in the same push.
 
 **Hybrid logical clock.** The format is `<wall-clock ms, 15 digits>:<counter, 6 digits>:<device ID>`, so string order is clock order, and the device ID breaks ties. Devices follow the standard algorithm: they advance the clock on every local operation, and on every operation they receive.
 
@@ -58,13 +61,14 @@ The slice doesn't detect concurrent edits, so history doesn't yet mark an edit a
 A device keeps every operation it has seen, so its state is always recomputed from them, never edited in place:
 
 - **Confirmed** operations come from its feed.
-- **Pending** operations sit in its outbox, in the order they were made.
+- **Pending** operations sit in its outbox, in the order they were made. The operations of one edit (e.g. a new task and its title) are stored in one transaction, so a crash while storing keeps all of them or none. An edit is shown only once it is stored, so an edit the user has seen is never lost to a crash or a reload. Its write starts at once, so edits made together (as when the page goes away) are all on their way to storage; a new edit is checked against the edits still being stored, not only those shown.
 - **Rejected** operations are kept with the server's reason, for the "couldn't sync" view.
 
 The visible state merges confirmed and pending operations:
 
 - Metadata comes from the metadata operations.
 - Each content field takes the value of its operation with the highest HLC (newest wins).
+- Only the device's own user's settings record is in the state: a settings operation on any other ID is ignored.
 - A link or grant with a `removeLink` or `revokeGrant` operation isn't in the state at all.
 
 History for a task is the operations on the task and on any link that joined it, sorted by HLC.
@@ -94,12 +98,13 @@ When the server rejects an operation, the device moves it from pending to reject
    - Task content: `edit`.
    - List content: list role of editor or above.
    - `createLink`, `removeLink` and link content: `edit` on both tasks.
+   - Settings content: only on the user's own settings record. Another user's is rejected as `not-found`, so it reveals nothing.
 
    A record the user can't see is rejected as `not-found`, and one they can see but can't change as `forbidden` (see [Error contract](../../design-decisions/error-contract.md)).
-3. **Validation** of content with the shared field validators (see [Strict validation](../../design-decisions/strict-validation.md)), rejected as `invalid` with field errors. This is one isolated step that v2 drops.
+3. **Validation** of content with the shared field validators (settings with `@tdl/domain`'s `validateSetting`; see [Strict validation](../../design-decisions/strict-validation.md)), rejected as `invalid` with field errors. This is one isolated step that v2 drops.
 4. **Uniqueness.** `createLink` is rejected as `duplicate-link` if a link already runs between the same two tasks in the same direction (a unique index on the pair). The reply includes `existingLinkId`. An operation on a link or grant that no longer exists, such as an offline edit to a removed link's reason, is rejected as `not-found`, so the device shows it under "couldn't sync".
 5. **Store and fan out.** Assign the next sequence number, update the metadata tables, and add a feed row for each user who can now see the record.
-   - **Audience:** a list's audience is its owner and its list grantees. A task's audience is its list's audience plus its task grantees. A link's audience is everyone who can see both of its tasks.
+   - **Audience:** a list's audience is its owner and its list grantees. A task's audience is its list's audience plus its task grantees. A link's audience is everyone who can see both of its tasks. A settings record's audience is its user alone.
    - **Visibility changes:** `grant`, `revokeGrant` and `moveTask` can change who sees which records. For each affected user, the server compares what they could see before and after. Records that became visible get all their earlier operations added to that user's feed. Records that stopped being visible get a `forget` row. Removed links whose two tasks just became visible are included too, so a new collaborator sees the same task history as everyone else.
 
 The server never undoes a link for breaking a graph rule. Graph rules run on devices ([Offline first](../../design-decisions/offline-first.md)).
@@ -132,6 +137,7 @@ These are handled by the server, not through sync, since they need it anyway ([O
 - `GET /api/me` returns the user's ID, username and default list.
 - **Invitations:** `POST /api/invitations { target, username, role }`, which the owner can always send, and editors only for a single task on a list that allows it. Then `GET /api/invitations`, `POST /api/invitations/:id/accept` and `POST /api/invitations/:id/decline`. Accepting creates a `grant` operation, made by the server.
 - **Removing access:** `DELETE /api/grants/:id`, by the target's owner (removing a collaborator) or by the grantee (leaving). It creates a `revokeGrant` operation.
+- **Names:** `POST /api/people { ids }`, with 1 to 200 user IDs, returns `{ people: [{ id, username, givenName, familyName }] }`. It answers only for the caller, the owners of lists the caller can see (or whose tasks are shared with them), and the people in grants the caller can see. Anyone else is left out of the reply, so it reveals nothing about them. Devices ask for user IDs that sync brings in without a name, and cache the answers in their key-value store so names work offline; a person the server leaves out isn't asked about again until the app restarts.
 
 Server-made operations take their HLC from the server's clock, and record the acting user as their author.
 

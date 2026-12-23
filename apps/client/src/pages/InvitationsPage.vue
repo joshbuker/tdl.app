@@ -25,7 +25,7 @@
               @click="decline(invitation)"
             />
             <q-btn
-              color="primary"
+              color="secondary"
               :label="$t('invitations.accept')"
               :aria-label="$t('invitations.acceptFrom', { inviter: invitation.inviter.username })"
               @click="accept(invitation)"
@@ -40,11 +40,13 @@
 
 <script setup lang="ts">
 import type { Invitation } from '@tdl/app-core';
+import { listPresetId } from '@tdl/domain';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useApp } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { formErrors } from '@/forms/account-forms.ts';
+import { rememberedPath } from '@/shell/navigation.ts';
 
 const { state, controller } = useApp();
 const router = useRouter();
@@ -65,8 +67,11 @@ async function accept(invitation: Invitation): Promise<void> {
   }
   if (state.value.kind === 'ready') await state.value.replica.sync();
   await refresh();
+  // A list opens on its preset, even if it hasn't synced yet: its page shows that it's loading.
   const { kind, id } = invitation.target;
-  await router.push(kind === 'list' ? `/lists/${id}` : `/tasks/${id}`);
+  await router.push(
+    kind === 'list' ? rememberedPath(listPresetId(id), controller.settings()) : `/tasks/${id}`,
+  );
 }
 
 async function decline(invitation: Invitation): Promise<void> {

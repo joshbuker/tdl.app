@@ -1,4 +1,5 @@
 import type { AppController, AppState } from '@tdl/app-core';
+import type { Id, Person, Settings } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import {
   computed,
@@ -9,6 +10,7 @@ import {
   type InjectionKey,
   type ShallowRef,
 } from 'vue';
+import { navigationLists } from '../shell/navigation.ts';
 
 /**
  * What the UI shows: the app core's state, that the app is open in another tab, or that it
@@ -78,4 +80,39 @@ export function startApp(
     };
   });
   return state;
+}
+
+/**
+ * The effective settings (see `AppController.settings`), followed as they change: the controller
+ * notifies, and `startApp` triggers the state, on every change.
+ */
+export function useSettings(): ComputedRef<Settings> {
+  const { state, controller } = useApp();
+  return computed(() => {
+    void state.value;
+    return controller.settings();
+  });
+}
+
+/**
+ * Looks up the names of people the user shares with (see `AppController.person`), followed as
+ * they arrive: the controller notifies when a name becomes known, and `startApp` triggers the state.
+ */
+export function usePeople(): ComputedRef<(id: Id) => Person | null> {
+  const { state, controller } = useApp();
+  return computed(() => {
+    void state.value;
+    return (id) => controller.person(id);
+  });
+}
+
+/** The lists the sidebar and Browse show (see `navigationLists`): none until the app is ready. */
+export function useNavigationLists(): ComputedRef<{ id: Id; title: string }[]> {
+  const { state } = useApp();
+  const device = deviceOf(state);
+  return computed(() =>
+    device.value === null || state.value.kind !== 'ready'
+      ? []
+      : navigationLists(device.value.lists, state.value.me.defaultListId),
+  );
 }

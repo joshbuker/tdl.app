@@ -1,7 +1,13 @@
-import type { Grant, Id } from '@tdl/domain';
+import type { Grant, Id, Person } from '@tdl/domain';
 import { materialize, type DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { canEditTask, hasShareActions, listControls, shareView } from './sharing-display.ts';
+import {
+  canEditTask,
+  hasShareActions,
+  listControls,
+  peopleLabel,
+  shareView,
+} from './sharing-display.ts';
 
 const house = { kind: 'list', id: 'house' } as const;
 const paintFence = { kind: 'task', id: 'fence' } as const;
@@ -46,8 +52,8 @@ describe('shareView', () => {
     expect(shareView(state, 'alice', house)).toEqual({
       canInvite: true,
       collaborators: [
-        { grantId: 'g1', role: 'viewer', you: false, removable: true },
-        { grantId: 'g2', role: 'editor', you: false, removable: true },
+        { grantId: 'g1', userId: 'bob', role: 'viewer', you: false, removable: true },
+        { grantId: 'g2', userId: 'carol', role: 'editor', you: false, removable: true },
       ],
       leaveGrantIds: [],
     });
@@ -58,8 +64,8 @@ describe('shareView', () => {
     expect(shareView(state, 'bob', house)).toEqual({
       canInvite: false,
       collaborators: [
-        { grantId: 'g1', role: 'viewer', you: true, removable: false },
-        { grantId: 'g2', role: 'editor', you: false, removable: false },
+        { grantId: 'g1', userId: 'bob', role: 'viewer', you: true, removable: false },
+        { grantId: 'g2', userId: 'carol', role: 'editor', you: false, removable: false },
       ],
       leaveGrantIds: ['g1'],
     });
@@ -110,5 +116,24 @@ describe('canEditTask', () => {
     expect(canEditTask(state, 'alice', 'fence')).toBe(true);
     expect(canEditTask(state, 'carol', 'fence')).toBe(true);
     expect(canEditTask(state, 'bob', 'fence')).toBe(false);
+  });
+});
+
+describe('peopleLabel', () => {
+  const keys = { you: 'share.you', someone: 'share.someone' };
+  const bob: Person = { id: 'bob', username: 'bob', givenName: 'Bob', familyName: 'Jones' };
+
+  test('the user is "you", whether or not their name is known', () => {
+    expect(peopleLabel(bob, true, 'full', keys)).toEqual({ key: 'share.you' });
+    expect(peopleLabel(null, true, 'short', keys)).toEqual({ key: 'share.you' });
+  });
+
+  test('someone whose name is not known yet is "someone else"', () => {
+    expect(peopleLabel(null, false, 'full', keys)).toEqual({ key: 'share.someone' });
+  });
+
+  test('someone known is shown by name, with the username where there is room', () => {
+    expect(peopleLabel(bob, false, 'full', keys)).toEqual({ text: 'Bob Jones (@bob)' });
+    expect(peopleLabel(bob, false, 'short', keys)).toEqual({ text: 'Bob Jones' });
   });
 });

@@ -1,4 +1,4 @@
-import type { Id, Link, Task } from '../src/model.ts';
+import type { Grant, Id, Link, List, Task } from '../src/model.ts';
 
 /** An incomplete task in list 'L', titled with its ID. */
 export function task(id: Id, opts: Partial<Task> = {}): Task {
@@ -20,4 +20,19 @@ export function chain(n: number): { tasks: Task[]; links: Link[] } {
   const tasks = Array.from({ length: n }, (_, i) => task(`t${String(i)}`));
   const links = tasks.slice(1).map((t, i) => link(`t${String(i)}`, t.id));
   return { tasks, links };
+}
+
+/** A list owned by `ownerId`, titled with its ID. */
+export function list(id: Id, ownerId: Id, opts: Partial<List> = {}): List {
+  return { id, ownerId, title: id, editorsCanShare: false, ...opts };
+}
+
+/** A grant of `role` to `userId` on a list or task, with ID `userId:kind:id`. */
+export function grant(userId: Id, kind: 'list' | 'task', id: Id, role: Grant['role'] = 'editor'): Grant {
+  return { id: `${userId}:${kind}:${id}`, userId, target: { kind, id }, role };
+}
+
+/** A task with a creation time. */
+export function created(id: Id, createdAt: string, opts: Partial<Task> = {}): Task & { createdAt: string } {
+  return { ...task(id, opts), createdAt };
 }

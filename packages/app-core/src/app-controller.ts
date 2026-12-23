@@ -1,7 +1,9 @@
-import { newId, type AccountInput } from '@tdl/domain';
+import { newId, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
 import { NetworkError, Replica, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { PeopleCache } from './people-cache.ts';
 import type { KeyValue, Platform } from './platform.ts';
 import { ApiError, meSchema, ServerApi, type Me } from './server-api.ts';
+import { SettingsStore } from './settings-store.ts';
 
 /**
  * `ready` with `sessionEnded`: the session expired or ended, but the device keeps its data and
@@ -31,6 +33,8 @@ const rethrow = (error: unknown): void => {
 /** The KeyValue key of the cached `GET /api/me`, so the app can start offline. */
 const ME_KEY = 'me';
 
+const NO_SETTINGS: ReadonlyMap<string, unknown> = new Map();
+
 /**
  * The app without its UI: starting up (offline first), logging in and out, and what happens when
  * the session expires or is revoked. UIs render `state()` and re-render on `onChange`.
@@ -49,12 +53,26 @@ export class AppController {
   private stopRelay: (() => void) | null = null;
   /** Stops the open replica's live updates. */
   private stopLive: (() => void) | null = null;
+  private readonly settingsStore = new SettingsStore();
+  private readonly peopleCache: PeopleCache;
+  /** Settles when the open replica's first sync attempt has ended or can't happen (see `firstSync`). */
+  private firstSyncDone: Promise<void> = Promise.resolve();
+  private settleFirstSync: () => void = () => undefined;
 
   constructor(options: AppControllerOptions) {
     this.baseUrl = options.baseUrl;
     this.platform = options.platform;
     this.fetch = options.fetch;
     this.onError = options.onError ?? rethrow;
+    this.peopleCache = new PeopleCache({
+      ask: (ids) => this.api().people(ids),
+      // Not under an ended session: it may by now be another user's.
+      canAsk: () => this.current.kind === 'ready' && !this.current.sessionEnded,
+      changed: () => {
+        this.notify();
+      },
+      onError: this.onError,
+    });
   }
 
   state(): AppState {
@@ -70,6 +88,79 @@ export class AppController {
     return () => {
       this.listeners.delete(entry);
     };
+  }
+
+  // Settings
+
+  /** The effective settings: this device's override, then the account's value, then the default. */
+  settings(): Settings {
+    return this.settingsStore.effective(this.accountSettings());
+  }
+
+  /** The account's stored value of a setting, or undefined. */
+  accountSetting(field: string): unknown {
+    return this.accountSettings().get(field);
+  }
+
+  /** This device's override of a setting, or undefined. */
+  deviceOverride(field: string): unknown {
+    return this.settingsStore.get(field);
+  }
+
+  /** Changes a setting for the whole account; it syncs. */
+  async setAccountSetting(field: string, value: unknown): Promise<Validated<void>> {
+    return this.readyState().replica.setSetting(field, value);
+  }
+
+  /** Changes a setting for this device only; it is never synced. */
+  async setDeviceOverride(field: string, value: unknown): Promise<Validated<void>> {
+    this.readyState();
+    const result = await this.settingsStore.set(field, value);
+    if (result.ok) this.notify();
+    return result;
+  }
+
+  /**
+   * Changes a setting from outside Settings (e.g. the page switcher): where its effective value
+   * comes from, this device's override if it has one, otherwise the account.
+   */
+  async changeSetting(field: string, value: unknown): Promise<Validated<void>> {
+    return this.deviceOverride(field) === undefined ? this.setAccountSetting(field, value) : this.setDeviceOverride(field, value);
+  }
+
+  /** Removes this device's override, so the account's value (or the default) applies again. */
+  async clearDeviceOverride(field: string): Promise<void> {
+    this.readyState();
+    await this.settingsStore.clear(field);
+    this.notify();
+  }
+
+  // People
+
+  /** The name of a person the user shares with, or null until known. */
+  person(id: Id): Person | null {
+    return this.peopleCache.get(id);
+  }
+
+  /** Asks for names not yet known, e.g. of history authors. Listeners fire when they arrive. */
+  requestPeople(ids: Id[]): void {
+    this.peopleCache.request(ids);
+  }
+
+  /**
+   * Resolves at once if the replica held data when opened. Otherwise after its first sync attempt
+   * ends (whether it worked or not), when the session has ended, or after `timeoutMs`: it never hangs.
+   */
+  async firstSync(timeoutMs: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    });
+    try {
+      await Promise.race([this.firstSyncDone, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -233,9 +324,18 @@ export class AppController {
    */
   private async goLive(): Promise<void> {
     const state = this.current;
-    if (state.kind !== 'ready' || state.sessionEnded) return;
+    if (state.kind !== 'ready' || state.sessionEnded) {
+      this.settleFirstSync();
+      return;
+    }
     this.stopLive = state.replica.startLive();
-    await state.replica.sync().catch(this.onError);
+    // This session's resolver: `open` replaces the field when another user logs in meanwhile.
+    const settle = this.settleFirstSync;
+    try {
+      await state.replica.sync().catch(this.onError);
+    } finally {
+      settle();
+    }
   }
 
   /**
@@ -247,7 +347,8 @@ export class AppController {
     const { replicaStore, keyValue } = await this.openStorage();
     const stored = await replicaStore.load();
     if (stored !== null && stored.userId !== me.userId) await keyValue.clear();
-    const deviceId = stored?.userId === me.userId ? stored.deviceId : newId();
+    const sameUser = stored?.userId === me.userId;
+    const deviceId = stored !== null && sameUser ? stored.deviceId : newId();
     const replica = await Replica.open({
       store: replicaStore,
       transport: this.transport(),
@@ -255,12 +356,24 @@ export class AppController {
       deviceId,
       onError: this.onError,
     });
+    await this.settingsStore.load(keyValue);
+    await this.peopleCache.load(keyValue);
+
+    // A new device has nothing to show until its first sync; one that held data has.
+    this.settleFirstSync();
+    const held = stored !== null && sameUser && (stored.cursor > 0 || stored.confirmed.length > 0);
+    this.firstSyncDone = held
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          this.settleFirstSync = resolve;
+        });
 
     this.close();
     this.stopRelay = replica.onChange(() => {
       this.replicaChanged(replica);
     });
     this.setState({ kind: 'ready', me, replica, sessionEnded: false });
+    this.peopleCache.observe(replica.state());
   }
 
   /** Follows the open replica's session status, then relays the change. */
@@ -282,6 +395,7 @@ export class AppController {
       this.endSession(state);
       return;
     }
+    this.peopleCache.observe(replica.state());
     this.notify();
   }
 
@@ -319,16 +433,32 @@ export class AppController {
   private endSession(state: Extract<AppState, { kind: 'ready' }>): void {
     this.stopLive?.();
     this.stopLive = null;
+    this.settleFirstSync();
     this.setState({ ...state, sessionEnded: true });
   }
 
   /** Closes the replica and deletes the device's data and session token. */
   private async wipe(): Promise<void> {
     this.close();
+    this.settleFirstSync();
+    this.settingsStore.reset();
+    this.peopleCache.reset();
     const { replicaStore, keyValue } = await this.openStorage();
-    await replicaStore.wipe();
+    // The values beside the replica go first: if deleting stops midway, the replica left behind
+    // still names its user, so `open()` clears anything kept for them before another user's.
+    // The other way round, no replica would be left to say whose the values are.
     await keyValue.clear();
+    await replicaStore.wipe();
     await this.useToken(null);
+  }
+
+  private readyState(): Extract<AppState, { kind: 'ready' }> {
+    if (this.current.kind !== 'ready') throw new Error('not-ready');
+    return this.current;
+  }
+
+  private accountSettings(): ReadonlyMap<string, unknown> {
+    return this.current.kind === 'ready' ? this.current.replica.state().settings : NO_SETTINGS;
   }
 
   private requireLoggedOut(): void {

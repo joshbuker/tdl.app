@@ -16,7 +16,7 @@ const recordTypeOf: Record<MetaChange['kind'], RecordRef['type']> = {
 
 /**
  * Whether the operation's record type fits its change: each metadata change targets one record
- * type, and content targets a list, task or link. The operation schema doesn't check this.
+ * type, and content targets a list, task, link or settings record. The operation schema doesn't check this.
  */
 export function shapeErrors(op: Operation): FieldError[] {
   const expected = op.meta === null ? op.record.type !== 'grant' : recordTypeOf[op.meta.kind] === op.record.type;
@@ -85,6 +85,9 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
       return linkDecision(loaded, userId);
     case 'grant':
       return 'forbidden';
+    // Another user's settings record is `not-found`, so it reveals nothing.
+    case 'settings':
+      return id === userId ? 'ok' : 'not-found';
   }
 }
 

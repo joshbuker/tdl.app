@@ -43,7 +43,11 @@ function start(): void {
   let mainWindow: BrowserWindow | null = null;
 
   protocol.registerSchemesAsPrivileged([
-    { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    // `stream` lets audio play from the scheme (the task sounds).
+    {
+      scheme: APP_SCHEME,
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    },
   ]);
 
   app.on('second-instance', () => {

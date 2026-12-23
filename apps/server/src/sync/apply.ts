@@ -68,7 +68,9 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
   }
 
   const after = afterState(before, op, actor.userId);
-  const audience = audienceOf(after.access, after.links, op.record);
+  // Settings are private to their user; the other kinds are shared, so their audience comes from access.
+  const audience =
+    op.record.type === 'settings' ? new Set([op.record.id]) : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
   await insertFeed(
     tx,
     [...audience].map((userId) => ({ userId, kind: 'op', opSeq: stored.seq, recordType: op.record.type, recordId: op.record.id })),

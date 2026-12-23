@@ -37,3 +37,31 @@ test('a change made after the session expired survives a reload, and syncs once'
     renames.filter((change) => (change as { value: unknown }).value === 'Paint the fence'),
   ).toHaveLength(1);
 });
+
+// A task added just before a reload keeps its title, and the theme and background stay as chosen.
+test('a new task, the theme and the background survive a reload', async ({ page, signUp }) => {
+  // The device is light, so a dark page after the reload comes from the stored setting.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await signUp(page, 'reload-appearance');
+  await page.goto('/settings/appearance');
+  for (const [name, value] of [
+    ['Theme', 'Dark'],
+    ['Background', 'Black'],
+  ] as const) {
+    const select = page.getByRole('combobox', { name, exact: true });
+    await select.click();
+    await page.getByRole('option', { name: value, exact: true }).click();
+    await expect(select).toHaveValue(value);
+  }
+  await page.goto('/presets/inbox/list');
+  const newTask = page.getByRole('textbox', { name: 'New task' });
+  await newTask.fill('Paint fence');
+  await newTask.press('Enter');
+  await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
+  const body = page.locator('body');
+  await expect(body).toHaveClass(/\bbody--dark\b/);
+  await expect(body).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+});

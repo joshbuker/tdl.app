@@ -121,6 +121,15 @@ describe('parseFeedEntry', () => {
     expect(parseFeedEntry(forget)).toEqual(forget);
   });
 
+  test('an operation on a settings record is a known entry', () => {
+    const entry = {
+      id: 5,
+      kind: 'op',
+      op: { ...known.op, record: { type: 'settings', id }, meta: null, content: { field: 'theme', value: 'dark' } },
+    };
+    expect(parseFeedEntry(entry)).toEqual(entry);
+  });
+
   test('an unknown record type is an unknown entry', () => {
     const raw = { id: 3, kind: 'op', op: { ...known.op, record: { type: 'tag', id: otherId } } };
     expect(parseFeedEntry(raw)).toEqual({ kind: 'unknown', id: 3, raw });

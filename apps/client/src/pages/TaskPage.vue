@@ -89,9 +89,10 @@ import { pageContent } from '@/display/sync-display.ts';
 import { historyRows, taskLinks, taskOptions, type TaskOption } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
+import { playCompletionSound } from '@/shell/sounds.ts';
 
 const props = defineProps<{ taskId: string }>();
-const { state } = useApp();
+const { state, controller } = useApp();
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
 const device = useDevice();
@@ -135,27 +136,14 @@ const history = computed(() =>
     : [],
 );
 
-// The fields show what the user types; they follow the task when it changes elsewhere.
+// The fields show what the user types; they follow the task when it changes elsewhere. While
+// a save of the field is waiting or being stored, they don't: the task then shows an older value
+// (e.g. "abc" stored while the user has typed on to "abcd"), which would undo the newer typing.
 const title = ref('');
 const notes = ref('');
 const titleError = ref<string | null>(null);
 const notesError = ref<string | null>(null);
 const error = ref<string | null>(null);
-watch(
-  () => task.value?.title,
-  (value) => {
-    title.value = value ?? '';
-    titleError.value = null;
-  },
-  { immediate: true },
-);
-watch(
-  () => task.value?.notes,
-  (value) => {
-    notes.value = value ?? '';
-  },
-  { immediate: true },
-);
 
 /** The translation key of a failed edit's first error, or null if it succeeded. */
 function failure(result: Validated<unknown>): string | null {
@@ -193,6 +181,26 @@ function scheduleNotes(value: string | number | null): void {
   pendingNotes.schedule({ taskId: props.taskId, value: String(value ?? '') });
 }
 
+// See the fields above: they follow the task, except over typing not yet stored.
+const forThisTask = (save: { taskId: string }): boolean => save.taskId === props.taskId;
+watch(
+  () => task.value?.title,
+  (value) => {
+    if (pendingTitle.busy(forThisTask)) return;
+    title.value = value ?? '';
+    titleError.value = null;
+  },
+  { immediate: true },
+);
+watch(
+  () => task.value?.notes,
+  (value) => {
+    if (pendingNotes.busy(forThisTask)) return;
+    notes.value = value ?? '';
+  },
+  { immediate: true },
+);
+
 /**
  * Saves edits not saved yet, before the page shows another task or goes away, or the tab is
  * hidden, closed or reloaded.
@@ -212,9 +220,9 @@ onBeforeUnmount(() => {
 async function setCompleted(done: boolean): Promise<void> {
   if (ready.value === null) return;
   const completedAt = done ? new Date().toISOString() : null;
-  error.value = failure(
-    await ready.value.replica.setTaskField(props.taskId, 'completedAt', completedAt),
-  );
+  const result = await ready.value.replica.setTaskField(props.taskId, 'completedAt', completedAt);
+  error.value = failure(result);
+  if (result.ok) playCompletionSound(done, controller.settings());
 }
 
 async function removeLink(linkId: string): Promise<void> {

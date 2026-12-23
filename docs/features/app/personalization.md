@@ -16,13 +16,14 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 - Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. opening on a different preset on a phone).
 - Settings has an Account and a This device mode. Account mode, the default each time Settings opens, edits the account's values and notes any setting this device overrides. This device mode marks itself clearly, and shows for each setting whether it follows the account or its own value, with a way to go back to the account's.
+- A change made outside Settings (switching a preset's page, showing or hiding completed and blocked tasks) changes the value where it comes from: this device's own value if it has one, otherwise the account's.
 - The user chooses what the app opens on: a preset, and optionally a fixed page for it. Without a fixed page, it opens on the page last used with that preset. The default is Today. Decided 2026-12-15, replacing a single default page, since each preset remembers its own page.
 - Fixed pages, for what the app opens on and for phone tabs, are chosen from the pages shown in navigation.
 - Hiding a page removes it from the page switcher. A preset, tab or start that used it falls back to List. List can't be hidden.
 - Navigation can be reset to the default set of pages.
 - On phones, the user chooses up to four tabs for the bottom tab bar from the presets (including lists, tags and saved filters) and Search. A preset tab can also fix the page it opens on (e.g. Upcoming on Calendar); otherwise it opens on the preset's remembered page. The default tabs are Today, Inbox, Upcoming and Search. The last tab is always Browse, which reaches everything else. The tabs can be reset to the defaults.
 - Keyboard shortcuts can be changed (see [Keyboard shortcuts](keyboard-shortcuts.md)).
-- The user can choose a background: one of a few built-in colours, or a built-in photo (the author's own, from #3).
+- The user can choose a background: one of a few built-in colours, or a built-in photo (the author's own, from #3). Backgrounds show in the dark theme only; in the light theme the page keeps its plain background. Content sits on a nearly opaque panel so it stays readable, so the photo shows only as a faint tint around and through it, as in #3 (kept 2026-12-22).
 - The theme is light, dark, or follows the device's setting. Following the device is the default.
 - Text size follows the device's setting, and can be scaled further in the app.
 - Times are shown in 12-hour or 24-hour format. The default comes from the user's language and region.
@@ -126,3 +127,10 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 - When "alice" chooses her phone's tabs
 - Then she can't remove Browse
+
+## Open questions
+
+- What "Reset navigation" does to this device's own values. Today, in This device mode it writes the defaults as this device's own values, and in Account mode it resets the account and leaves this device's own values in place. Options:
+  - In This device mode, Reset clears this device's own values instead, so the device follows the account again.
+  - In Account mode, Reset also clears this device's own values of pages shown, what the app opens on and the tabs.
+  - Keep it as it is.

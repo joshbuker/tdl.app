@@ -21,6 +21,7 @@ import { sendError } from './errors.ts';
 import { registerGrantRoutes } from './routes/grants.ts';
 import { registerInvitationRoutes } from './routes/invitations.ts';
 import { registerMeRoutes } from './routes/me.ts';
+import { registerPeopleRoutes } from './routes/people.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
 import { registerSyncPullRoutes } from './routes/sync-pull.ts';
 import { registerSyncPushRoutes } from './routes/sync-push.ts';
@@ -144,6 +145,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   await app.register(
     (api, _options, done) => {
       registerMeRoutes(api, { db, feedTransaction, now }, requireSession);
+      registerPeopleRoutes(api, db, requireSession);
       registerSessionRoutes(api, { db, auth, sockets }, requireSession);
       registerSyncPushRoutes(api, { db, feedTransaction, now }, requireProtocol, requireSession);
       registerSyncPullRoutes(api, db, requireProtocol, requireSession, now);

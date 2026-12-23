@@ -35,7 +35,7 @@ function world(): FakeServer {
 
 async function device(
   server: FakeServer,
-  opts: { transport?: Transport; store?: ReplicaStore; onError?: (error: unknown) => void } = {},
+  opts: { transport?: Transport; store?: ReplicaStore; onError?: (error: unknown) => void; newId?: () => string } = {},
 ) {
   const store = opts.store ?? new MemoryStore();
   const net = switchable(opts.transport ?? server.transport(alice));
@@ -47,6 +47,7 @@ async function device(
     deviceId: 'phone',
     now: () => (time += 1_000),
     ...(opts.onError === undefined ? {} : { onError: opts.onError }),
+    ...(opts.newId === undefined ? {} : { newId: opts.newId }),
   });
   await replica.sync();
   return { replica, store, net };
@@ -56,16 +57,24 @@ type Mutation = Exclude<keyof ReplicaStore, 'load'>;
 
 /**
  * A MemoryStore that, once `crashAt` names a method, dies at the next call of it: that call and
- * every later write throw `store-crashed` without changing anything, as if the app had crashed.
+ * every later write throw `store-crashed` without changing anything, as if the app had crashed
+ * (or the page had reloaded). `crashAfterWrites` dies after a number of writes instead.
  */
-function crashingStore(): { store: ReplicaStore; inner: MemoryStore; crashAt(method: Mutation): void } {
+function crashingStore(): {
+  store: ReplicaStore;
+  inner: MemoryStore;
+  crashAt(method: Mutation): void;
+  crashAfterWrites(count: number): void;
+} {
   const inner = new MemoryStore();
   let target: Mutation | null = null;
+  let writesLeft: number | null = null;
   let dead = false;
   const write =
     <A extends unknown[]>(method: Mutation, fn: (...args: A) => Promise<void>) =>
     (...args: A): Promise<void> => {
-      if (method === target) dead = true;
+      if (method === target || writesLeft === 0) dead = true;
+      if (writesLeft !== null && writesLeft > 0) writesLeft -= 1;
       return dead ? Promise.reject(new Error('store-crashed')) : fn(...args);
     };
   const store: ReplicaStore = {
@@ -73,7 +82,7 @@ function crashingStore(): { store: ReplicaStore; inner: MemoryStore; crashAt(met
     init: write('init', (u: string, d: string) => inner.init(u, d)),
     appendConfirmed: write('appendConfirmed', (ops: Parameters<ReplicaStore['appendConfirmed']>[0], c: number) => inner.appendConfirmed(ops, c)),
     forget: write('forget', (r: Parameters<ReplicaStore['forget']>[0], c: number) => inner.forget(r, c)),
-    putPending: write('putPending', (op: Parameters<ReplicaStore['putPending']>[0]) => inner.putPending(op)),
+    putPending: write('putPending', (ops: Parameters<ReplicaStore['putPending']>[0]) => inner.putPending(ops)),
     removePending: write('removePending', (id: string) => inner.removePending(id)),
     putUnknown: write('putUnknown', (e: Parameters<ReplicaStore['putUnknown']>[0], c: number) => inner.putUnknown(e, c)),
     removeUnknown: write('removeUnknown', (ids: number[]) => inner.removeUnknown(ids)),
@@ -86,6 +95,10 @@ function crashingStore(): { store: ReplicaStore; inner: MemoryStore; crashAt(met
     inner,
     crashAt(method) {
       target = method;
+    },
+    /** Lets `count` more writes through, then dies as `crashAt` does. */
+    crashAfterWrites(count) {
+      writesLeft = count;
     },
   };
 }
@@ -144,6 +157,32 @@ describe('Replica', () => {
 
       expect(titles(reopened)).toEqual(expect.arrayContaining(['Buy paint', 'Paint fence', 'Buy milk']));
       expect(reopened.pending()).toEqual(replica.pending());
+    });
+  });
+
+  describe('settings', () => {
+    test('setSetting emits one content operation on the user\'s settings record, and shows at once', async () => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      expect(await replica.setSetting('theme', 'dark')).toEqual({ ok: true, value: undefined });
+      const pending = replica.pending();
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toMatchObject({ record: { type: 'settings', id: alice }, meta: null, content: { field: 'theme', value: 'dark' } });
+      expect(replica.state().settings.get('theme')).toBe('dark');
+    });
+
+    test("another user's settings operations in the feed do not change the settings", async () => {
+      const server = world();
+      server.seed(setField('settings', bob, 'theme', 'dark', at(9, 'b'), bob));
+      const { replica } = await device(server);
+      expect(replica.state().settings.size).toBe(0);
+    });
+
+    test('an invalid setting is refused and emits nothing', async () => {
+      const { replica } = await device(world());
+      expect(await replica.setSetting('theme', 'neon')).toMatchObject({ ok: false });
+      expect(replica.pending()).toEqual([]);
+      expect(replica.state().settings.size).toBe(0);
     });
   });
 
@@ -296,6 +335,226 @@ describe('Replica', () => {
 
       expect(replica.state().links.get('L0')).toMatchObject({ kind: 'hard', reason: 'Old reason' });
       expect(replica.pending()).toEqual([]);
+    });
+  });
+
+  describe('crash while storing a new item', () => {
+    // A crash (or a reload) at any point while the edit is stored, e.g. after its first write.
+    test.each([0, 1])('a crash after %i writes leaves the new task whole or absent as the batch landed', async (writes) => {
+      const server = world();
+      const crashing = crashingStore();
+      const { replica, net } = await device(server, { store: crashing.store });
+      net.use(offline());
+
+      crashing.crashAfterWrites(writes);
+      await replica.createTask('inbox', 'Buy milk', 'Semi-skimmed').catch(() => undefined);
+
+      const restarted = await Replica.open({ store: crashing.inner, transport: offline(), userId: alice, deviceId: 'phone' });
+      const created = [...restarted.state().tasks.values()].filter((t) => t.id !== 'paint' && t.id !== 'fence');
+      // An edit's operations are one write: none completed means no task, the batch written means the whole task.
+      expect(created.map((t) => [t.title, t.notes])).toEqual(writes === 0 ? [] : [['Buy milk', 'Semi-skimmed']]);
+    });
+
+    test.each([0, 1])('a crash after %i writes leaves the new list whole or absent as the batch landed', async (writes) => {
+      const server = world();
+      const crashing = crashingStore();
+      const { replica, net } = await device(server, { store: crashing.store });
+      net.use(offline());
+
+      crashing.crashAfterWrites(writes);
+      await replica.createList('House').catch(() => undefined);
+
+      const restarted = await Replica.open({ store: crashing.inner, transport: offline(), userId: alice, deviceId: 'phone' });
+      const created = [...restarted.state().lists.values()].filter((l) => l.id !== 'inbox' && l.id !== 'shed');
+      expect(created.map((l) => l.title)).toEqual(writes === 0 ? [] : ['House']);
+    });
+  });
+
+  describe('an edit is stored before it is shown', () => {
+    /** A MemoryStore whose `putPending` waits until `release` is called, once gated. */
+    function gatedStore(): {
+      store: MemoryStore;
+      started: () => number;
+      failNext(): void;
+      /** Holds writes back; `afterWriting` writes first and holds back only the reply. */
+      gate(afterWriting?: boolean): void;
+      /** Holds back only the next write. */
+      gateNext(): void;
+      release(): void;
+    } {
+      const store = new MemoryStore();
+      const put = store.putPending.bind(store);
+      let waiting: Promise<void> | null = null;
+      let open = (): void => undefined;
+      let started = 0;
+      let failing = false;
+      let late = false;
+      let once = false;
+      store.putPending = async (ops) => {
+        started += 1;
+        if (once) {
+          once = false;
+          const held = waiting;
+          waiting = null;
+          if (held !== null) await held;
+          return put(ops);
+        }
+        const fail = failing;
+        failing = false;
+        if (late) {
+          await put(ops);
+          if (waiting !== null) await waiting;
+          return;
+        }
+        if (waiting !== null) await waiting;
+        if (fail) throw new Error('store-full');
+        return put(ops);
+      };
+      return {
+        store,
+        started: () => started,
+        failNext() {
+          failing = true;
+        },
+        gateNext() {
+          this.gate();
+          once = true;
+        },
+        gate(afterWriting = false) {
+          late = afterWriting;
+          waiting = new Promise((resolve) => {
+            open = resolve;
+          });
+        },
+        release() {
+          waiting = null;
+          open();
+        },
+      };
+    }
+
+    test('an edit appears only once it is stored', async () => {
+      const gated = gatedStore();
+      const { replica, net } = await device(world(), { store: gated.store });
+      net.use(offline());
+      const changes = vi.fn();
+      replica.onChange(changes);
+
+      gated.gate();
+      const creating = replica.createTask('inbox', 'Buy milk');
+      await Promise.resolve();
+      expect(titles(replica)).not.toContain('Buy milk');
+      expect(changes).not.toHaveBeenCalled();
+
+      gated.release();
+      await creating;
+      expect(titles(replica)).toContain('Buy milk');
+      expect(changes).toHaveBeenCalled();
+    });
+
+    test('an edit that fails to store is not shown', async () => {
+      const crashing = crashingStore();
+      const { replica, net } = await device(world(), { store: crashing.store });
+      net.use(offline());
+
+      crashing.crashAt('putPending');
+      await expect(replica.createTask('inbox', 'Buy milk')).rejects.toThrow('store-crashed');
+
+      expect(titles(replica)).not.toContain('Buy milk');
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('edits made together all start storing at once, as when the page goes away', async () => {
+      const gated = gatedStore();
+      const { replica } = await device(world(), { store: gated.store });
+      const before = gated.started();
+
+      gated.gate();
+      const title = replica.setTaskField('paint', 'title', 'Buy blue paint');
+      const notes = replica.setTaskField('paint', 'notes', 'Two tins');
+      expect(gated.started() - before).toBe(2);
+
+      gated.release();
+      await Promise.all([title, notes]);
+      expect(replica.state().tasks.get('paint')).toMatchObject({ title: 'Buy blue paint', notes: 'Two tins' });
+    });
+
+    test('an edit made while another is being stored is checked against it', async () => {
+      const gated = gatedStore();
+      const { replica } = await device(world(), { store: gated.store });
+
+      gated.gate();
+      const first = replica.addLink('paint', 'fence');
+      const second = replica.addLink('fence', 'paint');
+      gated.release();
+
+      expect((await first).ok).toBe(true);
+      expect(await second).toEqual({ ok: false, rejection: { code: 'cycle', prerequisiteId: 'fence', postrequisiteId: 'paint' } });
+    });
+
+    test('an edit checked against one that then fails to store is not kept', async () => {
+      const gated = gatedStore();
+      let n = 0;
+      const { replica, store, net } = await device(world(), { store: gated.store, newId: () => `id-${String((n += 1))}` });
+      net.use(offline());
+
+      gated.gate();
+      gated.failNext();
+      const creating = replica.createTask('inbox', 'Milk');
+      const milk = `id-${String(n - 2)}`; // The task's ID comes before its two operations' IDs.
+      const renaming = replica.setTaskField(milk, 'title', 'Oat milk');
+      gated.release();
+
+      await expect(creating).rejects.toThrow('store-full');
+      await expect(renaming).rejects.toThrow('store-full');
+      expect(titles(replica)).not.toContain('Oat milk');
+      expect(replica.pending()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
+    test('a revoke while an edit is being stored drops the edit', async () => {
+      const gated = gatedStore();
+      const { replica, net } = await device(world(), { store: gated.store });
+
+      gated.gate(true);
+      const creating = replica.createTask('inbox', 'Buy milk');
+      net.use(failing(new SessionError('session-revoked')));
+      await replica.sync();
+      gated.release();
+      await creating.catch(() => undefined);
+
+      expect(replica.status()).toBe('revoked');
+      expect(replica.pending()).toEqual([]);
+      expect(titles(replica)).not.toContain('Buy milk');
+    });
+
+    test('a link edit still being stored when its link is folded follows the fold', async () => {
+      const server = world();
+      const gated = gatedStore();
+      const { replica } = await device(server, { store: gated.store });
+      server.seed(createLink('L0', 'paint', 'fence', at(10, 'b'), bob));
+      const added = await replica.addLink('paint', 'fence');
+      if (!added.ok) throw new Error('expected ok');
+      server.reject = (op) =>
+        op.record.id !== added.id
+          ? undefined
+          : op.meta?.kind === 'createLink'
+            ? { code: 'duplicate-link', existingLinkId: 'L0' }
+            : { code: 'not-found' };
+
+      gated.gateNext();
+      const editing = replica.setLinkField(added.id, 'reason', 'Need color');
+      const syncing = replica.sync();
+      for (let i = 0; i < 50 && replica.state().links.has(added.id); i++) await Promise.resolve();
+      expect(replica.state().links.has(added.id)).toBe(false); // Folded while the edit stores.
+      gated.release();
+      await editing;
+      await syncing;
+      await replica.sync();
+
+      expect(replica.state().links.get('L0')?.reason).toBe('Need color');
+      expect(replica.pending()).toEqual([]);
+      expect(replica.rejected()).toEqual([]);
     });
   });
 

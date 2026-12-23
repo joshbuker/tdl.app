@@ -3,8 +3,8 @@ import { contentChangesOf, createDb, expireSessions, type Db } from '@tdl/server
 
 export { expect };
 
-/** Where the home page `/` takes a logged-in user: their default list. */
-export const defaultListUrl = /\/lists\/[0-9a-f-]+$/;
+/** Where the home page `/` takes a logged-in user: by default, Inbox on the List page. */
+export const defaultListUrl = /\/presets\/inbox\/list$/;
 
 /** The password `signUp` gives every user. */
 export const PASSWORD = 'correct horse battery staple';
@@ -29,8 +29,16 @@ export async function openNewTask(page: Page, title: string): Promise<string> {
   return page.url().split('/').at(-1) ?? '';
 }
 
-/** Creates a list from the drawer, ending on it. */
+/** Creates a list from the sidebar (from Browse, on a phone), ending on it. */
 export async function createList(page: Page, title: string): Promise<void> {
+  if ((page.viewportSize()?.width ?? Infinity) < 600) {
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('tab', { name: 'Browse' })
+      .click();
+  }
+  // The Lists heading's + opens the field.
+  await page.getByRole('button', { name: 'New list' }).click();
   const newList = page.getByRole('textbox', { name: 'New list' });
   await newList.fill(title);
   await newList.press('Enter');
@@ -66,7 +74,7 @@ export async function acceptInvitation(page: Page, inviter: string): Promise<voi
   await page.getByRole('link', { name: 'Invitations' }).click();
   await expect(page).toHaveURL('/invitations');
   await page.getByRole('button', { name: `Accept the invitation from ${inviter}` }).click();
-  await expect(page).toHaveURL(/\/(lists|tasks)\/[0-9a-f-]+$/);
+  await expect(page).toHaveURL(/\/(presets|tasks)\//);
 }
 
 function fromSetup(name: string): string {
@@ -75,9 +83,17 @@ function fromSetup(name: string): string {
   return value;
 }
 
+interface PersonName {
+  givenName: string;
+  familyName: string;
+}
+
 interface Fixtures {
-  /** Signs up `username` through the sign-up page, ending logged in on their default list. */
-  signUp: (page: Page, username: string) => Promise<void>;
+  /**
+   * Signs up `username` through the sign-up page, ending logged in on their default list. Their
+   * name is `name`, or by default their username and "Tester".
+   */
+  signUp: (page: Page, username: string, name?: PersonName) => Promise<void>;
   /** Moves the expiry of every session of `username` into the past. */
   expireSession: (username: string) => Promise<void>;
   /** The content changes (`{ field, value }`) the server holds for a record, oldest first. */
@@ -97,13 +113,13 @@ export const test = base.extend<Fixtures, { db: Db }>({
     { scope: 'worker' },
   ],
   signUp: async ({}, use) => {
-    await use(async (page, username) => {
+    await use(async (page, username, name = { givenName: username, familyName: 'Tester' }) => {
       await page.goto('/signup');
       await page.getByLabel('Username').fill(username);
       await page.getByLabel('Email').fill(`${username}@example.com`);
       await page.getByLabel('Password').fill(PASSWORD);
-      await page.getByLabel('Given name').fill(username);
-      await page.getByLabel('Family name').fill('Tester');
+      await page.getByLabel('Given name').fill(name.givenName);
+      await page.getByLabel('Family name').fill(name.familyName);
       await page.getByRole('checkbox', { name: 'I accept the terms of service' }).click();
       await page.getByRole('button', { name: 'Sign up' }).click();
       await expect(page).toHaveURL(defaultListUrl);

@@ -55,6 +55,8 @@ export class SqliteReplicaStore implements ReplicaStore {
     ]);
     const row = rows[0];
     if (row === undefined) return null;
+    // The replica row is there, so writes needn't check for it first.
+    this.initialized = true;
     return {
       userId: row.userId,
       deviceId: row.deviceId,
@@ -104,9 +106,9 @@ export class SqliteReplicaStore implements ReplicaStore {
     if (ids.length > 0) await this.db.delete(unknownEntries).where(inArray(unknownEntries.feedId, ids));
   }
 
-  async putPending(op: Operation): Promise<void> {
+  async putPending(ops: Operation[]): Promise<void> {
     await this.requireInitialized();
-    await this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op) });
+    await this.batch(ops.map((op) => this.db.insert(pendingOps).values({ id: op.id, op: JSON.stringify(op) })));
   }
 
   async removePending(id: string): Promise<void> {

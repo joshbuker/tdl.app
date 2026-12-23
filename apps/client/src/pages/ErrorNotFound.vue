@@ -4,7 +4,7 @@
       <div class="text-h4">{{ $t('notFound.message') }}</div>
       <q-btn
         class="q-mt-xl"
-        color="primary"
+        color="secondary"
         unelevated
         to="/"
         :label="$t('notFound.home')"

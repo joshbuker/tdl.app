@@ -82,13 +82,32 @@ export default defineConfigWithVueTs(
   {
     rules: {
       '@intlify/vue-i18n/no-missing-keys': 'error',
-      // Keys built from codes (errors.<code>, status.<status>, share.roles.<role>) are checked by
-      // src/i18n/keys.test.ts.
+      // Keys built from codes (errors.<code>, status.<status>, share.roles.<role>, presets.<preset>,
+      // pages.<page>, empty.<preset> named by preset-display.ts, and couldntSync.setting, named by
+      // sync-display.ts as SETTING_TITLE_KEY) are checked by
+      // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
+      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
+      // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
+      // history.byOther, named by sharing-display.ts, by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
           extensions: ['.ts', '.vue'],
-          ignores: ['/^errors\\./', '/^status\\./', '/^share\\.roles\\./'],
+          ignores: [
+            '/^errors\\./',
+            '/^(share\\.(you|someone)|history\\.(byYou|byOther))$/',
+            '/^status\\./',
+            '/^share\\.roles\\./',
+            '/^couldntSync\\.setting$/',
+            '/^presets\\./',
+            '/^pages\\./',
+            '/^empty\\.(inbox|shared|all|list)$/',
+            '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
+            '/^placeholders\\.(quickFilters|settings\\..+)$/',
+            '/^quickFilters\\./',
+            '/^settings\\.(categories|device)\\./',
+            '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.timeFormats)\\./',
+          ],
         },
       ],
     },

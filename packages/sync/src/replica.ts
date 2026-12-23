@@ -8,6 +8,7 @@ import {
   roleAllows,
   validateField,
   validateListInput,
+  validateSetting,
   validateTaskInput,
   type FieldError,
   type Id,
@@ -70,6 +71,16 @@ export class Replica {
   private readonly newId: () => Id;
   private readonly onError: (error: unknown) => void;
   private readonly clock: Clock;
+  /** Local operations being stored, not shown yet (see `emit`). */
+  private storing: Operation[] = [];
+  /** The state with `storing` applied, built when a check first needs it (see `latest`). */
+  private checked: DeviceState | null = null;
+  /** Why writes failed, by operation, while other edits are still storing (see `emit`). */
+  private failedWrites = new Map<Operation, unknown>();
+  /** Counts wipes, so an edit whose write ends after one is dropped with everything else. */
+  private wipes = 0;
+  /** Local links folded into the server's, so link edits still storing can follow them. */
+  private folded = new Map<Id, Id>();
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -176,8 +187,8 @@ export class Replica {
   }
 
   async createTask(listId: Id, title: string, notes?: string): Promise<Validated<Id>> {
-    const access = accessData(this.current);
-    const list = this.current.lists.get(listId);
+    const access = accessData(this.latest);
+    const list = this.latest.lists.get(listId);
     const role = listRole(access, this.userId, listId);
     if (list === undefined || role === null || !roleAllows(role, 'addTask', 'list', list)) return forbidden('listId');
     const input = validateTaskInput(notes === undefined ? { title } : { title, notes });
@@ -191,15 +202,22 @@ export class Replica {
   }
 
   async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt', value: unknown): Promise<Validated<void>> {
-    if (!can(accessData(this.current), this.userId, 'edit', taskId)) return forbidden('taskId');
+    if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;
     await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })]);
     return done;
   }
 
+  async setSetting(field: string, value: unknown): Promise<Validated<void>> {
+    const valid = validateSetting(field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })]);
+    return done;
+  }
+
   async moveTask(taskId: Id, listId: Id): Promise<Validated<void>> {
-    if (!canMoveTask(accessData(this.current), this.userId, taskId, listId)) return forbidden('listId');
+    if (!canMoveTask(accessData(this.latest), this.userId, taskId, listId)) return forbidden('listId');
     await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })]);
     return done;
   }
@@ -210,8 +228,8 @@ export class Replica {
     kind: LinkKind = 'hard',
     reason = '',
   ): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
-    const access = accessData(this.current);
-    const graph = buildGraph(this.current.tasks.values(), this.current.links.values());
+    const access = accessData(this.latest);
+    const graph = buildGraph(this.latest.tasks.values(), this.latest.links.values());
     const check = checkNewLink(graph, prerequisiteId, postrequisiteId, (id) => can(access, this.userId, 'edit', id));
     if (!check.ok) return check;
     const id = this.newId();
@@ -397,6 +415,7 @@ export class Replica {
    * new operation IDs, and all of the local link's operations are dropped.
    */
   private async foldLink(localId: Id, existingId: Id): Promise<void> {
+    this.folded.set(localId, existingId);
     const local = this.outbox.filter((op) => op.record.type === 'link' && op.record.id === localId);
     const reissued: Operation[] = [];
     for (const op of local) {
@@ -407,7 +426,7 @@ export class Replica {
     // Store the copies before dropping the originals: a crash in between leaves the originals
     // pending, and the next push folds them again with the same HLCs and values.
     this.outbox.push(...reissued);
-    for (const op of reissued) await this.store.putPending(op);
+    await this.store.putPending(reissued);
     await this.dropPending(local.map((op) => op.id));
   }
 
@@ -477,6 +496,10 @@ export class Replica {
 
   private async wipe(): Promise<void> {
     await this.store.wipe();
+    this.wipes += 1;
+    this.storing = [];
+    this.checked = null;
+    this.folded = new Map();
     this.confirmed = new Map();
     this.outbox = [];
     this.refused = [];
@@ -518,9 +541,9 @@ export class Replica {
   }
 
   private canEditLink(linkId: Id): boolean {
-    const link = this.current.links.get(linkId);
+    const link = this.latest.links.get(linkId);
     if (link === undefined) return false;
-    const access = accessData(this.current);
+    const access = accessData(this.latest);
     return can(access, this.userId, 'edit', link.prerequisiteId) && can(access, this.userId, 'edit', link.postrequisiteId);
   }
 
@@ -532,11 +555,46 @@ export class Replica {
     return { id: this.newId(), hlc: this.clock.tick(), record, meta: null, content };
   }
 
-  /** Applies new local operations at once, then stores them. */
+  /**
+   * Stores new local operations together, so none is kept without the others, and only then
+   * applies them: an edit that has been shown is never lost to a crash or a reload.
+   */
   private async emit(ops: Operation[]): Promise<void> {
+    // Checks of later edits see these operations at once, and their writes start at once, in
+    // order, so an edit made just before the page goes away still reaches storage.
+    const checkedAgainst = [...this.storing];
+    const wipes = this.wipes;
+    this.storing.push(...ops);
+    this.checked = null;
+    try {
+      try {
+        await this.store.putPending(ops);
+      } catch (error) {
+        for (const op of ops) this.failedWrites.set(op, error);
+        throw error;
+      }
+      // An edit checked against one whose write failed may depend on it (a title for a task that
+      // was never stored), so it fails too, and is taken back out of storage.
+      const failed = checkedAgainst.find((op) => this.failedWrites.has(op));
+      if (failed !== undefined) {
+        const error = this.failedWrites.get(failed);
+        for (const op of ops) this.failedWrites.set(op, error);
+        for (const op of ops) await this.store.removePending(op.id);
+        throw error;
+      }
+    } finally {
+      this.storing = this.storing.filter((op) => !ops.includes(op));
+      this.checked = null;
+      if (this.storing.length === 0) this.failedWrites.clear();
+    }
+    if (this.wipes !== wipes) return; // Wiped while storing: the store no longer holds it.
     this.outbox.push(...ops);
+    // A link folded while this edit was storing: fold the edit into the server's link too.
+    for (const id of new Set(ops.filter((op) => op.record.type === 'link').map((op) => op.record.id))) {
+      const existing = this.folded.get(id);
+      if (existing !== undefined) await this.foldLink(id, existing);
+    }
     this.recompute();
-    for (const op of ops) await this.store.putPending(op);
     // Once the session has ended, nothing is sent until the app logs in again: the session the
     // transport would use may by then be another user's.
     if (this.live > 0 && this.currentStatus !== 'logged-out') this.syncInBackground();
@@ -557,7 +615,22 @@ export class Replica {
   }
 
   private recompute(): void {
-    this.current = materialize(this.merged());
+    this.current = this.materialize([]);
+    this.checked = null;
     this.notify();
+  }
+
+  /** The state from confirmed and pending operations, plus `extra` local ones. */
+  private materialize(extra: Operation[]): DeviceState {
+    const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))];
+    // Settings are private to their user: a settings operation on any other ID is ignored.
+    return materialize(ops.filter((op) => op.record.type !== 'settings' || op.record.id === this.userId));
+  }
+
+  /** The state new local edits are checked against: the shown one, plus edits being stored. */
+  private get latest(): DeviceState {
+    if (this.storing.length === 0) return this.current;
+    this.checked ??= this.materialize(this.storing);
+    return this.checked;
   }
 }
