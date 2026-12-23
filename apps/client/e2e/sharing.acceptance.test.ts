@@ -7,6 +7,7 @@ import {
   invite,
   taskDialog,
   test,
+  undoNotice,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -43,10 +44,9 @@ test.describe('Sharing', () => {
 
     // And alice still can
     await page.getByRole('checkbox', { name: 'Complete Paint fence' }).click();
-    await expect(page.getByRole('checkbox', { name: 'Complete Paint fence' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    // Completed, so hidden, as completed tasks are by default.
+    await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toHaveCount(0);
+    await expect(undoNotice(page)).toContainText('Completed “Paint fence”');
     await bobContext.close();
   });
 

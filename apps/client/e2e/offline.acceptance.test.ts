@@ -37,7 +37,8 @@ test.describe('Offline use', () => {
     await expect(title).toHaveValue('Paint fence');
     await title.fill('Paint the fence');
     await title.press('Enter');
-    await expect(status).toContainText('2 changes waiting');
+    // The rename waits out its Undo notice (4.5 s) before it counts as waiting.
+    await expect(status).toContainText('2 changes waiting', { timeout: 10_000 });
     await closeTask(bob);
 
     // and meanwhile lost access to "House"

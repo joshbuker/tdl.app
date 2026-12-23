@@ -45,7 +45,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: true, showBlocked: true });
+export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: false, showBlocked: true });
 
 export const DEFAULT_SETTINGS: Settings = deepFreeze({
   pagesShown: [...PAGES],

@@ -4,7 +4,8 @@ import { DEFAULT_PRESET_VIEW, type PresetView } from '../src/settings.ts';
 import { listIdOfPreset, listPresetId, presetTasks, spansLists, type PresetInput } from '../src/presets.ts';
 import { created, grant, link, list, task } from './fixtures.ts';
 
-const view = (opts: Partial<PresetView> = {}): PresetView => ({ ...DEFAULT_PRESET_VIEW, ...opts });
+// Completed tasks shown unless a test hides them, whatever the default (which hides them).
+const view = (opts: Partial<PresetView> = {}): PresetView => ({ ...DEFAULT_PRESET_VIEW, showCompleted: true, ...opts });
 
 const tasks = [
   created('Buy milk', '2026-01-01T00:00:00Z', { listId: 'Inbox' }),

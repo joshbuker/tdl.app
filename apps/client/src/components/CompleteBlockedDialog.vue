@@ -3,9 +3,11 @@
   the bottom, and would cover its buttons. -->
   <q-dialog
     :model-value="modelValue"
+    :persistent="choosing"
     aria-labelledby="complete-blocked-title"
     @update:model-value="(open: boolean) => emit('update:modelValue', open)"
     @before-show="tickEditable"
+    @hide="emit('hide')"
   >
     <q-card v-if="warning !== null" class="complete-blocked" :class="{ phone }">
       <q-card-section>
@@ -99,6 +101,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [open: boolean];
   choose: [choice: CompleteChoice];
+  /** It has closed, and handed focus back. */
+  hide: [];
 }>();
 
 const $q = useQuasar();

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
   noticeDurationMs,
   openTarget,
@@ -109,7 +110,12 @@ describe('resolveSettings', () => {
     expect(() => { s.start.preset = 'inbox'; }).toThrow(TypeError);
     expect(() => { presetView(s, 'inbox').page = 'tree'; }).toThrow(TypeError);
     expect(resolve()).toEqual(DEFAULT_SETTINGS);
-    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: true, showBlocked: true });
+    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true });
+  });
+
+  test('completed tasks are hidden by default (Complete a task spec)', () => {
+    expect(DEFAULT_PRESET_VIEW.showCompleted).toBe(false);
+    expect(presetView(resolve([['preset.inbox.showCompleted', true]]), 'inbox').showCompleted).toBe(true);
   });
 
   test('an override wins over the account value', () => {
@@ -126,8 +132,8 @@ describe('resolveSettings', () => {
 
   test('per-preset fields merge over the default view', () => {
     const s = resolve([['preset.inbox.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: true, showBlocked: true });
-    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: true, showBlocked: true });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true });
+    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: true });
   });
 
   test('one field per preset view: fields from different sources combine', () => {

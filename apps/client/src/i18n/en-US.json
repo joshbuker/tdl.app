@@ -140,6 +140,7 @@
   },
   "list": {
     "complete": "Complete {title}",
+    "completedAt": "Completed {when}",
     "newTask": "New task",
     "nextUp": "Next up",
     "share": "Share",

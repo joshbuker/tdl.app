@@ -122,6 +122,7 @@ describe('presetPageView', () => {
         id: 'milk',
         title: 'Buy milk',
         completed: false,
+        completedAt: null,
         nextUp: true,
         list: {
           id: 'groceries',
@@ -135,6 +136,7 @@ describe('presetPageView', () => {
         id: 'fence',
         title: 'Paint fence',
         completed: false,
+        completedAt: null,
         nextUp: true,
         list: {
           id: 'house',
@@ -156,7 +158,7 @@ describe('presetPageView', () => {
     expect(rows.map((row) => row.list)).toEqual([null, null]);
   });
 
-  test('rows mark next-up and completed tasks', () => {
+  test('rows mark next-up and completed tasks, with when they were completed', () => {
     const state = syncedState();
     addTask(state, 'paint', 'Buy paint', 'inbox');
     addTask(state, 'fence', 'Paint fence', 'inbox');
@@ -169,11 +171,19 @@ describe('presetPageView', () => {
       reason: '',
       createdAt: at(0),
     });
-    const rows = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW).rows;
-    expect(rows.map(({ id, completed, nextUp }) => ({ id, completed, nextUp }))).toEqual([
-      { id: 'paint', completed: false, nextUp: true },
-      { id: 'fence', completed: false, nextUp: false },
-      { id: 'done', completed: true, nextUp: false },
+    const shown = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
+    const rows = presetPageView(state, me, 'inbox', shown).rows;
+    expect(
+      rows.map(({ id, completed, completedAt, nextUp }) => ({
+        id,
+        completed,
+        completedAt,
+        nextUp,
+      })),
+    ).toEqual([
+      { id: 'paint', completed: false, completedAt: null, nextUp: true },
+      { id: 'fence', completed: false, completedAt: null, nextUp: false },
+      { id: 'done', completed: true, completedAt: at(100), nextUp: false },
     ]);
   });
 
@@ -193,13 +203,12 @@ describe('presetPageView', () => {
   test('when the toggles hide every task, the empty state says how many', () => {
     const state = syncedState();
     addTask(state, 'done', 'Done', 'inbox', true);
-    const view = presetPageView(state, me, 'inbox', {
-      ...DEFAULT_PRESET_VIEW,
-      showCompleted: false,
-    });
+    // Completed tasks are hidden by default.
+    const view = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW);
     expect(view.rows).toEqual([]);
     expect(view.empty).toEqual({ kind: 'filtered', hiddenCount: 1 });
-    expect(presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW).empty).toBeNull();
+    const shown = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
+    expect(presetPageView(state, me, 'inbox', shown).empty).toBeNull();
   });
 });
 

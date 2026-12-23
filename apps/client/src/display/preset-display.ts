@@ -111,6 +111,7 @@ export function presetPageView(
     id: task.id,
     title: task.title,
     completed: task.completedAt !== null,
+    completedAt: task.completedAt,
     nextUp: nextUp.has(task.id),
     // A task shared on its own may be in a list that isn't on the device: no name to show.
     list: showList ? listName(state, task.listId) : null,

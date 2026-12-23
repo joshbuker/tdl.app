@@ -1,11 +1,5 @@
 import type { AppController } from '@tdl/app-core';
-import {
-  DEFAULT_PRESET_VIEW,
-  DEFAULT_SETTINGS,
-  presetField,
-  type PresetId,
-  type Validated,
-} from '@tdl/domain';
+import { DEFAULT_SETTINGS, presetField, type PresetId, type Validated } from '@tdl/domain';
 import type { SettingsMode } from '../display/settings-display.ts';
 import { errorKey } from './account-forms.ts';
 
@@ -68,11 +62,14 @@ export async function followAccount(
   }
 }
 
-/** Reset on a page whose tasks are all hidden: show completed and blocked tasks, as by default. */
+/**
+ * Reset on a page whose tasks are all hidden: show completed and blocked tasks. Not the defaults,
+ * which hide completed tasks: Reset is there to show what the toggles hide.
+ */
 export function resetToggleChanges(preset: PresetId): { field: string; value: boolean }[] {
   return [
-    { field: presetField(preset, 'showCompleted'), value: DEFAULT_PRESET_VIEW.showCompleted },
-    { field: presetField(preset, 'showBlocked'), value: DEFAULT_PRESET_VIEW.showBlocked },
+    { field: presetField(preset, 'showCompleted'), value: true },
+    { field: presetField(preset, 'showBlocked'), value: true },
   ];
 }
 

@@ -69,7 +69,7 @@ describe('Filtering and sorting', () => {
     // When the user hides completed tasks
     // Then "Buy milk" is not shown
     expect(shown(phone, alice, 'inbox', { showCompleted: false })).toEqual(['Buy eggs']);
-    expect(shown(phone, alice, 'inbox')).toEqual(['Buy eggs', 'Buy milk']);
+    expect(shown(phone, alice, 'inbox', { showCompleted: true })).toEqual(['Buy eggs', 'Buy milk']);
   });
 
   test('Hide blocked tasks', async () => {

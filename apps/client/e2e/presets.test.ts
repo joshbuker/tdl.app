@@ -105,30 +105,34 @@ test.describe('preset pages', () => {
     });
   }
 
-  test('hiding completed tasks says how many are hidden, and Reset shows them', async ({
+  test('completed tasks are hidden, saying how many, and Reset shows them', async ({
     page,
     signUp,
   }) => {
     await signUp(page, 'presets-filtered');
     await addTask(page, 'Buy milk');
     await page.getByRole('checkbox', { name: 'Complete Buy milk' }).click();
-    await expect(page.getByRole('checkbox', { name: 'Complete Buy milk' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-
-    await page.getByRole('button', { name: 'More' }).click();
-    const showCompleted = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
-    await expect(showCompleted).toHaveAttribute('aria-checked', 'true');
-    await showCompleted.click();
-    await expect(showCompleted).toHaveAttribute('aria-checked', 'false');
-    await page.keyboard.press('Escape');
 
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('status').filter({ hasText: '1 task here is hidden.' }),
     ).toBeVisible();
+    await page.getByRole('button', { name: 'More' }).click();
+    const showCompleted = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
+    await expect(showCompleted).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+
     await page.getByRole('button', { name: 'Reset' }).click();
-    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Complete Buy milk' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.getByRole('button', { name: 'More' }).click();
+    await expect(showCompleted).toHaveAttribute('aria-checked', 'true');
+    // Hiding them again hides "Buy milk" again.
+    await showCompleted.click();
+    await expect(showCompleted).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
   });
 });

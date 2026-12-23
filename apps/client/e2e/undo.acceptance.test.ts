@@ -65,7 +65,8 @@ test.describe('Undo', () => {
     await addTask(page, 'Buy milk');
     const checkbox = page.getByRole('checkbox', { name: 'Complete Buy milk' });
     await checkbox.click();
-    await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+    // Completed, so hidden, as completed tasks are by default.
+    await expect(checkbox).toHaveCount(0);
     await expect(undoNotice(page)).toContainText('Completed “Buy milk”');
 
     // When the user presses the undo shortcut

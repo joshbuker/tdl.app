@@ -28,7 +28,12 @@
     <div v-if="settingError !== null" role="alert" class="text-negative q-pa-md">
       {{ $t(settingError) }}
     </div>
-    <EmptyState v-if="view.empty !== null" :empty="view.empty" @reset="resetToggles" />
+    <EmptyState
+      v-if="view.empty !== null"
+      ref="emptyState"
+      :empty="view.empty"
+      @reset="resetToggles"
+    />
     <TaskListView v-else :rows="view.rows" />
   </q-page>
 </template>
@@ -90,6 +95,20 @@ watch(
     newTaskInput.value?.focus();
   },
   { immediate: true },
+);
+
+// When the toggles come to hide every task (e.g. the last one is completed while completed tasks
+// are hidden), the list goes, and with it any focus in it: focus moves to Reset instead.
+const emptyState = ref<InstanceType<typeof EmptyState> | null>(null);
+watch(
+  () => view.value?.empty?.kind === 'filtered',
+  async (filtered) => {
+    if (!filtered) return;
+    await nextTick();
+    if (document.activeElement === null || document.activeElement === document.body) {
+      emptyState.value?.focus();
+    }
+  },
 );
 
 async function addTask(): Promise<void> {

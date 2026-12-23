@@ -13,6 +13,8 @@ export interface TaskRow {
   id: Id;
   title: string;
   completed: boolean;
+  /** When it was completed (ISO 8601), shown under its title; null while incomplete. */
+  completedAt: string | null;
   nextUp: boolean;
   /** The task's list, shown as a chip when a page's tasks span several lists; otherwise null. */
   list: ListChip | null;

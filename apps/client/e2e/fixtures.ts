@@ -126,6 +126,19 @@ export async function createList(page: Page, title: string): Promise<void> {
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 
+/**
+ * Turns on showing completed tasks on the page (hidden by default), from the header's ⋯ menu.
+ */
+export async function showCompleted(page: Page): Promise<void> {
+  await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
+  const toggle = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeHidden();
+}
+
 /** Adds a task to the list on the page. */
 export async function addTask(page: Page, title: string): Promise<void> {
   const newTask = page.getByRole('textbox', { name: 'New task' });

@@ -29,6 +29,7 @@
     "Undo completion",
     "Complete a blocked task",
     "Mark a task incomplete again",
+    "Completed tasks are hidden but kept",
     "Complete prerequisites at the same time",
     "Undo reverts prerequisites completed with it"
   ],

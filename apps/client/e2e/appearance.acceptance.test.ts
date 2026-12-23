@@ -19,11 +19,10 @@ async function countPlays(page: Page): Promise<void> {
 const plays = (page: Page): Promise<number> =>
   page.evaluate(() => (window as unknown as { plays: number }).plays);
 
-/** Checks the task `title` in the list on the page. */
+/** Checks the task `title` in the list on the page, which then hides it (as completed). */
 async function complete(page: Page, title: string): Promise<void> {
-  const checkbox = page.getByRole('checkbox', { name: `Complete ${title}` });
-  await checkbox.click();
-  await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('checkbox', { name: `Complete ${title}` }).click();
+  await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0);
 }
 
 async function openInbox(page: Page): Promise<void> {

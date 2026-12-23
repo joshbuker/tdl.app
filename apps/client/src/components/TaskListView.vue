@@ -1,7 +1,8 @@
 <template>
   <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
-  <q-list separator>
-    <q-item v-for="task in rows" :key="task.id" dense>
+  <!-- Focusable, for when a completed row leaves and no other row is left to take focus. -->
+  <q-list ref="list" separator tabindex="-1">
+    <q-item v-for="task in rows" :key="task.id" dense :data-task-id="task.id">
       <q-item-section v-if="editable.has(task.id)" side>
         <!-- Round, as in the wireframes. -->
         <q-checkbox
@@ -9,7 +10,7 @@
           unchecked-icon="radio_button_unchecked"
           :model-value="task.completed"
           :aria-label="$t('list.complete', { title: task.title })"
-          @update:model-value="(done: boolean) => setCompleted(task.id, done)"
+          @update:model-value="(done: boolean) => complete(task.id, done)"
         />
       </q-item-section>
       <q-item-section>
@@ -23,6 +24,9 @@
             {{ task.title }}
           </router-link>
           <q-badge v-if="task.nextUp" outline color="primary" :label="$t('list.nextUp')" />
+        </q-item-label>
+        <q-item-label v-if="task.completedAt !== null" caption>
+          {{ $t('list.completedAt', { when: dateTime(task.completedAt, locale) }) }}
         </q-item-label>
       </q-item-section>
       <q-item-section v-if="task.list !== null" side>
@@ -44,23 +48,30 @@
     :error="warningError"
     :choosing="choosing"
     @choose="choose"
+    @hide="warningHidden"
   />
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import type { Id } from '@tdl/domain';
+import type { QList } from 'quasar';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { dateTime } from '@/display/date-display.ts';
+import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
-// the tasks span several, and whether it is next up.
+// the tasks span several, whether it is next up, and when it was completed.
 const props = defineProps<{ rows: TaskRow[] }>();
 const { state } = useApp();
+const { locale } = useI18n();
 const device = useDevice();
 
 const editable = computed(() => {
@@ -75,6 +86,54 @@ const editable = computed(() => {
 const error = ref<string | null>(null);
 const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
   useCompleteTask(error);
+
+// A row whose task is completed leaves the list while completed tasks are hidden, taking focus
+// with it: focus moves to the next row, else the one before, else the list (WCAG 2.2: focus isn't
+// lost). Through the warning, it moves once the warning has closed.
+const list = ref<QList | null>(null);
+/** The row being completed from its checkbox, until it leaves or the warning closes. */
+let leaving: Id | null = null;
+/** Where focus goes once the warning has closed: a row, or null for the list. */
+let focusOnHide: { id: Id | null } | null = null;
+
+function complete(taskId: Id, done: boolean): void {
+  leaving = done ? taskId : null;
+  void setCompleted(taskId, done);
+}
+
+function focusRow(id: Id | null): void {
+  const element = list.value?.$el as HTMLElement | undefined;
+  if (element === undefined || !element.isConnected) return;
+  const row = id === null ? null : element.querySelector(`[data-task-id="${CSS.escape(id)}"]`);
+  const target =
+    row?.querySelector<HTMLElement>('[role="checkbox"]') ??
+    row?.querySelector<HTMLElement>('a') ??
+    element;
+  target.focus();
+}
+
+watch(
+  () => props.rows.map((row) => row.id),
+  async (after, before) => {
+    const id = leaving;
+    if (id === null || after.includes(id)) return;
+    leaving = null;
+    const target = focusAfterRemoval(before, after, id);
+    if (warningOpen.value) {
+      focusOnHide = { id: target };
+      return;
+    }
+    await nextTick();
+    focusRow(target);
+  },
+);
+
+function warningHidden(): void {
+  const pending = focusOnHide;
+  focusOnHide = null;
+  leaving = null;
+  if (pending !== null) focusRow(pending.id);
+}
 
 const route = useRoute();
 
@@ -92,6 +151,10 @@ function taskLink(taskId: string): RouteLocationRaw {
 
 .task-title:hover {
   text-decoration: underline;
+}
+
+.task-title.text-strike {
+  text-decoration: line-through;
 }
 
 .list-chip {
