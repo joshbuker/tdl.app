@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
+import { DEFAULT_PRESET_VIEW, DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import { commandRun, commandsFor, type Command, type CommandContext } from './commands.ts';
@@ -63,6 +63,7 @@ describe('commandsFor', () => {
       'page:showCompleted',
       // Blocked tasks show by default.
       'page:hideBlocked',
+      'page:hideLater',
       // App.
       'app:search',
       'app:theme',
@@ -117,8 +118,6 @@ describe('commandsFor', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
     expect(placeholders).toEqual([
-      'go:today',
-      'go:upcoming',
       'go:trash',
       'create:savedFilter',
       'page:calendar',
@@ -166,12 +165,33 @@ describe('commandsFor', () => {
     });
   });
 
-  test("a placeholder preset has no show or hide, and hidden pages aren't offered", () => {
-    const today = commandsFor({ ...base, route: '/presets/today/list', presetId: 'today' });
-    expect(ids(today)).not.toContain('page:showCompleted');
+  test('the toggles include Tasks scheduled later, except on Upcoming', () => {
+    const on = (presetId: 'today' | 'upcoming'): string[] =>
+      ids(commandsFor({ ...base, route: `/presets/${presetId}/list`, presetId })).filter((id) =>
+        id.endsWith('Later'),
+      );
+    expect(on('today')).toEqual(['page:hideLater']);
+    expect(on('upcoming')).toEqual([]);
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { inbox: { ...DEFAULT_PRESET_VIEW, showLater: false } },
+    };
+    expect(commandRun('page:showLater', { ...base, settings })).toEqual({
+      kind: 'setting',
+      field: 'preset.inbox.showLater',
+      value: true,
+    });
+  });
+
+  test("hidden pages aren't offered", () => {
     const settings: Settings = { ...DEFAULT_SETTINGS, pagesShown: ['list', 'tree'] };
     const pages = ids(commandsFor({ ...base, settings })).filter((id) => id.startsWith('page:'));
-    expect(pages).toEqual(['page:tree', 'page:showCompleted', 'page:hideBlocked']);
+    expect(pages).toEqual([
+      'page:tree',
+      'page:showCompleted',
+      'page:hideBlocked',
+      'page:hideLater',
+    ]);
   });
 
   test('task commands only with a task open', () => {

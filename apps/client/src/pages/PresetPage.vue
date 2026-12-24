@@ -18,30 +18,43 @@
       @reset="resetToggles"
       @add="addTask.open"
     />
-    <TaskListView v-else :rows="view.rows" />
+    <template v-else-if="view.days !== null">
+      <section v-for="day in view.days" :key="day.date.toString()" :aria-labelledby="dayId(day)">
+        <h2 :id="dayId(day)" class="day-heading text-subtitle2 q-px-md q-pt-md q-pb-xs q-my-none">
+          {{ headingText(day.date) }}
+          <span class="visually-hidden"> {{ fullDate(day.date) }}</span>
+        </h2>
+        <TaskListView :rows="day.rows" :today="today" />
+      </section>
+    </template>
+    <TaskListView v-else :rows="view.rows" :today="today" />
   </q-page>
 </template>
 
 <script setup lang="ts">
 import { presetView } from '@tdl/domain';
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import EmptyState from '@/components/EmptyState.vue';
 import TaskListView from '@/components/TaskListView.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
+import { hour12Of } from '@/display/date-text.ts';
+import { dayHeading } from '@/display/row-dates.ts';
 import { presetPageView } from '@/display/preset-display.ts';
 import { changeSettings, resetToggleChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { presetContent } from '@/shell/navigation.ts';
 
-// A preset on a page: its tasks on List, and a placeholder on the pages not built yet. Today and
-// Upcoming are placeholders on every page until plan 2.
+// A preset on a page: its tasks on List (Upcoming by day), and a placeholder on the pages not
+// built yet.
 const props = defineProps<{ presetId: string; page: string }>();
 const { state, controller } = useApp();
 const device = useDevice();
 const settings = useSettings();
-const { now, timeZone } = useClock();
+const { now, timeZone, today } = useClock();
+const { locale, t } = useI18n();
 
 const shown = computed(() => presetContent(props.presetId, props.page));
 
@@ -54,6 +67,24 @@ const view = computed(() => {
     now: now.value,
   });
 });
+
+function dayOptions() {
+  return {
+    locale: locale.value,
+    timeZone: timeZone.value,
+    hour12: hour12Of(settings.value.timeFormat),
+    today: today.value,
+  };
+}
+
+const dayId = (day: { date: Temporal.PlainDate }): string => `day-${day.date.toString()}`;
+
+function headingText(date: Temporal.PlainDate): string {
+  const { label } = dayHeading(date, dayOptions());
+  return 'key' in label ? t(label.key, label.params ?? {}) : label.text;
+}
+
+const fullDate = (date: Temporal.PlainDate): string => dayHeading(date, dayOptions()).full;
 
 const settingError = ref<string | null>(null);
 
@@ -102,3 +133,14 @@ async function resetToggles(): Promise<void> {
   settingError.value = await changeSettings(controller, resetToggleChanges(shown.value.preset));
 }
 </script>
+
+<style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+</style>

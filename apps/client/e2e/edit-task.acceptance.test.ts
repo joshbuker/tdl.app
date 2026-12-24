@@ -135,7 +135,7 @@ test.describe('Edit a task', () => {
     // 32 tasks, each through the create dialog.
     test.slow();
     await signUp(page, 'edit-close');
-    // A list long enough to scroll. Today is a placeholder until plan 2, so Inbox stands in.
+    // A list long enough to scroll. Inbox, which has every task.
     for (let i = 1; i <= 30; i += 1) await addTask(page, `Task ${String(i).padStart(2, '0')}`);
     await addTask(page, 'A');
     await openNewTask(page, 'B');

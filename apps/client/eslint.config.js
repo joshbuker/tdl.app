@@ -96,7 +96,8 @@ export default defineConfigWithVueTs(
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
       // the JSON itself; commands.*, named by shell/commands.ts, by its
-      // test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
+      // test; list.deadline, .deadlineImplied, .overdue and .overdueImplied, named by
+      // display/row-dates.ts, by its test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
       // by display/date-text.ts, by its test.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
@@ -111,7 +112,8 @@ export default defineConfigWithVueTs(
             '/^couldntSync\\.setting$/',
             '/^presets\\./',
             '/^pages\\./',
-            '/^empty\\.(inbox|shared|all|list)$/',
+            '/^empty\\.(inbox|today|upcoming|shared|all|list)$/',
+            '/^list\\.(deadline|deadlineImplied|overdue|overdueImplied)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
             '/^placeholders\\.(quickFilters|deleteList|deleteTask|showInGraph|subtasks|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',

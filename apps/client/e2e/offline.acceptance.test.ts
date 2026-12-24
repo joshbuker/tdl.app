@@ -73,7 +73,7 @@ test.describe('Offline use', () => {
     await expect(bob.getByText('Nothing here: every change has synced.')).toBeVisible();
     await expect(status).not.toContainText("couldn't sync");
 
-    await bob.goto('/');
+    await bob.goto('/presets/inbox/list');
     await expect(bob.getByRole('heading', { name: 'Inbox' })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'Paint the fence', exact: true })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'Fix roof', exact: true })).toHaveCount(0);

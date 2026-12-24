@@ -110,7 +110,9 @@
     "inbox": "Your Inbox is empty. New tasks land here until you sort them into lists.",
     "list": "This list has no tasks yet.",
     "reset": "Reset",
-    "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here."
+    "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here.",
+    "today": "Nothing is planned or due today. Tasks scheduled for today, overdue or high priority show up here.",
+    "upcoming": "Nothing is coming up. Tasks scheduled or due after today show up here."
   },
   "errors": {
     "already-shared": "This is already shared with them.",
@@ -188,13 +190,20 @@
     "showAs": "Show {preset} as",
     "showBlocked": "Show blocked tasks",
     "showCompleted": "Show completed tasks",
+    "showLater": "Tasks scheduled later",
     "sidebar": "Sidebar",
     "tabs": "Tabs"
   },
   "list": {
     "complete": "Complete {title}",
     "completedAt": "Completed {when}",
+    "deadline": "Deadline {when}",
+    "deadlineImplied": "Deadline {when} (implied)",
+    "highPriority": "High priority",
+    "lasts": "Lasts {duration}",
     "nextUp": "Next up",
+    "overdue": "Overdue: {when}",
+    "overdueImplied": "Overdue: {when} (implied deadline)",
     "share": "Share",
     "sharedBy": "Shared by {who}"
   },
@@ -569,6 +578,8 @@
     "hideCompleted": "Hide completed tasks",
     "showBlocked": "Show blocked tasks",
     "hideBlocked": "Hide blocked tasks",
+    "showLater": "Show tasks scheduled later",
+    "hideLater": "Hide tasks scheduled later",
     "task": {
       "complete": "Complete task",
       "incomplete": "Mark task incomplete",

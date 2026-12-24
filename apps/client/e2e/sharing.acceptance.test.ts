@@ -2,7 +2,7 @@ import {
   acceptInvitation,
   addTask,
   createList,
-  defaultListUrl,
+  homeUrl,
   expect,
   invite,
   notesView,
@@ -84,8 +84,8 @@ test.describe('Sharing', () => {
     );
     await expect(bob.getByRole('link', { name: 'House' })).toHaveCount(0);
     await bob.goto('/');
-    await expect(bob).toHaveURL(defaultListUrl);
-    await expect(bob.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(bob).toHaveURL(homeUrl);
+    await expect(bob.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'Paint fence', exact: true })).toHaveCount(0);
 
     // And edits he makes to its tasks afterwards are refused: there is nothing left to edit

@@ -2,9 +2,17 @@ import type { Me } from '@tdl/app-core';
 import {
   contrastText,
   listColor,
+  dayOf,
   listIdOfPreset,
+  parseDateValue,
+  parseDuration,
   presetTasks,
   spansLists,
+  todayIn,
+  upcomingTasks,
+  type CreatedTask,
+  type TaskDates,
+  type UpcomingEntry,
   type DateContext,
   type Id,
   type List,
@@ -21,9 +29,6 @@ import type { ListChip, TaskRow } from './task-display.ts';
 // the replica's state. Which tasks a preset matches is domain code (presetTasks); this module only
 // picks what to show.
 
-/** The presets with a real List page: Today and Upcoming are placeholders until plan 2. */
-export type ListedPreset = Exclude<PresetId, 'today' | 'upcoming'>;
-
 export type EmptyView =
   { kind: 'nothing'; messageKey: string } | { kind: 'filtered'; hiddenCount: number };
 
@@ -33,6 +38,8 @@ export interface PresetPageView {
   /** A list's title, or null for a built-in preset (and for a list not on the device). */
   title: string | null;
   rows: TaskRow[];
+  /** Upcoming's tasks by day, earliest first (and `rows` is empty then); null on every other page. */
+  days: { date: Temporal.PlainDate; rows: TaskRow[] }[] | null;
   /** Why there are no rows, or null when there are some. */
   empty: EmptyView | null;
   /** The list the page adds to (its empty state offers + Add task): the list, or the default list for Inbox; null elsewhere, or if the user can't add tasks there. */
@@ -70,13 +77,19 @@ export function presetHeaderView(state: DeviceState, me: Me, preset: PresetId): 
 /** The "nothing there" message of each kind of preset (i18n keys, checked by keys.test.ts). */
 export const EMPTY_MESSAGE_KEYS = {
   inbox: 'empty.inbox',
+  today: 'empty.today',
+  upcoming: 'empty.upcoming',
   shared: 'empty.shared',
   all: 'empty.all',
   list: 'empty.list',
 } as const;
 
-function emptyMessageKey(preset: ListedPreset): string {
-  return preset === 'inbox' || preset === 'shared' || preset === 'all'
+function emptyMessageKey(preset: PresetId): string {
+  return preset === 'inbox' ||
+    preset === 'today' ||
+    preset === 'upcoming' ||
+    preset === 'shared' ||
+    preset === 'all'
     ? EMPTY_MESSAGE_KEYS[preset]
     : EMPTY_MESSAGE_KEYS.list;
 }
@@ -84,7 +97,7 @@ function emptyMessageKey(preset: ListedPreset): string {
 export function presetPageView(
   state: DeviceState,
   me: Me,
-  preset: ListedPreset,
+  preset: PresetId,
   view: PresetView,
   ctx: DateContext,
 ): PresetPageView {
@@ -96,7 +109,16 @@ export function presetPageView(
   const titleKey = listIdOfPreset(preset) === null ? `presets.${preset}` : null;
   const title = titleKey === null ? (list?.title ?? null) : null;
   if (content !== 'found') {
-    return { titleKey, title, rows: [], empty: null, addToListId: null, sharedBy: null, content };
+    return {
+      titleKey,
+      title,
+      rows: [],
+      days: null,
+      empty: null,
+      addToListId: null,
+      sharedBy: null,
+      content,
+    };
   }
 
   const access = accessData(state);
@@ -109,20 +131,33 @@ export function presetPageView(
     timeZone: ctx.timeZone,
     now: ctx.now,
   };
-  const { tasks, hiddenCount, nextUp } = presetTasks(input, preset, view);
-  const showList = spansLists(tasks);
-  const rows = tasks.map((task): TaskRow => ({
+  const result =
+    preset === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, preset, view);
+  const { hiddenCount, nextUp, dates } = result;
+  const entries =
+    'days' in result
+      ? result.days.flatMap((day) => day.entries)
+      : result.tasks.map((task) => ({ task, asDeadline: false }));
+  const showList = spansLists(entries.map((entry) => entry.task));
+  const today = todayIn(ctx.timeZone, ctx.now);
+  const toRow = ({ task, asDeadline }: UpcomingEntry): TaskRow => ({
     id: task.id,
     title: task.title,
     completed: task.completedAt !== null,
     completedAt: task.completedAt,
     nextUp: nextUp.has(task.id),
+    ...dateFields(task, dates.get(task.id), today, ctx.timeZone, asDeadline),
     // A task shared on its own may be in a list that isn't on the device: no name to show.
     list: showList ? listName(state, task.listId) : null,
-  }));
+  });
+  const days =
+    'days' in result
+      ? result.days.map((day) => ({ date: day.date, rows: day.entries.map(toRow) }))
+      : null;
+  const rows = days === null ? entries.map(toRow) : [];
 
   let empty: EmptyView | null = null;
-  if (rows.length === 0) {
+  if (entries.length === 0) {
     empty =
       hiddenCount > 0
         ? { kind: 'filtered', hiddenCount }
@@ -133,11 +168,44 @@ export function presetPageView(
     titleKey,
     title,
     rows,
+    days,
     empty,
     addToListId: canAdd ? listId : null,
     sharedBy: ownerIfNotMe(state, me, listId),
     content,
   };
+}
+
+/** A row's dates: the plan (missed once its day has passed unfinished), the effective deadline, and the flag. */
+function dateFields(
+  task: CreatedTask,
+  dates: TaskDates | undefined,
+  today: Temporal.PlainDate,
+  zone: string,
+  asDeadline: boolean,
+): Pick<TaskRow, 'schedule' | 'deadline' | 'highPriority'> {
+  const planned = task.schedule === null ? null : parseDateValue(task.schedule);
+  const schedule =
+    planned === null
+      ? null
+      : {
+          value: planned,
+          duration: task.duration === null ? null : parseDuration(task.duration),
+          missed:
+            task.completedAt === null &&
+            Temporal.PlainDate.compare(dayOf(planned, zone), today) < 0,
+        };
+  const effective = dates?.effectiveDeadline ?? null;
+  const deadline =
+    effective === null
+      ? null
+      : {
+          value: effective,
+          implied: dates?.impliedDeadline != null,
+          overdue: dates?.overdue ?? false,
+          asDeadline,
+        };
+  return { schedule, deadline, highPriority: dates?.highPriority ?? false };
 }
 
 function listName(state: DeviceState, listId: Id): ListChip | null {

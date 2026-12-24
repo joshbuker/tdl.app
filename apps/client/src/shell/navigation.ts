@@ -20,7 +20,6 @@ import {
 } from '@tdl/domain';
 import {
   isAvailablePreset,
-  isPlaceholderPreset,
   placeholderPath,
   PLACEHOLDERS,
   type Placeholder,
@@ -119,16 +118,13 @@ export function parsePresetRoute(
 
 /** What a preset's page shows: its tasks (List, for presets with a filter), or a placeholder. */
 export type PresetContent =
-  | { kind: 'preset'; preset: Exclude<PresetId, 'today' | 'upcoming'> }
+  | { kind: 'preset'; preset: PresetId }
   | { kind: 'placeholder'; placeholder: Placeholder }
   | { kind: 'not-found' };
 
 export function presetContent(presetId: string, page: string): PresetContent {
   const route = parsePresetRoute(presetId, page);
   if (route === null) return { kind: 'not-found' };
-  if (isPlaceholderPreset(route.preset)) {
-    return { kind: 'placeholder', placeholder: PLACEHOLDERS[route.preset] };
-  }
   if (route.page !== 'list') return { kind: 'placeholder', placeholder: PLACEHOLDERS[route.page] };
   return { kind: 'preset', preset: route.preset };
 }
@@ -155,10 +151,7 @@ export function startPath(settings: Settings, lists: ReadonlyMap<Id, unknown>): 
   return presetPath(target.preset, target.page);
 }
 
-/**
- * Where a phone tab goes. Unlike the start, Today and Upcoming open their placeholder, as in the
- * sidebar, so the default tabs don't all open Inbox; a list that's gone opens Inbox.
- */
+/** Where a phone tab goes; a list that's gone opens Inbox. */
 export function tabPath(tab: Tab, settings: Settings, lists: ReadonlyMap<Id, unknown>): string {
   if (tab.kind === 'search') return SEARCH_PATH;
   const target = tabTarget(tab, settings, lists);
@@ -170,7 +163,7 @@ function tabTarget(
   settings: Settings,
   lists: ReadonlyMap<Id, unknown>,
 ): { preset: PresetId; page: Page } {
-  return openTarget(tab, settings, (p) => isPlaceholderPreset(p) || isAvailablePreset(p, lists));
+  return openTarget(tab, settings, (p) => isAvailablePreset(p, lists));
 }
 
 /** `startPath`, with the lists on the device when called (none before the app is ready). */
@@ -247,7 +240,7 @@ function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
     labelKey: `presets.${preset}`,
     label: null,
     path: rememberedPath(preset, settings),
-    placeholder: isPlaceholderPreset(preset),
+    placeholder: false,
     icon: iconOf(preset),
   };
 }
@@ -362,7 +355,7 @@ export function tabEntries(
       key,
       ...presetLabel(preset, lists),
       path: presetPath(preset, page),
-      placeholder: isPlaceholderPreset(preset),
+      placeholder: false,
       icon: iconOf(preset),
     };
   });

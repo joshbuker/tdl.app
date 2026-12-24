@@ -1,12 +1,5 @@
 import { type Page } from '@playwright/test';
-import {
-  createList,
-  defaultListUrl,
-  expect,
-  openNewTask,
-  test,
-  untilOnServer,
-} from './fixtures.ts';
+import { createList, homeUrl, expect, openNewTask, test, untilOnServer } from './fixtures.ts';
 
 // The login and sign-up pages, beyond the spec's scenarios.
 
@@ -74,14 +67,14 @@ test('moving on after logging in, during the first sync, stays put', async ({
   await fresh.close();
 });
 
-test('logging in ends on the default list', async ({ page, browser, signUp }) => {
+test('logging in ends on the page the app opens on', async ({ page, browser, signUp }) => {
   await signUp(page, 'pages-login');
   const fresh = await browser.newPage();
   await fresh.goto('/login');
   await fresh.getByLabel('Username or email').fill('pages-login');
   await fresh.getByLabel('Password').fill('correct horse battery staple');
   await fresh.getByRole('button', { name: 'Log in' }).click();
-  await expect(fresh).toHaveURL(defaultListUrl);
+  await expect(fresh).toHaveURL(homeUrl);
   await fresh.close();
 });
 
