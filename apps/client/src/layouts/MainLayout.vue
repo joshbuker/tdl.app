@@ -45,6 +45,7 @@
     </q-page-container>
 
     <TaskDetailDialog v-if="ready !== null" />
+    <CreateTaskDialog v-if="ready !== null" />
     <NoticeHost :bottom="noticeBottom" />
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
     <LogOutDialog :warning="warning" @close="warning = null" @discard="discard" />
@@ -55,6 +56,7 @@
 import { useQuasar } from 'quasar';
 import { computed, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import CreateTaskDialog from '@/components/CreateTaskDialog.vue';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import NoticeHost from '@/components/NoticeHost.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
@@ -64,6 +66,7 @@ import AppHeader from '@/components/shell/AppHeader.vue';
 import AppSidebar from '@/components/shell/AppSidebar.vue';
 import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
 import { useNotices } from '@/composables/useNotices.ts';
@@ -89,11 +92,16 @@ const listsById = computed(() => device.value?.lists ?? new Map<string, { title:
 const sidebarOpen = ref(true);
 
 // Notices sit above the phone's tab bar and its + button (56 px, 18 px above the tab bar), with
-// a gap; on wider screens, at the bottom of the window.
+// a gap, or above the create dialog's sheet while it's open; on wider screens, at the bottom of
+// the window.
 const footerHeight = ref(0);
-const noticeBottom = computed(() =>
-  ready.value !== null && phone.value ? footerHeight.value + 18 + 56 + 8 : 0,
-);
+const createDialog = useCreateDialog();
+const addTaskHere = useAddTaskHere();
+const noticeBottom = computed(() => {
+  if (ready.value === null || !phone.value) return 0;
+  if (createDialog.context.value !== null) return createDialog.sheetHeight.value + 8;
+  return footerHeight.value + 18 + 56 + 8;
+});
 
 // Undo: the shortcut, and a warning before closing while a change is held.
 const held = useHeld();
@@ -109,9 +117,12 @@ useShortcuts(
       });
       return true;
     },
+    addTask: addTaskHere.open,
   },
-  // Task detail is open: no shortcut opens another dialog on top of it.
-  () => dialogOf(router.currentRoute.value.query).kind !== 'none',
+  // Task detail or the create dialog is open: no shortcut opens another dialog on top of it.
+  () =>
+    dialogOf(router.currentRoute.value.query).kind !== 'none' ||
+    createDialog.context.value !== null,
 );
 
 const settings = useSettings();

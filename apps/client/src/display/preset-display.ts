@@ -34,7 +34,7 @@ export interface PresetPageView {
   rows: TaskRow[];
   /** Why there are no rows, or null when there are some. */
   empty: EmptyView | null;
-  /** Where the "New task" input adds: the list, or the default list for Inbox; null elsewhere, or if the user can't add tasks there. */
+  /** The list the page adds to (its empty state offers + Add task): the list, or the default list for Inbox; null elsewhere, or if the user can't add tasks there. */
   addToListId: Id | null;
   /** The list's owner, when it isn't the user. */
   sharedBy: Id | null;

@@ -20,7 +20,11 @@
     "Title is too long",
     "Surrounding whitespace is stripped",
     "Duplicate titles are allowed",
-    "Completed tasks are suggested too"
+    "Completed tasks are suggested too",
+    "Create a task in the selected list",
+    "Open a possible duplicate instead",
+    "Rapid entry",
+    "Close after creating"
   ],
   "tasks/search-tasks.md": ["Find a task", "Tolerate typos", "Title matches rank first", "Create from search"],
   "tasks/edit-task.md": [

@@ -70,6 +70,7 @@
         <LanguageSettings v-else-if="shown === 'language'" :mode="mode" />
         <AppearanceSettings v-else-if="shown === 'appearance'" :mode="mode" />
         <NavigationSettings v-else-if="shown === 'navigation'" :mode="mode" />
+        <TasksSettings v-else-if="shown === 'tasks'" :mode="mode" />
         <q-list v-else>
           <PlaceholderRow
             v-for="key in CATEGORY_PLACEHOLDERS[shown]"
@@ -92,6 +93,7 @@ import AppearanceSettings from '@/components/settings/AppearanceSettings.vue';
 import LanguageSettings from '@/components/settings/LanguageSettings.vue';
 import NavigationSettings from '@/components/settings/NavigationSettings.vue';
 import PlaceholderRow from '@/components/settings/PlaceholderRow.vue';
+import TasksSettings from '@/components/settings/TasksSettings.vue';
 import {
   CATEGORY_PLACEHOLDERS,
   deviceDescription,

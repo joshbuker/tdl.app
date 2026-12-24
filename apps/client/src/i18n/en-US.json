@@ -43,6 +43,21 @@
     "setting": "A setting",
     "title": "Couldn't sync"
   },
+  "create": {
+    "dialog": "New task",
+    "title": "Task name",
+    "notes": "Notes",
+    "matches": "Existing tasks",
+    "matchesCount": "Existing tasks · {count}",
+    "matchDone": "{title}, completed",
+    "done": "Done",
+    "more": "+{count} more",
+    "keepOpen": "Keep open for the next task",
+    "add": "Add",
+    "cancel": "Cancel",
+    "options": "More",
+    "pickList": "Add to a list"
+  },
   "devices": {
     "current": "This device",
     "lastSynced": "Last synced {when}",
@@ -141,7 +156,6 @@
   "list": {
     "complete": "Complete {title}",
     "completedAt": "Completed {when}",
-    "newTask": "New task",
     "nextUp": "Next up",
     "share": "Share",
     "sharedBy": "Shared by {who}"
@@ -240,7 +254,6 @@
       "notifications": "Notification settings",
       "server": "Server",
       "shortcuts": "Keyboard shortcuts",
-      "tasks": "Task settings",
       "timeZone": "Time zone"
     },
     "showInGraph": "Show in graph",
@@ -362,7 +375,13 @@
       "useAccount": "Use account",
       "useAccountFor": "Use account for {setting}"
     },
-    "title": "Settings"
+    "title": "Settings",
+    "tasks": {
+      "keepCreateOpen": "Keep the create dialog open",
+      "keepCreateOpenNote": "After you add a task, the dialog stays open and empty, ready for the next one.",
+      "on": "On",
+      "off": "Off"
+    }
   },
   "share": {
     "close": "Close",

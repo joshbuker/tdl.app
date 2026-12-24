@@ -78,7 +78,7 @@ export const CATEGORY_PLACEHOLDERS: Record<SettingsCategoryKey, readonly Placeho
   appearance: [],
   navigation: [],
   notifications: ['settings.notifications'],
-  tasks: ['settings.tasks'],
+  tasks: [],
   shortcuts: ['settings.shortcuts'],
   integrations: ['settings.integrations'],
   importExport: ['settings.importExport'],

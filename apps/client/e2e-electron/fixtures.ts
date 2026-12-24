@@ -87,6 +87,19 @@ export async function signUp(page: Page, username: string): Promise<void> {
   await expect(page).toHaveURL(defaultListUrl);
 }
 
+/** Adds a task to the list on the page through the create dialog, then closes the dialog. */
+export async function addTask(page: Page, title: string): Promise<void> {
+  await page.getByRole('button', { name: 'Add task', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New task', exact: true });
+  const name = dialog.getByRole('textbox', { name: 'Task name' });
+  await name.fill(title);
+  await name.press('Enter');
+  await expect(name).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
+}
+
 interface Fixtures {
   /** A fresh data folder (`TDL_USER_DATA`) for this test's app, deleted afterwards. */
   userData: string;

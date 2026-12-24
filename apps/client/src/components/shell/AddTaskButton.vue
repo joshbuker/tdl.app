@@ -1,24 +1,31 @@
 <template>
-  <q-btn v-if="fab" fab color="secondary" icon="add" :to="path" :aria-label="$t('nav.addTask')" />
   <q-btn
-    v-else
+    v-if="offered && fab"
+    fab
+    color="secondary"
+    icon="add"
+    :aria-label="$t('nav.addTask')"
+    @click="open"
+  />
+  <q-btn
+    v-else-if="offered"
     unelevated
     dense
     no-caps
     color="secondary"
     icon="add"
     :label="$t('nav.addTask')"
-    :to="path"
+    @click="open"
   />
 </template>
 
 <script setup lang="ts">
-import { placeholderPath } from '@/shell/placeholders.ts';
+import { useAddTaskHere } from '@/composables/useCreateDialog.ts';
 
-// + Add task: in the sidebar, and floating above the tab bar on phones. Plan 1b makes it open the
-// create dialog; until then it opens its placeholder. Filled with `secondary`, on which white text
-// keeps 4.5:1 in both themes (see css/quasar.variables.sass).
+// + Add task: in the sidebar, and floating above the tab bar on phones. It opens the create
+// dialog for the list on the page, and isn't offered on a list the user can't add to. Filled with
+// `secondary`, on which white text keeps 4.5:1 in both themes (see css/quasar.variables.sass).
 defineProps<{ fab?: boolean }>();
 
-const path = placeholderPath('addTask');
+const { offered, open } = useAddTaskHere();
 </script>

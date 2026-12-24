@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  addTask,
   expect,
   launchArgs,
   openedExternally,
@@ -139,9 +140,7 @@ test.describe('Desktop window', () => {
   test('a link in notes opens in the system browser', async ({ launch }) => {
     const { app, page } = await launch();
     await signUp(page, 'desktop-note-link');
-    const newTask = page.getByRole('textbox', { name: 'New task' });
-    await newTask.fill('Paint fence');
-    await newTask.press('Enter');
+    await addTask(page, 'Paint fence');
     await page.getByRole('link', { name: 'Paint fence', exact: true }).click();
     const notes = page.getByRole('textbox', { name: 'Notes' });
     await notes.fill('See [site](https://example.com/colours)');

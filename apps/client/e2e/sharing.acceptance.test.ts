@@ -32,7 +32,7 @@ test.describe('Sharing', () => {
 
     // When he tries to complete a task in "House", then he can't: nothing offers it
     await expect(bob.getByRole('checkbox', { name: 'Complete Paint fence' })).toHaveCount(0);
-    await expect(bob.getByRole('textbox', { name: 'New task' })).toHaveCount(0);
+    await expect(bob.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
     await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
     await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
     await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveAttribute('readonly');

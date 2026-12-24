@@ -11,7 +11,6 @@ export type PlaceholderKey =
   | 'tree'
   | 'graph'
   | 'search'
-  | 'addTask'
   | 'savedFilters'
   | 'tags'
   | 'trash'
@@ -30,7 +29,6 @@ export type PlaceholderKey =
   | 'settings.language'
   | 'settings.timeZone'
   | 'settings.notifications'
-  | 'settings.tasks'
   | 'settings.shortcuts'
   | 'settings.integrations'
   | 'settings.importExport'
@@ -51,7 +49,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   tree: { labelKey: 'pages.tree', plan: '5' },
   graph: { labelKey: 'pages.graph', plan: '5' },
   search: { labelKey: 'nav.search', plan: '1b' },
-  addTask: { labelKey: 'nav.addTask', plan: '1b' },
   savedFilters: { labelKey: 'nav.savedFilters', plan: '4' },
   tags: { labelKey: 'nav.tags', plan: '4' },
   trash: { labelKey: 'nav.trash', plan: '3' },
@@ -70,7 +67,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   'settings.language': { labelKey: 'placeholders.settings.language', plan: '8' },
   'settings.timeZone': { labelKey: 'placeholders.settings.timeZone', plan: '2' },
   'settings.notifications': { labelKey: 'placeholders.settings.notifications', plan: '6' },
-  'settings.tasks': { labelKey: 'placeholders.settings.tasks', plan: '6' },
   'settings.shortcuts': { labelKey: 'placeholders.settings.shortcuts', plan: '9' },
   'settings.integrations': { labelKey: 'placeholders.settings.integrations', plan: '9' },
   'settings.importExport': { labelKey: 'placeholders.settings.importExport', plan: '9' },

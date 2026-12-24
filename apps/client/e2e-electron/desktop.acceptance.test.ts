@@ -1,6 +1,15 @@
 import { spawn } from 'node:child_process';
 import type { ElectronApplication } from '@playwright/test';
-import { appEnv, executablePath, expect, launchArgs, PASSWORD, signUp, test } from './fixtures.ts';
+import {
+  addTask,
+  appEnv,
+  executablePath,
+  expect,
+  launchArgs,
+  PASSWORD,
+  signUp,
+  test,
+} from './fixtures.ts';
 
 /**
  * How often the app's `second-instance` handler, which restores, shows and focuses its window, has
@@ -50,9 +59,7 @@ test.describe('Login', () => {
 
     // And "alice" is logged in with a task "Paint fence"
     await signUp(first.page, 'desktop-no-keyring');
-    const newTask = first.page.getByRole('textbox', { name: 'New task' });
-    await newTask.fill('Paint fence');
-    await newTask.press('Enter');
+    await addTask(first.page, 'Paint fence');
     await expect(first.page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
     // Once its Undo notice is gone, the task is applied (closing while it's held would ask first).
     const undo = first.page.getByRole('button', { name: 'Undo' });

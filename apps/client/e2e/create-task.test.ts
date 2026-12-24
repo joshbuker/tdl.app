@@ -1,0 +1,191 @@
+import type { Page } from '@playwright/test';
+import { createDialog, createList, expect, openCreateDialog, test } from './fixtures.ts';
+
+/** How many pixels differ between two PNG screenshots of the same size, counted in the page. */
+async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<number> {
+  return page.evaluate(
+    async ([first, second]) => {
+      const pixels = async (base64: string): Promise<Uint8ClampedArray> => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        if (context === null) throw new Error('No 2D canvas');
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height).data;
+      };
+      const [x, y] = await Promise.all([pixels(first), pixels(second)]);
+      let count = 0;
+      for (let i = 0; i < x.length; i += 4) {
+        if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2]) count += 1;
+      }
+      return count;
+    },
+    [a.toString('base64'), b.toString('base64')] as const,
+  );
+}
+
+test.describe('the create dialog', () => {
+  test('Enter on an empty title adds nothing, and says a title is required', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-blank');
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+
+    await name.fill('   ');
+    await name.press('Enter');
+
+    await expect(dialog.getByText('This is required.')).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(0);
+  });
+
+  test('Tab or Shift+Enter moves to the notes, which are added with the title', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-notes');
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    const notes = dialog.getByRole('textbox', { name: 'Notes' });
+
+    await name.fill('Call plumber');
+    await name.press('Shift+Enter');
+    await expect(notes).toBeFocused();
+    await expect(name).toHaveValue('Call plumber');
+    await name.focus();
+    await name.press('Tab');
+    await expect(notes).toBeFocused();
+
+    await notes.fill('Ask about the leak\nunder the sink');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(name).toHaveValue('');
+    await expect(notes).toHaveValue('');
+    await expect(name).toBeFocused();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('link', { name: 'Call plumber', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Notes' })).toContainText('Ask about the leak');
+  });
+
+  test('q opens it, unless typing; Escape closes it without adding', async ({ page, signUp }) => {
+    await signUp(page, 'create-shortcut');
+    await page.locator('body').click();
+    await page.keyboard.press('q');
+    const dialog = createDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    await expect(name).toBeFocused();
+    // Typed into the dialog, "q" is typing.
+    await page.keyboard.type('Buy q-tips');
+    await expect(name).toHaveValue('Buy q-tips');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    // Focus goes back where it was before the dialog opened.
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(0);
+    await page.keyboard.press('q');
+    await expect(name).toHaveValue('');
+  });
+
+  test('the list chip picks another list', async ({ page, signUp }) => {
+    await signUp(page, 'create-pick-list');
+    await createList(page, 'Groceries');
+    await page.goto('/presets/inbox/list');
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy milk');
+
+    await dialog.getByRole('button', { name: 'List: Inbox' }).click();
+    await page.getByRole('menuitem', { name: 'Groceries' }).click();
+    await expect(dialog.getByRole('button', { name: 'List: Groceries' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
+    await page.getByRole('navigation').getByRole('link', { name: 'Groceries' }).click();
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
+  });
+
+  test('possible duplicates: open ones first, done ones marked, and a count of the rest', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-matches');
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    for (const title of ['Paint fence', 'Paint shed', 'Paint door', 'Paint gate', 'Paint wall']) {
+      await name.fill(title);
+      await name.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.getByRole('checkbox', { name: 'Complete Paint fence' }).click();
+
+    await page.setViewportSize({ width: 390, height: 500 });
+    await openCreateDialog(page);
+    await name.fill('paint');
+    const matches = dialog.getByRole('list', { name: 'Existing tasks' });
+    // On phones, at most three, then how many more.
+    await expect(matches.getByRole('button')).toHaveCount(3);
+    await expect(dialog.getByText('+2 more')).toBeVisible();
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(matches.getByRole('button')).toHaveCount(5);
+    await expect(matches.getByRole('button').last()).toHaveAccessibleName('Paint fence, completed');
+  });
+
+  test('on phones, a sheet with the list chip, ⋯ and the up-arrow save', async ({
+    page,
+    signUp,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signUp(page, 'create-phone');
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    await expect(dialog.getByRole('button', { name: 'List: Inbox' })).toBeVisible();
+
+    // ⋯ holds Keep open, the same setting as in Settings.
+    await dialog.getByRole('button', { name: 'More' }).click();
+    const keepOpen = page.getByRole('menuitemcheckbox', { name: 'Keep open for the next task' });
+    await expect(keepOpen).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+
+    await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy milk');
+    await dialog.getByRole('button', { name: 'Add task', exact: true }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the title visibly shows focus in the ${scheme} theme`, async ({ page, signUp }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await signUp(page, `create-focus-${scheme}`);
+      await openCreateDialog(page);
+      const dialog = createDialog(page);
+      const name = dialog.getByRole('textbox', { name: 'Task name' });
+      const field = name.locator('xpath=ancestor::label[1]');
+      await dialog.getByRole('textbox', { name: 'Notes' }).focus();
+      await expect(name).not.toBeFocused();
+      const unfocused = await field.screenshot({ animations: 'disabled' });
+      await name.focus();
+      await expect(name).toBeFocused();
+      const focused = await field.screenshot({ animations: 'disabled' });
+      // Screenshots hide the caret, so what changes is the field's own focus style: at least a line
+      // across the whole field.
+      const box = await field.boundingBox();
+      expect(await differingPixels(page, unfocused, focused)).toBeGreaterThanOrEqual(
+        box?.width ?? Infinity,
+      );
+    });
+  }
+});

@@ -72,7 +72,18 @@ export interface TaskDetailView {
   postrequisites: LinkedTask[];
 }
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A list as pickers show it: its chip, and who owns it when it isn't the user. */
+export function detailListOf(list: List, me: Me, people: ReadonlyMap<Id, Person>): DetailList {
+  return {
+    ...listChip(list),
+    owner:
+      list.ownerId === me.userId
+        ? null
+        : { id: list.ownerId, person: people.get(list.ownerId) ?? null },
+  };
+}
 
 /**
  * Task detail for `taskId`, or null if the user can't see it (or it isn't on the device).
@@ -88,13 +99,7 @@ export function taskDetailView(
   const task = state.tasks.get(taskId);
   if (task === undefined || !can(access, me.userId, 'view', taskId)) return null;
 
-  const detailList = (list: List): DetailList => ({
-    ...listChip(list),
-    owner:
-      list.ownerId === me.userId
-        ? null
-        : { id: list.ownerId, person: people.get(list.ownerId) ?? null },
-  });
+  const detailList = (list: List): DetailList => detailListOf(list, me, people);
   const list = state.lists.get(task.listId);
   const moveTo = [...state.lists.values()]
     .filter((other) => other.id !== task.listId)

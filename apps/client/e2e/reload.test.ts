@@ -1,4 +1,4 @@
-import { expect, openNewTask, PASSWORD, test, untilOnServer } from './fixtures.ts';
+import { addTask, expect, openNewTask, PASSWORD, test, untilOnServer } from './fixtures.ts';
 
 // Reloading keeps unsynced changes: the new page reopens the device's database (once the old
 // page's worker has let go of it) and syncs them once, after logging in again.
@@ -57,10 +57,7 @@ test('a new task, the theme and the background survive a reload', async ({ page,
     await expect(select).toHaveValue(value);
   }
   await page.goto('/presets/inbox/list');
-  const newTask = page.getByRole('textbox', { name: 'New task' });
-  await newTask.fill('Paint fence');
-  await newTask.press('Enter');
-  await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
+  await addTask(page, 'Paint fence');
 
   await page.reload();
   await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();

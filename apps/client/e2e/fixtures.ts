@@ -62,7 +62,32 @@ export async function useFastNotices(page: Page): Promise<void> {
 
 /** Task detail, the dialog over the page. */
 export function taskDialog(page: Page): Locator {
-  return page.getByRole('dialog', { name: 'Task' });
+  return page.getByRole('dialog', { name: 'Task', exact: true });
+}
+
+/** The create dialog. */
+export function createDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'New task', exact: true });
+}
+
+/** Opens the create dialog from + Add task (the sidebar's, or the phone's floating +). */
+export async function openCreateDialog(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add task', exact: true }).first().click();
+  await expect(createDialog(page).getByRole('textbox', { name: 'Task name' })).toBeFocused();
+}
+
+/**
+ * Adds a task through the create dialog, which stays open for the next one by default, then closes
+ * it. The task goes to the list on the page, or the default list.
+ */
+async function createThroughDialog(page: Page, title: string): Promise<void> {
+  await openCreateDialog(page);
+  const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
+  await name.fill(title);
+  await name.press('Enter');
+  await expect(name).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(createDialog(page)).toBeHidden();
 }
 
 /** The open task's notes, shown formatted (the text box shows only while editing them). */
@@ -88,10 +113,7 @@ export async function openTask(page: Page, title: string): Promise<void> {
 
 /** Adds a task to the list on the page, and opens it in task detail. Returns the task's ID. */
 export async function openNewTask(page: Page, title: string): Promise<string> {
-  const newTask = page.getByRole('textbox', { name: 'New task' });
-  await newTask.fill(title);
-  await newTask.press('Enter');
-  await expect(newTask).toHaveValue('');
+  await createThroughDialog(page, title);
   await openTask(page, title);
   return openTaskId(page);
 }
@@ -149,11 +171,9 @@ export async function showCompleted(page: Page): Promise<void> {
   await expect(toggle).toBeHidden();
 }
 
-/** Adds a task to the list on the page. */
+/** Adds a task to the list on the page, through the create dialog. */
 export async function addTask(page: Page, title: string): Promise<void> {
-  const newTask = page.getByRole('textbox', { name: 'New task' });
-  await newTask.fill(title);
-  await newTask.press('Enter');
+  await createThroughDialog(page, title);
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
 }
 

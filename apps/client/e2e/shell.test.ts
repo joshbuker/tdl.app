@@ -19,8 +19,9 @@ test('on desktop the sidebar shows every entry in order', async ({ page, signUp 
   await signUp(page, 'shell-sidebar');
   await createList(page, 'House');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  // + Add task opens the create dialog: a button, not a link.
+  await expect(sidebar.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
   await expectLinks(sidebar, [
-    'Add task',
     'Search',
     'Inbox',
     'Today',
