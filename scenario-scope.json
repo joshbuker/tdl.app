@@ -143,5 +143,14 @@
     "Loop only another user can see",
     "Remove a collaborator"
   ],
+  "scheduling/deadlines.md": [
+    "Implied deadline subtracts durations",
+    "Short durations keep the date",
+    "Overdue task is highlighted",
+    "Prerequisites inherit an implied deadline",
+    "Earlier own deadline wins"
+  ],
+  "scheduling/prioritize-date.md": ["Flag after the prioritize date", "Flagged on the day itself", "Prioritize date passes to prerequisites"],
+  "scheduling/schedule.md": ["Scheduled before a prerequisite"],
   "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists"]
 }

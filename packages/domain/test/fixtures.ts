@@ -36,3 +36,40 @@ export function grant(userId: Id, kind: 'list' | 'task', id: Id, role: Grant['ro
 export function created(id: Id, createdAt: string, opts: Partial<Task> = {}): Task & { createdAt: string } {
   return { ...task(id, opts), createdAt };
 }
+
+/** Deterministic pseudo-random numbers in [0, 1) (mulberry32). */
+function random(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 30 layers of 100 tasks. Each task after the first layer gets two prerequisites from the
+ * previous three layers, so links only point to later layers: acyclic, with ~5,800 links.
+ */
+export function layeredDag(): { tasks: Task[]; links: Link[]; first: string; last: string } {
+  const layers = 30;
+  const width = 100;
+  const rand = random(42);
+  const id = (layer: number, i: number) => `L${String(layer)}-${String(i)}`;
+  const tasks: Task[] = [];
+  const links: Link[] = [];
+  for (let layer = 0; layer < layers; layer++) {
+    for (let i = 0; i < width; i++) {
+      tasks.push(task(id(layer, i)));
+      if (layer === 0) continue;
+      const pres = new Set<string>();
+      while (pres.size < 2) {
+        const from = Math.max(0, layer - 1 - Math.floor(rand() * 3));
+        pres.add(id(from, Math.floor(rand() * width)));
+      }
+      for (const pre of pres) links.push(link(pre, id(layer, i)));
+    }
+  }
+  return { tasks, links, first: id(0, 0), last: id(layers - 1, width - 1) };
+}

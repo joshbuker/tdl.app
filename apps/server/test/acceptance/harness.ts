@@ -1,6 +1,6 @@
 // Drives the slice headlessly, the way a device does: through the HTTP API, a Replica, and the domain.
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { buildGraph, newId, nextUpTaskIds, type Id, type Role, type Task } from '@tdl/domain';
+import { buildGraph, newId, nextUpTaskIds, taskDates, userGraph, type Id, type Role, type Task, type TaskDates } from '@tdl/domain';
 import {
   createClock,
   createHttpTransport,
@@ -8,6 +8,7 @@ import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
   Replica,
+  accessData,
   type FetchLike,
   type Operation,
   type PushResult,
@@ -231,6 +232,17 @@ export function nextUp(replica: Replica): string[] {
   const { tasks, links } = replica.state();
   const ids = nextUpTaskIds(buildGraph(tasks.values(), links.values()));
   return [...ids].map((id) => tasks.get(id)?.title ?? id).sort();
+}
+
+/**
+ * The dates of every task the user sees on this device, by title: "now" is the given instant, in
+ * the given zone (London by default).
+ */
+export function datesByTitle(replica: Replica, user: User, now: string, timeZone = 'Europe/London'): Map<string, TaskDates> {
+  const state = replica.state();
+  const g = userGraph(accessData(state), state.tasks.values(), state.links.values(), user.userId);
+  const dates = taskDates(g, { timeZone, now: Temporal.Instant.from(now) });
+  return new Map([...dates].map(([id, d]) => [g.tasks.get(id)?.title ?? id, d]));
 }
 
 /** The replica's task with this title; fails the test if there is not exactly one. */
