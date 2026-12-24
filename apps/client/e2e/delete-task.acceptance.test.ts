@@ -1,6 +1,7 @@
 import {
   addLink,
   addTask,
+  openTaskId,
   closeTask,
   deleteOpenTask,
   expect,
@@ -163,6 +164,56 @@ test.describe('Delete a task', () => {
     await expect(
       taskDialog(page).getByRole('region', { name: 'Postrequisites' }).getByRole('link'),
     ).toHaveCount(0);
+  });
+
+  test('Open a trashed task', async ({ page, signUp, trashed }) => {
+    await signUp(page, 'delete-task-open');
+    await useFastNotices(page);
+    // Given "Buy milk" is in the Trash (with a prerequisite, to show its links are kept)
+    await addTask(page, 'Get money');
+    const taskId = await openNewTask(page, 'Buy milk');
+    await addLink(page, 'Get money');
+    await waitForApplied(page);
+    await deleteOpenTask(page);
+    await waitForApplied(page);
+
+    // When the user opens it from the Trash
+    await openTrash(page);
+    await trashRow(page, 'Buy milk').getByRole('button', { name: 'More for Buy milk' }).click();
+    await page.getByRole('menuitem', { name: 'Open' }).click();
+
+    // Then its details are shown, and can't be edited
+    const dialog = taskDialog(page);
+    expect(openTaskId(page)).toBe(taskId);
+    const notice = dialog.getByRole('status').filter({ hasText: 'In the Trash' });
+    await expect(notice).toContainText('In the Trash · 30 days left');
+    await expect(notice).toContainText('Deleted by you');
+    const title = dialog.getByRole('textbox', { name: 'Title' });
+    await expect(title).toHaveValue('Buy milk');
+    await expect(title).not.toBeEditable();
+    await expect(
+      dialog
+        .getByRole('region', { name: 'Prerequisites' })
+        .getByRole('link', { name: 'Get money', exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Completed' })).toHaveCount(0);
+    for (const name of [
+      'Edit notes',
+      'Add subtask',
+      'Add prerequisite',
+      'Add postrequisite',
+      'Add comment',
+      'Share',
+    ]) {
+      await expect(dialog.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+
+    // And they can restore it from there
+    await notice.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Restored “Buy milk”' })).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await expect(title).toBeEditable();
+    await expect.poll(() => trashed('task', taskId), { timeout: 10_000 }).toBe(false);
   });
 
   test('Permanently delete one task', async ({ page, signUp, exists }) => {

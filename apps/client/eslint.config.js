@@ -103,7 +103,8 @@ export default defineConfigWithVueTs(
       // template strings in DatePicker.vue; task.schedule and .deadline, named by the date
       // kinds in TaskDates.vue; notices.restored, .restoredCount and .restoredWithList, by NOTICE_KEYS; trash.you,
       // .someone and .cantRestore*, named by display/trash-display.ts, and trash.groups.*, named
-      // by group key in TrashPage.vue, by keys.test.ts.
+      // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
+      // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -133,6 +134,7 @@ export default defineConfigWithVueTs(
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|restored|restoredCount|restoredWithList)$/',
             '/^trash\\.(you|someone|cantRestoreList|cantRestoreTask|groups\\..+)$/',
+            '/^task\\.notSavedInTrash$/',
             '/^closeWarning\\./',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.(timeFormats|weekStarts))\\./',
           ],

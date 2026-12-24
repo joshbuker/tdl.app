@@ -14,6 +14,7 @@ import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-displa
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
 import { SUBTASK_HISTORY_KEYS } from '../display/subtasks-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
+import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
 import { TRASH_CANT_RESTORE_KEYS, TRASH_PEOPLE_KEYS } from '../display/trash-display.ts';
 import { colorError } from '../forms/list-style.ts';
 import { NOTICE_KEYS } from '../shell/notices.ts';
@@ -154,6 +155,10 @@ describe('translation keys', () => {
       expect(messageAt(key)).toBeTypeOf('string');
     },
   );
+
+  test(`${NOT_SAVED_IN_TRASH_KEY} exists`, () => {
+    expect(messageAt(NOT_SAVED_IN_TRASH_KEY)).toBeTypeOf('string');
+  });
 
   test.each(['today', 'thisWeek', 'earlier'])('trash.groups.%s exists', (key) => {
     expect(messageAt(`trash.groups.${key}`)).toBeTypeOf('string');

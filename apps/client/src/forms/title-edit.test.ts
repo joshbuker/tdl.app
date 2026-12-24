@@ -30,6 +30,29 @@ function recorder(): {
 }
 
 describe('TitleEdit', () => {
+  test('typing from before the field turned read-only is still saved on leaving it', async () => {
+    // The task was trashed on another device while its title was being typed (Review Focus 4).
+    const edit = new TitleEdit('Paint fence');
+    const saves: string[] = [];
+    const refuse = (title: string): Promise<Validated<void>> => {
+      saves.push(title);
+      return Promise.resolve({ ok: false, errors: [{ field: 'taskId', code: 'invalid' }] });
+    };
+    edit.type('Stain fence');
+    await edit.blur(refuse);
+    expect(saves).toEqual(['Stain fence']);
+    // Not lost silently: the typing stays, with the refusal.
+    expect(edit.typed).toBe('Stain fence');
+    expect(edit.error).toBe('errors.invalid');
+  });
+
+  test('a read-only field with nothing typed saves nothing', async () => {
+    const edit = new TitleEdit('Paint fence');
+    const { saves, save } = recorder();
+    await edit.blur(save);
+    expect(saves).toEqual([]);
+  });
+
   test('Enter then leaving the field saves once', async () => {
     const edit = new TitleEdit('Paint fence');
     const { saves, save, finish } = recorder();
@@ -139,14 +162,6 @@ describe('TitleEdit', () => {
     finish();
     await again;
     expect(saves).toEqual(['Stain fence', 'Stain the fence']);
-  });
-
-  test('a read-only field saves nothing', async () => {
-    const edit = new TitleEdit('Paint fence');
-    const { saves, save } = recorder();
-    edit.type('Stain fence');
-    await edit.commit(save, true);
-    expect(saves).toEqual([]);
   });
 
   test('cancelling drops the typing and its error, and leaving then saves nothing', async () => {

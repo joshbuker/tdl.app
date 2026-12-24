@@ -22,9 +22,13 @@ export interface SubtasksView {
   editable: boolean;
 }
 
-/** The task's checklist, in order. `editable`: the user may edit the task. */
+/**
+ * The task's checklist, in order. `editable`: the user may edit the task. A trashed task's
+ * subtasks are in the Trash with it, and shown from there (read-only, as the task is).
+ */
 export function subtasksView(device: DeviceState, taskId: Id, editable: boolean): SubtasksView {
-  const ordered = orderSubtasks([...device.subtasks.values()].filter((s) => s.taskId === taskId));
+  const all = [...device.subtasks.values(), ...device.trash.subtasks.values()];
+  const ordered = orderSubtasks(all.filter((s) => s.taskId === taskId));
   const rows = ordered.map(({ id, title, checked }, index) => ({
     id,
     title,

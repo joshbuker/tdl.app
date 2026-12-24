@@ -205,6 +205,7 @@
     "prioritizeDate": "Changed the prioritize date",
     "prioritizeDateCleared": "Cleared the prioritize date",
     "removeLink": "Removed a link",
+    "restore": "Restored",
     "schedule": "Changed the schedule",
     "scheduleCleared": "Cleared the schedule",
     "subtaskAdded": "Added the subtask “{title}”",
@@ -214,6 +215,7 @@
     "subtaskRenamed": "Renamed a subtask to “{title}”",
     "subtaskUnchecked": "Unchecked the subtask “{title}”",
     "title": "Renamed it to “{title}”",
+    "trash": "Moved to the Trash",
     "uncompleted": "Marked it incomplete"
   },
   "invitations": {
@@ -562,6 +564,7 @@
     "editReason": "Edit reason",
     "impliedFrom": "Implied: {when}, from",
     "inLoop": "In a loop",
+    "inTrash": "In the Trash · {count} day left | In the Trash · {count} days left",
     "linkCopied": "Link copied",
     "linkMenu": "More for {title}",
     "list": "List",
@@ -572,6 +575,7 @@
     "newSubtask": "New subtask",
     "nextUp": "Next up",
     "notDone": "Not done",
+    "notSavedInTrash": "It’s in the Trash, so this change wasn’t saved.",
     "notes": "Notes",
     "open": "Open",
     "openPrerequisites": "1 open prerequisite | {count} open prerequisites",
@@ -593,6 +597,7 @@
     "subtasksProgress": "Subtasks · {done} of {total} done",
     "subtasksProgressShort": "Subtasks · {done} of {total}",
     "title": "Title",
+    "trashedBy": "Deleted by {who} · {when}",
     "unlink": "Unlink"
   },
   "timeZone": {
@@ -625,6 +630,7 @@
     "listShort": "· list, {count}",
     "more": "Trash options",
     "moreFor": "More for {title}",
+    "open": "Open",
     "restore": "Restore",
     "restoreList": "Restore list",
     "restoreListTitle": "Restore list {title}",

@@ -126,9 +126,20 @@
                     :aria-expanded="expanded.has(row.id) ? 'true' : 'false'"
                     @click="toggleExpanded(row.id)"
                   />
-                  <span :class="{ 'text-weight-bold': row.kind === 'list' }" class="ellipsis">{{
-                    row.title
-                  }}</span>
+                  <!-- A task's title opens it, read-only (phones have no ⋮ → Open). Not while
+                  selecting on a phone, where a tap is for the checkboxes. -->
+                  <router-link
+                    v-if="row.kind === 'task' && !(phone && selecting)"
+                    :to="taskLink(row.id)"
+                    class="title-link ellipsis"
+                    >{{ row.title }}</router-link
+                  >
+                  <span
+                    v-else
+                    :class="{ 'text-weight-bold': row.kind === 'list' }"
+                    class="ellipsis"
+                    >{{ row.title }}</span
+                  >
                   <q-badge
                     v-if="row.kind === 'list' && !phone"
                     outline
@@ -173,30 +184,41 @@
                     "
                     @click="restoreRow(row)"
                   />
-                  <q-btn
-                    v-if="!phone"
-                    flat
-                    round
-                    dense
-                    icon="more_vert"
-                    class="q-ml-xs"
-                    :aria-label="$t('trash.moreFor', { title: row.title })"
-                  >
-                    <q-menu>
-                      <q-list>
-                        <q-item
-                          v-close-popup
-                          clickable
-                          role="menuitem"
-                          :class="`text-${danger}`"
-                          @click="askDelete([{ type: row.kind, id: row.id }])"
-                        >
-                          <q-item-section>{{ $t('trash.deletePermanently') }}</q-item-section>
-                        </q-item>
-                      </q-list>
-                    </q-menu>
-                  </q-btn>
                 </div>
+              </q-item-section>
+              <!-- Desktop: Open for a task, Delete permanently for what the user may restore. -->
+              <q-item-section v-if="!phone && (row.kind === 'task' || row.restorable)" side>
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="more_vert"
+                  :aria-label="$t('trash.moreFor', { title: row.title })"
+                >
+                  <q-menu>
+                    <q-list>
+                      <q-item
+                        v-if="row.kind === 'task'"
+                        v-close-popup
+                        clickable
+                        role="menuitem"
+                        :to="taskLink(row.id)"
+                      >
+                        <q-item-section>{{ $t('trash.open') }}</q-item-section>
+                      </q-item>
+                      <q-item
+                        v-if="row.restorable"
+                        v-close-popup
+                        clickable
+                        role="menuitem"
+                        :class="`text-${danger}`"
+                        @click="askDelete([{ type: row.kind, id: row.id }])"
+                      >
+                        <q-item-section>{{ $t('trash.deletePermanently') }}</q-item-section>
+                      </q-item>
+                    </q-list>
+                  </q-menu>
+                </q-btn>
               </q-item-section>
             </q-item>
             <template v-if="row.kind === 'list' && expanded.has(row.id)">
@@ -208,7 +230,11 @@
                 class="q-px-xs"
               >
                 <q-item-section>
-                  <q-item-label>{{ child.title }}</q-item-label>
+                  <q-item-label>
+                    <router-link :to="taskLink(child.id)" class="title-link">{{
+                      child.title
+                    }}</router-link>
+                  </q-item-label>
                   <q-item-label caption :class="child.restorable ? '' : dimmed">
                     {{ $t('trash.restoresList', { list: row.title }) }}
                   </q-item-label>
@@ -226,6 +252,23 @@
                     :aria-label="$t('trash.restoreTitle', { title: child.title })"
                     @click="restoreRow(child, row.title)"
                   />
+                </q-item-section>
+                <q-item-section v-if="!phone" side>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    icon="more_vert"
+                    :aria-label="$t('trash.moreFor', { title: child.title })"
+                  >
+                    <q-menu>
+                      <q-list>
+                        <q-item v-close-popup clickable role="menuitem" :to="taskLink(child.id)">
+                          <q-item-section>{{ $t('trash.open') }}</q-item-section>
+                        </q-item>
+                      </q-list>
+                    </q-menu>
+                  </q-btn>
                 </q-item-section>
               </q-item>
             </template>
@@ -259,6 +302,7 @@ import type { Validated } from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, type RouteLocationRaw } from 'vue-router';
 import { useApp, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useNotices } from '@/composables/useNotices.ts';
@@ -271,6 +315,7 @@ import {
 } from '@/display/trash-display.ts';
 import { weekStartOf } from '@/display/week-start.ts';
 import { errorKey } from '@/forms/account-forms.ts';
+import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { notices } from '@/shell/notices.ts';
 
 // The Trash (Delete a task spec; Trash wireframe): what's trashed, newest first by when, with
@@ -281,6 +326,7 @@ import { notices } from '@/shell/notices.ts';
 const LOW_DAYS = 7;
 
 const { state } = useApp();
+const route = useRoute();
 const people = usePeople();
 const settings = useSettings();
 const { now, timeZone } = useClock();
@@ -340,6 +386,11 @@ function startSelecting(row: TrashRow): void {
   if (!phone.value || !row.selectable) return;
   selecting.value = true;
   if (!selectedKeys.value.has(rowKey(row))) toggle(row);
+}
+
+/** A trashed task's link: its detail, read-only, over the Trash. */
+function taskLink(taskId: string): RouteLocationRaw {
+  return { query: withDialog(route.query, { kind: 'task', taskId }), state: openedState() };
 }
 
 function clearSelection(): void {
@@ -435,6 +486,16 @@ async function deleteConfirmed(): Promise<void> {
 </script>
 
 <style scoped>
+.title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title-link:hover,
+.title-link:focus-visible {
+  text-decoration: underline;
+}
+
 .checkbox-space {
   width: 40px;
 }

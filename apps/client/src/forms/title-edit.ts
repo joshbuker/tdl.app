@@ -44,13 +44,15 @@ export class TitleEdit {
     this.error = null;
   }
 
-  /** Saves the typed title, if it's unsaved and differs from the stored one. */
-  async commit(
-    save: (title: string) => Promise<Validated<unknown>>,
-    readonly = false,
-  ): Promise<void> {
+  /**
+   * Saves the typed title, if it's unsaved and differs from the stored one. A read-only field
+   * can't be typed in, so typing there is from before it turned read-only (e.g. the task was
+   * trashed elsewhere meanwhile): it's still saved, so a refusal shows rather than the typing
+   * going silently.
+   */
+  async commit(save: (title: string) => Promise<Validated<unknown>>): Promise<void> {
     const value = this.typed;
-    if (readonly || !this.dirty || value === this.saving) return;
+    if (!this.dirty || value === this.saving) return;
     if (value === this.title) {
       this.dirty = false;
       this.error = null;
@@ -70,11 +72,8 @@ export class TitleEdit {
   }
 
   /** Leaving the field commits it; with nothing unsaved, it shows the stored title. */
-  async blur(
-    save: (title: string) => Promise<Validated<unknown>>,
-    readonly = false,
-  ): Promise<void> {
-    await this.commit(save, readonly);
+  async blur(save: (title: string) => Promise<Validated<unknown>>): Promise<void> {
+    await this.commit(save);
     if (!this.dirty) this.typed = this.title;
   }
 }

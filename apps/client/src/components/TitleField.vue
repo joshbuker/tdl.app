@@ -5,7 +5,7 @@
       :readonly="readonly"
       :label="label"
       :error="edit.error !== null"
-      :error-message="edit.error === null ? undefined : $t(edit.error)"
+      :error-message="edit.error === null ? undefined : $t(refusedKey ?? edit.error)"
       @update:model-value="(value) => edit.type(String(value ?? ''))"
       @blur="blur"
     />
@@ -25,6 +25,8 @@ const props = defineProps<{
   title: string;
   label: string;
   readonly?: boolean;
+  /** What a refused save says instead of its error code's message, e.g. why it's read-only now. */
+  refusedKey?: string | null;
   save: (title: string) => Promise<Validated<unknown>>;
 }>();
 
@@ -37,8 +39,9 @@ watch(
   },
 );
 
-const commit = (): Promise<void> => edit.commit(props.save, props.readonly === true);
-const blur = (): Promise<void> => edit.blur(props.save, props.readonly === true);
+// Read-only can't be typed in; typing from before it turned read-only still saves (TitleEdit).
+const commit = (): Promise<void> => edit.commit(props.save);
+const blur = (): Promise<void> => edit.blur(props.save);
 
 useSaveWhenHidden(commit);
 onBeforeUnmount(() => {

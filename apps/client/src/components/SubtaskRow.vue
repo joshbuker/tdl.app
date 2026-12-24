@@ -125,8 +125,10 @@ watch(
   },
 );
 
-const commit = (): Promise<void> => edit.commit(props.rename, !props.editable);
-const blur = (): Promise<void> => edit.blur(props.rename, !props.editable);
+// Typing from before the task turned read-only (trashed elsewhere) still saves (TitleEdit), so
+// the refusal shows rather than the typing going silently.
+const commit = (): Promise<void> => edit.commit(props.rename);
+const blur = (): Promise<void> => edit.blur(props.rename);
 
 useSaveWhenHidden(commit);
 onBeforeUnmount(() => {

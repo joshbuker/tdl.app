@@ -81,7 +81,8 @@
     "Emptying only removes your own trashed items",
     "Restore a task",
     "Empty the Trash",
-    "Permanently delete one task"
+    "Permanently delete one task",
+    "Open a trashed task"
   ],
   "tasks/subtasks.md": [
     "Check off a subtask",

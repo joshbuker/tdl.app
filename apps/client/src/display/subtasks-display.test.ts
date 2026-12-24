@@ -45,6 +45,24 @@ describe('subtasksView', () => {
     ]);
   });
 
+  test("a trashed task's checklist is shown from the Trash, read-only", () => {
+    const state = stateWith([
+      { id: 's2', title: 'Charger', position: 'a1' },
+      { id: 's1', title: 'Toothbrush', position: 'a0', checked: true },
+    ]);
+    for (const [id, subtask] of state.subtasks) state.trash.subtasks.set(id, subtask);
+    state.subtasks.clear();
+
+    expect(subtasksView(state, 'trip', false)).toEqual({
+      heading: { done: 1, total: 2 },
+      rows: [
+        { id: 's1', title: 'Toothbrush', checked: true, canMoveUp: false, canMoveDown: false },
+        { id: 's2', title: 'Charger', checked: false, canMoveUp: false, canMoveDown: false },
+      ],
+      editable: false,
+    });
+  });
+
   test('the heading counts the checked subtasks', () => {
     const state = stateWith([
       { id: 's1', title: 'Toothbrush', position: 'a0', checked: true },

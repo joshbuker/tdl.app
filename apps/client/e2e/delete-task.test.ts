@@ -1,11 +1,20 @@
 import {
   addTask,
+  closeTask,
   createList,
+  deleteOpenTask,
   expect,
   homeUrl,
+  logIn,
+  openNewTask,
+  openTask,
+  openTrash,
+  taskDialog,
   test,
+  trashRow,
   undoNotice,
   useFastNotices,
+  waitForApplied,
 } from './fixtures.ts';
 
 test('Delete a list from its menu: it and its tasks go to the Trash, and the app goes to Today', async ({
@@ -32,4 +41,79 @@ test('Delete a list from its menu: it and its tasks go to the Trash, and the app
   await expect(sidebar.getByRole('link', { name: 'Groceries' })).toHaveCount(0);
   // And once the change is applied, the server holds the list as trashed
   await expect.poll(() => trashed('list', listId), { timeout: 10_000 }).toBe(true);
+});
+
+test('A task trashed on another device while open switches to read-only, and a title being typed is not lost silently', async ({
+  page,
+  browser,
+  signUp,
+}) => {
+  await signUp(page, 'delete-task-elsewhere');
+  await useFastNotices(page);
+  // This device has "Buy milk" open, and starts renaming it.
+  await openNewTask(page, 'Buy milk');
+  await waitForApplied(page);
+  const dialog = taskDialog(page);
+  const title = dialog.getByRole('textbox', { name: 'Title' });
+  await title.fill('Buy oat milk');
+
+  // Another device deletes it.
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await logIn(otherPage, 'delete-task-elsewhere');
+  await useFastNotices(otherPage);
+  await openTask(otherPage, 'Buy milk');
+  await deleteOpenTask(otherPage);
+  await waitForApplied(otherPage);
+  await other.close();
+
+  // Task detail switches to the Trash notice as the change syncs in; the typing is still there.
+  const notice = dialog.getByRole('status').filter({ hasText: 'In the Trash' });
+  await expect(notice).toContainText('In the Trash · 30 days left', { timeout: 10_000 });
+  await expect(title).toHaveValue('Buy oat milk');
+  await expect(title).not.toBeEditable();
+
+  // Leaving the field says the rename wasn't saved, rather than dropping it.
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByText('It’s in the Trash, so this change wasn’t saved.')).toBeVisible();
+  await expect(title).toHaveValue('Buy oat milk');
+
+  // The Trash still has it by its old name.
+  await closeTask(page);
+  await openTrash(page);
+  await expect(trashRow(page, 'Buy milk')).toHaveCount(1);
+});
+
+test('On a phone, tapping a trashed task opens it read-only, and it can be deleted permanently from there', async ({
+  page,
+  signUp,
+  exists,
+}) => {
+  await signUp(page, 'delete-task-phone-open');
+  await useFastNotices(page);
+  const taskId = await openNewTask(page, 'Buy milk');
+  await deleteOpenTask(page);
+  await waitForApplied(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await openTrash(page);
+  await trashRow(page, 'Buy milk').getByRole('link', { name: 'Buy milk', exact: true }).click();
+
+  const dialog = taskDialog(page);
+  await expect(dialog.getByRole('status').filter({ hasText: 'In the Trash' })).toContainText(
+    'In the Trash · 30 days left',
+  );
+  // Its history says it was moved to the Trash.
+  await expect(dialog.getByRole('region', { name: 'Activity' })).toContainText(
+    'Moved to the Trash',
+  );
+
+  await dialog.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete permanently' }).click();
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Permanently delete 1 item?' });
+  await confirm.getByRole('button', { name: 'Delete permanently' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(trashRow(page, 'Buy milk')).toHaveCount(0);
+  await expect.poll(() => exists('task', taskId), { timeout: 10_000 }).toBe(false);
 });

@@ -73,6 +73,10 @@ function describe({ change, recordType }: HistoryEntry): string {
         return t('history.createLink');
       case 'removeLink':
         return t('history.removeLink');
+      case 'trash':
+        return t('history.trash');
+      case 'restore':
+        return t('history.restore');
       default:
         return t('history.other');
     }

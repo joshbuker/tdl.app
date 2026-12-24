@@ -19,6 +19,8 @@
         @click="openPicker(row.kind)"
       >
         <span v-if="row.text !== ''" class="text-weight-medium">{{ row.text }}</span>
+        <!-- Read-only (a viewer, or in the Trash): nothing to add. -->
+        <span v-else-if="!editable" class="text-grey-5">{{ $t('task.dateNotSet') }}</span>
         <span v-else class="text-grey-5">
           <q-icon name="add" size="16px" aria-hidden="true" />{{ $t('task.addAttribute') }}
         </span>
