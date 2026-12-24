@@ -28,6 +28,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
 import TaskListView from '@/components/TaskListView.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { useClock } from '@/composables/useClock.ts';
 import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { presetPageView } from '@/display/preset-display.ts';
 import { changeSettings, resetToggleChanges } from '@/forms/setting-changes.ts';
@@ -40,6 +41,7 @@ const props = defineProps<{ presetId: string; page: string }>();
 const { state, controller } = useApp();
 const device = useDevice();
 const settings = useSettings();
+const { now, timeZone } = useClock();
 
 const shown = computed(() => presetContent(props.presetId, props.page));
 
@@ -48,8 +50,8 @@ const view = computed(() => {
   if (state.value.kind !== 'ready' || device.value === null) return null;
   const { preset } = shown.value;
   return presetPageView(device.value, state.value.me, preset, presetView(settings.value, preset), {
-    timeZone: settings.value.timeZone,
-    now: Temporal.Now.instant(),
+    timeZone: timeZone.value,
+    now: now.value,
   });
 });
 

@@ -11,7 +11,12 @@
               session.lastSyncedAt === null
                 ? $t('devices.neverSynced')
                 : $t('devices.lastSynced', {
-                    when: new Date(session.lastSyncedAt).toLocaleString(locale),
+                    when: dateTime(
+                      session.lastSyncedAt,
+                      locale,
+                      settings.timeZone,
+                      hour12Of(settings.timeFormat),
+                    ),
                   })
             }}
           </q-item-label>
@@ -36,12 +41,15 @@
 import type { SessionView } from '@tdl/app-core';
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useApp } from '@/composables/useApp.ts';
+import { useApp, useSettings } from '@/composables/useApp.ts';
+import { dateTime } from '@/display/date-display.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { formErrors } from '@/forms/account-forms.ts';
 
 // The devices logged in to the account, each but this one with Revoke: a section of Settings →
 // Account.
 const { controller } = useApp();
+const settings = useSettings();
 const { t, locale } = useI18n();
 const sessions = ref<SessionView[]>([]);
 const error = ref<string | null>(null);

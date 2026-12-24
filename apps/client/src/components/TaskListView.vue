@@ -26,7 +26,16 @@
           <q-badge v-if="task.nextUp" outline color="primary" :label="$t('list.nextUp')" />
         </q-item-label>
         <q-item-label v-if="task.completedAt !== null" caption>
-          {{ $t('list.completedAt', { when: dateTime(task.completedAt, locale) }) }}
+          {{
+            $t('list.completedAt', {
+              when: dateTime(
+                task.completedAt,
+                locale,
+                settings.timeZone,
+                hour12Of(settings.timeFormat),
+              ),
+            })
+          }}
         </q-item-label>
       </q-item-section>
       <q-item-section v-if="task.list !== null" side>
@@ -59,9 +68,10 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
-import { useApp, useDevice } from '@/composables/useApp.ts';
+import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { dateTime } from '@/display/date-display.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
@@ -72,6 +82,7 @@ import { openedState, withDialog } from '@/shell/dialogs.ts';
 const props = defineProps<{ rows: TaskRow[] }>();
 const { state } = useApp();
 const { locale } = useI18n();
+const settings = useSettings();
 const device = useDevice();
 
 const editable = computed(() => {

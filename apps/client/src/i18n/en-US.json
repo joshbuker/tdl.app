@@ -70,6 +70,24 @@
     "save": "Save task",
     "title": "Task name"
   },
+  "dates": {
+    "day": "{count} day",
+    "dayAt": "{day} {start}",
+    "dayAtTo": "{day} {start} to {end}",
+    "days": "{count} days",
+    "hour": "{count} hour",
+    "hours": "{count} hours",
+    "minutes": "{count} min",
+    "today": "Today",
+    "todayAt": "Today {start}",
+    "todayAtTo": "Today {start} to {end}",
+    "tomorrow": "Tomorrow",
+    "tomorrowAt": "Tomorrow {start}",
+    "tomorrowAtTo": "Tomorrow {start} to {end}",
+    "yesterday": "Yesterday",
+    "yesterdayAt": "Yesterday {start}",
+    "yesterdayAtTo": "Yesterday {start} to {end}"
+  },
   "devices": {
     "current": "This device",
     "lastSynced": "Last synced {when}",

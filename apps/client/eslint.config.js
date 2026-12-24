@@ -96,13 +96,15 @@ export default defineConfigWithVueTs(
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
       // the JSON itself; commands.*, named by shell/commands.ts, by its
-      // test; search's group headings, named by display/search-display.ts, by its test.
+      // test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
+      // by display/date-text.ts, by its test.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
           extensions: ['.ts', '.vue'],
           ignores: [
             '/^errors\\./',
+            '/^dates\\./',
             '/^(share\\.(you|someone)|history\\.(byYou|byOther))$/',
             '/^status\\./',
             '/^share\\.roles\\./',
