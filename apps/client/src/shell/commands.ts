@@ -41,7 +41,14 @@ export interface Command {
 }
 
 export type TaskAction =
-  'complete' | 'incomplete' | 'moveTo' | 'addPrerequisite' | 'addPostrequisite' | 'copyLink';
+  | 'complete'
+  | 'incomplete'
+  | 'moveTo'
+  | 'schedule'
+  | 'deadline'
+  | 'addPrerequisite'
+  | 'addPostrequisite'
+  | 'copyLink';
 
 /** What running a command does. */
 export type CommandRun =
@@ -191,6 +198,7 @@ function openTask(context: CommandContext): Entry[] {
     entry('task', `task:${name}`, `commands.task.${name}`, { kind: 'task', action: name, taskId });
   const changes: TaskAction[] = [task.done ? 'incomplete' : 'complete'];
   if (task.canMove) changes.push('moveTo');
+  changes.push('schedule', 'deadline');
   changes.push('addPrerequisite', 'addPostrequisite');
   return [...(task.editable ? changes.map(action) : []), action('copyLink')];
 }

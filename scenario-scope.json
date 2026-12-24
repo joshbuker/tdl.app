@@ -44,7 +44,8 @@
     "Navigate to a linked task",
     "Go back along the chain",
     "Closing returns to the page",
-    "Done linked tasks stay visible"
+    "Done linked tasks stay visible",
+    "Implied deadline is shown"
   ],
   "tasks/complete-task.md": [
     "Complete a task",
@@ -152,6 +153,6 @@
     "Earlier own deadline wins"
   ],
   "scheduling/prioritize-date.md": ["Flag after the prioritize date", "Flagged on the day itself", "Prioritize date passes to prerequisites", "Flagged task shows in Today"],
-  "scheduling/schedule.md": ["Near dates read relatively", "Times are shown in each viewer's time zone", "Scheduled before a prerequisite", "Missed plan stays in Today", "A date is the same date for everyone"],
+  "scheduling/schedule.md": ["Schedule a date only", "Duration without a date", "Time needs a date", "Date, time and duration", "Duration in days", "Changing one part keeps the others", "Near dates read relatively", "Times are shown in each viewer's time zone", "Scheduled before a prerequisite", "Missed plan stays in Today", "A date is the same date for everyone"],
   "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later"]
 }

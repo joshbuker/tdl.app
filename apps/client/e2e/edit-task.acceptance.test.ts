@@ -6,8 +6,10 @@ import {
   openNewTask,
   openTask,
   openTaskId,
+  setTaskFields,
   taskDialog,
   test,
+  untilOnServer,
 } from './fixtures.ts';
 
 test.describe('Edit a task', () => {
@@ -43,6 +45,31 @@ test.describe('Edit a task', () => {
     // Then it shows 7 of 12 done, and how many of the rest are next up: Step 03, Step 11 and
     // Step 12 (Step 01 and Step 02 wait for them)
     await expect(taskDialog(page).getByText('7 of 12 done · 3 next up')).toBeVisible();
+  });
+
+  test('Implied deadline is shown', async ({ page, signUp, contentChanges }) => {
+    // Today is Monday 2026-11-16.
+    await page.clock.setFixedTime(new Date('2026-11-16T12:00:00Z'));
+    await signUp(page, 'edit-implied');
+    // Given "A" is a prerequisite of "B", and "B" is due Friday
+    const b = await openNewTask(page, 'B');
+    await untilOnServer(contentChanges, b);
+    await setTaskFields(page, b, { deadline: '2026-11-20' });
+    await closeTask(page);
+    await openNewTask(page, 'A');
+    await addLink(page, 'B', 'postrequisite');
+
+    // When the user opens "A"
+    const dates = taskDialog(page).getByRole('region', { name: 'Dates' });
+
+    // Then "A" shows an implied deadline of Friday, from "B", which can't be edited
+    await expect(dates.getByText('Friday')).toBeVisible();
+    await expect(dates.getByRole('link', { name: 'B', exact: true })).toBeVisible();
+    await expect(dates.getByText('Implied')).toBeVisible();
+    await expect(dates.getByRole('button', { name: /^Deadline/ })).toHaveAccessibleName(
+      'Deadline: not set',
+    );
+    await expect(dates.getByRole('button', { name: /implied/i })).toHaveCount(0);
   });
 
   test('Rename a task', async ({ page, signUp }) => {

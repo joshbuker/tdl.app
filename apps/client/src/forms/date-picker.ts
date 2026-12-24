@@ -1,5 +1,11 @@
 // What the date picker holds and how it turns into the stored text. No `Temporal` at module load.
-import { dateValueText, parseDateValue, parseDuration } from '@tdl/domain';
+import { dateValueText, parseDateValue, parseDuration, type DateField } from '@tdl/domain';
+import {
+  durationText,
+  scheduleText,
+  type DateTextOptions,
+  type Text,
+} from '../display/date-text.ts';
 
 export type PickerKind = 'schedule' | 'deadline' | 'prioritize';
 
@@ -221,4 +227,87 @@ export function calendarMarks(
   const colors = new Map<string, string>([[form(today), MARK_COLORS.today]]);
   for (const o of others) colors.set(form(o.date), MARK_COLORS[o.kind]);
   return { events: [...colors.keys()], colorOf: (day) => colors.get(day) ?? MARK_COLORS.today };
+}
+
+const FIELD_OF: Record<PickerKind, DateField> = {
+  schedule: 'schedule',
+  deadline: 'deadline',
+  prioritize: 'prioritizeDate',
+};
+
+/** What a picker's value changes on the task, by field; null clears one. */
+export type DateChanges = Partial<Record<DateField, string | null>>;
+
+/**
+ * The fields to set when a picker goes from `before` to `after`: only those that changed, so
+ * changing one part keeps the others (Schedule spec). A time without a date is refused.
+ */
+export function pickerChange(
+  kind: PickerKind,
+  before: PickerValue,
+  after: PickerValue,
+  zone: string,
+): { ok: true; fields: DateChanges } | { ok: false; error: 'time-needs-date' } {
+  const next = storedDate(after, zone);
+  if (!next.ok) return next;
+  const previous = storedDate(before, zone);
+  const fields: DateChanges = {};
+  if (!previous.ok || previous.value !== next.value) fields[FIELD_OF[kind]] = next.value;
+  if (pickerHasDuration(kind) && before.duration?.toString() !== after.duration?.toString()) {
+    fields.duration = after.duration?.toString() ?? null;
+  }
+  return { ok: true, fields };
+}
+
+/** The fields a new task is created with: those the user set in the create dialog's pickers. */
+export function createDateFields(
+  values: Record<PickerKind, PickerValue>,
+  zone: string,
+): Partial<Record<DateField, string>> {
+  const empty: PickerValue = { date: null, time: null, duration: null };
+  const fields: Partial<Record<DateField, string>> = {};
+  for (const kind of ['schedule', 'deadline', 'prioritize'] as const) {
+    const change = pickerChange(kind, empty, values[kind], zone);
+    if (!change.ok) continue;
+    for (const [field, value] of Object.entries(change.fields)) {
+      if (value !== null) fields[field as DateField] = value;
+    }
+  }
+  return fields;
+}
+
+/** The dates of the task's other pickers, for the calendar to mark. */
+export function otherDatesOf(
+  values: Record<PickerKind, PickerValue>,
+  kind: PickerKind,
+): { date: Temporal.PlainDate; kind: PickerKind }[] {
+  return (['schedule', 'deadline', 'prioritize'] as const).flatMap((other) => {
+    const date = values[other].date;
+    return other === kind || date === null ? [] : [{ date, kind: other }];
+  });
+}
+
+/** What a picker's value reads as on a chip: its date (and time, range), else its duration, else null. */
+export function pickerText(v: PickerValue, o: DateTextOptions): Text | null {
+  const stored = storedDate(v, o.timeZone);
+  const value = stored.ok && stored.value !== null ? parseDateValue(stored.value) : null;
+  if (value !== null) return scheduleText(value, v.duration, o);
+  return v.duration === null ? null : durationText(v.duration);
+}
+
+/** The three pickers' values from a task's stored dates and duration. */
+export function pickerValuesOf(
+  dates: {
+    schedule: string | null;
+    duration: string | null;
+    deadline: string | null;
+    prioritizeDate: string | null;
+  },
+  zone: string,
+): Record<PickerKind, PickerValue> {
+  return {
+    schedule: pickerValueOf(dates.schedule, dates.duration, zone),
+    deadline: pickerValueOf(dates.deadline, null, zone),
+    prioritize: pickerValueOf(dates.prioritizeDate, null, zone),
+  };
 }

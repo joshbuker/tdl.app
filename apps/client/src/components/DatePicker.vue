@@ -6,11 +6,20 @@
     v-model="shown"
     v-bind="
       phone
-        ? { position: 'bottom' }
-        : { target, noParentEvent: true, anchor: 'bottom right', self: 'top right' }
+        ? { position: 'bottom', 'aria-label': title }
+        : {
+            target,
+            noParentEvent: true,
+            anchor: 'bottom right',
+            self: 'top right',
+            role: 'dialog',
+            'aria-label': title,
+          }
     "
   >
-    <q-card class="date-picker" role="dialog" :aria-label="$t(`datePicker.title.${kind}`)">
+    <!-- The dialog role is on the sheet (QDialog's own) or the popover, not here: a second one
+    would nest. -->
+    <q-card class="date-picker">
       <q-card-section class="q-pb-none">
         <div class="text-subtitle1 text-weight-bold">{{ $t(`datePicker.title.${kind}`) }}</div>
       </q-card-section>
@@ -237,6 +246,7 @@ const calendarNames = computed(() => calendarLocale(locale.value));
 const choices = computed(() => quickChoices(today.value, weekStart.value, props.kind));
 const marks = computed(() => calendarMarks(today.value, props.otherDates));
 const defaultMonth = computed(() => defaultMonthText(props.modelValue.date ?? today.value));
+const title = computed(() => t(`datePicker.title.${props.kind}`));
 const hasDuration = computed(() => pickerHasDuration(props.kind));
 
 function quickLabel(id: QuickChoice['id']): string {
@@ -291,6 +301,11 @@ function setCustom(): void {
 </script>
 
 <style scoped>
+/* Targets of at least 24 px (WCAG 2.2): the small choice buttons are 23 px by default. */
+.date-picker :deep(.q-btn) {
+  min-height: 28px;
+  min-width: 28px;
+}
 .date-picker {
   min-width: 260px;
   max-width: 100vw;

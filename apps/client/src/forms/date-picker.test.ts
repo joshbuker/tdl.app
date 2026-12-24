@@ -7,9 +7,14 @@ import {
   customDurationOf,
   dayLabel,
   defaultMonthText,
+  createDateFields,
   durationChoicesFor,
   DURATION_CHOICES,
+  otherDatesOf,
+  pickerChange,
   pickerHasDuration,
+  pickerText,
+  pickerValuesOf,
   pickerValueOf,
   plainDateOfCalendar,
   quickChoices,
@@ -23,6 +28,7 @@ import {
   withTime,
   type PickerKind,
 } from './date-picker.ts';
+import type { DateTextOptions } from '../display/date-text.ts';
 
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
 const time = (text: string): Temporal.PlainTime => Temporal.PlainTime.from(text);
@@ -310,5 +316,184 @@ describe('calendarDay', () => {
     ]);
     expect(marks.events).toEqual(['2026/11/16']);
     expect(marks.colorOf('2026/11/16')).toBe('primary');
+  });
+});
+
+describe('pickerChange', () => {
+  const zone = 'Europe/London';
+  const dentist = pickerValueOf('2026-11-19T15:00+00:00[Europe/London]', 'PT1H', zone);
+
+  test('changing the date keeps the time and duration', () => {
+    const change = pickerChange('schedule', dentist, withDate(dentist, date('2026-11-20')), zone);
+
+    expect(change).toEqual({
+      ok: true,
+      fields: { schedule: '2026-11-20T15:00+00:00[Europe/London]' },
+    });
+  });
+
+  test('only what changed is set', () => {
+    expect(pickerChange('schedule', dentist, dentist, zone)).toEqual({ ok: true, fields: {} });
+    expect(pickerChange('schedule', dentist, withDuration(dentist, null), zone)).toEqual({
+      ok: true,
+      fields: { duration: null },
+    });
+  });
+
+  test('a duration alone has no date to go with it', () => {
+    const empty = pickerValueOf(null, null, zone);
+    const change = pickerChange(
+      'schedule',
+      empty,
+      withDuration(empty, Temporal.Duration.from('PT2H')),
+      zone,
+    );
+
+    expect(change).toEqual({ ok: true, fields: { duration: 'PT2H' } });
+  });
+
+  test('a duration in days is stored in days', () => {
+    const empty = pickerValueOf('2026-11-19', null, zone);
+    const change = pickerChange(
+      'schedule',
+      empty,
+      withDuration(empty, Temporal.Duration.from('P2D')),
+      zone,
+    );
+
+    expect(change).toEqual({ ok: true, fields: { duration: 'P2D' } });
+  });
+
+  test('a deadline and a prioritize date have their own fields and no duration', () => {
+    const none = pickerValueOf(null, null, zone);
+    const set = withDate(none, date('2026-11-20'));
+
+    expect(pickerChange('deadline', none, set, zone)).toEqual({
+      ok: true,
+      fields: { deadline: '2026-11-20' },
+    });
+    expect(pickerChange('prioritize', none, set, zone)).toEqual({
+      ok: true,
+      fields: { prioritizeDate: '2026-11-20' },
+    });
+  });
+
+  test('clearing the date clears the time with it', () => {
+    const change = pickerChange('schedule', dentist, withDate(dentist, null), zone);
+
+    expect(change).toEqual({ ok: true, fields: { schedule: null } });
+  });
+
+  test('a time without a date is refused', () => {
+    const none = pickerValueOf(null, null, zone);
+
+    expect(pickerChange('schedule', none, withTime(none, time('09:00')), zone)).toEqual({
+      ok: false,
+      error: 'time-needs-date',
+    });
+  });
+});
+
+describe('createDateFields', () => {
+  const zone = 'Asia/Tokyo';
+  const none = pickerValueOf(null, null, zone);
+
+  test('only what was set', () => {
+    expect(
+      createDateFields(
+        {
+          schedule: withDuration(none, Temporal.Duration.from('PT2H')),
+          deadline: withDate(none, date('2026-11-20')),
+          prioritize: none,
+        },
+        zone,
+      ),
+    ).toEqual({ duration: 'PT2H', deadline: '2026-11-20' });
+  });
+
+  test('a date and time are stored with the account zone', () => {
+    const scheduled = withTime(withDate(none, date('2026-11-19')), time('15:00'));
+
+    expect(
+      createDateFields({ schedule: scheduled, deadline: none, prioritize: none }, zone),
+    ).toEqual({
+      schedule: '2026-11-19T15:00+09:00[Asia/Tokyo]',
+    });
+  });
+
+  test('nothing set gives nothing', () => {
+    expect(createDateFields({ schedule: none, deadline: none, prioritize: none }, zone)).toEqual(
+      {},
+    );
+  });
+});
+
+describe('otherDatesOf', () => {
+  test("the dates of the task's other pickers, by kind", () => {
+    const none = pickerValueOf(null, null, 'UTC');
+    const values = {
+      schedule: withDate(none, date('2026-11-18')),
+      deadline: withDate(none, date('2026-11-20')),
+      prioritize: none,
+    };
+
+    expect(otherDatesOf(values, 'schedule')).toEqual([
+      { date: date('2026-11-20'), kind: 'deadline' },
+    ]);
+    expect(otherDatesOf(values, 'prioritize')).toEqual([
+      { date: date('2026-11-18'), kind: 'schedule' },
+      { date: date('2026-11-20'), kind: 'deadline' },
+    ]);
+  });
+});
+
+describe('pickerText', () => {
+  const o: DateTextOptions = {
+    locale: 'en-GB',
+    timeZone: 'Europe/London',
+    hour12: false,
+    today: date('2026-11-16'),
+  };
+  const none = pickerValueOf(null, null, 'Europe/London');
+
+  test('says nothing for nothing', () => {
+    expect(pickerText(none, o)).toBeNull();
+  });
+
+  test('a date, with its time and range when it has them', () => {
+    const v = pickerValueOf('2026-11-17T09:00+00:00[Europe/London]', 'PT30M', 'Europe/London');
+
+    expect(pickerText(v, o)).toEqual({
+      key: 'dates.tomorrowAtTo',
+      params: { start: '09:00', end: '09:30' },
+    });
+    expect(pickerText(withDate(none, date('2026-11-18')), o)).toEqual({ text: 'Wednesday' });
+  });
+
+  test('a duration alone shows as itself', () => {
+    expect(pickerText(withDuration(none, Temporal.Duration.from('PT2H')), o)).toEqual({
+      key: 'dates.hours',
+      params: { count: '2' },
+    });
+  });
+});
+
+describe('pickerValuesOf', () => {
+  test("a task's stored dates become the three pickers' values, times in the account's zone", () => {
+    const values = pickerValuesOf(
+      {
+        schedule: '2026-11-19T15:00+09:00[Asia/Tokyo]',
+        duration: 'PT2H',
+        deadline: '2026-11-20',
+        prioritizeDate: null,
+      },
+      'Europe/London',
+    );
+
+    expect(values.schedule.date?.toString()).toBe('2026-11-19');
+    expect(values.schedule.time?.toString()).toBe('06:00:00');
+    expect(values.schedule.duration?.toString()).toBe('PT2H');
+    expect(values.deadline).toEqual(pickerValueOf('2026-11-20', null, 'Europe/London'));
+    expect(values.prioritize).toEqual({ date: null, time: null, duration: null });
   });
 });

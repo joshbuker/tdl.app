@@ -199,6 +199,8 @@ describe('commandsFor', () => {
     expect(open.filter((id) => id.startsWith('task:'))).toEqual([
       'task:complete',
       'task:moveTo',
+      'task:schedule',
+      'task:deadline',
       'task:addPrerequisite',
       'task:addPostrequisite',
       'task:copyLink',
@@ -214,6 +216,8 @@ describe('commandsFor', () => {
     };
     expect(ids(commandsFor(done)).filter((id) => id.startsWith('task:'))).toEqual([
       'task:incomplete',
+      'task:schedule',
+      'task:deadline',
       'task:addPrerequisite',
       'task:addPostrequisite',
       'task:copyLink',
@@ -258,6 +262,20 @@ describe('commandsFor', () => {
     };
     expect(commandRun('create:task', onHouse)).toEqual({ kind: 'addTask', presetListId: HOUSE });
     expect(commandRun('create:task', base)).toEqual({ kind: 'addTask', presetListId: null });
+  });
+
+  test('Schedule and Set deadline open their pickers on the open task', () => {
+    const open = { ...base, openTaskId: TASK };
+    expect(commandRun('task:schedule', open)).toEqual({
+      kind: 'task',
+      action: 'schedule',
+      taskId: TASK,
+    });
+    expect(commandRun('task:deadline', open)).toEqual({
+      kind: 'task',
+      action: 'deadline',
+      taskId: TASK,
+    });
   });
 
   test("a command that isn't listed in the context does nothing", () => {

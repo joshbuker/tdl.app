@@ -26,6 +26,11 @@ export const notices = {
   }),
   uncompleted: (title: string): NoticeText => ({ key: 'undo.uncompleted', params: { title } }),
   renamed: (title: string): NoticeText => ({ key: 'undo.renamed', params: { title } }),
+  /** Changing a task's schedule, deadline or prioritize date. */
+  dateChanged: (kind: 'schedule' | 'deadline' | 'prioritize', title: string): NoticeText => ({
+    key: `undo.${kind}Changed`,
+    params: { title },
+  }),
   taskMoved: (title: string, list: string): NoticeText => ({
     key: 'undo.taskMoved',
     params: { title, list },
@@ -52,6 +57,9 @@ export const NOTICE_KEYS = [
   'undo.completedUnlinking',
   'undo.uncompleted',
   'undo.renamed',
+  'undo.scheduleChanged',
+  'undo.deadlineChanged',
+  'undo.prioritizeChanged',
   'undo.taskMoved',
   'undo.listCreated',
   'undo.listRenamed',

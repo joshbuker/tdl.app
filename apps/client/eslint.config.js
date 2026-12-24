@@ -99,7 +99,8 @@ export default defineConfigWithVueTs(
       // test; list.deadline, .deadlineImplied, .overdue and .overdueImplied, named by
       // display/row-dates.ts, by its test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
       // by display/date-text.ts, by its test; datePicker.title, .quick, .none and .unit, named by
-      // template strings in DatePicker.vue.
+      // template strings in DatePicker.vue; task.schedule and .deadline, named by the date
+      // kinds in TaskDates.vue.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -108,6 +109,7 @@ export default defineConfigWithVueTs(
             '/^errors\\./',
             '/^dates\\./',
             '/^datePicker\\.(title|quick|none|unit)\\./',
+            '/^task\\.(schedule|deadline)$/',
             '/^(share\\.(you|someone)|history\\.(byYou|byOther))$/',
             '/^status\\./',
             '/^share\\.roles\\./',
