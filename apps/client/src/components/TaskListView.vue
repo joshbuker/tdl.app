@@ -97,7 +97,7 @@ import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { dateTime } from '@/display/date-display.ts';
-import { hour12Of, type Text } from '@/display/date-text.ts';
+import { hour12Of, renderText, type Text } from '@/display/date-text.ts';
 import { rowDateLines } from '@/display/row-dates.ts';
 import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
@@ -132,8 +132,7 @@ function lines(task: TaskRow): ReturnType<typeof rowDateLines> {
 }
 
 function render(text: Text | null): string {
-  if (text === null) return '';
-  return 'key' in text ? t(text.key, text.params ?? {}) : text.text;
+  return renderText(t, text);
 }
 
 function deadlineText(task: TaskRow): string {

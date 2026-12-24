@@ -20,10 +20,12 @@ const us: DateTextOptions = { locale: 'en-US', timeZone: 'America/New_York', hou
 function render(text: Text | null): string {
   if (text === null) return '';
   if ('text' in text) return text.text;
-  const path = text.key.split('.');
   let message: unknown = enUS;
-  for (const part of path) message = (message as Record<string, unknown>)[part];
-  return (message as string).replace(/\{(\w+)\}/g, (_, name: string) => text.params?.[name] ?? '');
+  for (const part of text.key.split('.')) message = (message as Record<string, unknown>)[part];
+  return (message as string).replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = text.params?.[name];
+    return typeof value === 'object' ? render(value) : (value ?? '');
+  });
 }
 
 const day = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
@@ -89,6 +91,39 @@ describe('scheduleText', () => {
     expect(
       render(scheduleText(at('2026-11-17T09:30+00:00[Europe/London]'), parseDuration('PT15M'), gb)),
     ).toBe('Tomorrow 09:30 to 09:45');
+  });
+
+  test('a range ending on another day names that day too', () => {
+    // 15:00 for a day, and 23:00 for two hours (London in November is UTC).
+    expect(
+      render(scheduleText(at('2026-11-16T15:00+00:00[Europe/London]'), parseDuration('P1D'), gb)),
+    ).toBe('Today 15:00 to Tomorrow 15:00');
+    expect(
+      render(scheduleText(at('2026-11-16T23:00+00:00[Europe/London]'), parseDuration('PT2H'), gb)),
+    ).toBe('Today 23:00 to Tomorrow 01:00');
+    expect(
+      render(scheduleText(at('2026-11-19T23:30+00:00[Europe/London]'), parseDuration('PT1H'), gb)),
+    ).toBe('Thursday 23:30 to Friday 00:30');
+  });
+
+  test('a range on one day names the day once', () => {
+    expect(
+      render(scheduleText(at('2026-11-16T09:00+00:00[Europe/London]'), parseDuration('PT3H'), gb)),
+    ).toBe('Today 09:00 to 12:00');
+  });
+
+  test('across a daylight-saving change the end is the next day in the viewer zone', () => {
+    // US clocks went back on 2026-11-01; here the day is Sunday 2026-11-01 in New York, 25 hours long.
+    const nov1: DateTextOptions = { ...us, today: Temporal.PlainDate.from('2026-11-01') };
+    const start = at('2026-11-01T23:00-05:00[America/New_York]');
+    expect(render(scheduleText(start, parseDuration('PT2H'), nov1))).toBe(
+      'Today 11:00 PM to Tomorrow 1:00 AM',
+    );
+    // 00:30 EDT plus 24 hours of elapsed time lands at 23:30 EST the same day: no extra day.
+    const early = at('2026-11-01T00:30-04:00[America/New_York]');
+    expect(render(scheduleText(early, parseDuration('PT24H'), nov1))).toBe(
+      'Today 12:30 AM to 11:30 PM',
+    );
   });
 
   test('a day-long duration on a date is ignored', () => {

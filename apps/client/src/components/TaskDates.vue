@@ -51,10 +51,12 @@
       :ref="(el) => anchor(row.kind, el)"
       :clickable="editable"
       :icon="ICONS[row.kind]"
-      :color="row.kind === 'deadline' && dates.overdue ? 'negative' : undefined"
-      :text-color="row.kind === 'deadline' && dates.overdue ? 'white' : undefined"
+      :color="row.kind === 'deadline' && dates.overdueOn === 'deadline' ? 'negative' : undefined"
+      :text-color="row.kind === 'deadline' && dates.overdueOn === 'deadline' ? 'white' : undefined"
       :label="
-        row.kind === 'deadline' && dates.overdue ? `${$t('task.overdue')}: ${row.text}` : row.text
+        row.kind === 'deadline' && dates.overdueOn === 'deadline'
+          ? `${$t('task.overdue')}: ${row.text}`
+          : row.text
       "
       :aria-label="ariaLabel(row)"
       @click="editable && openPicker(row.kind)"
@@ -66,7 +68,13 @@
       clickable
       :to="linkTo(row.implied.fromTaskId)"
       :icon="ICONS[row.kind]"
-      :label="`${$t('task.impliedFrom', { when: render(row.implied.when) })} ${row.implied.fromTitle}`"
+      :class="{ overdue: row.kind === 'deadline' && dates.overdueOn === 'implied' }"
+      :label="
+        (row.kind === 'deadline' && dates.overdueOn === 'implied'
+          ? `${$t('task.overdue')}: `
+          : '') +
+        `${$t('task.impliedFrom', { when: render(row.implied.when) })} ${row.implied.fromTitle}`
+      "
     />
     <q-chip
       v-if="dates.highPriority"
@@ -125,7 +133,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import DatePicker from '@/components/DatePicker.vue';
 import { useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
-import { hour12Of, type Text } from '@/display/date-text.ts';
+import { hour12Of, renderText, type Text } from '@/display/date-text.ts';
 import { detailDateLines, type DetailDates } from '@/display/task-detail-display.ts';
 import {
   dropHeld,
@@ -192,8 +200,7 @@ const lines = computed(() =>
 );
 
 function render(text: Text | null): string {
-  if (text === null) return '';
-  return 'key' in text ? t(text.key, text.params ?? {}) : text.text;
+  return renderText(t, text);
 }
 
 interface Row {

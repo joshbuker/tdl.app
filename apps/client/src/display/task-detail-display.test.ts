@@ -3,7 +3,9 @@ import {
   contrastText,
   DEFAULT_LIST_ICON,
   listColor,
+  parseDateValue,
   type DateContext,
+  type DateValue,
   type Id,
   type Person,
   type Task,
@@ -12,7 +14,12 @@ import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { listIcon } from '../shell/list-icons.ts';
 import type { DateTextOptions } from './date-text.ts';
-import { detailDateLines, taskDetailView, type TaskDetailView } from './task-detail-display.ts';
+import {
+  detailDateLines,
+  overdueOn,
+  taskDetailView,
+  type TaskDetailView,
+} from './task-detail-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
 
@@ -376,6 +383,7 @@ describe('taskDetailView dates', () => {
       impliedDeadline: null,
       impliedPrioritizeDate: null,
       overdue: false,
+      overdueOn: null,
       highPriority: false,
       scheduledAfter: [],
     });
@@ -418,6 +426,28 @@ describe('taskDetailView dates', () => {
     ]);
   });
 
+  test('a completed task is not overdue, whatever its deadlines', () => {
+    const state = syncedState();
+    addTask(state, 'a', 'A', 'inbox', true);
+    addTask(state, 'b', 'B');
+    link(state, 'l1', 'a', 'b');
+    setDates(state, 'b', { deadline: '2026-11-10' });
+    expect(taskDetailView(state, me, 'a', noPeople, ctx)?.dates.overdueOn).toBeNull();
+  });
+
+  test('task detail names the implied deadline for an incomplete task past it', () => {
+    const state = syncedState();
+    addTask(state, 'a', 'A');
+    addTask(state, 'b', 'B');
+    link(state, 'l1', 'a', 'b');
+    setDates(state, 'a', { deadline: '2026-11-20' });
+    setDates(state, 'b', { deadline: '2026-11-10' });
+    expect(taskDetailView(state, me, 'a', noPeople, ctx)?.dates).toMatchObject({
+      overdue: true,
+      overdueOn: 'implied',
+    });
+  });
+
   test('overdue and high priority are flagged', () => {
     const state = syncedState();
     addTask(state, 'late', 'Late');
@@ -427,6 +457,61 @@ describe('taskDetailView dates', () => {
       overdue: true,
       highPriority: true,
     });
+  });
+});
+
+describe('overdueOn: which deadline is the overdue one', () => {
+  const v = (text: string) => parseDateValue(text);
+  const own = (date: string) => ({ deadline: date, impliedDeadline: null });
+  const implied = (date: string) => ({
+    value: v(date) as DateValue,
+    fromTaskId: 'b',
+    fromTitle: 'B',
+  });
+
+  test('the own deadline, when it is the effective one and past', () => {
+    expect(
+      overdueOn({ overdue: true, ...own('2026-11-10'), effectiveDeadline: v('2026-11-10') }),
+    ).toBe('deadline');
+  });
+
+  test('the implied deadline, when the task has no deadline of its own', () => {
+    expect(
+      overdueOn({
+        overdue: true,
+        deadline: null,
+        impliedDeadline: implied('2026-11-10'),
+        effectiveDeadline: v('2026-11-10'),
+      }),
+    ).toBe('implied');
+  });
+
+  test('the implied deadline when it is earlier than a later own one: not the own chip', () => {
+    expect(
+      overdueOn({
+        overdue: true,
+        deadline: '2026-11-20',
+        impliedDeadline: implied('2026-11-10'),
+        effectiveDeadline: v('2026-11-10'),
+      }),
+    ).toBe('implied');
+  });
+
+  test('the own deadline when it is the earlier one', () => {
+    expect(
+      overdueOn({
+        overdue: true,
+        deadline: '2026-11-10',
+        impliedDeadline: implied('2026-11-12'),
+        effectiveDeadline: v('2026-11-10'),
+      }),
+    ).toBe('deadline');
+  });
+
+  test('nothing overdue', () => {
+    expect(
+      overdueOn({ overdue: false, ...own('2026-11-20'), effectiveDeadline: v('2026-11-20') }),
+    ).toBeNull();
   });
 });
 
@@ -445,6 +530,7 @@ describe('detailDateLines', () => {
     impliedDeadline: null,
     impliedPrioritizeDate: null,
     overdue: false,
+    overdueOn: null,
     highPriority: false,
     scheduledAfter: [],
   };

@@ -2,6 +2,7 @@
 import { dateValueText, parseDateValue, parseDuration, type DateField } from '@tdl/domain';
 import {
   durationText,
+  renderText,
   scheduleText,
   type DateTextOptions,
   type Text,
@@ -333,8 +334,7 @@ export function dateChips(
   o: DateTextOptions,
   t: Translate,
 ): DateChip[] {
-  const render = (text: Text | null): string | null =>
-    text === null ? null : 'key' in text ? t(text.key, text.params ?? {}) : text.text;
+  const render = (text: Text | null): string | null => (text === null ? null : renderText(t, text));
   const chip = (kind: PickerKind, icon: string, name: string): DateChip => {
     const text = render(pickerText(values[kind], o));
     return {

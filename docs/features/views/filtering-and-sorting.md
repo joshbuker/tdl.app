@@ -193,3 +193,4 @@ When tasks from several lists are shown together, each one shows its list, so th
 ## Open questions
 
 - **Completed toggle on Today**: Today matches incomplete tasks only, so its Completed toggle reveals nothing. Options: keep it so and hide the toggle on Today; show tasks completed today when the toggle is on; show completed tasks scheduled or due today.
+- **"Show tasks scheduled later" toggle on Today**: it is offered on Today but is a no-op there, since Today exempts everything it matches. Options: hide it on Today; give it a meaning (for example, also show tasks scheduled later today or tomorrow).

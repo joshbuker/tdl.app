@@ -11,7 +11,21 @@ export interface DateTextOptions {
 }
 
 /** An i18n key with its parameters, or text that needs no translation (`Intl` made it). */
-export type Text = { key: string; params?: Record<string, string> } | { text: string };
+export type Text = { key: string; params?: Record<string, string | Text> } | { text: string };
+
+/** Turns a Text into words with the app's `t`, resolving days nested in its parameters. */
+export function renderText(
+  t: (key: string, params: Record<string, string>) => string,
+  text: Text | null,
+): string {
+  if (text === null) return '';
+  if ('text' in text) return text.text;
+  const params: Record<string, string> = {};
+  for (const [name, value] of Object.entries(text.params ?? {})) {
+    params[name] = typeof value === 'string' ? value : renderText(t, value);
+  }
+  return t(text.key, params);
+}
 
 const RELATIVE_KEYS: Record<number, string> = {
   [-1]: 'dates.yesterday',
@@ -63,10 +77,18 @@ export function scheduleText(
   if (schedule.kind === 'date') return day;
   const start = timeText(schedule.at, o);
   const params: Record<string, string> = { start };
+  let endDay: Text | null = null;
   if (duration !== null) {
-    params['end'] = timeText(schedule.at.add({ milliseconds: durationMs(duration) }), o);
+    const end = schedule.at.add({ milliseconds: durationMs(duration) });
+    params['end'] = timeText(end, o);
+    const endDate = end.withTimeZone(o.timeZone).toPlainDate();
+    // An end on another day says which: "Today 15:00 to Tomorrow 15:00".
+    if (!endDate.equals(dayOf(schedule, o.timeZone))) endDay = relativeDay(endDate, o);
   }
   const ended = duration !== null;
+  if (endDay !== null) {
+    return { key: 'dates.rangeAcrossDays', params: { ...params, startDay: day, endDay } };
+  }
   if ('key' in day) {
     const keys = AT_KEYS[day.key] ?? ['dates.dayAt', 'dates.dayAtTo'];
     return { key: keys[ended ? 1 : 0], params };

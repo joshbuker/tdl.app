@@ -2,6 +2,7 @@ import type { Me } from '@tdl/app-core';
 import {
   can,
   canMoveTask,
+  dateValueText,
   findLoops,
   nextUpTaskIds,
   openHardPrerequisites,
@@ -78,6 +79,8 @@ export interface DetailDates {
   impliedDeadline: ImpliedView | null;
   impliedPrioritizeDate: ImpliedView | null;
   overdue: boolean;
+  /** Which deadline is the overdue one: the task's own, or the implied one when that is the earlier. */
+  overdueOn: 'deadline' | 'implied' | null;
   highPriority: boolean;
   /** Prerequisites scheduled after the task, by title. */
   scheduledAfter: { taskId: Id; title: string }[];
@@ -179,11 +182,34 @@ function detailDates(graph: Graph, task: Task, ctx: DateContext): DetailDates {
     impliedDeadline: implied(computed?.impliedDeadline),
     impliedPrioritizeDate: implied(computed?.impliedPrioritizeDate),
     overdue: computed?.overdue ?? false,
+    overdueOn: overdueOn({
+      overdue: computed?.overdue ?? false,
+      deadline: task.deadline,
+      impliedDeadline: implied(computed?.impliedDeadline),
+      effectiveDeadline: computed?.effectiveDeadline ?? null,
+    }),
     highPriority: computed?.highPriority ?? false,
     scheduledAfter: (computed?.scheduledAfter ?? [])
       .map((id) => ({ taskId: id, title: title(id) }))
       .sort((a, b) => a.title.localeCompare(b.title) || byText(a.taskId, b.taskId)),
   };
+}
+
+/**
+ * Which deadline carries the "Overdue" flag: a task is overdue against its effective deadline,
+ * the earlier of its own and the implied one (Deadlines spec). The own one wins a tie.
+ */
+export function overdueOn(d: {
+  overdue: boolean;
+  deadline: string | null;
+  impliedDeadline: ImpliedView | null;
+  effectiveDeadline: DateValue | null;
+}): 'deadline' | 'implied' | null {
+  if (!d.overdue || d.effectiveDeadline === null) return null;
+  if (d.impliedDeadline === null) return 'deadline';
+  const effective = dateValueText(d.effectiveDeadline);
+  if (d.deadline !== null && effective === d.deadline) return 'deadline';
+  return effective === dateValueText(d.impliedDeadline.value) ? 'implied' : 'deadline';
 }
 
 /** What task detail says about each date, as i18n keys and `Intl` text, with the full dates for hovering. */

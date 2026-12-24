@@ -118,6 +118,7 @@
     "hour": "{count} hour",
     "hours": "{count} hours",
     "minutes": "{count} min",
+    "rangeAcrossDays": "{startDay} {start} to {endDay} {end}",
     "today": "Today",
     "todayAt": "Today {start}",
     "todayAtTo": "Today {start} to {end}",

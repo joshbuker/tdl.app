@@ -9,7 +9,10 @@ function render(text: Text | null): string {
   if ('text' in text) return text.text;
   let message: unknown = enUS;
   for (const part of text.key.split('.')) message = (message as Record<string, unknown>)[part];
-  return (message as string).replace(/\{(\w+)\}/g, (_, name: string) => text.params?.[name] ?? '');
+  return (message as string).replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = text.params?.[name];
+    return typeof value === 'object' ? render(value) : (value ?? '');
+  });
 }
 
 describe('Schedule', () => {

@@ -161,6 +161,12 @@ Minor review findings deferred from the Dates plan (the plan that follows plan 1
 - **Styling:** `TaskListView`'s `.overdue` uses raw hex colours, and `TimeZoneBar` uses grey utility classes and hard pixel sizes (use Sass variables, or record the exception in [Visual style](design-decisions/visual-style.md)); `.visually-hidden` is defined three times (make it global).
 - **Tests:** the polyfill e2e doesn't assert the polyfill chunk was requested; Upcoming lacks a zone-dependent day-boundary test; one acceptance test compares order by `createdAt` and could swap on a millisecond tie; `time-zone.test.ts` duplicates the bar helper; the 200 ms wall-clock assertion in the domain may flake on loaded CI; several acceptance tests were not seen failing first (process).
 - **Performance and tidiness:** `zoneOptions` is rebuilt per keystroke; `TaskListView` calls `lines(task)` about eight times per row; `TaskRow.deadline.asDeadline` is unused; `openFromInput` isn't gated to dialog mode; `temporal-polyfill` is only a domain dev dependency, so a non-client consumer on an old runtime gets no polyfill.
+- **"Show tasks scheduled later" on Today:** the toggle is offered on Today but does nothing there, because Today exempts everything it matches. Recorded with the Completed-toggle question in [Filtering and sorting](features/views/filtering-and-sorting.md). Options: hide it on Today; give it a meaning.
+- **Upcoming rows under their own deadline show the effective deadline:** a task listed under its own deadline's day heading shows the effective (implied, earlier) deadline, which mismatches the heading. Ties to the unused `TaskRow.deadline.asDeadline`. Options:
+  - **Show the own deadline** on rows listed under it, with the implied one as a note.
+  - **List the task under the effective deadline** instead.
+  - **Leave it.**
+- **Time zone bar ignores a refused switch:** `TimeZoneBar.vue` calls `setAccountSetting('timeZone', …)` and ignores a `{ ok: false }` result, so a refused switch looks like it worked. Show the notice for a refusal as for a throw.
 - **Slow Electron and e2e runs:** two long e2e tests are marked slow; a renderer crashed at seven Playwright workers (see [Test-driven development](design-decisions/test-driven-development.md)).
 
 ## Follow-ups from plan 3
