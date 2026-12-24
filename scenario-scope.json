@@ -70,6 +70,7 @@
     "Warned when closing with a held change",
     "Undo with a shortcut"
   ],
+  "tasks/subtasks.md": ["Viewers can't change subtasks", "Subtasks have no links, dates or subtasks"],
   "organization/lists.md": [
     "Create a list",
     "Duplicate list titles are allowed",

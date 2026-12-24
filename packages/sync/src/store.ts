@@ -81,22 +81,26 @@ export interface ReplicaStore {
 
 /**
  * The operations left after forgetting a record: its own operations go, and for a task, so do
- * the operations of every link whose createLink names it.
+ * the operations of every link whose createLink names it and every subtask whose createSubtask names it.
  */
 export function forgetOps<T extends Operation>(ops: readonly T[], record: RecordRef): T[] {
   const links = new Set<Id>();
+  const subtasks = new Set<Id>();
   if (record.type === 'task') {
     for (const op of ops) {
       const meta = op.meta;
       if (meta?.kind === 'createLink' && (meta.prerequisiteId === record.id || meta.postrequisiteId === record.id)) {
         links.add(op.record.id);
+      } else if (meta?.kind === 'createSubtask' && meta.taskId === record.id) {
+        subtasks.add(op.record.id);
       }
     }
   }
   return ops.filter(
     (op) =>
       !(op.record.type === record.type && op.record.id === record.id) &&
-      !(op.record.type === 'link' && links.has(op.record.id)),
+      !(op.record.type === 'link' && links.has(op.record.id)) &&
+      !(op.record.type === 'subtask' && subtasks.has(op.record.id)),
   );
 }
 

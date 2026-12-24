@@ -24,6 +24,7 @@ function syncedState(): DeviceState {
     lists: new Map(),
     tasks: new Map(),
     links: new Map(),
+    subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
   };

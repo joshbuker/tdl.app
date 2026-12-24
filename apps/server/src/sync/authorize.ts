@@ -10,13 +10,15 @@ const recordTypeOf: Record<MetaChange['kind'], RecordRef['type']> = {
   moveTask: 'task',
   createLink: 'link',
   removeLink: 'link',
+  createSubtask: 'subtask',
+  removeSubtask: 'subtask',
   grant: 'grant',
   revokeGrant: 'grant',
 };
 
 /**
  * Whether the operation's record type fits its change: each metadata change targets one record
- * type, and content targets a list, task, link or settings record. The operation schema doesn't check this.
+ * type, and content targets a list, task, link, subtask or settings record. The operation schema doesn't check this.
  */
 export function shapeErrors(op: Operation): FieldError[] {
   const expected = op.meta === null ? op.record.type !== 'grant' : recordTypeOf[op.meta.kind] === op.record.type;
@@ -60,6 +62,15 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'removeLink':
       return linkDecision(loaded, userId);
 
+    // A subtask is changed as an edit to its task.
+    case 'createSubtask':
+      if (taskAccess(access, userId, meta.taskId) === null) return 'not-found';
+      if (!can(access, userId, 'edit', meta.taskId)) return 'forbidden';
+      return exists ? 'forbidden' : 'ok';
+
+    case 'removeSubtask':
+      return subtaskDecision(loaded, userId, id);
+
     // Only the server makes grants and revokes them.
     case 'grant':
     case 'revokeGrant':
@@ -83,6 +94,8 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     }
     case 'link':
       return linkDecision(loaded, userId);
+    case 'subtask':
+      return subtaskDecision(loaded, userId, id);
     case 'grant':
       return 'forbidden';
     // Another user's settings record is `not-found`, so it reveals nothing.
@@ -98,4 +111,11 @@ function linkDecision({ access, links }: LoadedAccess, userId: Id): Decision {
   const ends = [link.prerequisiteId, link.postrequisiteId];
   if (ends.some((taskId) => taskAccess(access, userId, taskId) === null)) return 'not-found';
   return ends.every((taskId) => can(access, userId, 'edit', taskId)) ? 'ok' : 'forbidden';
+}
+
+// An existing subtask the user can see (its task), and may change (edit on its task).
+function subtaskDecision({ access }: LoadedAccess, userId: Id, subtaskId: Id): Decision {
+  const subtask = access.subtasks?.get(subtaskId);
+  if (subtask === undefined || taskAccess(access, userId, subtask.taskId) === null) return 'not-found';
+  return can(access, userId, 'edit', subtask.taskId) ? 'ok' : 'forbidden';
 }

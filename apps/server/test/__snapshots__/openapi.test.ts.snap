@@ -590,6 +590,41 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                         "properties": {
                                           "kind": {
                                             "enum": [
+                                              "createSubtask",
+                                            ],
+                                            "type": "string",
+                                          },
+                                          "taskId": {
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "taskId",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "removeSubtask",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
                                               "grant",
                                             ],
                                             "type": "string",
@@ -667,6 +702,7 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                           "link",
                                           "grant",
                                           "settings",
+                                          "subtask",
                                         ],
                                         "type": "string",
                                       },
@@ -730,6 +766,7 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                       "link",
                                       "grant",
                                       "settings",
+                                      "subtask",
                                     ],
                                     "type": "string",
                                   },

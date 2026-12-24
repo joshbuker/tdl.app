@@ -127,6 +127,18 @@ export const links = pgTable(
   (t) => [unique().on(t.prerequisiteId, t.postrequisiteId), index().on(t.postrequisiteId)],
 );
 
+// A subtask's task, which its permissions and visibility come from. Its title, position and checked state are content.
+export const subtasks = pgTable(
+  'subtasks',
+  {
+    id: uuid('id').primaryKey(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index().on(t.taskId)],
+);
+
 export const grants = pgTable(
   'grants',
   {

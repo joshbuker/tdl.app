@@ -229,8 +229,8 @@ export async function startServer({ protocolVersion = PROTOCOL_VERSION }: { prot
 const MAX_ROUNDS = 10;
 
 const fingerprint = (replica: Replica): string => {
-  const { lists, tasks, links, grants } = replica.state();
-  return JSON.stringify([[...lists], [...tasks], [...links], [...grants], replica.pending().length, replica.rejected().length]);
+  const { lists, tasks, links, subtasks, grants } = replica.state();
+  return JSON.stringify([[...lists], [...tasks], [...links], [...subtasks], [...grants], replica.pending().length, replica.rejected().length]);
 };
 
 /**

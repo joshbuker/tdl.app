@@ -104,3 +104,37 @@ describe('visibilityChange', () => {
     expect(visibilityChange(data, withoutBob, links, 'carol')).toEqual({ gained: [], lost: [] });
   });
 });
+
+describe('subtasks', () => {
+  const withSubtasks: AccessData = {
+    ...data,
+    subtasks: new Map([
+      ['s1', { taskId: 'Paint fence' }],
+      ['s2', { taskId: 'Fix roof' }],
+    ]),
+  };
+
+  test('a subtask is visible exactly when its task is', () => {
+    expect(visibleRecords(withSubtasks, links, 'carol').subtasks).toEqual(new Set(['s1']));
+    expect(visibleRecords(withSubtasks, links, 'bob').subtasks).toEqual(new Set(['s1', 's2']));
+    expect(visibleRecords(data, links, 'bob').subtasks).toEqual(new Set());
+  });
+
+  test("a subtask's audience is its task's", () => {
+    expect(audienceOf(withSubtasks, links, { type: 'subtask', id: 's1' })).toEqual(new Set(['alice', 'bob', 'carol']));
+    expect(audienceOf(withSubtasks, links, { type: 'subtask', id: 's2' })).toEqual(new Set(['alice', 'bob']));
+  });
+
+  test('losing a task forgets its subtasks before it', () => {
+    const withoutCarol: AccessData = { ...withSubtasks, grants: grants.filter((g) => g.id !== 'g2') };
+    expect(visibilityChange(withSubtasks, withoutCarol, links, 'carol')).toEqual({
+      gained: [],
+      lost: [
+        { type: 'grant', id: 'g2' },
+        { type: 'subtask', id: 's1' },
+        { type: 'task', id: 'Paint fence' },
+      ],
+    });
+    expect(visibilityChange(withoutCarol, withSubtasks, links, 'carol').gained).toContainEqual({ type: 'subtask', id: 's1' });
+  });
+});

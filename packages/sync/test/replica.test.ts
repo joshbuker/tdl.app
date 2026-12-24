@@ -11,7 +11,8 @@ import {
   switchable,
   type FakeServer,
 } from './fake-transport.ts';
-import { at, createLink, createList, createTask, grant, setField } from './ops.ts';
+import { orderSubtasks } from '@tdl/domain';
+import { at, createLink, createList, createSubtask, createTask, grant, setField } from './ops.ts';
 
 const alice = 'alice';
 const bob = 'bob';
@@ -871,6 +872,134 @@ describe('Replica', () => {
       await restarted.sync();
       expect(restarted.state().links.get('L0')?.reason).toBe('Need color');
       expect(restarted.pending()).toEqual([]);
+    });
+  });
+
+  describe('subtasks', () => {
+    /** Alice's world, plus "Oil hinges" in bob's Shed, which she can only view. */
+    function withShedTask(): FakeServer {
+      const server = world();
+      server.seed(createTask('oil', 'shed', at(9, 'b'), bob), setField('task', 'oil', 'title', 'Oil hinges', at(10, 'b'), bob));
+      return server;
+    }
+    const subtaskTitles = (replica: Replica, taskId: string): string[] =>
+      orderSubtasks([...replica.state().subtasks.values()].filter((s) => s.taskId === taskId)).map((s) => s.title);
+    const added = async (replica: Replica, taskId: string, title: string): Promise<string> => {
+      const result = await replica.addSubtask(taskId, title);
+      if (!result.ok) throw new Error(`addSubtask failed: ${JSON.stringify(result.errors)}`);
+      return result.id;
+    };
+
+    test('addSubtask adds each one at the end, trimmed and unchecked', async () => {
+      const { replica } = await device(world());
+      await added(replica, 'paint', ' Toothbrush ');
+      const charger = await added(replica, 'paint', 'Charger');
+      expect(subtaskTitles(replica, 'paint')).toEqual(['Toothbrush', 'Charger']);
+      expect(replica.state().subtasks.get(charger)).toMatchObject({ taskId: 'paint', checked: false });
+    });
+
+    test('addSubtask validates the title', async () => {
+      const { replica } = await device(world());
+      expect(await replica.addSubtask('paint', '   ')).toEqual({ ok: false, errors: [{ field: 'title', code: 'required' }] });
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test("a user who can only view the task can't add, change, move or remove its subtasks", async () => {
+      const server = withShedTask();
+      server.seed(
+        createSubtask('s1', 'oil', at(11, 'b'), bob),
+        setField('subtask', 's1', 'title', 'Find oil', at(12, 'b'), bob),
+        setField('subtask', 's1', 'position', 'a0', at(12, 'b'), bob),
+        createSubtask('s2', 'oil', at(13, 'b'), bob),
+        setField('subtask', 's2', 'position', 'a1', at(14, 'b'), bob),
+      );
+      const { replica } = await device(server);
+      expect(await replica.addSubtask('oil', 'Rag')).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
+      const refused = { ok: false, errors: [{ field: 'subtaskId', code: 'forbidden' }] };
+      expect(await replica.setSubtaskField('s1', 'checked', true)).toEqual(refused);
+      expect(await replica.setSubtaskField('s1', 'title', 'Buy oil')).toEqual(refused);
+      expect(await replica.moveSubtask('s2', 0)).toEqual(refused);
+      expect(await replica.removeSubtask('s1')).toEqual(refused);
+      expect(replica.pending()).toEqual([]);
+      expect(subtaskTitles(replica, 'oil')).toEqual(['Find oil', '']);
+    });
+
+    test('an unknown subtask is forbidden', async () => {
+      const { replica } = await device(world());
+      expect(await replica.setSubtaskField('ghost', 'checked', true)).toEqual({ ok: false, errors: [{ field: 'subtaskId', code: 'forbidden' }] });
+    });
+
+    test('setSubtaskField checks, renames and validates', async () => {
+      const { replica } = await device(world());
+      const id = await added(replica, 'paint', 'Charger');
+      expect(await replica.setSubtaskField(id, 'checked', true)).toEqual({ ok: true, value: undefined });
+      expect(await replica.setSubtaskField(id, 'title', ' Phone charger ')).toEqual({ ok: true, value: undefined });
+      expect(replica.state().subtasks.get(id)).toMatchObject({ title: 'Phone charger', checked: true });
+      expect(await replica.setSubtaskField(id, 'title', '')).toEqual({ ok: false, errors: [{ field: 'title', code: 'required' }] });
+      expect(await replica.setSubtaskField(id, 'checked', 'yes')).toEqual({ ok: false, errors: [{ field: 'checked', code: 'invalid' }] });
+    });
+
+    test('moveSubtask moves it to the index; a move to where it is changes nothing', async () => {
+      const { replica } = await device(world());
+      await added(replica, 'paint', 'Toothbrush');
+      const charger = await added(replica, 'paint', 'Charger');
+      await added(replica, 'paint', 'Socks');
+      expect(await replica.moveSubtask(charger, 0)).toEqual({ ok: true, value: undefined });
+      expect(subtaskTitles(replica, 'paint')).toEqual(['Charger', 'Toothbrush', 'Socks']);
+      const pending = replica.pending().length;
+      expect(await replica.moveSubtask(charger, 0)).toEqual({ ok: true, value: undefined });
+      expect(replica.pending()).toHaveLength(pending);
+    });
+
+    test('moveSubtask between two subtasks with equal positions re-keys a neighbour first', async () => {
+      const server = world();
+      server.seed(
+        createSubtask('s1', 'paint', at(11), alice),
+        setField('subtask', 's1', 'title', 'Toothbrush', at(12), alice),
+        setField('subtask', 's1', 'position', 'a0', at(12), alice),
+        createSubtask('s2', 'paint', at(13, 'b'), alice),
+        setField('subtask', 's2', 'title', 'Charger', at(14, 'b'), alice),
+        setField('subtask', 's2', 'position', 'a0', at(14, 'b'), alice),
+      );
+      const { replica } = await device(server);
+      const socks = await added(replica, 'paint', 'Socks');
+      expect(await replica.moveSubtask(socks, 1)).toEqual({ ok: true, value: undefined });
+      expect(subtaskTitles(replica, 'paint')).toEqual(['Toothbrush', 'Socks', 'Charger']);
+    });
+
+    test('removeSubtask removes it from state and keeps it in the history', async () => {
+      const { replica } = await device(world());
+      const id = await added(replica, 'paint', 'Charger');
+      expect(await replica.removeSubtask(id)).toEqual({ ok: true, value: undefined });
+      expect(replica.state().subtasks.has(id)).toBe(false);
+      expect(replica.history('paint').filter((e) => e.recordType === 'subtask').map((e) => ('kind' in e.change ? e.change.kind : e.change.field))).toEqual([
+        'createSubtask',
+        'title',
+        'position',
+        'removeSubtask',
+      ]);
+    });
+
+    test("subtask changes join the action's held group", async () => {
+      const { replica } = await device(world());
+      const action = replica.newAction();
+      const result = await replica.addSubtask('paint', 'Charger', { action });
+      expect(result.ok).toBe(true);
+      expect(replica.heldAction()).toBe(action);
+      expect(replica.pending()).toEqual([]);
+      await replica.undoHeld();
+      expect(replica.state().subtasks.size).toBe(0);
+    });
+
+    test('forgetting the task drops its subtasks and their history', async () => {
+      const server = world();
+      const { replica } = await device(server);
+      await added(replica, 'paint', 'Charger');
+      await replica.sync();
+      server.forget({ type: 'task', id: 'paint' });
+      await replica.sync();
+      expect(replica.state().subtasks.size).toBe(0);
+      expect(replica.history('paint')).toEqual([]);
     });
   });
 

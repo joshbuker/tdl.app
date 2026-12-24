@@ -14,7 +14,7 @@ const uuidSchema: z.ZodType<Id> = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const hlcSchema = z.string().regex(HLC_PATTERN);
 
 export const recordRefSchema = z.object({
-  type: z.enum(['list', 'task', 'link', 'grant', 'settings']),
+  type: z.enum(['list', 'task', 'link', 'grant', 'settings', 'subtask']),
   id: uuidSchema,
 });
 export type RecordRef = z.infer<typeof recordRefSchema>;
@@ -25,6 +25,8 @@ export const metaChangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('moveTask'), listId: uuidSchema }),
   z.object({ kind: z.literal('createLink'), prerequisiteId: uuidSchema, postrequisiteId: uuidSchema }),
   z.object({ kind: z.literal('removeLink') }),
+  z.object({ kind: z.literal('createSubtask'), taskId: uuidSchema }),
+  z.object({ kind: z.literal('removeSubtask') }),
   z.object({
     kind: z.literal('grant'),
     userId: uuidSchema,

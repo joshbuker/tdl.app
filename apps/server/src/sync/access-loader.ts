@@ -1,10 +1,16 @@
 import type { AccessData, Grant, Id, Link, List } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, eq, inArray, or } from 'drizzle-orm';
-import { grants, links, lists, tasks } from '../db/schema.ts';
+import { grants, links, lists, subtasks, tasks } from '../db/schema.ts';
 import type { Tx } from './apply.ts';
 
 export type LinkEnds = Pick<Link, 'id' | 'prerequisiteId' | 'postrequisiteId'>;
+
+/** A subtask and the task it belongs to. */
+export interface SubtaskRef {
+  id: Id;
+  taskId: Id;
+}
 
 /**
  * The server's own current state for the records an operation involves: the access data the
@@ -49,6 +55,17 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
     return { access, links: [link], exists: true };
   }
 
+  if (type === 'subtask') {
+    const [subtask] = await tx.select({ taskId: subtasks.taskId }).from(subtasks).where(eq(subtasks.id, id));
+    if (op.meta?.kind === 'createSubtask') {
+      const access = await collect(tx, { taskIds: [op.meta.taskId] });
+      return { access, links: [], exists: subtask !== undefined };
+    }
+    if (subtask === undefined) return { access: empty(), links: [], exists: false };
+    const access = await collect(tx, { taskIds: [subtask.taskId] });
+    return { access, links: [], exists: true };
+  }
+
   // A grant record: its target, as stored, or as the `grant` operation names it.
   const [stored] = await tx.select({ targetKind: grants.targetKind, targetId: grants.targetId }).from(grants).where(eq(grants.id, id));
   const target = op.meta?.kind === 'grant' ? op.meta.target : stored === undefined ? null : { kind: stored.targetKind, id: stored.targetId };
@@ -62,10 +79,13 @@ export function collectTarget(tx: Tx, target: { kind: string; id: Id }): Promise
   return collect(tx, target.kind === 'list' ? { listIds: [target.id] } : { taskIds: [target.id] });
 }
 
-const empty = (): AccessData => ({ lists: new Map(), tasks: new Map(), grants: [] });
+const empty = (): AccessData => ({ lists: new Map(), tasks: new Map(), grants: [], subtasks: new Map() });
 
-/** The given tasks and lists (plus each task's list), and every grant on them. */
-export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[] }): Promise<AccessData> {
+/**
+ * The given tasks and lists (plus each task's list), every grant on them, and the given tasks'
+ * subtasks: their current ones, plus `subtasks` (e.g. removed ones, which a visibility scope carries).
+ */
+export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[]; subtasks?: readonly SubtaskRef[] }): Promise<AccessData> {
   const taskIds = [...new Set(ids.taskIds ?? [])];
   const taskRows = taskIds.length === 0 ? [] : await tx.select({ id: tasks.id, listId: tasks.listId }).from(tasks).where(inArray(tasks.id, taskIds));
   const listIds = [...new Set([...(ids.listIds ?? []), ...taskRows.map((t) => t.listId)])];
@@ -79,6 +99,8 @@ export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[] }): 
     ...(taskIds.length === 0 ? [] : [and(eq(grants.targetKind, 'task'), inArray(grants.targetId, taskIds))]),
   ];
   const grantRows = targets.length === 0 ? [] : await tx.select().from(grants).where(or(...targets));
+  const subtaskRows =
+    taskIds.length === 0 ? [] : await tx.select({ id: subtasks.id, taskId: subtasks.taskId }).from(subtasks).where(inArray(subtasks.taskId, taskIds));
 
   return {
     // List titles are content and never read; the resolver doesn't need them.
@@ -87,5 +109,6 @@ export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[] }): 
     grants: grantRows.map(
       (g): Grant => ({ id: g.id, userId: g.userId, target: { kind: g.targetKind as Grant['target']['kind'], id: g.targetId }, role: g.role as Grant['role'] }),
     ),
+    subtasks: new Map([...(ids.subtasks ?? []), ...subtaskRows].map((s) => [s.id, { taskId: s.taskId }])),
   };
 }

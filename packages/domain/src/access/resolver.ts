@@ -1,11 +1,12 @@
 import type { Grant, Id, List, Role, Task } from '../model.ts';
 import { atLeast, roleAllows, type Action } from './roles.ts';
 
-/** What the resolver needs to know about lists, tasks and grants. */
+/** What the resolver needs to know about lists, tasks and grants, and for visibility, which task each subtask belongs to. */
 export interface AccessData {
   lists: ReadonlyMap<Id, List>;
   tasks: ReadonlyMap<Id, Pick<Task, 'id' | 'listId'>>;
   grants: readonly Grant[];
+  subtasks?: ReadonlyMap<Id, { taskId: Id }>;
 }
 
 function highest(roles: Iterable<Role>): Role | null {

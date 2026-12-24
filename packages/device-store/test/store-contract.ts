@@ -15,6 +15,8 @@ export const ops = {
   createTask: (id: string, listId: string): Operation => operation({ type: 'task', id }, { kind: 'createTask', listId }),
   createLink: (id: string, prerequisiteId: string, postrequisiteId: string): Operation =>
     operation({ type: 'link', id }, { kind: 'createLink', prerequisiteId, postrequisiteId }),
+  createSubtask: (id: string, taskId: string): Operation => operation({ type: 'subtask', id }, { kind: 'createSubtask', taskId }),
+  removeSubtask: (id: string): Operation => operation({ type: 'subtask', id }, { kind: 'removeSubtask' }),
   setTitle: (type: RecordRef['type'], id: string, title: string): Operation =>
     operation({ type, id }, null, { field: 'title', value: title }),
   confirmed,
@@ -81,6 +83,31 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       const loaded = await store.load();
       expect(loaded?.confirmed).toEqual([list, other]);
       expect(loaded?.cursor).toBe(7);
+    });
+
+    test("forget of a task drops its subtasks' operations, removed subtasks' too", async () => {
+      const store = await initialized();
+      const task = confirmed(ops.createTask('t', 'l'), 1);
+      const other = confirmed(ops.createTask('u', 'l'), 2);
+      const subtask = confirmed(ops.createSubtask('s', 't'), 3);
+      const subtaskTitle = confirmed(ops.setTitle('subtask', 's', 'Toothbrush'), 4);
+      const removed = confirmed(ops.createSubtask('r', 't'), 5);
+      const removal = confirmed(ops.removeSubtask('r'), 6);
+      const otherSubtask = confirmed(ops.createSubtask('v', 'u'), 7);
+      await store.appendConfirmed([task, other, subtask, subtaskTitle, removed, removal, otherSubtask], 7);
+      await store.forget({ type: 'task', id: 't' }, 8);
+      expect((await store.load())?.confirmed).toEqual([other, otherSubtask]);
+    });
+
+    test("forget of a subtask drops only that subtask's operations", async () => {
+      const store = await initialized();
+      const task = confirmed(ops.createTask('t', 'l'), 1);
+      const subtask = confirmed(ops.createSubtask('s', 't'), 2);
+      const subtaskTitle = confirmed(ops.setTitle('subtask', 's', 'Toothbrush'), 3);
+      const sibling = confirmed(ops.createSubtask('r', 't'), 4);
+      await store.appendConfirmed([task, subtask, subtaskTitle, sibling], 4);
+      await store.forget({ type: 'subtask', id: 's' }, 5);
+      expect((await store.load())?.confirmed).toEqual([task, sibling]);
     });
 
     test('pending operations come back in the order they were made', async () => {

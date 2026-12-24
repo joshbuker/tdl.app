@@ -4,10 +4,12 @@ import {
   at,
   createLink,
   createList,
+  createSubtask,
   createTask,
   grant,
   moveTask,
   removeLink,
+  removeSubtask,
   revokeGrant,
   setField,
 } from './ops.ts';
@@ -141,7 +143,61 @@ describe('materialize', () => {
   });
 });
 
+describe('materialize subtasks', () => {
+  test('createSubtask and content give a subtask of the task, unchecked by default', () => {
+    const state = materialize([
+      createTask('t1', 'l1', at(1), alice),
+      createSubtask('s1', 't1', at(2), alice),
+      setField('subtask', 's1', 'title', 'Toothbrush', at(3), alice),
+      setField('subtask', 's1', 'position', 'a0', at(3), alice),
+      createSubtask('s2', 't1', at(4), alice),
+      setField('subtask', 's2', 'checked', true, at(5), bob),
+    ]);
+    expect(state.subtasks.get('s1')).toMatchObject({ id: 's1', taskId: 't1', title: 'Toothbrush', position: 'a0', checked: false });
+    expect(state.subtasks.get('s2')).toMatchObject({ taskId: 't1', title: '', checked: true });
+  });
+
+  test('a value of the wrong type, or a malformed position, is ignored', () => {
+    const state = materialize([
+      createSubtask('s1', 't1', at(1), alice),
+      setField('subtask', 's1', 'position', 'a1', at(2), alice),
+      setField('subtask', 's1', 'position', 'not a key!', at(3), alice),
+      setField('subtask', 's1', 'checked', 'yes', at(3), alice),
+      setField('subtask', 's1', 'title', 5, at(3), alice),
+    ]);
+    expect(state.subtasks.get('s1')).toMatchObject({ position: 'a1', checked: false, title: '' });
+  });
+
+  test('removeSubtask deletes it from state, and it is not created again', () => {
+    const state = materialize([
+      createSubtask('s1', 't1', at(1), alice),
+      removeSubtask('s1', at(2), alice),
+      createSubtask('s1', 't1', at(3), alice),
+      setField('subtask', 's1', 'title', 'Charger', at(4), alice),
+    ]);
+    expect(state.subtasks.size).toBe(0);
+  });
+
+  test('accessData exposes subtasks by their task', () => {
+    const state = materialize([createSubtask('s1', 't1', at(1), alice)]);
+    expect(accessData(state).subtasks?.get('s1')?.taskId).toBe('t1');
+  });
+});
+
 describe('historyOf', () => {
+  test("includes the operations of the task's subtasks, removed ones too", () => {
+    const ops = [
+      createTask('t1', 'l1', at(1), alice),
+      createSubtask('s1', 't1', at(2), alice),
+      setField('subtask', 's1', 'title', 'Toothbrush', at(3), alice),
+      removeSubtask('s1', at(4), bob),
+      createSubtask('s9', 'other', at(5), alice),
+    ];
+    const entries = historyOf(ops, 't1').filter((e) => e.recordType === 'subtask');
+    expect(entries.map((e) => e.recordId)).toEqual(['s1', 's1', 's1']);
+    expect(entries.map((e) => ('kind' in e.change ? e.change.kind : e.change.field))).toEqual(['createSubtask', 'title', 'removeSubtask']);
+  });
+
   test('lists the link create and remove entries for both tasks', () => {
     const ops = [
       createTask('t1', 'l1', at(1), alice),

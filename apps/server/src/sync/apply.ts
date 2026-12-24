@@ -2,7 +2,7 @@ import { audienceOf, type AccessData, type Id } from '@tdl/domain';
 import { createClock, operationSchema, type Operation } from '@tdl/sync';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import { grants, links, lists, operations, tasks } from '../db/schema.ts';
+import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
 import { collect, loadAccess, type LoadedAccess } from './access-loader.ts';
 import { affectedUsers, applyVisibilityChange, insertFeed, loadVisibilityScope } from './visibility.ts';
 
@@ -110,6 +110,12 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
     case 'removeLink':
       await tx.delete(links).where(eq(links.id, id));
       return;
+    case 'createSubtask':
+      await tx.insert(subtasks).values({ id, taskId: meta.taskId });
+      return;
+    case 'removeSubtask':
+      await tx.delete(subtasks).where(eq(subtasks.id, id));
+      return;
     case 'grant':
       await tx.insert(grants).values({ id, userId: meta.userId, targetKind: meta.target.kind, targetId: meta.target.id, role: meta.role });
       return;
@@ -142,6 +148,8 @@ function afterState(before: LoadedAccess, op: Operation, actorId: Id): { access:
       return { access: { ...access, tasks: new Map(access.tasks).set(id, { id, listId: meta.listId }) }, links: before.links };
     case 'createLink':
       return { access, links: [...before.links, { id, prerequisiteId: meta.prerequisiteId, postrequisiteId: meta.postrequisiteId }] };
+    case 'createSubtask':
+      return { access: { ...access, subtasks: new Map(access.subtasks).set(id, { taskId: meta.taskId }) }, links: before.links };
     case 'grant':
       return { access: { ...access, grants: [...access.grants, { id, userId: meta.userId, target: meta.target, role: meta.role }] }, links: before.links };
     default:

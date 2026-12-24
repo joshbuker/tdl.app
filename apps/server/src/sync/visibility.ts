@@ -2,18 +2,20 @@ import { audienceOf, visibilityChange, type AccessData, type Id, type RecordKey 
 import type { Operation } from '@tdl/sync';
 import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { feed, grants, operations, tasks } from '../db/schema.ts';
-import type { LinkEnds } from './access-loader.ts';
+import type { LinkEnds, SubtaskRef } from './access-loader.ts';
 import type { Tx } from './apply.ts';
 
 /**
  * The records a visibility-changing operation can affect: the target list's or task's tasks,
  * every link touching them (removed ones too, found through `createLink` metadata), the tasks at
- * the links' other ends, and through `collect`, their lists and every grant on them.
+ * the links' other ends, every subtask of those tasks (removed ones too, found through
+ * `createSubtask` metadata), and through `collect`, their lists and every grant on them.
  */
 export interface VisibilityScope {
   listIds: Id[];
   taskIds: Id[];
   links: LinkEnds[];
+  subtasks: SubtaskRef[];
 }
 
 /** The scope of `op` if it can change who sees which records (`moveTask`, `grant`, `revokeGrant`); null otherwise. Load it before applying `op`. */
@@ -39,7 +41,8 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
 
   const links = await linksTouching(tx, target.taskIds);
   const ends = links.flatMap((l) => [l.prerequisiteId, l.postrequisiteId]);
-  return { listIds: target.listIds, taskIds: [...new Set([...target.taskIds, ...ends])], links };
+  const taskIds = [...new Set([...target.taskIds, ...ends])];
+  return { listIds: target.listIds, taskIds, links, subtasks: await subtasksOf(tx, taskIds) };
 }
 
 /** The users whose view `op` can change: a moved task's audiences before and after, or a grant's grantee. */
@@ -103,6 +106,16 @@ async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
     .select({ id: operations.recordId, prerequisiteId: prerequisite, postrequisiteId: postrequisite })
     .from(operations)
     .where(and(sql`${operations.meta}->>'kind' = 'createLink'`, or(inArray(prerequisite, taskIds), inArray(postrequisite, taskIds))));
+}
+
+/** Every subtask ever made on one of `taskIds`, removed ones included. Reads only `createSubtask` metadata. */
+async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
+  if (taskIds.length === 0) return [];
+  const taskId = sql<string>`${operations.meta}->>'taskId'`;
+  return tx
+    .select({ id: operations.recordId, taskId })
+    .from(operations)
+    .where(and(sql`${operations.meta}->>'kind' = 'createSubtask'`, inArray(taskId, taskIds)));
 }
 
 type FeedRow = typeof feed.$inferInsert;

@@ -6,6 +6,9 @@ import {
   listRole,
   type DateField,
   newId as domainNewId,
+  orderSubtasks,
+  positionAtEnd,
+  positionsForMove,
   roleAllows,
   validateField,
   validateListInput,
@@ -15,6 +18,7 @@ import {
   type Id,
   type LinkKind,
   type LinkRejection,
+  type Subtask,
   type Validated,
 } from '@tdl/domain';
 import { createClock, type Clock } from './hlc.ts';
@@ -300,6 +304,46 @@ export class Replica {
     const valid = validateField('link', field, value);
     if (!valid.ok) return valid;
     await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })], options);
+    return done;
+  }
+
+  /** Adds a subtask at the end of the task's checklist. Needs edit on the task. */
+  async addSubtask(taskId: Id, title: string, options?: EditOptions): Promise<{ ok: true; id: Id } | { ok: false; errors: FieldError[] }> {
+    if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
+    const valid = validateField('subtask', 'title', title);
+    if (!valid.ok) return valid;
+    const id = this.newId();
+    const record: RecordRef = { type: 'subtask', id };
+    // `checked` defaults to false in materialize, so it isn't sent.
+    await this.emit([
+      this.meta(record, { kind: 'createSubtask', taskId }),
+      this.content(record, { field: 'title', value: valid.value as string }),
+      this.content(record, { field: 'position', value: positionAtEnd(this.subtasksOf(taskId)) }),
+    ], options);
+    return { ok: true, id };
+  }
+
+  async setSubtaskField(subtaskId: Id, field: 'title' | 'checked', value: string | boolean, options?: EditOptions): Promise<Validated<void>> {
+    if (!this.canEditSubtask(subtaskId)) return forbidden('subtaskId');
+    const valid = validateField('subtask', field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'subtask', id: subtaskId }, { field, value: valid.value as ContentChange['value'] })], options);
+    return done;
+  }
+
+  /** Moves a subtask to `toIndex` in its task's checklist order. A move to where it is changes nothing. */
+  async moveSubtask(subtaskId: Id, toIndex: number, options?: EditOptions): Promise<Validated<void>> {
+    const subtask = this.latest.subtasks.get(subtaskId);
+    if (subtask === undefined || !this.canEditSubtask(subtaskId)) return forbidden('subtaskId');
+    const changes = positionsForMove(this.subtasksOf(subtask.taskId), subtaskId, toIndex);
+    if (changes.length === 0) return done;
+    await this.emit(changes.map(({ id, position }) => this.content({ type: 'subtask', id }, { field: 'position', value: position })), options);
+    return done;
+  }
+
+  async removeSubtask(subtaskId: Id, options?: EditOptions): Promise<Validated<void>> {
+    if (!this.canEditSubtask(subtaskId)) return forbidden('subtaskId');
+    await this.emit([this.meta({ type: 'subtask', id: subtaskId }, { kind: 'removeSubtask' })], options);
     return done;
   }
 
@@ -615,6 +659,16 @@ export class Replica {
     if (link === undefined) return false;
     const access = accessData(this.latest);
     return can(access, this.userId, 'edit', link.prerequisiteId) && can(access, this.userId, 'edit', link.postrequisiteId);
+  }
+
+  private canEditSubtask(subtaskId: Id): boolean {
+    const subtask = this.latest.subtasks.get(subtaskId);
+    return subtask !== undefined && can(accessData(this.latest), this.userId, 'edit', subtask.taskId);
+  }
+
+  /** The task's subtasks, in display order, as new local edits see them. */
+  private subtasksOf(taskId: Id): (Subtask & { createdAt: string })[] {
+    return orderSubtasks([...this.latest.subtasks.values()].filter((s) => s.taskId === taskId));
   }
 
   private meta(record: RecordRef, meta: MetaChange): Operation {

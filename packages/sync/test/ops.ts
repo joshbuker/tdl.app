@@ -51,3 +51,9 @@ export const setField = (
   hlc: string,
   authorId: Id,
 ): TestOp => op({ type, id }, hlc, authorId, { meta: null, content: { field, value } });
+
+export const createSubtask = (id: Id, taskId: Id, hlc: string, authorId: Id): TestOp =>
+  op({ type: 'subtask', id }, hlc, authorId, { meta: { kind: 'createSubtask', taskId }, content: null });
+
+export const removeSubtask = (id: Id, hlc: string, authorId: Id): TestOp =>
+  op({ type: 'subtask', id }, hlc, authorId, { meta: { kind: 'removeSubtask' }, content: null });
