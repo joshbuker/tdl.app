@@ -36,7 +36,7 @@ export interface LoadedAccess {
 
 const noTrash = { task: null, list: null };
 
-const trashColumns = { trashedAt: lists.trashedAt, trashedBy: lists.trashedBy, trashHlc: lists.trashHlc };
+const listTrashColumns = { trashedAt: lists.trashedAt, trashedBy: lists.trashedBy, trashHlc: lists.trashHlc };
 const taskTrashColumns = { trashedAt: tasks.trashedAt, trashedBy: tasks.trashedBy, trashHlc: tasks.trashHlc };
 
 /** Loads what authorizing and fanning out `op` needs. Never trusts the operation's claims about existing records. */
@@ -45,7 +45,7 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
 
   if (type === 'list') {
     const access = await collect(tx, { listIds: [id] });
-    const [list] = await tx.select(trashColumns).from(lists).where(eq(lists.id, id));
+    const [list] = await tx.select(listTrashColumns).from(lists).where(eq(lists.id, id));
     const [owner] = await tx.select({ id: user.id }).from(user).where(eq(user.defaultListId, id)).limit(1);
     return { access, links: [], exists: list !== undefined, isDefaultList: owner !== undefined, trash: { task: null, list: list ?? null } };
   }
@@ -58,7 +58,7 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
     const access = await collect(tx, { listIds, taskIds: [id] });
     const [task] = await tx.select(taskTrashColumns).from(tasks).where(eq(tasks.id, id));
     const listId = access.tasks.get(id)?.listId;
-    const [list] = listId === undefined ? [] : await tx.select(trashColumns).from(lists).where(eq(lists.id, listId));
+    const [list] = listId === undefined ? [] : await tx.select(listTrashColumns).from(lists).where(eq(lists.id, listId));
     return { access, links: [], exists: task !== undefined, isDefaultList: false, trash: { task: task ?? null, list: list ?? null } };
   }
 

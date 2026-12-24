@@ -1471,7 +1471,9 @@ describe('the Trash', () => {
     const server = shared();
     server.seed(trash('list', 'garage', at(40, 'b'), bob));
     const { replica } = await device(server);
-    expect(await replica.restoreTask('sweep')).toEqual({ ok: false, errors: [{ field: 'listId', code: 'forbidden' }] });
+    expect(await replica.restoreTask('sweep')).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
+    expect(await replica.restoreTask('paint')).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'invalid' }] });
+    expect(await replica.restoreList('inbox')).toEqual({ ok: false, errors: [{ field: 'listId', code: 'invalid' }] });
 
     const mine = world();
     const own = await device(mine);
@@ -1479,6 +1481,20 @@ describe('the Trash', () => {
     expect(await own.replica.restoreTask('paint')).toEqual(done);
     expect(own.replica.pending().at(-1)).toMatchObject({ record: { type: 'list', id: 'inbox' }, meta: { kind: 'restore' } });
     expect(own.replica.state().tasks.has('paint')).toBe(true);
+  });
+
+  test('restoring a task trashed on its own before its list restores both, in one change', async () => {
+    const { replica } = await device(world());
+    expect(await replica.trashTask('paint')).toEqual(done);
+    expect(await replica.trashList('inbox')).toEqual(done);
+    expect(await replica.restoreTask('paint')).toEqual(done);
+    expect(replica.state().lists.has('inbox')).toBe(true);
+    expect(replica.state().tasks.has('paint')).toBe(true);
+    expect(replica.state().tasks.has('fence')).toBe(true);
+    expect(replica.pending().slice(-2).map((op) => [op.record.type, op.meta?.kind])).toEqual([
+      ['list', 'restore'],
+      ['task', 'restore'],
+    ]);
   });
 
   test('a link that would close a cycle through a trashed task is refused, here and in the link dialog check', async () => {

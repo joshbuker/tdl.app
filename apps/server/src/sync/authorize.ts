@@ -42,6 +42,7 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'createList':
       return exists ? 'forbidden' : 'ok';
 
+    // A task created in a trashed list is accepted and lands in the Trash with its list; moveTask into one is refused.
     case 'createTask': {
       const role = listRole(access, userId, meta.listId);
       const list = access.lists.get(meta.listId);

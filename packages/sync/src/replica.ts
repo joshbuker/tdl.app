@@ -368,19 +368,26 @@ export class Replica {
     return done;
   }
 
-  /** Restores a trashed task. A task in a trashed list is restored by restoring the list. Not held: it has no Undo. */
+  /**
+   * Restores a trashed task. A task in a trashed list is restored by restoring the list, together
+   * with the task's own mark if it was trashed on its own first. Not held: it has no Undo.
+   */
   async restoreTask(taskId: Id): Promise<Validated<void>> {
     const task = this.latest.trash.tasks.get(taskId);
-    if (task === undefined) return forbidden('taskId');
-    if (this.latest.trash.lists.has(task.listId)) return this.restoreList(task.listId);
-    if (!canRestore(accessData(this.latest), this.userId, { type: 'task', id: taskId, listTrashed: false })) return forbidden('taskId');
-    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'restore' })]);
+    if (task === undefined) return invalid('taskId');
+    const listTrashed = this.latest.trash.lists.has(task.listId);
+    if (!canRestore(accessData(this.latest), this.userId, { type: 'task', id: taskId, listTrashed })) return forbidden('taskId');
+    const ops: Operation[] = [];
+    if (listTrashed) ops.push(this.meta({ type: 'list', id: task.listId }, { kind: 'restore' }));
+    if (task.trashed !== null) ops.push(this.meta({ type: 'task', id: taskId }, { kind: 'restore' }));
+    await this.emit(ops);
     return done;
   }
 
   /** Restores a trashed list with its tasks (except those trashed on their own). Only its owner may. Not held. */
   async restoreList(listId: Id): Promise<Validated<void>> {
-    if (!this.latest.trash.lists.has(listId) || !canRestore(accessData(this.latest), this.userId, { type: 'list', id: listId })) return forbidden('listId');
+    if (!this.latest.trash.lists.has(listId)) return invalid('listId');
+    if (!canRestore(accessData(this.latest), this.userId, { type: 'list', id: listId })) return forbidden('listId');
     await this.emit([this.meta({ type: 'list', id: listId }, { kind: 'restore' })]);
     return done;
   }
