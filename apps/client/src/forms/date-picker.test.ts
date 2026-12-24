@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
   calendarDay,
-  calendarEvents,
+  calendarMarks,
   calendarLocale,
   customDuration,
+  customDurationOf,
+  dayLabel,
+  defaultMonthText,
+  durationChoicesFor,
   DURATION_CHOICES,
   pickerHasDuration,
   pickerValueOf,
@@ -11,11 +15,13 @@ import {
   quickChoices,
   storedDate,
   TIME_CHOICES,
+  timeOfText,
   timeChoiceText,
   uses24Hour,
   withDate,
   withDuration,
   withTime,
+  type PickerKind,
 } from './date-picker.ts';
 
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
@@ -24,9 +30,13 @@ const time = (text: string): Temporal.PlainTime => Temporal.PlainTime.from(text)
 describe('quickChoices', () => {
   // 2026-11-18 is a Wednesday.
   const wednesday = date('2026-11-18');
-  const byId = (today: Temporal.PlainDate, weekStart: number): Record<string, string | null> =>
+  const byId = (
+    today: Temporal.PlainDate,
+    weekStart: number,
+    kind: PickerKind = 'schedule',
+  ): Record<string, string | null> =>
     Object.fromEntries(
-      quickChoices(today, weekStart).map((c) => [c.id, c.date?.toString() ?? null]),
+      quickChoices(today, weekStart, kind).map((c) => [c.id, c.date?.toString() ?? null]),
     );
 
   test('for a Wednesday with the week starting on Monday', () => {
@@ -53,14 +63,71 @@ describe('quickChoices', () => {
     expect(byId(date('2026-11-16'), 1).nextWeek).toBe('2026-11-23');
   });
 
-  test('the order is today, tomorrow, weekend, next week, none', () => {
-    expect(quickChoices(wednesday, 1).map((c) => c.id)).toEqual([
+  test('the schedule order is today, tomorrow, weekend, next week, none', () => {
+    expect(quickChoices(wednesday, 1, 'schedule').map((c) => c.id)).toEqual([
       'today',
       'tomorrow',
       'weekend',
       'nextWeek',
       'none',
     ]);
+  });
+
+  test.each(['deadline', 'prioritize'] as const)(
+    '%s: today, tomorrow, end of next week, none',
+    (kind) => {
+      expect(quickChoices(wednesday, 1, kind).map((c) => c.id)).toEqual([
+        'today',
+        'tomorrow',
+        'endOfNextWeek',
+        'none',
+      ]);
+    },
+  );
+
+  test('the end of next week is the Friday of the week after this one', () => {
+    // 2026-11-16 is a Monday; the Friday of the week after is 2026-11-27 for either start day.
+    expect(byId(date('2026-11-16'), 1, 'deadline').endOfNextWeek).toBe('2026-11-27');
+    expect(byId(date('2026-11-16'), 7, 'deadline').endOfNextWeek).toBe('2026-11-27');
+    expect(byId(wednesday, 1, 'deadline').endOfNextWeek).toBe('2026-11-27');
+    // Sunday 2026-11-22 ends a Monday-start week, but begins a Sunday-start one.
+    expect(byId(date('2026-11-22'), 1, 'prioritize').endOfNextWeek).toBe('2026-11-27');
+    expect(byId(date('2026-11-22'), 7, 'prioritize').endOfNextWeek).toBe('2026-12-04');
+  });
+});
+
+describe('dayLabel', () => {
+  test('is the short weekday and day number', () => {
+    // The order is the locale's: Intl puts the day first for en-US with just these two fields.
+    expect(dayLabel(date('2026-11-27'), 'en-US')).toBe('27 Fri');
+  });
+});
+
+describe('defaultMonthText', () => {
+  test('is the year and month in the widget form', () => {
+    expect(defaultMonthText(date('2026-03-09'))).toBe('2026/03');
+  });
+});
+
+describe('timeOfText', () => {
+  test('reads the widget text, and none for nothing', () => {
+    expect(timeOfText('09:30')?.toString()).toBe('09:30:00');
+    expect(timeOfText(null)).toBeNull();
+  });
+});
+
+describe('durationChoicesFor', () => {
+  test('lists the quick choices, marking the current one', () => {
+    const choices = durationChoicesFor('PT1H');
+    expect(choices.map((c) => c.id)).toEqual(['PT15M', 'PT30M', 'PT1H', 'PT2H', 'P1D']);
+    expect(choices.filter((c) => c.on).map((c) => c.id)).toEqual(['PT1H']);
+    expect(choices[0]?.duration.toString()).toBe('PT15M');
+  });
+
+  test('adds a custom duration as a chosen choice', () => {
+    const choices = durationChoicesFor('PT90M');
+    expect(choices.at(-1)).toMatchObject({ id: 'PT90M', on: true });
+    expect(durationChoicesFor(null).some((c) => c.on)).toBe(false);
   });
 });
 
@@ -169,6 +236,9 @@ describe('customDuration', () => {
     expect(customDuration(400, 'days')).toBeNull();
     expect(customDuration(1.5, 'hours')).toBeNull();
     expect(customDuration(Number.NaN, 'hours')).toBeNull();
+    expect(customDurationOf('', 'hours')).toBeNull();
+    expect(customDurationOf(null, 'hours')).toBeNull();
+    expect(customDurationOf(2, 'hours')?.toString()).toBe('PT2H');
   });
 });
 
@@ -221,7 +291,24 @@ describe('calendarDay', () => {
     expect(plainDateOfCalendar(null)).toBeNull();
   });
 
-  test('marks other dates in the widget form (slashes)', () => {
-    expect(calendarEvents([{ date: date('2026-11-19') }])).toEqual(['2026/11/19']);
+  test('marks today and the other dates in the widget form, each kind its own colour', () => {
+    const marks = calendarMarks(date('2026-11-16'), [
+      { date: date('2026-11-19'), kind: 'schedule' },
+      { date: date('2026-11-20'), kind: 'deadline' },
+      { date: date('2026-11-21'), kind: 'prioritize' },
+    ]);
+    expect(marks.events).toEqual(['2026/11/16', '2026/11/19', '2026/11/20', '2026/11/21']);
+    expect(marks.colorOf('2026/11/16')).toBe('grey');
+    expect(marks.colorOf('2026/11/19')).toBe('primary');
+    expect(marks.colorOf('2026/11/20')).toBe('orange');
+    expect(marks.colorOf('2026/11/21')).toBe('purple');
+  });
+
+  test('another date wins over today on the same day', () => {
+    const marks = calendarMarks(date('2026-11-16'), [
+      { date: date('2026-11-16'), kind: 'schedule' },
+    ]);
+    expect(marks.events).toEqual(['2026/11/16']);
+    expect(marks.colorOf('2026/11/16')).toBe('primary');
   });
 });

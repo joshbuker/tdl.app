@@ -42,20 +42,41 @@ export function storedDate(
 }
 
 export interface QuickChoice {
-  id: 'today' | 'tomorrow' | 'weekend' | 'nextWeek' | 'none';
+  id: 'today' | 'tomorrow' | 'weekend' | 'nextWeek' | 'endOfNextWeek' | 'none';
   date: Temporal.PlainDate | null;
 }
 
-/** Weekend: the coming Saturday (today if Saturday). Next week: the next `weekStart` day (ISO, 1 = Monday). */
-export function quickChoices(today: Temporal.PlainDate, weekStart: number): QuickChoice[] {
-  const untilSaturday = (6 - today.dayOfWeek + 7) % 7;
+/**
+ * Schedule: today, tomorrow, the coming Saturday (today if Saturday), the next `weekStart` day
+ * (ISO, 1 = Monday), none. Deadline and prioritize: today, tomorrow, the Friday of the week after
+ * this one, none.
+ */
+export function quickChoices(
+  today: Temporal.PlainDate,
+  weekStart: number,
+  kind: PickerKind,
+): QuickChoice[] {
+  const tomorrow = { id: 'tomorrow', date: today.add({ days: 1 }) } as const;
+  const now = { id: 'today', date: today } as const;
+  const none = { id: 'none', date: null } as const;
   const untilWeekStart = (weekStart - today.dayOfWeek + 7) % 7 || 7;
+  if (kind === 'schedule') {
+    const untilSaturday = (6 - today.dayOfWeek + 7) % 7;
+    return [
+      now,
+      tomorrow,
+      { id: 'weekend', date: today.add({ days: untilSaturday }) },
+      { id: 'nextWeek', date: today.add({ days: untilWeekStart }) },
+      none,
+    ];
+  }
+  // The week after this one starts `untilWeekStart` days away; its Friday is a few days on.
+  const fridayOffset = (5 - weekStart + 7) % 7;
   return [
-    { id: 'today', date: today },
-    { id: 'tomorrow', date: today.add({ days: 1 }) },
-    { id: 'weekend', date: today.add({ days: untilSaturday }) },
-    { id: 'nextWeek', date: today.add({ days: untilWeekStart }) },
-    { id: 'none', date: null },
+    now,
+    tomorrow,
+    { id: 'endOfNextWeek', date: today.add({ days: untilWeekStart + fridayOffset }) },
+    none,
   ];
 }
 
@@ -75,16 +96,56 @@ export function withDuration(v: PickerValue, duration: Temporal.Duration | null)
   return { ...v, duration };
 }
 
-const UNIT_CODES = { minutes: 'M', hours: 'H', days: 'D' } as const;
-
 /** An amount in the unit entered, or null outside what `parseDuration` accepts. */
 export function customDuration(
   amount: number,
   unit: 'minutes' | 'hours' | 'days',
 ): Temporal.Duration | null {
   if (!Number.isInteger(amount)) return null;
-  const code = UNIT_CODES[unit];
-  return parseDuration(unit === 'days' ? `P${amount}D` : `PT${amount}${code}`);
+  return parseDuration(
+    unit === 'days' ? `P${amount}D` : `PT${amount}${unit === 'hours' ? 'H' : 'M'}`,
+  );
+}
+
+/** As `customDuration`, for a number field's value: an empty field (`''`) or none is no duration. */
+export function customDurationOf(
+  amount: number | '' | null | undefined,
+  unit: 'minutes' | 'hours' | 'days',
+): Temporal.Duration | null {
+  return typeof amount === 'number' ? customDuration(amount, unit) : null;
+}
+
+export interface DurationChoice {
+  id: string;
+  duration: Temporal.Duration;
+  on: boolean;
+}
+
+/** The quick duration choices, plus the current duration when it isn't one of them. */
+export function durationChoicesFor(current: string | null): DurationChoice[] {
+  const ids =
+    current !== null && !DURATION_CHOICES.includes(current)
+      ? [...DURATION_CHOICES, current]
+      : DURATION_CHOICES;
+  return ids.flatMap((id) => {
+    const duration = parseDuration(id);
+    return duration === null ? [] : [{ id, duration, on: id === current }];
+  });
+}
+
+/** A time from the time widget's `HH:mm` text. */
+export function timeOfText(text: string | null): Temporal.PlainTime | null {
+  return text === null ? null : Temporal.PlainTime.from(text);
+}
+
+/** "Fri 27": the short weekday and the day number. */
+export function dayLabel(date: Temporal.PlainDate, locale: string): string {
+  return date.toLocaleString(locale, { weekday: 'short', day: 'numeric' });
+}
+
+/** The month the calendar opens on, `YYYY/MM`. */
+export function defaultMonthText(date: Temporal.PlainDate): string {
+  return `${date.year}/${String(date.month).padStart(2, '0')}`;
 }
 
 export interface CalendarLocale {
@@ -140,7 +201,24 @@ export function plainDateOfCalendar(text: string | null): Temporal.PlainDate | n
   return text === null || text === '' ? null : Temporal.PlainDate.from(text.replaceAll('/', '-'));
 }
 
-/** The other dates in `QDate`'s event form (`YYYY/MM/DD`). */
-export function calendarEvents(others: readonly { date: Temporal.PlainDate }[]): string[] {
-  return others.map((o) => o.date.toString().replaceAll('-', '/'));
+const MARK_COLORS: Record<PickerKind | 'today', string> = {
+  schedule: 'primary',
+  deadline: 'orange',
+  prioritize: 'purple',
+  today: 'grey',
+};
+
+/**
+ * The calendar's marked days in `QDate`'s event form (`YYYY/MM/DD`): today in the account's zone
+ * (the widget's own mark uses the device's date) and the task's other dates, each kind with its
+ * own colour; another date wins over today.
+ */
+export function calendarMarks(
+  today: Temporal.PlainDate,
+  others: readonly { date: Temporal.PlainDate; kind: PickerKind }[],
+): { events: string[]; colorOf: (day: string) => string } {
+  const form = (d: Temporal.PlainDate): string => d.toString().replaceAll('-', '/');
+  const colors = new Map<string, string>([[form(today), MARK_COLORS.today]]);
+  for (const o of others) colors.set(form(o.date), MARK_COLORS[o.kind]);
+  return { events: [...colors.keys()], colorOf: (day) => colors.get(day) ?? MARK_COLORS.today };
 }

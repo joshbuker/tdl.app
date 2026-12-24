@@ -78,16 +78,17 @@
     "durationInvalid": "Enter a whole number, at most 366 days in all.",
     "month": "Month",
     "none": {
-      "schedule": "No schedule",
+      "schedule": "No date",
       "deadline": "No deadline",
-      "prioritize": "No prioritize date"
+      "prioritize": "No date"
     },
     "other": "Other…",
     "quick": {
+      "endOfNextWeek": "End of next week",
+      "nextWeek": "Next week",
       "today": "Today",
       "tomorrow": "Tomorrow",
-      "weekend": "This weekend",
-      "nextWeek": "Next week"
+      "weekend": "This weekend"
     },
     "set": "Set",
     "time": "Time",

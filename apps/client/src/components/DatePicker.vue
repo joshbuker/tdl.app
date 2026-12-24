@@ -26,7 +26,7 @@
         >
           <q-item-section>{{ quickLabel(choice.id) }}</q-item-section>
           <q-item-section v-if="choice.date !== null" side class="text-grey-5">
-            {{ dayName(choice.date) }}
+            {{ dayLabel(choice.date, locale) }}
           </q-item-section>
         </q-item>
       </q-list>
@@ -40,7 +40,8 @@
         no-unset
         :locale="calendarNames"
         :first-day-of-week="weekStart % 7"
-        :events="events"
+        :events="marks.events"
+        :event-color="marks.colorOf"
         :default-year-month="defaultMonth"
         :aria-label="$t('datePicker.month')"
         @update:model-value="pickDate"
@@ -72,7 +73,7 @@
             :color="timeIs(choice) ? 'primary' : undefined"
             :aria-pressed="timeIs(choice)"
             :label="timeChoiceText(choice, locale, hour12)"
-            @click="pickTimeText(choice)"
+            @click="pickTime(timeOfText(choice))"
           />
           <q-btn
             dense
@@ -91,7 +92,7 @@
           mask="HH:mm"
           flat
           :format24h="format24h"
-          @update:model-value="pickTimeText"
+          @update:model-value="(v: string | null) => pickTime(timeOfText(v))"
         />
         <div v-if="timeError" class="text-negative q-mt-xs" role="alert">
           {{ $t('datePicker.timeNeedsDate') }}
@@ -169,24 +170,27 @@ import { useSettings } from '../composables/useApp.ts';
 import { useClock } from '../composables/useClock.ts';
 import {
   calendarDay,
-  calendarEvents,
+  calendarMarks,
   calendarLocale,
-  customDuration,
-  DURATION_CHOICES,
+  customDurationOf,
+  dayLabel,
+  defaultMonthText,
+  durationChoicesFor,
   pickerHasDuration,
   plainDateOfCalendar,
   quickChoices,
   TIME_CHOICES,
+  timeOfText,
   timeChoiceText,
   uses24Hour,
   withDate,
   withDuration,
   withTime,
   type PickerKind,
+  type QuickChoice,
   type PickerValue,
 } from '../forms/date-picker.ts';
 import { weekStartOf } from '../display/week-start.ts';
-import { parseDuration } from '@tdl/domain';
 
 const props = defineProps<{
   kind: PickerKind;
@@ -210,7 +214,8 @@ const target = ref<HTMLElement | undefined>(undefined);
 const otherTime = ref(false);
 const otherDuration = ref(false);
 const timeError = ref(false);
-const amount = ref<number | undefined>(undefined);
+// A number field gives '' when emptied.
+const amount = ref<number | ''>('');
 const unit = ref<'minutes' | 'hours' | 'days'>('minutes');
 const durationError = ref(false);
 
@@ -229,19 +234,13 @@ const weekStart = computed(() => weekStartOf(settings.value.weekStart, locale.va
 const hour12 = computed(() => hour12Of(settings.value.timeFormat));
 const format24h = computed(() => uses24Hour(hour12.value, locale.value));
 const calendarNames = computed(() => calendarLocale(locale.value));
-const choices = computed(() => quickChoices(today.value, weekStart.value));
-const events = computed(() => calendarEvents(props.otherDates));
-const defaultMonth = computed(() => {
-  const d = props.modelValue.date ?? today.value;
-  return `${d.year}/${String(d.month).padStart(2, '0')}`;
-});
+const choices = computed(() => quickChoices(today.value, weekStart.value, props.kind));
+const marks = computed(() => calendarMarks(today.value, props.otherDates));
+const defaultMonth = computed(() => defaultMonthText(props.modelValue.date ?? today.value));
 const hasDuration = computed(() => pickerHasDuration(props.kind));
 
-function quickLabel(id: 'today' | 'tomorrow' | 'weekend' | 'nextWeek' | 'none'): string {
+function quickLabel(id: QuickChoice['id']): string {
   return id === 'none' ? t(`datePicker.none.${props.kind}`) : t(`datePicker.quick.${id}`);
-}
-function dayName(date: Temporal.PlainDate): string {
-  return date.toLocaleString(locale.value, { weekday: 'short' });
 }
 function timeText(time: Temporal.PlainTime): string {
   return timeChoiceText(time.toString({ smallestUnit: 'minute' }), locale.value, hour12.value);
@@ -250,20 +249,12 @@ function timeIs(choice: string): boolean {
   return props.modelValue.time?.toString({ smallestUnit: 'minute' }) === choice;
 }
 
-const durationChoices = computed(() => {
-  const current = props.modelValue.duration?.toString() ?? null;
-  const ids =
-    current !== null && !DURATION_CHOICES.includes(current)
-      ? [...DURATION_CHOICES, current]
-      : DURATION_CHOICES;
-  return ids.flatMap((id) => {
-    const duration = parseDuration(id);
-    if (duration === null) return [];
-    const text = durationText(duration);
-    const label = 'key' in text ? t(text.key, text.params ?? {}) : text.text;
-    return [{ id, duration, label, on: id === current }];
-  });
-});
+const durationChoices = computed(() =>
+  durationChoicesFor(props.modelValue.duration?.toString() ?? null).map((choice) => {
+    const text = durationText(choice.duration);
+    return { ...choice, label: 'key' in text ? t(text.key, text.params ?? {}) : text.text };
+  }),
+);
 const unitOptions = computed(() =>
   (['minutes', 'hours', 'days'] as const).map((value) => ({
     value,
@@ -289,14 +280,11 @@ function pickTime(time: Temporal.PlainTime | null): void {
   }
   update(withTime(props.modelValue, time));
 }
-function pickTimeText(text: string | null): void {
-  pickTime(text === null ? null : Temporal.PlainTime.from(text));
-}
 function pickDuration(duration: Temporal.Duration | null): void {
   update(withDuration(props.modelValue, duration));
 }
 function setCustom(): void {
-  const duration = amount.value === undefined ? null : customDuration(amount.value, unit.value);
+  const duration = customDurationOf(amount.value, unit.value);
   durationError.value = duration === null;
   if (duration !== null) pickDuration(duration);
 }
@@ -312,6 +300,9 @@ function setCustom(): void {
 }
 .field {
   font-size: 0.8125rem;
+}
+:deep(.q-date__today) {
+  box-shadow: none;
 }
 .amount {
   width: 7rem;
