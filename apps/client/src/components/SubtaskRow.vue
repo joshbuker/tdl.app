@@ -15,8 +15,10 @@
     </q-item-section>
     <q-item-section side class="q-pr-sm">
       <!-- Named by its title, so it's announced as "Toothbrush, checked". -->
+      <!-- At least 24 px to tap (WCAG 2.2), beside the handle rather than over it. -->
       <q-checkbox
         dense
+        class="subtask-check"
         :model-value="row.checked"
         :color="row.checked ? 'grey' : 'primary'"
         :disable="!editable"
@@ -135,6 +137,12 @@ onBeforeUnmount(() => {
   cursor: grab;
   min-width: 24px;
   color: rgba(128, 128, 128, 0.9);
+}
+
+.subtask-check {
+  min-width: 24px;
+  min-height: 24px;
+  justify-content: center;
 }
 
 .subtask :deep(.q-field__control),

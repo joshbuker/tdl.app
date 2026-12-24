@@ -53,6 +53,7 @@
             :placeholder="$t('task.newSubtask')"
             :error="lineError !== null"
             :error-message="lineError === null ? undefined : $t(lineError)"
+            @update:model-value="lineError = null"
             @keydown.enter.prevent="addLine"
             @keydown.escape.stop="closeLine"
             @blur="leaveLine"
@@ -151,7 +152,7 @@ const newTitle = ref('');
 const lineError = ref<string | null>(null);
 const line = ref<QInput | null>(null);
 const addButton = ref<QBtn | null>(null);
-let saving = false;
+let inFlight: Promise<boolean> | null = null;
 
 async function openLine(): Promise<void> {
   adding.value = true;
@@ -169,12 +170,12 @@ async function closeLine(): Promise<void> {
 
 /** Adds the typed subtask; returns whether the line may close (nothing typed, or it was added). */
 async function save(): Promise<boolean> {
+  // An Enter pressed while the last one saves waits for it, then adds what's typed since.
+  while (inFlight !== null) await inFlight;
   const current = ready.value;
   const title = newTitle.value;
   if (current === null || title.trim() === '') return true;
-  if (saving) return false;
-  saving = true;
-  try {
+  const run = async (): Promise<boolean> => {
     const result = await current.undo.edit(notices.subtaskAdded(title.trim()), (options) =>
       current.replica.addSubtask(props.taskId, title, options),
     );
@@ -186,8 +187,12 @@ async function save(): Promise<boolean> {
     // Typing on while it saved stays.
     if (newTitle.value === title) newTitle.value = '';
     return true;
+  };
+  inFlight = run();
+  try {
+    return await inFlight;
   } finally {
-    saving = false;
+    inFlight = null;
   }
 }
 
