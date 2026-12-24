@@ -238,8 +238,15 @@ test.describe('Settings page', () => {
       await zone.fill(query);
       await page.getByRole('option').first().click();
       await expect(zone).toHaveValue(shown);
-      const [scroll, client] = await zone.evaluate((el) => [el.scrollWidth, el.clientWidth]);
-      expect(scroll).toBeLessThanOrEqual(client);
+      const overflow = (): Promise<number> =>
+        zone.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(await overflow()).toBeLessThanOrEqual(0);
+
+      // Negative control: squeezed to 60px, the same measurement reports the clipping.
+      const field = page.locator('.zone');
+      await field.evaluate((el) => (el.style.width = '60px'));
+      expect(await overflow()).toBeGreaterThan(0);
+      await field.evaluate((el) => (el.style.width = ''));
     }
   });
 });

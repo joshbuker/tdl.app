@@ -86,6 +86,11 @@ describe('shortLabel', () => {
     expect(short('America/North_Dakota/New_Salem')).toBe('New Salem (UTC-06:00)');
   });
 
+  test('the offset is the one in force at the time given (summer)', () => {
+    const july = zoneOptions('en-US', summer).find((o) => o.id === 'Europe/Paris')!;
+    expect(shortLabel(july)).toBe('Paris (UTC+02:00)');
+  });
+
   test('UTC is just UTC', () => {
     expect(short('UTC')).toBe('UTC');
   });
