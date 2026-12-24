@@ -129,7 +129,7 @@ export default defineConfigWithVueTs(
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.noAccount$/',
             '/^closeWarning\\./',
-            '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.timeFormats)\\./',
+            '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.(timeFormats|weekStarts))\\./',
           ],
         },
       ],

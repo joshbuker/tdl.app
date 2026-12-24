@@ -163,4 +163,25 @@ test.describe('Settings page', () => {
       '24-hour (15:00)',
     );
   });
+
+  test("the time zone is searched by city, and is the account's in both modes", async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'settings-time-zone');
+    await page.goto('/settings/language');
+    const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
+    await zone.click();
+    await zone.fill('são pa');
+    await page.getByRole('option', { name: /Sao Paulo \(America\/Sao_Paulo\)/ }).click();
+    await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
+
+    // This device mode shows the same value, and says it can't differ.
+    await page.getByRole('button', { name: 'This device', exact: true }).click();
+    await expect(page.getByText("can't differ per device")).toBeVisible();
+    await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
+
+    await page.reload();
+    await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
+  });
 });

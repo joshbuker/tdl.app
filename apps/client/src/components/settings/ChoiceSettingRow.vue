@@ -24,25 +24,21 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SettingRow from '@/components/settings/SettingRow.vue';
 import {
-  choiceLabelKey,
-  SETTING_CHOICES,
+  choiceItems,
+  choiceText,
   type ChoiceField,
   type SettingsMode,
 } from '@/display/settings-display.ts';
 
-// A setting chosen from a few values (see SETTING_CHOICES), as a select.
+// A setting chosen from a few values (see SETTING_CHOICES); a name may take a parameter, like the weekday in "Region default (Sunday)", as a select.
 const props = defineProps<{ mode: SettingsMode; field: F; label: string; note?: string }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
-const items = computed(() =>
-  SETTING_CHOICES[props.field].map((choice) => ({
-    value: choice.value,
-    label: t(choice.labelKey),
-  })),
-);
+const items = computed(() => choiceItems(props.field, locale.value, t));
 
-const formatChoice = (value: Settings[F]): string => t(choiceLabelKey(props.field, value));
+const formatChoice = (value: Settings[F]): string =>
+  choiceText(props.field, value, locale.value, t);
 </script>
 
 <style scoped>

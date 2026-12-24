@@ -9,7 +9,9 @@ import { describe, expect, test } from 'vitest';
 import { PLACEHOLDERS } from '../shell/placeholders.ts';
 import {
   CATEGORY_PLACEHOLDERS,
+  choiceItems,
   choiceLabelKey,
+  choiceText,
   deviceDescription,
   fixedPageFromValue,
   fixedPageValue,
@@ -299,6 +301,36 @@ describe('setting choices', () => {
       'settings.appearance.backgrounds.darkRed',
     );
     expect(choiceLabelKey('timeFormat', '24h')).toBe(
+      'settings.language.timeFormats.twentyFourHour',
+    );
+  });
+});
+
+describe('weekStart choices', () => {
+  // The message catalogue's strings, as the i18n plugin would fill them in.
+  const t = (key: string, params: Record<string, string> = {}): string =>
+    key === 'settings.language.weekStarts.region'
+      ? `Region default (${params.day})`
+      : (params.day ?? key);
+
+  test("Region default names the region's day, then Monday to Sunday", () => {
+    expect(choiceItems('weekStart', 'en-US', t)).toEqual([
+      { value: 'region', label: 'Region default (Sunday)' },
+      { value: 1, label: 'Monday' },
+      { value: 2, label: 'Tuesday' },
+      { value: 3, label: 'Wednesday' },
+      { value: 4, label: 'Thursday' },
+      { value: 5, label: 'Friday' },
+      { value: 6, label: 'Saturday' },
+      { value: 7, label: 'Sunday' },
+    ]);
+    expect(choiceItems('weekStart', 'en-GB', t)[0]?.label).toBe('Region default (Monday)');
+  });
+
+  test('a chosen value reads the same way', () => {
+    expect(choiceText('weekStart', 'region', 'en-US', t)).toBe('Region default (Sunday)');
+    expect(choiceText('weekStart', 3, 'en-US', t)).toBe('Wednesday');
+    expect(choiceText('timeFormat', '24h', 'en-US', (key) => key)).toBe(
       'settings.language.timeFormats.twentyFourHour',
     );
   });

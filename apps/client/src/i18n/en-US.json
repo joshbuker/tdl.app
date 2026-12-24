@@ -340,8 +340,7 @@
       "language": "Language",
       "notifications": "Notification settings",
       "server": "Server",
-      "shortcuts": "Keyboard shortcuts",
-      "timeZone": "Time zone"
+      "shortcuts": "Keyboard shortcuts"
     },
     "showInGraph": "Show in graph",
     "subtasks": "Subtasks",
@@ -428,11 +427,20 @@
     "deviceBannerAccount": "Account settings are the same on every device: changes here apply to your whole account.",
     "deviceBannerNote": "Changes here apply only to this device. Everything else follows your account.",
     "language": {
+      "noZones": "No time zone matches",
       "timeFormat": "Time format",
       "timeFormats": {
         "region": "From language and region",
         "twelveHour": "12-hour (3:00 PM)",
         "twentyFourHour": "24-hour (15:00)"
+      },
+      "timeZone": "Time zone",
+      "timeZoneNote": "Your account's time zone: it can't differ per device.",
+      "utcOffset": "UTC{offset}",
+      "weekStart": "First day of the week",
+      "weekStarts": {
+        "day": "{day}",
+        "region": "Region default ({day})"
       }
     },
     "mode": {

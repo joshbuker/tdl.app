@@ -1,5 +1,14 @@
 import type { Page } from '@playwright/test';
-import { createList, expect, logIn, test } from './fixtures.ts';
+import {
+  closeTask,
+  createList,
+  expect,
+  logIn,
+  openNewTask,
+  openTask,
+  taskDialog,
+  test,
+} from './fixtures.ts';
 
 const PHONE = { width: 390, height: 844 };
 
@@ -178,5 +187,49 @@ test.describe('Personalization', () => {
     await expect(browse.getByRole('combobox')).toHaveCount(0);
     await expect(browse.getByRole('button')).toHaveCount(0);
     for (const option of await optionsOf(page, 'Tab 4')) expect(option).not.toBe('Browse');
+  });
+
+  test('First day of the week', async ({ page, signUp }) => {
+    // Given "alice"'s language and region is English (United States)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signUp(page, 'first-day');
+    await openNewTask(page, 'Call plumber');
+    const picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    /** The first weekday heading of the picker's calendar. */
+    const firstColumn = async (): Promise<string> => {
+      await taskDialog(page)
+        .getByRole('button', { name: /^Schedule/ })
+        .click();
+      await expect(picker).toBeVisible();
+      const heading = (
+        await picker.locator('.q-date__calendar-weekdays > div').first().innerText()
+      ).trim();
+      await page.keyboard.press('Escape');
+      await expect(picker).toBeHidden();
+      return heading;
+    };
+
+    // Then her weeks start on Sunday
+    expect(await firstColumn()).toBe('Sun');
+    await closeTask(page);
+
+    // When she sets the first day of the week to Monday
+    await page
+      .getByRole('navigation', { name: 'Navigation' })
+      .getByRole('link', { name: 'Settings' })
+      .click();
+    await page
+      .getByRole('navigation', { name: 'Settings categories' })
+      .getByRole('link', { name: 'Language and region' })
+      .click();
+    await expect(page.getByRole('combobox', { name: 'First day of the week' })).toHaveValue(
+      'Region default (Sunday)',
+    );
+    await choose(page, 'First day of the week', 'Monday');
+
+    // Then date pickers show weeks starting on Monday
+    await openInbox(page);
+    await openTask(page, 'Call plumber');
+    expect(await firstColumn()).toBe('Mon');
   });
 });

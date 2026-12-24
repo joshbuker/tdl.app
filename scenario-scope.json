@@ -121,7 +121,8 @@
     "Theme follows the device",
     "Turn off sounds",
     "Notification duration",
-    "Errors stay until dismissed"
+    "Errors stay until dismissed",
+    "First day of the week"
   ],
   "app/offline.md": [
     "Create offline",

@@ -41,7 +41,6 @@ describe('PLACEHOLDERS', () => {
         "settings.account.twoStep",
         "settings.account.delete",
         "settings.language",
-        "settings.timeZone",
         "settings.notifications",
         "settings.shortcuts",
         "settings.integrations",

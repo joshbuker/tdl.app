@@ -24,7 +24,6 @@ export type PlaceholderKey =
   | 'settings.account.twoStep'
   | 'settings.account.delete'
   | 'settings.language'
-  | 'settings.timeZone'
   | 'settings.notifications'
   | 'settings.shortcuts'
   | 'settings.integrations'
@@ -59,7 +58,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   'settings.account.twoStep': { labelKey: 'placeholders.settings.account.twoStep', plan: '8' },
   'settings.account.delete': { labelKey: 'placeholders.settings.account.delete', plan: '9' },
   'settings.language': { labelKey: 'placeholders.settings.language', plan: '8' },
-  'settings.timeZone': { labelKey: 'placeholders.settings.timeZone', plan: '2' },
   'settings.notifications': { labelKey: 'placeholders.settings.notifications', plan: '6' },
   'settings.shortcuts': { labelKey: 'placeholders.settings.shortcuts', plan: '9' },
   'settings.integrations': { labelKey: 'placeholders.settings.integrations', plan: '9' },
