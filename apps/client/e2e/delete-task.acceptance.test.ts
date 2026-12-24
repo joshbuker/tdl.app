@@ -1,12 +1,17 @@
 import {
+  addLink,
   addTask,
+  closeTask,
   deleteOpenTask,
   expect,
   openNewTask,
+  openTask,
+  openTrash,
   searchField,
   searchResults,
   taskDialog,
   test,
+  trashRow,
   undoNotice,
   useFastNotices,
   waitForApplied,
@@ -74,5 +79,112 @@ test.describe('Delete a task', () => {
     // Then "Buy milk" is not found
     await expect(searchResults(page).getByRole('option', { name: /^Milk the cow/ })).toBeVisible();
     await expect(searchResults(page).getByRole('option', { name: /^Buy milk/ })).toHaveCount(0);
+  });
+
+  test('Restore a task', async ({ page, signUp, trashed }) => {
+    await signUp(page, 'delete-task-restore');
+    await useFastNotices(page);
+    // Given "A" before "B", and "A" is in the Trash
+    await addTask(page, 'A');
+    const b = await openNewTask(page, 'B');
+    await addLink(page, 'A');
+    await waitForApplied(page);
+    await closeTask(page);
+    await openTask(page, 'A');
+    const a = new URL(page.url()).searchParams.get('task') ?? '';
+    await deleteOpenTask(page);
+    await waitForApplied(page);
+    await expect.poll(() => trashed('task', a), { timeout: 10_000 }).toBe(true);
+
+    // When the user restores "A" from the Trash
+    await openTrash(page);
+    await trashRow(page, 'A').getByRole('button', { name: 'Restore A' }).click();
+
+    // Then a plain notice says so, without Undo, and "A" leaves the Trash
+    const restored = page.getByRole('alert').filter({ hasText: 'Restored “A”' });
+    await expect(restored).toBeVisible();
+    await expect(restored.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await expect(trashRow(page, 'A')).toHaveCount(0);
+    await expect(
+      page.getByText('Nothing in the Trash. Deleted items stay here for 30 days.'),
+    ).toBeVisible();
+    await expect.poll(() => trashed('task', a), { timeout: 10_000 }).toBe(false);
+    // And "A" is a prerequisite of "B" again
+    await page.goto(`/tasks/${b}`);
+    await expect(
+      taskDialog(page)
+        .getByRole('region', { name: 'Prerequisites' })
+        .getByRole('link', { name: 'A', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('Empty the Trash', async ({ page, signUp, exists }) => {
+    await signUp(page, 'delete-task-empty');
+    await useFastNotices(page);
+    // Given "A" before "B" before "C", and "B" is in the Trash
+    await addTask(page, 'A');
+    const b = await openNewTask(page, 'B');
+    await addLink(page, 'A');
+    await waitForApplied(page);
+    await closeTask(page);
+    await openNewTask(page, 'C');
+    await addLink(page, 'B');
+    await waitForApplied(page);
+    await closeTask(page);
+    await openTask(page, 'B');
+    await deleteOpenTask(page);
+    await waitForApplied(page);
+
+    // When the user empties the Trash and confirms
+    await openTrash(page);
+    await page.getByRole('button', { name: 'Empty Trash' }).click();
+    const confirm = page.getByRole('dialog');
+    await expect(confirm).toContainText(
+      'Empty the Trash? This permanently deletes the item you deleted. Items others deleted stay.',
+    );
+    await confirm.getByRole('button', { name: 'Empty Trash' }).click();
+
+    // Then "B" no longer exists
+    await expect(
+      page.getByText('Nothing in the Trash. Deleted items stay here for 30 days.'),
+    ).toBeVisible();
+    await expect.poll(() => exists('task', b), { timeout: 10_000 }).toBe(false);
+    // And "A" and "C" still exist and are not linked to each other
+    await page.goto('/presets/inbox/list');
+    await expect(page.getByRole('main').getByRole('link', { name: 'B', exact: true })).toHaveCount(
+      0,
+    );
+    await openTask(page, 'C');
+    await expect(
+      taskDialog(page).getByRole('region', { name: 'Prerequisites' }).getByRole('link'),
+    ).toHaveCount(0);
+    await closeTask(page);
+    await openTask(page, 'A');
+    await expect(
+      taskDialog(page).getByRole('region', { name: 'Postrequisites' }).getByRole('link'),
+    ).toHaveCount(0);
+  });
+
+  test('Permanently delete one task', async ({ page, signUp, exists }) => {
+    await signUp(page, 'delete-task-forever');
+    await useFastNotices(page);
+    // Given "Buy milk" is in the Trash
+    const taskId = await openNewTask(page, 'Buy milk');
+    await deleteOpenTask(page);
+    await waitForApplied(page);
+
+    // When the user permanently deletes it from the Trash
+    await openTrash(page);
+    await trashRow(page, 'Buy milk').getByRole('button', { name: 'More for Buy milk' }).click();
+    await page.getByRole('menuitem', { name: 'Delete permanently' }).click();
+
+    // Then they are asked to confirm
+    const confirm = page.getByRole('dialog');
+    await expect(confirm).toContainText("Permanently delete 1 item? This can't be undone.");
+    expect(await exists('task', taskId)).toBe(true);
+    // And after confirming, "Buy milk" no longer exists
+    await confirm.getByRole('button', { name: 'Delete permanently' }).click();
+    await expect(trashRow(page, 'Buy milk')).toHaveCount(0);
+    await expect.poll(() => exists('task', taskId), { timeout: 10_000 }).toBe(false);
   });
 });

@@ -110,9 +110,7 @@ function goTo(context: CommandContext): Entry[] {
       );
     }),
     entry('go', 'go:invitations', 'commands.go.invitations', go('/invitations')),
-    entry('go', 'go:trash', 'commands.go.trash', go(placeholderPath('trash')), {
-      placeholder: true,
-    }),
+    entry('go', 'go:trash', 'commands.go.trash', go('/trash')),
     entry('go', 'go:settings', 'commands.go.settings', go('/settings')),
     // Administration is for admins, whom the context doesn't know: Settings shows it to them.
     ...SETTINGS_CATEGORIES.filter((category) => category.adminOnly !== true).map((category) =>

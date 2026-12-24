@@ -18,10 +18,14 @@ export interface TrashMark {
   by: Id;
 }
 
-/** Whole days left before the item is permanently deleted, rounded up; 0 once its time is up. */
+/**
+ * Whole days left before the item is permanently deleted, rounded up; 0 once its time is up, and
+ * at most `TRASH_DAYS` when `now` is before `at` (the app's clock reads to the minute, and another
+ * device's clock may be ahead).
+ */
 export function daysLeft(at: string, now: Temporal.Instant): number {
   const left = Temporal.Instant.from(at).epochMilliseconds + TRASH_DAYS * DAY_MS - now.epochMilliseconds;
-  return Math.max(0, Math.ceil(left / DAY_MS));
+  return Math.min(TRASH_DAYS, Math.max(0, Math.ceil(left / DAY_MS)));
 }
 
 /**

@@ -118,14 +118,13 @@ describe('commandsFor', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
     expect(placeholders).toEqual([
-      'go:trash',
       'create:savedFilter',
       'page:calendar',
       'page:tree',
       'page:graph',
     ]);
     expect(commandRun('go:today', base)).toEqual({ kind: 'navigate', path: '/presets/today/list' });
-    expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/placeholder/trash' });
+    expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/trash' });
     expect(commandRun('create:savedFilter', base)).toEqual({
       kind: 'navigate',
       path: '/placeholder/savedFilters',

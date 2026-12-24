@@ -78,7 +78,10 @@
     "Trash is shared",
     "Trash empties after 30 days",
     "Offline edits to a deleted task",
-    "Emptying only removes your own trashed items"
+    "Emptying only removes your own trashed items",
+    "Restore a task",
+    "Empty the Trash",
+    "Permanently delete one task"
   ],
   "tasks/subtasks.md": [
     "Check off a subtask",

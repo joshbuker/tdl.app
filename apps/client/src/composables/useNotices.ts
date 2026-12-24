@@ -11,12 +11,18 @@ export function useErrorNotices(): ErrorNotices {
   return errors;
 }
 
-/** Shows notices: an error notice stays until the user dismisses it. */
-export function useNotices(): { error(text: NoticeText): void } {
+/**
+ * Shows notices without Undo: an error notice stays until the user dismisses it; a plain one
+ * (e.g. "Restored") goes after the user's notification duration.
+ */
+export function useNotices(): { error(text: NoticeText): void; plain(text: NoticeText): void } {
   const errors = useErrorNotices();
   return {
     error: (text) => {
-      errors.show(text);
+      errors.show(text, 'error');
+    },
+    plain: (text) => {
+      errors.show(text, 'plain');
     },
   };
 }

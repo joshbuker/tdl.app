@@ -40,6 +40,17 @@ describe('notices', () => {
       params: { title: 'Inbox' },
     });
   });
+
+  test('restoring from the Trash: one item by its title, several by how many', () => {
+    expect(notices.restored('Buy milk')).toEqual({
+      key: 'notices.restored',
+      params: { title: 'Buy milk' },
+    });
+    expect(notices.restoredCount(2)).toEqual({
+      key: 'notices.restoredCount',
+      params: { count: '2' },
+    });
+  });
 });
 
 describe('errorNoticeOf', () => {
@@ -84,5 +95,17 @@ describe('ErrorNotices', () => {
     expect(shown).toEqual(['errors.network']);
     errors.subscribe((text) => shown.push(text.key));
     expect(shown).toEqual(['errors.network', 'errors.unknown']);
+  });
+
+  test('a plain notice is passed on as one, and an error by default as an error', () => {
+    const errors = new ErrorNotices();
+    errors.show({ key: 'trash.restored' }, 'plain');
+    const shown: [string, string][] = [];
+    errors.subscribe((text, kind) => shown.push([text.key, kind]));
+    errors.show({ key: 'errors.network' });
+    expect(shown).toEqual([
+      ['trash.restored', 'plain'],
+      ['errors.network', 'error'],
+    ]);
   });
 });

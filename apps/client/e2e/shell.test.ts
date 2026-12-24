@@ -37,11 +37,16 @@ test('on desktop the sidebar shows every entry in order', async ({ page, signUp 
   ]);
   await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeHidden();
 
-  await sidebar.getByRole('link', { name: 'Trash' }).click();
-  await expect(page).toHaveURL('/placeholder/trash');
-  await expect(page.getByText("Trash isn't built yet. Plan 4 builds it.")).toBeVisible();
+  await sidebar.getByRole('link', { name: 'New tag' }).click();
+  await expect(page).toHaveURL('/placeholder/tags');
+  await expect(page.getByText("Tags isn't built yet. Plan 7 builds it.")).toBeVisible();
   await page.getByRole('button', { name: 'Go back' }).click();
   await expect(page.getByRole('heading', { name: 'House' })).toBeVisible();
+
+  // The Trash entry opens the Trash page.
+  await sidebar.getByRole('link', { name: 'Trash' }).click();
+  await expect(page).toHaveURL('/trash');
+  await expect(page.getByRole('heading', { name: 'Trash', level: 1 })).toBeVisible();
 });
 
 test.describe('on a phone', () => {

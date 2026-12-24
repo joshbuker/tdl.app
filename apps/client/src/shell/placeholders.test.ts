@@ -27,7 +27,6 @@ describe('PLACEHOLDERS', () => {
         "graph",
         "savedFilters",
         "tags",
-        "trash",
         "showInGraph",
         "comments",
         "notifications",

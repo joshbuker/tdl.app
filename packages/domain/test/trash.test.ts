@@ -18,6 +18,11 @@ describe('daysLeft', () => {
     expect(daysLeft(ago(DAY), now)).toBe(29);
   });
 
+  test('never more than 30, when trashed after `now` (a clock read to the minute, or behind)', () => {
+    expect(daysLeft(ago(-40_000), now)).toBe(30);
+    expect(daysLeft(ago(-2 * DAY), now)).toBe(30);
+  });
+
   test('is 0 once 30 days have passed, never negative', () => {
     expect(daysLeft(ago(30 * DAY), now)).toBe(0);
     expect(daysLeft(ago(40 * DAY), now)).toBe(0);

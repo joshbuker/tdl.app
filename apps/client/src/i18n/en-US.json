@@ -316,6 +316,8 @@
     "defaultListNotDeleted": "{title} is your default list, so it can't be deleted.",
     "dismiss": "Dismiss",
     "noAccount": "No account with that username.",
+    "restored": "Restored “{title}”",
+    "restoredCount": "Restored {count} item | Restored {count} items",
     "undo": "Undo"
   },
   "otherTab": {
@@ -598,6 +600,41 @@
     "outOfDate": "This device's time zone data is out of date, so dates here follow this device's time zone ({zone}).",
     "offer": "Your device is in {device} time. Switch from {account}?",
     "switch": "Switch"
+  },
+  "trash": {
+    "cancel": "Cancel",
+    "cantRestoreList": "Only the owner can restore this",
+    "cantRestoreTask": "Only its owner or the list's editors can restore this",
+    "clearSelection": "Clear selection",
+    "confirmDelete": "Permanently delete {count} item? This can't be undone. | Permanently delete {count} items? This can't be undone.",
+    "confirmEmpty": "Empty the Trash? This permanently deletes the item you deleted. Items others deleted stay. | Empty the Trash? This permanently deletes the {count} items you deleted. Items others deleted stay.",
+    "daysLeft": "{count} day left | {count} days left",
+    "daysLeftShort": "· {count} d left",
+    "deletePermanently": "Delete permanently",
+    "deletedBy": "Deleted by {who}",
+    "empty": "Nothing in the Trash. Deleted items stay here for 30 days.",
+    "emptyTrash": "Empty Trash",
+    "groups": {
+      "earlier": "Earlier",
+      "thisWeek": "This week",
+      "today": "Today"
+    },
+    "hint": "Items are deleted for good after 30 days. Empty Trash removes only what you deleted (no items). | Items are deleted for good after 30 days. Empty Trash removes only what you deleted (1 item). | Items are deleted for good after 30 days. Empty Trash removes only what you deleted ({count} items).",
+    "list": "list · {count} task | list · {count} tasks",
+    "listShort": "· list, {count}",
+    "more": "Trash options",
+    "moreFor": "More for {title}",
+    "restore": "Restore",
+    "restoreList": "Restore list",
+    "restoreTitle": "Restore {title}",
+    "restoresList": "Restoring this restores “{list}” too",
+    "select": "Select items",
+    "selectTitle": "Select {title}",
+    "selected": "{count} selected",
+    "someone": "someone",
+    "tasksOf": "Tasks of {title}",
+    "title": "Trash",
+    "you": "you"
   },
   "undo": {
     "completed": "Completed “{title}”",

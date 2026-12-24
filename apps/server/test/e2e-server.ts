@@ -98,6 +98,13 @@ export async function trashedOn(db: Db, type: 'task' | 'list', id: string): Prom
   return found?.trashedAt != null;
 }
 
+/** Whether the server still holds the task or list at all: false once it is permanently deleted. */
+export async function existsOn(db: Db, type: 'task' | 'list', id: string): Promise<boolean> {
+  const table = type === 'task' ? tasks : lists;
+  const [found] = await db.select({ id: table.id }).from(table).where(eq(table.id, id));
+  return found !== undefined;
+}
+
 /** The ID of the user named `username`. */
 export async function userIdOf(db: Db, username: string): Promise<string> {
   const [found] = await db.select({ id: user.id }).from(user).where(eq(user.username, username));
