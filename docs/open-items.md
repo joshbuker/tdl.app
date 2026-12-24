@@ -325,7 +325,6 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 
 ### Search and the command palette
 
-- Choosing a task in the palette over task X, then closing it, returns to X. No spec says so. The palette over task detail is written into the address as `?task=X&search=`, recorded in [Dialogs in the address](design-decisions/dialogs-in-the-address.md), and [Keyboard shortcuts](features/app/keyboard-shortcuts.md) now says the palette opens over task detail; confirm both with the author. **(for the final review)**
 - The shortcuts open their dialog over dialogs no shortcut opened: `q` opens the create dialog, and `/` and Ctrl+K open search, over share, list style, log out, and task detail's own dialogs (share, link reason, list picker). The layout's check only knows about search and the create dialog. Fix: act only when no dialog is open or the top one is task detail, reusing the back button's check of the top layer. Untested.
 - "Include done" isn't kept on reload. **(for the final review)**
 - There's no Administration command, and the new-list request isn't cleared when it's used (no administrators until plan 8). **(for the final review)**

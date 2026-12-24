@@ -20,6 +20,7 @@ From #3: `q` to create a task and `/` to search. #1 to #3 had no command palette
 - There is a shortcut to undo the most recent change to a task (see [Undo](../tasks/undo.md)).
 - The default shortcuts: `/` opens search, Ctrl+K (Cmd+K on macOS) opens the command palette (the same box), `q` opens the create-task dialog, and Ctrl+Z (Cmd+Z) undoes the most recent change. Later plans add their own as they add the actions.
 - Over task detail, which no shortcut opens, `/` and Ctrl+K open the palette with the open task's commands; `q` doesn't open the create dialog over it.
+- A task chosen in the palette over task detail opens in its place, like following a linked task: closing it returns to the task that was open before.
 - Ctrl+K (Cmd+K on macOS) opens the command palette from anywhere, including while typing in a text field. `/` opens the same palette when no text field is focused.
 - The palette is also search (see [Search tasks](../tasks/search-tasks.md)). It lists matching tasks and lists first, then commands (actions and pages), best match first within each. Matching tolerates typos, as search does (see [Search tasks](../tasks/search-tasks.md)).
 - Opened empty, the palette shows recently used commands and recently opened tasks.
