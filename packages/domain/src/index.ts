@@ -21,3 +21,4 @@ export * from './presets.ts';
 export * from './people.ts';
 export * from './dates.ts';
 export * from './scheduling.ts';
+export * from './subtasks.ts';

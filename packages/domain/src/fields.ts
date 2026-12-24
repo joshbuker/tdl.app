@@ -1,6 +1,7 @@
 import { dateValueText, parseDateValue, parseDuration } from './dates.ts';
 import { LIST_ICONS } from './lists.ts';
 import type { LinkKind } from './model.ts';
+import { isPositionKey } from './subtasks.ts';
 import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, exceedsLength, normalizeTitle, type FieldError, type Validated } from './validation.ts';
 
 const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z$/;
@@ -49,11 +50,12 @@ function durationField(field: string, value: unknown): Validated<unknown> {
 }
 
 /** Validates and normalizes one field value for a record type. Returns the normalized value or field errors. */
-export function validateField(type: 'list' | 'task' | 'link', field: string, value: unknown): Validated<unknown> {
+export function validateField(type: 'list' | 'task' | 'link' | 'subtask', field: string, value: unknown): Validated<unknown> {
   const key = `${type}.${field}`;
   switch (key) {
     case 'list.title':
     case 'task.title':
+    case 'subtask.title':
       return title(field, value);
     case 'task.notes':
     case 'link.reason':
@@ -75,6 +77,10 @@ export function validateField(type: 'list' | 'task' | 'link', field: string, val
       return typeof value === 'boolean' ? ok(value) : fail(field, 'invalid');
     case 'link.kind':
       return value === ('hard' satisfies LinkKind) || value === ('soft' satisfies LinkKind) ? ok(value) : fail(field, 'invalid');
+    case 'subtask.position':
+      return isPositionKey(value) ? ok(value) : fail(field, 'invalid');
+    case 'subtask.checked':
+      return typeof value === 'boolean' ? ok(value) : fail(field, 'invalid');
     default:
       return fail(field, 'unknown-field');
   }
