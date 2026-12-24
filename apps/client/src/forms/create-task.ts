@@ -87,6 +87,11 @@ export interface CreateTarget {
   link: { taskId: Id; side: LinkSide } | null;
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
+  /**
+   * Converting this subtask: it's removed in the same action, once the task is made and linked
+   * (`link` names the original, with the new task as its prerequisite).
+   */
+  fromSubtask?: Id;
 }
 
 /**
@@ -103,9 +108,11 @@ export async function createTask(
 ): Promise<Validated<Id>> {
   const { link } = target;
   const notice =
-    link === null
-      ? notices.taskCreated(title.trim())
-      : notices.createdLinked(title.trim(), link.side);
+    target.fromSubtask !== undefined
+      ? notices.subtaskConverted(title.trim())
+      : link === null
+        ? notices.taskCreated(title.trim())
+        : notices.createdLinked(title.trim(), link.side);
   let action: EditOptions = {};
   const result = await undo.edit(notice, async (options): Promise<Validated<Id>> => {
     action = options;
@@ -118,7 +125,10 @@ export async function createTask(
     if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
     const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
-    return linked.ok ? created : { ok: false, errors: [{ field: 'link', code: 'forbidden' }] };
+    if (!linked.ok) return { ok: false, errors: [{ field: 'link', code: 'forbidden' }] };
+    if (target.fromSubtask === undefined) return created;
+    const removed = await replica.removeSubtask(target.fromSubtask, options);
+    return removed.ok ? created : removed;
   });
   // The task was created before its link was refused: cancel it, so none of it happens.
   const held = undo.held();

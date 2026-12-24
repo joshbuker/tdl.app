@@ -1,11 +1,15 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   closeTask,
+  createDialog,
+  createList,
   expect,
   openNewTask,
+  setTaskFields,
   taskDialog,
   test,
   undoNotice,
+  untilOnServer,
   useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
@@ -203,5 +207,66 @@ test.describe('Subtasks', () => {
     // Then the subtasks show "Charger" first
     await expectSubtasks(page, ['Charger', 'Toothbrush']);
     await expect(undoNotice(page)).toContainText('Moved “Charger”');
+  });
+
+  test('Convert a subtask to a task', async ({ page, signUp }) => {
+    await signUp(page, 'subtasks-convert');
+    // Given "Pack for trip" has a subtask "Buy adapter"
+    await openNewTask(page, 'Pack for trip');
+    await addSubtasks(page, ['Buy adapter']);
+
+    // When the user converts "Buy adapter" into a task
+    await fromMenu(page, 'Buy adapter', 'Convert to task');
+    const dialog = createDialog(page);
+    await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('Buy adapter');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    // Then "Buy adapter" is a task and a prerequisite of "Pack for trip"
+    const prerequisites = taskDialog(page).getByRole('region', { name: 'Prerequisites' });
+    await expect(prerequisites.getByRole('link', { name: 'Buy adapter' })).toBeVisible();
+    // And it is no longer a subtask
+    await expectSubtasks(page, []);
+    await expect(undoNotice(page)).toContainText('Converted the subtask to the task “Buy adapter”');
+
+    // All one action: Undo brings the subtask back and removes the task and its link.
+    await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+    await expectSubtasks(page, ['Buy adapter']);
+    await expect(prerequisites.getByRole('link')).toHaveCount(0);
+  });
+
+  test('Converted subtask is prefilled', async ({ page, signUp, contentChanges }) => {
+    await signUp(page, 'subtasks-prefill');
+    // Given "Pack for trip" is in "Travel", with a deadline, and has a subtask "Buy adapter"
+    // (the scenario also tags it @Errands: that assertion is added with Tags, plan 7)
+    await createList(page, 'Travel');
+    const id = await openNewTask(page, 'Pack for trip');
+    // The task must be on the server before fields are set there.
+    await untilOnServer(contentChanges, id);
+    await setTaskFields(page, id, { deadline: '2026-12-30' });
+    await expect(
+      taskDialog(page)
+        .getByRole('button', { name: /^Deadline: (?!not set)/ })
+        .first(),
+    ).toBeVisible();
+    await addSubtasks(page, ['Buy adapter']);
+
+    // When the user converts "Buy adapter" into a task
+    await fromMenu(page, 'Buy adapter', 'Convert to task');
+
+    // Then the new task's form shows the title, the list "Travel" and the deadline,
+    const dialog = createDialog(page);
+    await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('Buy adapter');
+    await expect(dialog.getByRole('button', { name: 'List: Travel' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Deadline: (?!not set)/ })).toBeVisible();
+    // and can be edited before saving
+    await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy a travel adapter');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      taskDialog(page)
+        .getByRole('region', { name: 'Prerequisites' })
+        .getByRole('link', { name: 'Buy a travel adapter' }),
+    ).toBeVisible();
   });
 });

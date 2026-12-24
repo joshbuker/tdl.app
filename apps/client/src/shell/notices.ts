@@ -60,6 +60,11 @@ export const notices = {
     key: 'undo.subtaskDeleted',
     params: { title },
   }),
+  /** A subtask turned into the prerequisite task `title`. */
+  subtaskConverted: (title: string): NoticeText => ({
+    key: 'undo.subtaskConverted',
+    params: { title },
+  }),
 };
 
 /** The keys the notices use (checked by keys.test.ts). */
@@ -92,6 +97,7 @@ export const NOTICE_KEYS = [
   'undo.subtaskRenamed',
   'undo.subtaskMoved',
   'undo.subtaskDeleted',
+  'undo.subtaskConverted',
   'notices.undo',
   'notices.dismiss',
   'notices.noAccount',

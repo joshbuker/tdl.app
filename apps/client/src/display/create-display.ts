@@ -2,11 +2,13 @@ import type { Me, TaskHit } from '@tdl/app-core';
 import {
   linkCheckerFor,
   listIdOfPreset,
+  type DateField,
   type Id,
   type LinkRejection,
   type Person,
   type PresetId,
   type Settings,
+  type Task,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
 import { listControls } from './sharing-display.ts';
@@ -18,15 +20,33 @@ import { byText, detailListOf, type DetailList } from './task-detail-display.ts'
 /**
  * Where the create dialog was opened from: anywhere (`plain`), on a preset whose own list is
  * `presetListId` (null for one without, such as Inbox or All tasks); or from task detail, to
- * create a prerequisite or postrequisite of `taskId` (`linked`).
+ * create a prerequisite or postrequisite of `taskId` (`linked`); or to convert one of its subtasks
+ * into a prerequisite task (`fromSubtask`).
  */
 export type CreateContext =
   | { kind: 'plain'; presetListId: Id | null; title?: string }
-  | { kind: 'linked'; taskId: Id; side: LinkSide };
+  | { kind: 'linked'; taskId: Id; side: LinkSide }
+  | { kind: 'fromSubtask'; taskId: Id; subtaskId: Id };
 
 /** The title the box starts with: search's "Add task ‹text›" passes the text; otherwise empty. */
 export function initialTitle(context: CreateContext): string {
   return context.kind === 'plain' ? (context.title ?? '') : '';
+}
+
+/** What converting a subtask starts with: its title, and the original task's dates as stored. */
+export interface SubtaskPrefill {
+  title: string;
+  dates: Pick<Task, DateField>;
+}
+
+/** The prefill for converting the context's subtask, or null for other contexts or a gone subtask. */
+export function subtaskPrefill(context: CreateContext, state: DeviceState): SubtaskPrefill | null {
+  if (context.kind !== 'fromSubtask') return null;
+  const subtask = state.subtasks.get(context.subtaskId);
+  const task = state.tasks.get(context.taskId);
+  if (subtask === undefined || task === undefined) return null;
+  const { schedule, duration, deadline, prioritizeDate } = task;
+  return { title: subtask.title, dates: { schedule, duration, deadline, prioritizeDate } };
 }
 
 /** Which side of the linked task a new or chosen task goes: before it, or after it. */

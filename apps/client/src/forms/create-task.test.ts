@@ -317,6 +317,52 @@ describe('createTask', () => {
   });
 });
 
+describe('createTask from a subtask', () => {
+  test('creates the task, links it as a prerequisite and removes the subtask, as one Undo', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const added = await replica.addSubtask(fence, 'Buy adapter');
+    if (!added.ok) expect.fail('no subtask');
+    const link = { taskId: fence, side: 'prerequisite' as const };
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link, fromSubtask: added.id },
+      'Buy adapter',
+      '',
+    );
+
+    if (!result.ok) expect.fail('not created');
+    expect(linksOf(replica)).toEqual([[result.value, fence]]);
+    expect(replica.state().subtasks.size).toBe(0);
+    expect(undo.held()).toMatchObject({
+      notice: { key: 'undo.subtaskConverted', params: { title: 'Buy adapter' } },
+    });
+
+    await undo.undo();
+    expect(titled(replica, 'Buy adapter')).toEqual([]);
+    expect(linksOf(replica)).toEqual([]);
+    expect([...replica.state().subtasks.values()].map((s) => s.title)).toEqual(['Buy adapter']);
+  });
+
+  test('a subtask that cannot be removed cancels the task and its link too', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' }, fromSubtask: 'missing' },
+      'Buy adapter',
+      '',
+    );
+
+    expect(result.ok).toBe(false);
+    expect(titled(replica, 'Buy adapter')).toEqual([]);
+    expect(linksOf(replica)).toEqual([]);
+    expect(undo.held()).toBeNull();
+  });
+});
+
 describe('linkTask', () => {
   test('links an existing task on the chosen side, held with a notice', async () => {
     const { replica, undo, fence, ids } = await withFence('Buy paint');

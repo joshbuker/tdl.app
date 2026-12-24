@@ -36,6 +36,7 @@
           @check="(checked) => check(row, checked)"
           @move="(by) => move(row, index + by)"
           @delete="remove(row)"
+          @convert="convert(row)"
           @dragstart="(event) => startDrag(event, row.id)"
           @dragend="endDrag"
         />
@@ -74,6 +75,7 @@ import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SubtaskRow from '@/components/SubtaskRow.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
+import { useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { subtasksView, type SubtaskRow as Row } from '@/display/subtasks-display.ts';
 import { failureKey } from '@/forms/account-forms.ts';
 import { notices } from '@/shell/notices.ts';
@@ -88,6 +90,7 @@ const { state } = useApp();
 const device = useDevice();
 const $q = useQuasar();
 const { t } = useI18n();
+const createDialog = useCreateDialog();
 const phone = computed(() => $q.screen.lt.sm);
 
 const view = computed(() =>
@@ -132,6 +135,11 @@ async function move(row: Row, toIndex: number): Promise<void> {
       current.replica.moveSubtask(row.id, toIndex, options),
     ),
   );
+}
+
+/** Opens the create dialog on the subtask; saving it there converts it (one Undo). */
+function convert(row: Row): void {
+  createDialog.open({ kind: 'fromSubtask', taskId: props.taskId, subtaskId: row.id });
 }
 
 async function remove(row: Row): Promise<void> {

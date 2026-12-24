@@ -80,6 +80,8 @@
     "Rename a subtask",
     "Delete a subtask",
     "Reorder without dragging",
+    "Convert a subtask to a task",
+    "Converted subtask is prefilled",
     "Viewers can't change subtasks",
     "Subtasks have no links, dates or subtasks"
   ],

@@ -54,7 +54,10 @@
       >
         <q-menu>
           <q-list dense style="min-width: 160px">
-            <!-- Convert to task comes in plan 4's Task 6. -->
+            <q-item v-close-popup clickable role="menuitem" @click="emit('convert')">
+              <q-item-section side><q-icon name="task_alt" /></q-item-section>
+              <q-item-section>{{ $t('task.convertSubtask') }}</q-item-section>
+            </q-item>
             <q-item
               v-close-popup
               clickable
@@ -109,6 +112,7 @@ const emit = defineEmits<{
   check: [checked: boolean];
   move: [by: -1 | 1];
   delete: [];
+  convert: [];
   dragstart: [event: DragEvent];
   dragend: [];
 }>();
