@@ -105,7 +105,9 @@ describe('pageChange', () => {
   test('switching to the page the preset remembers writes nothing', () => {
     expect(pageChange(settingsWith({}), 'inbox', 'list')).toBeNull();
     const settings = settingsWith({
-      presets: { 'list-house': { page: 'tree', showCompleted: true, showBlocked: true } },
+      presets: {
+        'list-house': { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+      },
     });
     expect(pageChange(settings, 'list-house', 'tree')).toBeNull();
   });
@@ -114,7 +116,9 @@ describe('pageChange', () => {
 describe('rememberedPath', () => {
   test("opens a preset on the page it remembers, if it's shown", () => {
     const settings = settingsWith({
-      presets: { inbox: { page: 'graph', showCompleted: true, showBlocked: true } },
+      presets: {
+        inbox: { page: 'graph', showCompleted: true, showBlocked: true, showLater: true },
+      },
     });
     expect(rememberedPath('inbox', settings)).toBe('/presets/inbox/graph');
     expect(rememberedPath('inbox', { ...settings, pagesShown: ['list'] })).toBe(
@@ -298,7 +302,9 @@ describe('sidebarSections', () => {
 
   test('lists in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
-      presets: { [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true } },
+      presets: {
+        [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+      },
     });
     expect(sidebarSections(settings, [work, house]).lists).toEqual([
       {

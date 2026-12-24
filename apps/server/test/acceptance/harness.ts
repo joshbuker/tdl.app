@@ -102,6 +102,8 @@ class Api {
 /** A running server on its own database, and the requests a test makes of it. */
 export class TestServer {
   readonly url: string;
+  /** The Origin a browser would send to this server. */
+  readonly origin: string;
   readonly close: () => Promise<void>;
   /** The server's database, for checks the API doesn't offer. */
   readonly db: Db;
@@ -111,6 +113,7 @@ export class TestServer {
 
   constructor(url: string, origin: string, close: () => Promise<void>, db: Db, protocolVersion: string) {
     this.url = url;
+    this.origin = origin;
     this.close = close;
     this.db = db;
     this.api = new Api(url, origin, protocolVersion);

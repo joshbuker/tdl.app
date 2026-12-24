@@ -79,7 +79,9 @@ describe('commandsFor', () => {
   test('every label is translated, and a list is named', () => {
     const shown: Settings = {
       ...DEFAULT_SETTINGS,
-      presets: { inbox: { page: 'tree', showCompleted: true, showBlocked: false } },
+      presets: {
+        inbox: { page: 'tree', showCompleted: true, showBlocked: false, showLater: true },
+      },
     };
     // Between them, these give every command: both sides of each toggle, every page to switch
     // to (List from Tree), Inbox (from elsewhere), and Complete and Mark incomplete.
@@ -150,7 +152,9 @@ describe('commandsFor', () => {
     ).not.toContain('page:tree');
     const settings: Settings = {
       ...DEFAULT_SETTINGS,
-      presets: { inbox: { page: 'list', showCompleted: true, showBlocked: false } },
+      presets: {
+        inbox: { page: 'list', showCompleted: true, showBlocked: false, showLater: true },
+      },
     };
     const commands = ids(commandsFor({ ...base, settings }));
     expect(commands).toContain('page:hideCompleted');

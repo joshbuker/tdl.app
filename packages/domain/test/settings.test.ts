@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import {
   DEFAULT_PRESET_VIEW,
+  ACCOUNT_ONLY_SETTINGS,
   DEFAULT_SETTINGS,
+  defaultPresetView,
   noticeDurationMs,
   openTarget,
   presetField,
@@ -110,7 +112,7 @@ describe('resolveSettings', () => {
     expect(() => { s.start.preset = 'inbox'; }).toThrow(TypeError);
     expect(() => { presetView(s, 'inbox').page = 'tree'; }).toThrow(TypeError);
     expect(resolve()).toEqual(DEFAULT_SETTINGS);
-    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true });
+    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
   });
 
   test('completed tasks are hidden by default (Complete a task spec)', () => {
@@ -132,13 +134,13 @@ describe('resolveSettings', () => {
 
   test('per-preset fields merge over the default view', () => {
     const s = resolve([['preset.inbox.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true });
-    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: true });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true });
+    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true });
   });
 
   test('one field per preset view: fields from different sources combine', () => {
     const s = resolve([['preset.inbox.page', 'tree']], [['preset.inbox.showCompleted', false], ['preset.bogus.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true });
     expect(Object.keys(s.presets)).toEqual(['inbox']);
   });
 });
@@ -200,5 +202,49 @@ describe('list order and keep-create-open settings', () => {
     expect(settings.listOrder).toEqual([]);
     expect(settings.keepCreateOpen).toBe(true);
     expect(resolve([['listOrder', [B, A]], ['keepCreateOpen', false]])).toMatchObject({ listOrder: [B, A], keepCreateOpen: false });
+  });
+
+  test('timeZone is an account-only setting: a device override is ignored', () => {
+    expect(ACCOUNT_ONLY_SETTINGS).toEqual(['timeZone']);
+    expect(resolve().timeZone).toBe('UTC');
+    expect(resolve([['timeZone', 'Asia/Tokyo']]).timeZone).toBe('Asia/Tokyo');
+    expect(resolve([['timeZone', 'Asia/Tokyo']], [['timeZone', 'Europe/Paris']]).timeZone).toBe('Asia/Tokyo');
+    expect(resolve([], [['timeZone', 'Europe/Paris']]).timeZone).toBe('UTC');
+  });
+
+  test('presets resolve from the preset-specific defaults', () => {
+    expect(defaultPresetView('today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true });
+    expect(defaultPresetView('inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
+    expect(presetView(resolve(), 'today').showBlocked).toBe(false);
+    expect(presetView(resolve(), 'inbox').showBlocked).toBe(true);
+    expect(resolve([['preset.today.page', 'tree']]).presets.today).toEqual({ page: 'tree', showCompleted: false, showBlocked: false, showLater: true });
+    expect(resolve([['preset.today.showBlocked', true]]).presets.today?.showBlocked).toBe(true);
+    expect(DEFAULT_PRESET_VIEW.showLater).toBe(true);
+  });
+});
+
+describe('time zone and week start settings', () => {
+  test('timeZone accepts a known zone, canonicalised, and refuses others', () => {
+    expect(validateSetting('timeZone', 'Europe/Paris')).toEqual({ ok: true, value: 'Europe/Paris' });
+    expect(validateSetting('timeZone', 'europe/paris')).toEqual({ ok: true, value: 'Europe/Paris' });
+    expect(validateSetting('timeZone', 'Mars/Olympus')).toEqual({ ok: false, errors: [{ field: 'timeZone', code: 'invalid' }] });
+    expect(validateSetting('timeZone', '+09:00').ok).toBe(false);
+    expect(validateSetting('timeZone', 5).ok).toBe(false);
+  });
+
+  test('weekStart accepts region and the ISO weekdays 1 to 7', () => {
+    expect(validateSetting('weekStart', 'region').ok).toBe(true);
+    for (const day of [1, 2, 3, 4, 5, 6, 7]) expect(validateSetting('weekStart', day)).toEqual({ ok: true, value: day });
+    expect(validateSetting('weekStart', 0).ok).toBe(false);
+    expect(validateSetting('weekStart', 8).ok).toBe(false);
+    expect(validateSetting('weekStart', 'monday').ok).toBe(false);
+    expect(resolve().weekStart).toBe('region');
+    expect(resolve([['weekStart', 7]]).weekStart).toBe(7);
+  });
+
+  test('showLater is a boolean preset field', () => {
+    expect(validateSetting('preset.inbox.showLater', false)).toEqual({ ok: true, value: false });
+    expect(validateSetting('preset.inbox.showLater', 'no').ok).toBe(false);
+    expect(presetField('inbox', 'showLater')).toBe('preset.inbox.showLater');
   });
 });

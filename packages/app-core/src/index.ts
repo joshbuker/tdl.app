@@ -6,5 +6,6 @@ export { copyRejected, rejectedTaskContent, type CopiedTask } from './rejected.t
 export { PeopleCache, type PeopleCacheOptions } from './people-cache.ts';
 export { RECENT_COMMANDS_KEY, RECENT_LIMIT, RECENT_TASKS_KEY, RecentItems } from './recent-items.ts';
 export { excerptOf, matchCommands, plainText, TaskSearch, type TaskHit } from './search.ts';
+export { DISMISSED_ZONES_KEY, TimeZoneOffer } from './time-zone-offer.ts';
 export { SettingsStore } from './settings-store.ts';
 export { UndoController, type Held, type HeldRequest, type NoticeText, type Timers, type UndoControllerOptions } from './undo.ts';

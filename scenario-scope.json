@@ -1,5 +1,6 @@
 {
   "account/sign-up.md": ["Sign up"],
+  "account/time-zone.md": ["Invalid time zone", "UTC when the time zone can't be detected"],
   "account/login.md": [
     "Log in",
     "Log in with email",

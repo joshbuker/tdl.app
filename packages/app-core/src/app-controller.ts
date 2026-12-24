@@ -1,4 +1,4 @@
-import { newId, noticeDurationMs, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
+import { deviceTimeZone, newId, noticeDurationMs, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
 import { NetworkError, Replica, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import { RecentItems } from './recent-items.ts';
@@ -6,6 +6,7 @@ import type { KeyValue, Platform } from './platform.ts';
 import { ApiError, meSchema, ServerApi, type Me } from './server-api.ts';
 import { SettingsStore } from './settings-store.ts';
 import { TaskSearch } from './search.ts';
+import { TimeZoneOffer } from './time-zone-offer.ts';
 import { UndoController } from './undo.ts';
 
 /**
@@ -36,6 +37,8 @@ export interface AppControllerOptions {
    * `requestIdleCallback`, or a zero timeout; tests pass one they run by hand.
    */
   idle?: (fn: () => void) => void;
+  /** This device's time zone. Defaults to `deviceTimeZone` from @tdl/domain; tests pass a fake. */
+  deviceTimeZone?: () => string;
 }
 
 const rethrow = (error: unknown): void => {
@@ -57,6 +60,7 @@ export class AppController {
   private readonly fetch: FetchLike | undefined;
   private readonly onError: (error: unknown) => void;
   private readonly idle: ((fn: () => void) => void) | undefined;
+  private readonly deviceTimeZone: () => string;
 
   private current: AppState = { kind: 'starting' };
   private readonly listeners = new Set<() => void>();
@@ -68,6 +72,7 @@ export class AppController {
   private stopLive: (() => void) | null = null;
   private readonly settingsStore = new SettingsStore();
   private readonly recentItems = new RecentItems();
+  private readonly zoneOffer = new TimeZoneOffer();
   private readonly peopleCache: PeopleCache;
   /** Settles when the open replica's first sync attempt has ended or can't happen (see `firstSync`). */
   private firstSyncDone: Promise<void> = Promise.resolve();
@@ -79,6 +84,7 @@ export class AppController {
     this.fetch = options.fetch;
     this.onError = options.onError ?? rethrow;
     this.idle = options.idle;
+    this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
     this.peopleCache = new PeopleCache({
       ask: (ids) => this.api().people(ids),
       // Not under an ended session: it may by now be another user's.
@@ -147,6 +153,26 @@ export class AppController {
   async clearDeviceOverride(field: string): Promise<void> {
     this.readyState();
     await this.settingsStore.clear(field);
+    this.notify();
+  }
+
+  // Time zone
+
+  /** This device's time zone, or UTC if it can't be detected. */
+  deviceZone(): string {
+    return this.deviceTimeZone();
+  }
+
+  /** The zone to offer switching the account to, or null: the device's when it differs and wasn't dismissed. */
+  timeZoneOffer(): string | null {
+    return this.zoneOffer.offer(this.settings().timeZone, this.deviceZone());
+  }
+
+  /** The user dismissed the offer to switch to the device's zone: stored, then listeners fire. */
+  async dismissTimeZoneOffer(): Promise<void> {
+    const zone = this.timeZoneOffer();
+    if (zone === null) return;
+    await this.zoneOffer.dismiss(zone);
     this.notify();
   }
 
@@ -248,6 +274,8 @@ export class AppController {
     this.requireLoggedOut();
     const { token } = await this.api(null).signUp(input);
     await this.enterWith(token);
+    // A new account's time zone is the device's. Logging in to an existing one never changes it.
+    await this.setAccountSetting('timeZone', this.deviceZone());
   }
 
   /**
@@ -392,6 +420,7 @@ export class AppController {
     await this.settingsStore.load(keyValue);
     await this.peopleCache.load(keyValue);
     await this.recentItems.load(keyValue);
+    await this.zoneOffer.load(keyValue);
 
     // A new device has nothing to show until its first sync; one that held data has.
     this.settleFirstSync();
@@ -495,6 +524,7 @@ export class AppController {
     this.settingsStore.reset();
     this.peopleCache.reset();
     this.recentItems.reset();
+    this.zoneOffer.reset();
     const { replicaStore, keyValue } = await this.openStorage();
     // The values beside the replica go first: if deleting stops midway, the replica left behind
     // still names its user, so `open()` clears anything kept for them before another user's.

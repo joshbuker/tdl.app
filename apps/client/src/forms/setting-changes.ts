@@ -63,13 +63,14 @@ export async function followAccount(
 }
 
 /**
- * Reset on a page whose tasks are all hidden: show completed and blocked tasks. Not the defaults,
+ * Reset on a page whose tasks are all hidden: show completed, blocked and later tasks. Not the defaults,
  * which hide completed tasks: Reset is there to show what the toggles hide.
  */
 export function resetToggleChanges(preset: PresetId): { field: string; value: boolean }[] {
   return [
     { field: presetField(preset, 'showCompleted'), value: true },
     { field: presetField(preset, 'showBlocked'), value: true },
+    { field: presetField(preset, 'showLater'), value: true },
   ];
 }
 
