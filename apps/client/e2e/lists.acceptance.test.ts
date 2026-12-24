@@ -54,6 +54,9 @@ test.describe('Lists', () => {
 
     // Then "Groceries" is restored with "Buy milk" in it
     await expect(
+      page.getByRole('alert').filter({ hasText: 'Restored “Buy milk” and its list “Groceries”' }),
+    ).toBeVisible();
+    await expect(
       page.getByText('Nothing in the Trash. Deleted items stay here for 30 days.'),
     ).toBeVisible();
     await sidebar.getByRole('link', { name: 'Groceries' }).click();

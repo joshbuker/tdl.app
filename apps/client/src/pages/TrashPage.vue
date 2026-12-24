@@ -99,7 +99,7 @@
           <template v-for="row in group.rows" :key="rowKey(row)">
             <q-item
               v-touch-hold="() => startSelecting(row)"
-              :class="{ 'trash-dimmed': !row.restorable }"
+              :class="row.restorable ? '' : dimmed"
               :active="selectedKeys.has(rowKey(row))"
               class="q-px-xs"
             >
@@ -141,9 +141,9 @@
                     {{ $t('trash.listShort', { count: row.taskCount ?? 0 }) }}
                   </span>
                 </q-item-label>
-                <q-item-label caption>
+                <q-item-label caption :class="row.restorable ? '' : dimmed">
                   {{ caption(row) }}
-                  <span v-if="phone" :class="row.daysLeft <= LOW_DAYS ? lowDays : ''">
+                  <span v-if="phone" :class="daysClass(row)">
                     {{ $t('trash.daysLeftShort', { count: row.daysLeft }) }}
                   </span>
                 </q-item-label>
@@ -152,7 +152,7 @@
                 }}</span>
               </q-item-section>
               <q-item-section v-if="!phone" side>
-                <span class="text-caption" :class="row.daysLeft <= LOW_DAYS ? lowDays : ''">
+                <span class="text-caption" :class="daysClass(row)">
                   {{ $t('trash.daysLeft', { count: row.daysLeft }, row.daysLeft) }}
                 </span>
               </q-item-section>
@@ -166,7 +166,11 @@
                     :label="
                       row.kind === 'list' && !phone ? $t('trash.restoreList') : $t('trash.restore')
                     "
-                    :aria-label="$t('trash.restoreTitle', { title: row.title })"
+                    :aria-label="
+                      row.kind === 'list' && !phone
+                        ? $t('trash.restoreListTitle', { title: row.title })
+                        : $t('trash.restoreTitle', { title: row.title })
+                    "
                     @click="restoreRow(row)"
                   />
                   <q-btn
@@ -199,13 +203,13 @@
               <q-item
                 v-for="child in row.children"
                 :key="rowKey(child)"
-                :class="{ 'trash-dimmed': !child.restorable }"
+                :class="child.restorable ? '' : dimmed"
                 :inset-level="phone ? 0.5 : 1"
                 class="q-px-xs"
               >
                 <q-item-section>
                   <q-item-label>{{ child.title }}</q-item-label>
-                  <q-item-label caption>
+                  <q-item-label caption :class="child.restorable ? '' : dimmed">
                     {{ $t('trash.restoresList', { list: row.title }) }}
                   </q-item-label>
                   <span v-if="child.whyNotKey !== null" class="visually-hidden">{{
@@ -220,7 +224,7 @@
                     padding="2px 10px"
                     :label="$t('trash.restore')"
                     :aria-label="$t('trash.restoreTitle', { title: child.title })"
-                    @click="restoreRow(child)"
+                    @click="restoreRow(child, row.title)"
                   />
                 </q-item-section>
               </q-item>
@@ -287,6 +291,9 @@ const phone = computed(() => $q.screen.lt.sm);
 // Text colours that keep 4.5:1 on each theme's page and the selection bar: Quasar's `negative`
 // and `warning` are too dark and too light respectively on the dark and light pages.
 const danger = computed(() => ($q.dark.isActive ? 'red-3' : 'negative'));
+// Dimmed rows (items the user can't restore) are greyer than the rest, and still keep 4.5:1 for
+// the title and caption (measured in the Task 9 fix report).
+const dimmed = computed(() => ($q.dark.isActive ? 'text-grey-6' : 'text-grey-8'));
 const lowDays = computed(() => ($q.dark.isActive ? 'text-warning' : 'text-deep-orange-10'));
 
 // Read from `state` directly: it is triggered in place when the replica changes.
@@ -308,6 +315,12 @@ const showCheckboxes = computed(() => !phone.value || selecting.value);
 const selected = computed(() =>
   view.value === null ? [] : selectedItems(view.value, selectedKeys.value),
 );
+
+/** Days left: dimmed on a dimmed row, amber in the last week, else the caption's colour. */
+function daysClass(row: TrashRow): string {
+  if (!row.restorable) return dimmed.value;
+  return row.daysLeft <= LOW_DAYS ? lowDays.value : '';
+}
 
 function caption(row: TrashRow): string {
   const who = 'key' in row.trashedBy ? t(row.trashedBy.key) : row.trashedBy.text;
@@ -364,10 +377,17 @@ async function restore(items: TrashItemRef[]): Promise<number> {
   );
 }
 
-/** Restores a row: a task under its trashed list restores the list (see `Replica.restoreTask`). */
-async function restoreRow(row: TrashRow): Promise<void> {
-  if ((await restore([{ type: row.kind, id: row.id }])) === 1)
-    showNotice.plain(notices.restored(row.title));
+/**
+ * Restores a row. A task under its trashed list (`listTitle`) restores the list (see
+ * `Replica.restoreTask`), and the notice says so.
+ */
+async function restoreRow(row: TrashRow, listTitle?: string): Promise<void> {
+  if ((await restore([{ type: row.kind, id: row.id }])) !== 1) return;
+  showNotice.plain(
+    listTitle === undefined
+      ? notices.restored(row.title)
+      : notices.restoredWithList(row.title, listTitle),
+  );
 }
 
 async function restoreSelected(): Promise<void> {
@@ -415,10 +435,6 @@ async function deleteConfirmed(): Promise<void> {
 </script>
 
 <style scoped>
-.trash-dimmed {
-  opacity: 0.6;
-}
-
 .checkbox-space {
   width: 40px;
 }

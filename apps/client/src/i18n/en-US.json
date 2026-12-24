@@ -318,6 +318,7 @@
     "noAccount": "No account with that username.",
     "restored": "Restored “{title}”",
     "restoredCount": "Restored {count} item | Restored {count} items",
+    "restoredWithList": "Restored “{title}” and its list “{list}”",
     "undo": "Undo"
   },
   "otherTab": {
@@ -626,6 +627,7 @@
     "moreFor": "More for {title}",
     "restore": "Restore",
     "restoreList": "Restore list",
+    "restoreListTitle": "Restore list {title}",
     "restoreTitle": "Restore {title}",
     "restoresList": "Restoring this restores “{list}” too",
     "select": "Select items",

@@ -74,6 +74,11 @@ export const notices = {
   }),
   /** A plain notice: `title` restored from the Trash (no Undo). */
   restored: (title: string): NoticeText => ({ key: 'notices.restored', params: { title } }),
+  /** A plain notice: `title`, a task in a trashed list, restored with its list `list`. */
+  restoredWithList: (title: string, list: string): NoticeText => ({
+    key: 'notices.restoredWithList',
+    params: { title, list },
+  }),
   /** A plain notice: `count` items restored from the Trash together (no Undo). */
   restoredCount: (count: number): NoticeText => ({
     key: 'notices.restoredCount',
@@ -123,6 +128,7 @@ export const NOTICE_KEYS = [
   'notices.defaultListNotDeleted',
   'notices.restored',
   'notices.restoredCount',
+  'notices.restoredWithList',
   'notices.dismiss',
   'notices.noAccount',
 ] as const;

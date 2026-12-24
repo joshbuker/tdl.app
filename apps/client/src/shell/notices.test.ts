@@ -46,6 +46,10 @@ describe('notices', () => {
       key: 'notices.restored',
       params: { title: 'Buy milk' },
     });
+    expect(notices.restoredWithList('Buy milk', 'Groceries')).toEqual({
+      key: 'notices.restoredWithList',
+      params: { title: 'Buy milk', list: 'Groceries' },
+    });
     expect(notices.restoredCount(2)).toEqual({
       key: 'notices.restoredCount',
       params: { count: '2' },
