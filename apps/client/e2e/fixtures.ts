@@ -5,6 +5,7 @@ import {
   createDb,
   expireSessions,
   insertSettingOp,
+  trashedOn,
   userIdOf,
   type Db,
 } from '@tdl/server/testing';
@@ -182,6 +183,12 @@ export async function setTaskFields(
   expect(results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
 }
 
+/** Chooses Delete in task detail's ⋯ menu. */
+export async function deleteOpenTask(page: Page): Promise<void> {
+  await taskDialog(page).getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+}
+
 /** Closes task detail, and waits for it to go. */
 export async function closeTask(page: Page): Promise<void> {
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();
@@ -316,6 +323,8 @@ interface Fixtures {
   expireSession: (username: string) => Promise<void>;
   /** The content changes (`{ field, value }`) the server holds for a record, oldest first. */
   contentChanges: (recordId: string) => Promise<unknown[]>;
+  /** Whether the server holds the task or list as trashed. */
+  trashed: (type: 'task' | 'list', id: string) => Promise<boolean>;
   /**
    * Stores a setting of `username`'s account as another device would have, without the server's
    * validation (it refuses, e.g., a time zone it doesn't know). Takes effect when the app next loads.
@@ -354,6 +363,9 @@ export const test = base.extend<Fixtures, { db: Db }>({
   },
   contentChanges: async ({ db }, use) => {
     await use((recordId) => contentChangesOf(db, recordId));
+  },
+  trashed: async ({ db }, use) => {
+    await use((type, id) => trashedOn(db, type, id));
   },
   insertSettingOp: async ({ db }, use) => {
     await use(async (username, field, value) => {

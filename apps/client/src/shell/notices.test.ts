@@ -22,6 +22,26 @@ describe('noticeOf', () => {
   });
 });
 
+describe('notices', () => {
+  test('a deleted task, and a deleted list with how many tasks went with it', () => {
+    expect(notices.taskDeleted('Buy milk')).toEqual({
+      key: 'undo.taskDeleted',
+      params: { title: 'Buy milk' },
+    });
+    expect(notices.listDeleted('Groceries', 3)).toEqual({
+      key: 'undo.listDeleted',
+      params: { title: 'Groceries', count: '3' },
+    });
+  });
+
+  test("the default list can't be deleted: an error notice naming it", () => {
+    expect(notices.defaultListNotDeleted('Inbox')).toEqual({
+      key: 'notices.defaultListNotDeleted',
+      params: { title: 'Inbox' },
+    });
+  });
+});
+
 describe('errorNoticeOf', () => {
   test('an invite to an unknown username says there is no such account', () => {
     const error = new ApiError(422, 'invalid', [{ field: 'username', code: 'invalid' }]);

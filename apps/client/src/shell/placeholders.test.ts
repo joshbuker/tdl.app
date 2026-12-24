@@ -28,8 +28,6 @@ describe('PLACEHOLDERS', () => {
         "savedFilters",
         "tags",
         "trash",
-        "deleteList",
-        "deleteTask",
         "showInGraph",
         "comments",
         "notifications",

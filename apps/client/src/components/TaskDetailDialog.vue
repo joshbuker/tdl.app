@@ -59,8 +59,14 @@
                   <q-item-section side><q-icon name="link" /></q-item-section>
                   <q-item-section>{{ $t('task.copyLink') }}</q-item-section>
                 </q-item>
-                <!-- Deleting comes with the Trash (plan 4). -->
-                <q-item v-close-popup clickable role="menuitem" :to="placeholderPath('deleteTask')">
+                <!-- To the Trash, without asking: the notice offers Undo. -->
+                <q-item
+                  v-if="view.canDelete"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="deleteTask"
+                >
                   <q-item-section side><q-icon name="delete" /></q-item-section>
                   <q-item-section>{{ $t('task.delete') }}</q-item-section>
                 </q-item>
@@ -310,6 +316,7 @@ import { useClock } from '@/composables/useClock.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useDateEditing } from '@/composables/useDateEditing.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
+import { useNotices } from '@/composables/useNotices.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
@@ -317,7 +324,7 @@ import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { historyRows } from '@/display/task-display.ts';
-import { failureKey } from '@/forms/account-forms.ts';
+import { errorKey, failureKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { dialogOf, taskLinkUrl, taskShownOf } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
@@ -334,6 +341,7 @@ const router = useRouter();
 const $q = useQuasar();
 const { t } = useI18n();
 const phone = computed(() => $q.screen.lt.sm);
+const showNotice = useNotices();
 
 const dialog = computed(() => dialogOf(route.query));
 // Open for `?task=`, and under search opened over it (the palette, with the task's commands).
@@ -513,6 +521,21 @@ async function moveTo(list: DetailList): Promise<void> {
       current.replica.moveTask(task.id, list.id, options),
     ),
   );
+}
+
+/**
+ * Moves the task to the Trash, held with an Undo notice, after closing the dialog (which saves
+ * typed notes first). The dialog has closed, so a refusal shows as an error notice.
+ */
+async function deleteTask(): Promise<void> {
+  const current = ready.value;
+  const task = view.value;
+  if (current === null || task === null) return;
+  await close();
+  const result = await current.undo.edit(notices.taskDeleted(task.title), (options) =>
+    current.replica.trashTask(task.id, options),
+  );
+  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
 }
 
 const picking = ref(false);

@@ -5,7 +5,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { eq, inArray } from 'drizzle-orm';
 import { buildApp } from '../src/app.ts';
 import { createDb, runMigrations, type Db } from '../src/db/client.ts';
-import { operations, session, user } from '../src/db/schema.ts';
+import { lists, operations, session, tasks, user } from '../src/db/schema.ts';
 import { lockFeedWrites } from '../src/sync/apply.ts';
 import { insertFeed } from '../src/sync/visibility.ts';
 import { testConfig } from './test-config.ts';
@@ -89,6 +89,13 @@ export async function contentChangesOf(db: Db, recordId: string): Promise<unknow
     .where(eq(operations.recordId, recordId))
     .orderBy(operations.seq);
   return rows.map((row) => row.content).filter((content) => content !== null);
+}
+
+/** Whether the server holds the task or list as trashed (in the Trash, not yet permanently deleted). */
+export async function trashedOn(db: Db, type: 'task' | 'list', id: string): Promise<boolean> {
+  const table = type === 'task' ? tasks : lists;
+  const [found] = await db.select({ trashedAt: table.trashedAt }).from(table).where(eq(table.id, id));
+  return found?.trashedAt != null;
 }
 
 /** The ID of the user named `username`. */

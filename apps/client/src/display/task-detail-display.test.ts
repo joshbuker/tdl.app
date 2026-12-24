@@ -116,6 +116,7 @@ describe('taskDetailView', () => {
       done: false,
       editable: true,
       canShare: true,
+      canDelete: true,
       list: {
         id: 'inbox',
         title: 'Inbox',
@@ -306,8 +307,28 @@ describe('taskDetailView', () => {
 
     const view = taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx);
 
-    expect(view).toMatchObject({ editable: false, canShare: false, moveTo: [] });
+    expect(view).toMatchObject({ editable: false, canShare: false, canDelete: false, moveTo: [] });
     expect(view?.list?.owner).toEqual({ id: 'bob', person: bob });
+  });
+
+  test("a list's editor can delete its tasks; an editor of the task alone can't", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    addTask(state, 'roof', 'Fix roof', 'bobs');
+    state.grants.set('g-roof', {
+      id: 'g-roof',
+      userId: me.userId,
+      target: { kind: 'task', id: 'roof' },
+      role: 'editor',
+    });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.canDelete).toBe(true);
+    expect(taskDetailView(state, me, 'roof', noPeople, ctx)).toMatchObject({
+      editable: true,
+      canDelete: false,
+    });
   });
 
   test('the lists it can move to, by title, each with its owner when not the user', () => {

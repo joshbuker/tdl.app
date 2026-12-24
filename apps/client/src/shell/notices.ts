@@ -60,6 +60,18 @@ export const notices = {
     key: 'undo.subtaskDeleted',
     params: { title },
   }),
+  /** A task moved to the Trash. */
+  taskDeleted: (title: string): NoticeText => ({ key: 'undo.taskDeleted', params: { title } }),
+  /** A list moved to the Trash with its `count` tasks. */
+  listDeleted: (title: string, count: number): NoticeText => ({
+    key: 'undo.listDeleted',
+    params: { title, count: String(count) },
+  }),
+  /** An error notice: Delete on the user's default list, which can't be deleted. */
+  defaultListNotDeleted: (title: string): NoticeText => ({
+    key: 'notices.defaultListNotDeleted',
+    params: { title },
+  }),
   /** A subtask turned into the prerequisite task `title`. */
   subtaskConverted: (title: string): NoticeText => ({
     key: 'undo.subtaskConverted',
@@ -98,7 +110,10 @@ export const NOTICE_KEYS = [
   'undo.subtaskMoved',
   'undo.subtaskDeleted',
   'undo.subtaskConverted',
+  'undo.taskDeleted',
+  'undo.listDeleted',
   'notices.undo',
+  'notices.defaultListNotDeleted',
   'notices.dismiss',
   'notices.noAccount',
 ] as const;

@@ -95,6 +95,8 @@ export interface TaskDetailView {
   editable: boolean;
   /** The sharing dialog has something for the user to do. */
   canShare: boolean;
+  /** The user may delete it (move it to the Trash): its list's owner or an editor of the list. */
+  canDelete: boolean;
   /** The task's list, or null for a task shared on its own whose list isn't on the device. */
   list: DetailList | null;
   /** The other lists the user may move the task to, by title. */
@@ -158,6 +160,7 @@ export function taskDetailView(
     done: task.completedAt !== null,
     editable,
     canShare: hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
+    canDelete: can(access, me.userId, 'deleteTask', taskId),
     list: list === undefined ? null : detailList(list),
     moveTo,
     progress: progress.total === 0 ? null : progress,

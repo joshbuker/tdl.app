@@ -313,6 +313,7 @@
     "message": "This page doesn't exist."
   },
   "notices": {
+    "defaultListNotDeleted": "{title} is your default list, so it can't be deleted.",
     "dismiss": "Dismiss",
     "noAccount": "No account with that username.",
     "undo": "Undo"
@@ -332,8 +333,6 @@
   "placeholders": {
     "back": "Go back",
     "comments": "Comments",
-    "deleteList": "Deleting a list",
-    "deleteTask": "Deleting a task",
     "message": "{feature} isn't built yet. Plan {plan} builds it.",
     "notFound": "There's nothing here.",
     "quickFilters": "Quick filters",
@@ -611,6 +610,7 @@
     "left": "Left",
     "linked": "Linked the tasks",
     "listCreated": "Created the list “{title}”",
+    "listDeleted": "Moved “{title}” to the Trash | Moved “{title}” and its task to the Trash | Moved “{title}” and its {count} tasks to the Trash",
     "listMoved": "Moved “{title}”",
     "listRenamed": "Renamed the list to “{title}”",
     "listStyled": "Changed how “{title}” looks",
@@ -627,6 +627,7 @@
     "subtaskRenamed": "Renamed the subtask to “{title}”",
     "subtaskUnchecked": "Unchecked “{title}”",
     "taskCreated": "Added “{title}”",
+    "taskDeleted": "Moved “{title}” to the Trash",
     "taskMoved": "Moved “{title}” to {list}",
     "uncompleted": "Marked “{title}” incomplete",
     "unlinked": "Removed the link"

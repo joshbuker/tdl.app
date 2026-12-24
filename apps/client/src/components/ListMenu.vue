@@ -40,14 +40,14 @@
           <q-item-section side><q-icon name="share" /></q-item-section>
           <q-item-section>{{ $t('listMenu.share') }}</q-item-section>
         </q-item>
-        <!-- Only the owner deletes a list; deleting comes with the Trash (plan 4). -->
+        <!-- Only the owner deletes a list: it goes to the Trash with its tasks. -->
         <q-separator v-if="controls.delete" />
         <q-item
           v-if="controls.delete"
           v-close-popup
           clickable
           role="menuitem"
-          :to="placeholderPath('deleteList')"
+          @click="emit('delete')"
         >
           <q-item-section side><q-icon name="delete" /></q-item-section>
           <q-item-section>{{ $t('listMenu.delete') }}</q-item-section>
@@ -62,13 +62,18 @@ import { computed } from 'vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { listControls } from '@/display/sharing-display.ts';
 import type { ListEntry } from '@/shell/navigation.ts';
-import { placeholderPath } from '@/shell/placeholders.ts';
 
 // A list's ⋮ in the sidebar and Browse: Rename (in place), Color and icon, Move up and Move down,
-// Share, and Delete, a placeholder until plan 4. The parent does each, and hosts the dialogs, which
-// stay open if the list leaves the sidebar (as when leaving a shared list).
+// Share, and Delete (to the Trash). The parent does each, and hosts the dialogs, which stay open
+// if the list leaves the sidebar (as when leaving a shared list).
 const props = defineProps<{ entry: ListEntry; first: boolean; last: boolean }>();
-const emit = defineEmits<{ rename: []; style: []; share: []; move: [by: -1 | 1] }>();
+const emit = defineEmits<{
+  rename: [];
+  style: [];
+  share: [];
+  move: [by: -1 | 1];
+  delete: [];
+}>();
 const { state } = useApp();
 const device = useDevice();
 

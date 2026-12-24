@@ -53,6 +53,7 @@
           @style="openStyle(entry.listId)"
           @share="openShare(entry.listId)"
           @move="(by) => move(entry, by)"
+          @delete="deleteList(entry.listId)"
         />
       </template>
     </div>
@@ -77,9 +78,9 @@
 </template>
 
 <script setup lang="ts">
-import { moveInOrder, type Id, type ShareTarget } from '@tdl/domain';
+import { listPresetId, moveInOrder, type Id, type ShareTarget } from '@tdl/domain';
 import { nextTick, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import ListMenu from '@/components/ListMenu.vue';
 import ListStyleDialog from '@/components/ListStyleDialog.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
@@ -91,8 +92,14 @@ import { useApp } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { newListRequest } from '@/composables/useShellRequests.ts';
+import { listDeletion } from '@/display/delete-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
-import { movedListOrder, type ListEntry, type SidebarSections } from '@/shell/navigation.ts';
+import {
+  movedListOrder,
+  rememberedPath,
+  type ListEntry,
+  type SidebarSections,
+} from '@/shell/navigation.ts';
 import { notices } from '@/shell/notices.ts';
 
 // The sidebar's entries, also shown by Browse on phones: each section under a small heading with
@@ -100,6 +107,7 @@ import { notices } from '@/shell/notices.ts';
 const props = defineProps<{ sections: SidebarSections }>();
 const { state, controller } = useApp();
 const router = useRouter();
+const route = useRoute();
 const showNotice = useNotices();
 
 // The layout keeps the invitations up to date.
@@ -198,6 +206,28 @@ const shareTarget = ref<ShareTarget | null>(null);
 function openShare(listId: Id): void {
   shareTarget.value = { kind: 'list', id: listId };
   sharing.value = true;
+}
+
+// Delete: the list goes to the Trash with its tasks, held with an Undo notice. The default list
+// isn't deleted, and the notice says why. On the list's own page, the app goes to Today first.
+
+async function deleteList(listId: Id): Promise<void> {
+  const current = state.value;
+  if (current.kind !== 'ready') return;
+  const deletion = listDeletion(current.replica.state(), current.me, listId);
+  if (deletion.kind === 'none') return;
+  if (deletion.kind === 'default') {
+    showNotice.error(notices.defaultListNotDeleted(deletion.title));
+    return;
+  }
+  if (route.params.presetId === listPresetId(listId)) {
+    await router.push(rememberedPath('today', controller.settings()));
+  }
+  const result = await current.undo.edit(
+    notices.listDeleted(deletion.title, deletion.count),
+    (options) => current.replica.trashList(listId, options),
+  );
+  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
 }
 
 /** After leaving the list, it is gone from the device: go to the user's own tasks. */
