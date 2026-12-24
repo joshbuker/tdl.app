@@ -98,7 +98,7 @@ async function historyOf(tx: Tx, records: RecordKey[], seq: number) {
 }
 
 /** Every link ever made with one end in `taskIds`, removed ones included. Reads only `createLink` metadata. */
-async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
+export async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
   if (taskIds.length === 0) return [];
   const prerequisite = sql<string>`${operations.meta}->>'prerequisiteId'`;
   const postrequisite = sql<string>`${operations.meta}->>'postrequisiteId'`;

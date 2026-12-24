@@ -127,6 +127,20 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect(loaded?.cursor).toBe(9);
     });
 
+    test("purge drops a link's operations once neither of its ends is left", async () => {
+      const store = await initialized();
+      const list = confirmed(ops.createList('l'), 1);
+      const task = confirmed(ops.createTask('t', 'l'), 2);
+      const other = confirmed(ops.createTask('u', 'l'), 3);
+      const link = confirmed(ops.createLink('k', 't', 'u'), 4);
+      const linkTitle = confirmed(ops.setTitle('link', 'k', 'because'), 5);
+      await store.appendConfirmed([list, task, other, link, linkTitle], 5);
+      await store.purge({ type: 'task', id: 'u' }, 6);
+      expect((await store.load())?.confirmed).toEqual([list, task, link, linkTitle]);
+      await store.purge({ type: 'task', id: 't' }, 7);
+      expect((await store.load())?.confirmed).toEqual([list]);
+    });
+
     test("purge of a list drops only the list's own operations", async () => {
       const store = await initialized();
       const list = confirmed(ops.createList('l'), 1);

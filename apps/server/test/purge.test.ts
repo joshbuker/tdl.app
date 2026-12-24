@@ -131,6 +131,43 @@ describe('permanent deletion on the server', () => {
     expect(phone.state().trash.lists.size + phone.state().trash.tasks.size).toBe(0);
   });
 
+  test("a purged list's link between two of its tasks leaves no operation behind, on the server or on devices", async () => {
+    const alice = await server.signUp('alice');
+    const store = new MemoryStore();
+    const phone = await server.device(alice, { store });
+    const shed = ok(await phone.createList('Shed'));
+    const a = ok(await phone.createTask(shed, 'A'));
+    const b = ok(await phone.createTask(shed, 'B'));
+    const link = await phone.addLink(a, b);
+    if (!link.ok) expect.fail('link refused');
+    ok(await phone.setLinkField(link.id, 'reason', 'Paint dries first'));
+    ok(await phone.trashList(shed));
+    ok(await phone.deletePermanently({ type: 'list', id: shed }));
+    await settle(phone);
+
+    expect(await operationsOf([link.id])).toEqual([]);
+    expect(await server.db.select().from(feed).where(eq(feed.recordId, link.id))).toEqual([]);
+    expect((await store.load())?.confirmed.some((op) => op.record.id === link.id)).toBe(false);
+  });
+
+  test('a task trashed on its own in a trashed list waits for its list, and goes with it', async () => {
+    const alice = await server.signUp('alice');
+    const phone = await server.device(alice);
+    const loft = ok(await phone.createList('Loft'));
+    const box = ok(await phone.createTask(loft, 'Box'));
+    await settle(phone);
+    const listTrashedAt = Date.parse('2026-09-01T09:00:00Z');
+    const taskTrashedAt = listTrashedAt - 30 * DAY_MS;
+    expect(await pushAt(alice, { type: 'task', id: box }, trashOp, hlcAt(taskTrashedAt))).toMatchObject({ status: 'accepted' });
+    expect(await pushAt(alice, { type: 'list', id: loft }, trashOp, hlcAt(listTrashedAt))).toMatchObject({ status: 'accepted' });
+
+    // The task's own 31 days are up, its list's 1 day isn't: nothing goes.
+    expect(await server.purgeExpired(new Date(listTrashedAt + DAY_MS))).toBe(0);
+    expect(await server.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, box))).toHaveLength(1);
+    expect(await server.purgeExpired(new Date(listTrashedAt + TRASH_DAYS * DAY_MS))).toBe(1);
+    expect(await server.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, box))).toEqual([]);
+  });
+
   test('a task deleted permanently while a collaborator who saw both ends of its link was offline: link gone, history kept, nothing else left', async () => {
     const w = await house();
     const carol = await server.signUp('carol');
