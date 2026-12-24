@@ -264,6 +264,23 @@ describe('Replica', () => {
       expect((await slow.store.load())?.pending).toEqual(replica.pending());
     });
 
+    test('an edit whose applying of the held group fails is not kept, though its own write landed', async () => {
+      const store = new MemoryStore();
+      const { replica, net } = await device(world(), { store });
+      net.use(offline());
+      const id = unwrap(await replica.createTask('inbox', 'Buy brush', '', { action: replica.newAction() }));
+      const releaseHeld = store.releaseHeld.bind(store);
+      store.releaseHeld = () => Promise.reject(new Error('store-full'));
+
+      await expect(replica.setTaskField(id, 'notes', 'Wide one')).rejects.toThrow('store-full');
+      store.releaseHeld = releaseHeld;
+
+      // Reported as failed, so it isn't stored to sync later, after edits made since.
+      expect((await store.load())?.pending).toEqual([]);
+      const reloaded = await Replica.open({ store, transport: offline(), userId: alice, deviceId: 'phone' });
+      expect(reloaded.state().tasks.get(id)?.notes).toBe('');
+    });
+
     test("an edit with an action shows at once but isn't pushed", async () => {
       const server = world();
       const { replica } = await device(server);

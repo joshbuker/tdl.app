@@ -656,6 +656,11 @@ export class Replica {
           for (const op of ops) this.failedWrites.set(op, error);
           // Nothing of this action is held after all, unless earlier edits of it were stored.
           if (action !== null && this.holding === action && this.held?.action !== action) this.holding = null;
+          // If applying the held group failed but this edit's own write landed, take it back out:
+          // it's reported as failed, so it mustn't sync later, out of order.
+          if (await written.then(() => true, () => false)) {
+            for (const op of ops) await this.store.removePending(op.id);
+          }
           throw error;
         }
         // An edit checked against one whose write failed may depend on it (a title for a task that
