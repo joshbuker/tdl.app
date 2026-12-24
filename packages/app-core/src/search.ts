@@ -51,6 +51,7 @@ const words = (text: string): string[] => text.toLowerCase().split(/[\n\r\p{Z}\p
  */
 export class TaskSearch {
   private readonly idle: (fn: () => void) => void;
+  private readonly onIndexed: () => void;
   private readonly index = new MiniSearch<{ id: Id; title: string; notes: string }>({ fields: ['title', 'notes'] });
   /** What the index holds, by task. */
   private readonly indexed = new Map<Id, Seen>();
@@ -61,8 +62,14 @@ export class TaskSearch {
   private draining = false;
   private disposed = false;
 
-  constructor(options: { idle?: (fn: () => void) => void } = {}) {
+  /**
+   * `onIndexed` is called when a large batch has been indexed: searches made while it was being
+   * indexed scanned the titles only, so they are worth making again. (Small changes are indexed
+   * within `update`, so they need no call.)
+   */
+  constructor(options: { idle?: (fn: () => void) => void; onIndexed?: () => void } = {}) {
     this.idle = options.idle ?? defaultIdle;
+    this.onIndexed = options.onIndexed ?? (() => undefined);
   }
 
   /** Follows the state: adds, replaces and removes tasks that changed since the last call. */
@@ -121,6 +128,7 @@ export class TaskSearch {
       return;
     }
     this.draining = false;
+    this.onIndexed();
   };
 
   /** Brings up to `count` dirty tasks' index entries in line with `latest`. */

@@ -77,8 +77,37 @@ describe('commandsFor', () => {
   });
 
   test('every label is translated, and a list is named', () => {
+    const shown: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { inbox: { page: 'tree', showCompleted: true, showBlocked: false } },
+    };
+    // Between them, these give every command: both sides of each toggle, every page to switch
+    // to (List from Tree), Inbox (from elsewhere), and Complete and Mark incomplete.
+    const contexts: CommandContext[] = [
+      { ...base, openTaskId: TASK },
+      { ...base, openTaskId: TASK, openTask: { done: true, editable: true, canMove: true } },
+      { ...base, route: '/presets/inbox/tree', page: 'tree', settings: shown },
+      { ...base, route: '/settings', presetId: null, page: null },
+    ];
+    const seen = new Set<string>();
+    for (const context of contexts) {
+      for (const command of commandsFor(context)) {
+        expect(text(command.labelKey)).not.toBe('');
+        seen.add(command.id);
+      }
+    }
+    for (const id of [
+      'go:inbox',
+      'page:list',
+      'page:showCompleted',
+      'page:hideCompleted',
+      'page:showBlocked',
+      'page:hideBlocked',
+      'task:complete',
+      'task:incomplete',
+    ])
+      expect(seen).toContain(id);
     const commands = commandsFor({ ...base, openTaskId: TASK });
-    for (const command of commands) expect(text(command.labelKey)).not.toBe('');
     expect(byId(commands, `go:list-${HOUSE}`)?.labelParams).toEqual({ name: 'House' });
   });
 

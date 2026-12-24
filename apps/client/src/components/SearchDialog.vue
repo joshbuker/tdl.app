@@ -177,9 +177,10 @@ async function flushText(): Promise<void> {
 }
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
-// Recomputed as tasks change (the device's state) as well as the text.
+// Recomputed as the text changes, and on every change the controller announces: tasks changing,
+// and the search index finishing a large batch (searches made before then scan titles only).
 const hits = computed(() => {
-  void device.value;
+  void state.value;
   return ready.value === null
     ? []
     : ready.value.search.search(typed.value, {

@@ -49,6 +49,25 @@ describe('RecentItems', () => {
     expect(recent.commands()).toEqual([]);
   });
 
+  test('two noted at once are both kept, in memory and stored', async () => {
+    const { recent, keyValue } = await loaded();
+    await Promise.all([recent.noteTask('a'), recent.noteTask('b')]);
+    expect(recent.tasks()).toEqual(['b', 'a']);
+    expect(await keyValue.get(RECENT_TASKS_KEY)).toEqual(['b', 'a']);
+  });
+
+  test('one noted just before a reset does not land in the next session', async () => {
+    const { recent } = await loaded();
+    const first = recent.noteTask('a');
+    const old = recent.noteTask('b');
+    recent.reset();
+    const next = new MemoryKeyValue();
+    await recent.load(next);
+    await Promise.all([first, old]);
+    expect(recent.tasks()).toEqual([]);
+    expect(await next.get(RECENT_TASKS_KEY)).toBeNull();
+  });
+
   test('reset forgets them in memory, and noting does nothing until loaded again', async () => {
     const { recent, keyValue } = await loaded();
     await recent.noteTask('a');

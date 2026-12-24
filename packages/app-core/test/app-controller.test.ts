@@ -5,6 +5,7 @@ import { AppController, type AppState } from '../src/app-controller.ts';
 import { MemoryKeyValue, type Platform } from '../src/platform.ts';
 import type { Me } from '../src/server-api.ts';
 import { BASE_URL, FakeFetch } from './fake-fetch.ts';
+import { ManualIdle } from './search-fixtures.ts';
 
 type Mode = 'offline' | 'ok' | 'session-expired' | 'session-revoked' | 'broken';
 
@@ -942,6 +943,36 @@ describe('AppController search', () => {
     const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
     await restarted.start();
     expect(ready(restarted).search.search('bread', { includeDone: true, limit: 5 }).map((hit) => hit.taskId)).toEqual([taskId.value]);
+    restarted.close();
+  });
+
+  test('listeners hear when a large batch has been indexed, so searches made during it are redone', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica } = ready(controller);
+    const listId = await replica.createList('House');
+    if (!listId.ok) throw new Error('expected a list');
+    const fence = await replica.createTask(listId.value, 'Paint fence');
+    if (!fence.ok) throw new Error('expected a task');
+    for (let i = 0; i < 150; i += 1) await replica.createTask(listId.value, `Task ${String(i)}`);
+    controller.close();
+
+    // Reopened, all 151 tasks arrive at once: a large batch, indexed when idle.
+    const idle = new ManualIdle();
+    const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch, idle: idle.idle });
+    await restarted.start();
+    const { search } = ready(restarted);
+    const typo = (): string[] => search.search('pant fense', { includeDone: true, limit: 5 }).map((hit) => hit.taskId);
+    expect(typo()).toEqual([]);
+    const changed = vi.fn();
+    restarted.onChange(changed);
+
+    idle.flush();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(typo()).toEqual([fence.value]);
     restarted.close();
   });
 });

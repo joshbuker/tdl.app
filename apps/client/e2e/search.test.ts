@@ -1,3 +1,6 @@
+import { newId, type Id } from '@tdl/domain';
+import { createClock, PROTOCOL_HEADER, PROTOCOL_VERSION, type Operation } from '@tdl/sync';
+import type { Page } from '@playwright/test';
 import {
   addTask,
   createDialog,
@@ -12,6 +15,36 @@ import {
 } from './fixtures.ts';
 
 const PHONE = { width: 390, height: 844 };
+
+/**
+ * Adds tasks to the user's default list through the server, as another device would. More than
+ * 100 arrive in one sync, which the app indexes for search when it's idle.
+ */
+async function pushTasks(page: Page, tasks: { title: string; notes?: string }[]): Promise<void> {
+  const me = (await (await page.request.get('/api/me')).json()) as { defaultListId: Id };
+  const clock = createClock('e2e-seed', () => Date.now());
+  const op = (taskId: Id, change: Pick<Operation, 'meta' | 'content'>): Operation => ({
+    id: newId(),
+    hlc: clock.tick(),
+    record: { type: 'task', id: taskId },
+    ...change,
+  });
+  const ops = tasks.flatMap(({ title, notes }) => {
+    const taskId = newId();
+    return [
+      op(taskId, { meta: { kind: 'createTask', listId: me.defaultListId }, content: null }),
+      op(taskId, { meta: null, content: { field: 'title', value: title } }),
+      ...(notes === undefined
+        ? []
+        : [op(taskId, { meta: null, content: { field: 'notes', value: notes } })]),
+    ];
+  });
+  const response = await page.request.post('/api/sync/push', {
+    headers: { [PROTOCOL_HEADER]: PROTOCOL_VERSION },
+    data: { ops },
+  });
+  expect(response.status()).toBe(200);
+}
 
 test('choosing a task opens it, and Back returns to the search with its text', async ({
   page,
@@ -64,6 +97,25 @@ test('reloading with search open reopens the same search over the same page, and
   await page.goBack();
   await expect(searchDialog(page)).toBeHidden();
   await expect(page).toHaveURL(/\/presets\/inbox\/list$/);
+});
+
+test('a search made while many new tasks are indexed is redone once they are', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'search-indexing');
+  await pushTasks(page, [
+    { title: 'Paint fence', notes: 'white paint' },
+    ...Array.from({ length: 150 }, (_, i) => ({ title: `Task ${String(i)}` })),
+  ]);
+  // Indexing waits a while, so the search is made before it's done.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = (callback) => window.setTimeout(callback, 1000);
+  });
+  // Opened as the app starts, before the tasks are indexed: the title scan can't match a typo, so
+  // only redoing the search once the index is built finds the task.
+  await page.goto('/presets/inbox/list?search=pant%20fense');
+  await expect(searchResults(page).getByRole('option', { name: /^Paint fence/ })).toBeVisible();
 });
 
 test('a notes match shows the part of the notes that matched', async ({ page, signUp }) => {

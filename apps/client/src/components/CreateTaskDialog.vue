@@ -279,10 +279,12 @@ const linkedTo = computed(() => {
       };
 });
 
-// Recomputed as the title changes, and as tasks change (the device's state).
-const hits = computed(() =>
-  ready.value === null ? [] : ready.value.search.titles(entry.title, MATCHES_COUNTED),
-);
+// Recomputed as the title changes, and on every change the controller announces: tasks changing,
+// and the search index finishing a large batch (searches made before then scan titles only).
+const hits = computed(() => {
+  void state.value;
+  return ready.value === null ? [] : ready.value.search.titles(entry.title, MATCHES_COUNTED);
+});
 const duplicates = computed<DuplicatesView>(() => {
   if (device.value === null) return { rows: [], total: 0, more: 0 };
   const limit = phone.value ? MATCHES_SHOWN.phone : MATCHES_SHOWN.wide;

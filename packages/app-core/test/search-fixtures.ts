@@ -11,3 +11,26 @@ export const task = (title: string, extra: { notes?: string; done?: boolean } = 
 });
 
 export const tasksOf = (...tasks: Task[]): Map<Id, Task> => new Map(tasks.map((t) => [t.id, t]));
+
+/** An `idle` that runs nothing until `flush`. */
+export class ManualIdle {
+  private readonly queue: (() => void)[] = [];
+  readonly idle = (fn: () => void): void => {
+    this.queue.push(fn);
+  };
+
+  get waiting(): number {
+    return this.queue.length;
+  }
+
+  /** Runs queued steps (and the ones they queue) until none is left; returns the slowest step's time. */
+  flush(): number {
+    let slowest = 0;
+    for (let fn = this.queue.shift(); fn !== undefined; fn = this.queue.shift()) {
+      const start = performance.now();
+      fn();
+      slowest = Math.max(slowest, performance.now() - start);
+    }
+    return slowest;
+  }
+}

@@ -1,32 +1,9 @@
 import { newId, type Id, type Task } from '@tdl/domain';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { excerptOf, matchCommands, TaskSearch } from '../src/search.ts';
-import { task, tasksOf } from './search-fixtures.ts';
+import { ManualIdle, task, tasksOf } from './search-fixtures.ts';
 
 const ALL = { includeDone: true, limit: 20 };
-
-/** An `idle` that runs nothing until `flush`. */
-class ManualIdle {
-  private readonly queue: (() => void)[] = [];
-  readonly idle = (fn: () => void): void => {
-    this.queue.push(fn);
-  };
-
-  get waiting(): number {
-    return this.queue.length;
-  }
-
-  /** Runs queued steps (and the ones they queue) until none is left; returns the slowest step's time. */
-  flush(): number {
-    let slowest = 0;
-    for (let fn = this.queue.shift(); fn !== undefined; fn = this.queue.shift()) {
-      const start = performance.now();
-      fn();
-      slowest = Math.max(slowest, performance.now() - start);
-    }
-    return slowest;
-  }
-}
 
 const idsOf = (search: TaskSearch, text: string, options = ALL): Id[] => search.search(text, options).map((hit) => hit.taskId);
 
@@ -227,6 +204,32 @@ describe('TaskSearch update', () => {
     idle.flush();
     expect(idsOf(search, 'pant fense')).toEqual([fence.id]);
     expect(idsOf(search, 'white')).toEqual([fence.id]);
+  });
+
+  test('finishing a large batch is announced once, so searches made during it can be redone', () => {
+    const idle = new ManualIdle();
+    const onIndexed = vi.fn();
+    const search = new TaskSearch({ idle: idle.idle, onIndexed });
+    const others = Array.from({ length: 300 }, (_, i) => task(`Task ${String(i)}`));
+    search.update(tasksOf(...others));
+    expect(onIndexed).not.toHaveBeenCalled();
+
+    idle.flush();
+    expect(onIndexed).toHaveBeenCalledTimes(1);
+
+    // Small changes are indexed at once: the caller already knows to search again.
+    search.update(tasksOf(task('Buy milk'), ...others));
+    expect(onIndexed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a disposed search announces nothing', () => {
+    const idle = new ManualIdle();
+    const onIndexed = vi.fn();
+    const search = new TaskSearch({ idle: idle.idle, onIndexed });
+    search.update(tasksOf(...Array.from({ length: 300 }, (_, i) => task(`Task ${String(i)}`))));
+    search.dispose();
+    idle.flush();
+    expect(onIndexed).not.toHaveBeenCalled();
   });
 
   test('before the index is built, the title scan matches words as the index does', () => {

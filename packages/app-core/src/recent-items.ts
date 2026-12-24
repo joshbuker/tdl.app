@@ -19,6 +19,8 @@ export class RecentItems {
   private commandIds: string[] = [];
   /** Counts loads and resets, so a load or write of an earlier session doesn't land in this one. */
   private generation = 0;
+  /** The last write: each waits for the one before, so two at once don't lose one of their IDs. */
+  private writes: Promise<void> = Promise.resolve();
 
   /** Replaces what is in memory with what `keyValue` holds. */
   async load(keyValue: KeyValue): Promise<void> {
@@ -47,21 +49,33 @@ export class RecentItems {
   }
 
   /** The user opened a task: it goes first. */
-  async noteTask(id: string): Promise<void> {
-    const next = withFirst(this.taskIds, id);
-    if (await this.store(RECENT_TASKS_KEY, next)) this.taskIds = next;
+  noteTask(id: string): Promise<void> {
+    return this.write(async (generation) => {
+      const next = withFirst(this.taskIds, id);
+      if (await this.store(RECENT_TASKS_KEY, next, generation)) this.taskIds = next;
+    });
   }
 
   /** The user ran a command: it goes first. */
-  async noteCommand(id: string): Promise<void> {
-    const next = withFirst(this.commandIds, id);
-    if (await this.store(RECENT_COMMANDS_KEY, next)) this.commandIds = next;
+  noteCommand(id: string): Promise<void> {
+    return this.write(async (generation) => {
+      const next = withFirst(this.commandIds, id);
+      if (await this.store(RECENT_COMMANDS_KEY, next, generation)) this.commandIds = next;
+    });
   }
 
-  /** Stores `ids` under `key`; false if not loaded, or reset meanwhile. */
-  private async store(key: string, ids: string[]): Promise<boolean> {
-    const { keyValue, generation } = this;
-    if (keyValue === null) return false;
+  /** Runs `fn` after the writes before it, with the session it was asked in. */
+  private write(fn: (generation: number) => Promise<void>): Promise<void> {
+    const { generation } = this;
+    const run = this.writes.then(() => fn(generation));
+    this.writes = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Stores `ids` under `key`; false if not loaded, or not in session `generation` any more. */
+  private async store(key: string, ids: string[], generation: number): Promise<boolean> {
+    const { keyValue } = this;
+    if (keyValue === null || generation !== this.generation) return false;
     await keyValue.set(key, ids);
     return generation === this.generation;
   }

@@ -31,6 +31,11 @@ export interface AppControllerOptions {
    * an unhandled rejection, so they are not hidden.
    */
   onError?: (error: unknown) => void;
+  /**
+   * Runs search-indexing steps when the app is idle (see `TaskSearch`). Defaults to
+   * `requestIdleCallback`, or a zero timeout; tests pass one they run by hand.
+   */
+  idle?: (fn: () => void) => void;
 }
 
 const rethrow = (error: unknown): void => {
@@ -51,6 +56,7 @@ export class AppController {
   private readonly platform: Platform;
   private readonly fetch: FetchLike | undefined;
   private readonly onError: (error: unknown) => void;
+  private readonly idle: ((fn: () => void) => void) | undefined;
 
   private current: AppState = { kind: 'starting' };
   private readonly listeners = new Set<() => void>();
@@ -72,6 +78,7 @@ export class AppController {
     this.platform = options.platform;
     this.fetch = options.fetch;
     this.onError = options.onError ?? rethrow;
+    this.idle = options.idle;
     this.peopleCache = new PeopleCache({
       ask: (ids) => this.api().people(ids),
       // Not under an ended session: it may by now be another user's.
@@ -406,7 +413,13 @@ export class AppController {
       durationMs: () => noticeDurationMs(this.settings().noticeDuration),
       onError: this.onError,
     });
-    const search = new TaskSearch();
+    // Searches made while a large batch is indexed scan titles only: listeners redo them once it's done.
+    const search = new TaskSearch({
+      ...(this.idle === undefined ? {} : { idle: this.idle }),
+      onIndexed: () => {
+        this.notify();
+      },
+    });
     search.update(replica.state().tasks);
     this.setState({ kind: 'ready', me, replica, undo, search, sessionEnded: false });
     this.peopleCache.observe(replica.state());
