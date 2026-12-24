@@ -1,7 +1,7 @@
 # Priority
 
 Status: Proposed
-Release: v1
+Release: v2
 Related: [Prioritize date](../scheduling/prioritize-date.md), [Filtering and sorting](../views/filtering-and-sorting.md), [Natural-language entry](../tasks/natural-language-entry.md)
 
 ## Summary
@@ -46,3 +46,12 @@ Priority is optional, and "not set" is different from p4, so a task the user has
 - Given "A" is p1 and "B" is p3
 - When the user filters for p1
 - Then only "A" is shown
+
+## Open questions
+
+- **Benched by the author on 2026-12-23**, while building dates (plan 2): see whether deadlines, implied deadlines, the prioritize date and its "High priority" flag are enough without manual levels. Moved to v2 until decided. Options:
+  - **Bring it back into v1**, in a later plan (e.g. plan 4, Organising, with the other filters and sorts).
+  - **Keep it in v2.**
+  - **Drop it**, and delete this spec.
+- Places that mention priority and follow this decision: typing `p1` to `p4` ([Natural-language entry](../tasks/natural-language-entry.md)), the priority quick filter and sort ([Filtering and sorting](../views/filtering-and-sorting.md)), the create dialog's priority chip ([Create a task](../tasks/create-task.md)), task detail's priority attribute (screen map), export ([Import and export](../app/import-export.md)), and the [Auto-scheduler](../scheduling/auto-scheduler.md) and [Voice capture](../tasks/voice-capture.md) (both v2).
+

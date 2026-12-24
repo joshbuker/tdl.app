@@ -21,7 +21,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - tags, written `@tag`;
   - a deadline, written `{date}`;
   - reminders, written `!time`;
-  - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)).
+  - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - The symbols above (`#`, `@`, `{}`, `!`) are placeholders, to be finalized during implementation.
 - Recognized parts are highlighted while typing, before the task is saved.
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates and recurrence when edited.
@@ -62,7 +62,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - When the user creates "File taxes {April 15}"
 - Then the task is titled "File taxes" with a deadline of April 15
 
-### Priority in the title
+### Priority in the title (v2)
 
 - When the user creates "Call plumber p1"
 - Then the task is titled "Call plumber" with priority p1

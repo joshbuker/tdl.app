@@ -23,20 +23,20 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Presets:
   - **All Tasks**: every task.
   - **Inbox**: the user's default list, where new tasks land (see [Lists](../organization/lists.md)).
-  - **Today**: incomplete tasks scheduled for today or earlier, plus incomplete tasks flagged as high priority (see [Prioritize date](../scheduling/prioritize-date.md)), plus incomplete tasks whose deadline is today or has passed (see [Deadlines](../scheduling/deadlines.md)). Other unscheduled tasks are not included. A task scheduled for an earlier day shows that date. Blocked tasks are hidden, so a task appears once it is next up (see [Next up](../dependencies/next-up.md)).
-  - **Upcoming**: tasks scheduled after today, in date order.
+  - **Today**: incomplete tasks scheduled for today or earlier, plus incomplete tasks flagged as high priority (see [Prioritize date](../scheduling/prioritize-date.md)), plus incomplete tasks whose effective deadline (their own or one implied by the tasks they block) is today or has passed (see [Deadlines](../scheduling/deadlines.md)). Other unscheduled tasks are not included. A task scheduled for an earlier day shows that date. Blocked tasks are hidden, so a task appears once it is next up (see [Next up](../dependencies/next-up.md)).
+  - **Upcoming**: tasks scheduled after today, in date order, plus unscheduled tasks whose deadline is after today, under their deadline's date and marked as a deadline.
   - **Shared with me**: tasks shared with the user directly, whose lists they can't see (see [Sharing](../app/sharing.md)).
   - One preset per list.
   - One preset per tag.
 - Each preset remembers the page last used with it, its sorts, and any filters the user added to it, stored with the other settings (see [Personalization](../app/personalization.md)). A preset that differs from its defaults says so where it's shown ("Changed · Reset") and in navigation, and one tap resets it.
-- Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, priority, next up) are always offered; the rest are one step further.
+- Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
 - Filters combine (e.g. a list and a tag at the same time).
 - Tasks can be filtered by status (v2, see [Statuses](../organization/statuses.md)).
 - Tasks can be filtered by how long they take, e.g. "fits in 15 minutes" shows tasks with a duration of 15 minutes or less. Tasks without a duration don't match (see [Schedule](../scheduling/schedule.md)).
 - Tasks can be filtered by assignee (including "assigned to me") and by participant (see [Assignment](../organization/assignment.md)).
 - Sorts combine, with each later sort breaking ties in the ones before it.
-- Tasks can be sorted by their own fields (e.g. title, priority, schedule, deadline, prioritize date, completion time, creation time) and by computed fields:
+- Tasks can be sorted by their own fields (e.g. title, schedule, deadline, prioritize date, completion time, creation time) and by computed fields:
   - **Blocks directly**: how many incomplete tasks wait on it directly through hard links, as #3's Agenda sorted.
   - **Blocks in total**: how many incomplete tasks it blocks through hard links, directly or through other tasks. On its own this favours tasks with long chains behind them, so it is best combined with other sorts.
   - **Effective deadline**: the earlier of its deadline and its implied deadline (see [Deadlines](../scheduling/deadlines.md)).
@@ -69,6 +69,13 @@ When tasks from several lists are shown together, each one shows its list, so th
 - When the user selects Today
 - Then "Renew insurance" and "File taxes" are shown, and "File taxes" is marked overdue
 - And "Book flights" is not shown
+
+### Today shows prerequisites of a task due today
+
+- Given "Buy paint" has no schedule or deadline and is a prerequisite of "Paint fence", due today
+- When the user selects Today
+- Then "Buy paint" is shown, with an implied deadline of today
+- And "Paint fence" is not shown, since it is blocked
 
 ### Today hides blocked tasks
 
@@ -104,8 +111,8 @@ When tasks from several lists are shown together, each one shows its list, so th
 
 ### Tiebreak sorting
 
-- Given two tasks with the same priority and different titles
-- When sorted by priority, then by title
+- Given two tasks with the same deadline and different titles
+- When sorted by deadline, then by title
 - Then the two are shown in title order
 
 ### Upcoming shows later tasks in date order
@@ -114,6 +121,12 @@ When tasks from several lists are shown together, each one shows its list, so th
 - When the user selects Upcoming
 - Then "Buy milk" is shown, then "Call plumber"
 - And "Pay rent" is not shown
+
+### Upcoming shows deadlines
+
+- Given "Book flights" has no schedule and a deadline of next Friday, and "Call plumber" is scheduled for next Friday
+- When the user selects Upcoming
+- Then both are shown under next Friday, and "Book flights" is marked as a deadline
 
 ### Inbox shows the default list
 

@@ -6,7 +6,7 @@ Related: [Navigation: tabs on phones, a sidebar on wider screens](../../design-d
 
 ## Summary
 
-Display preferences: which pages appear in navigation, which tabs the phone's tab bar shows, what the app opens on, theme, text size, time format, background, notification duration, and sounds.
+Display preferences: which pages appear in navigation, which tabs the phone's tab bar shows, what the app opens on, theme, text size, time format, first day of the week, background, notification duration, and sounds.
 
 ## Design intent
 
@@ -27,6 +27,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - The theme is light, dark, or follows the device's setting. Following the device is the default.
 - Text size follows the device's setting, and can be scaled further in the app.
 - Times are shown in 12-hour or 24-hour format. The default comes from the user's language and region.
+- Weeks start on the usual day for the user's language and region (e.g. Monday in most of Europe, Sunday in the US), in date pickers, Upcoming and the calendar. A "First day of the week" setting under Language and region changes it.
 - The user can choose how long in-app notices stay on screen: Slow, Medium or Fast. The default is Slow.
 - Error notices ignore the notification duration and stay on screen until the user dismisses them.
 - A sound plays when a task is checked or unchecked. Sounds can be turned off.
@@ -127,6 +128,13 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 - When "alice" chooses her phone's tabs
 - Then she can't remove Browse
+
+### First day of the week
+
+- Given "alice"'s language and region is English (United States)
+- Then her weeks start on Sunday
+- When she sets the first day of the week to Monday
+- Then date pickers show weeks starting on Monday
 
 ## Open questions
 
