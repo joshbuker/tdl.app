@@ -1,6 +1,6 @@
 # Create a task
 
-Status: Specified
+Status: Implemented
 Release: v1
 Related: [Search tasks](search-tasks.md), [Natural-language entry](natural-language-entry.md), [Lists](../organization/lists.md)
 

@@ -1,6 +1,6 @@
 # Undo
 
-Status: Specified
+Status: Implemented
 Release: v1
 Related: [Undo over confirmation](../../design-decisions/undo-over-confirmation.md), [Complete a task](complete-task.md), [Delete a task](delete-task.md), [Edit a task](edit-task.md), [Task history](task-history.md), [Personalization](../app/personalization.md)
 

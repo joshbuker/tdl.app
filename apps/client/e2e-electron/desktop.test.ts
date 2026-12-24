@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { ElectronApplication } from '@playwright/test';
 import {
   addTask,
   expect,
@@ -10,6 +11,35 @@ import {
   signUp,
   test,
 } from './fixtures.ts';
+
+/**
+ * Replaces the main process's `dialog.showMessageBoxSync` with one that records what it's asked
+ * and answers `answer` (a button's index), so the test never shows a native dialog.
+ */
+async function answerMessageBoxes(app: ElectronApplication, answer: number): Promise<void> {
+  await app.evaluate((electron, chosen) => {
+    const { dialog } = electron as unknown as {
+      dialog: { showMessageBoxSync: (...args: unknown[]) => number };
+    };
+    const record = globalThis as { tdlMessageBoxes?: unknown[] };
+    record.tdlMessageBoxes ??= [];
+    const asked = record.tdlMessageBoxes;
+    dialog.showMessageBoxSync = (...args) => {
+      // Called as (window, options) or (options).
+      asked.push(args.at(-1));
+      return chosen;
+    };
+  }, answer);
+}
+
+/** The buttons of each message box the main process showed since `answerMessageBoxes`. */
+function messageBoxButtons(app: ElectronApplication): Promise<string[][]> {
+  return app.evaluate(() =>
+    ((globalThis as { tdlMessageBoxes?: { buttons?: string[] }[] }).tdlMessageBoxes ?? []).map(
+      (options) => options.buttons ?? [],
+    ),
+  );
+}
 
 test.describe('Desktop window', () => {
   test('the page is served from tdl://app, without Node', async ({ launch }) => {
@@ -152,5 +182,30 @@ test.describe('Desktop window', () => {
     expect(await page.evaluate(() => location.href)).toMatch(/^tdl:\/\/app\//);
     // Closing while the new task is held for Undo would ask first.
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0, { timeout: 10_000 });
+  });
+
+  test('closing the window while a change is held asks first, and Stay keeps both', async ({
+    launch,
+  }) => {
+    const { app, page } = await launch();
+    await signUp(page, 'desktop-close-held');
+    await answerMessageBoxes(app, 1); // Stay
+    await addTask(page, 'Paint fence');
+    const undo = page.getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeVisible();
+
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.close();
+    });
+
+    await expect.poll(() => messageBoxButtons(app)).toEqual([['Leave', 'Stay']]);
+    expect(app.windows()).toHaveLength(1);
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
+    // Still held: Undo is still offered.
+    await expect(undo).toBeVisible();
+
+    // Leave the change to be applied, so closing the app at the end doesn't ask.
+    await expect(undo).toHaveCount(0, { timeout: 10_000 });
   });
 });

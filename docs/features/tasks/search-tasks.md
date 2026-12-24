@@ -1,6 +1,6 @@
 # Search tasks
 
-Status: Specified
+Status: Implemented
 Release: v1
 Related: [Create a task](create-task.md)
 
