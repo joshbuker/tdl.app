@@ -1,6 +1,5 @@
 {
   "account/sign-up.md": ["Sign up"],
-  "account/time-zone.md": ["Invalid time zone", "UTC when the time zone can't be detected", "Today follows the user's time zone", "Suggest the device's time zone", "New account uses the device's time zone", "Changing the time zone updates today", "Dismiss the offer for a time zone"],
   "account/login.md": [
     "Log in",
     "Log in with email",
@@ -146,14 +145,5 @@
     "Loop only another user can see",
     "Remove a collaborator"
   ],
-  "scheduling/deadlines.md": [
-    "Implied deadline subtracts durations",
-    "Short durations keep the date",
-    "Overdue task is highlighted",
-    "Prerequisites inherit an implied deadline",
-    "Earlier own deadline wins"
-  ],
-  "scheduling/prioritize-date.md": ["Flag after the prioritize date", "Flagged on the day itself", "Prioritize date passes to prerequisites", "Flagged task shows in Today"],
-  "scheduling/schedule.md": ["Schedule a date only", "Duration without a date", "Time needs a date", "Date, time and duration", "Duration in days", "Changing one part keeps the others", "Near dates read relatively", "Times are shown in each viewer's time zone", "Scheduled before a prerequisite", "Missed plan stays in Today", "A date is the same date for everyone"],
   "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later"]
 }

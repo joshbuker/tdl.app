@@ -1,6 +1,6 @@
 # Deadlines
 
-Status: Specified
+Status: Implemented
 Release: v1
 Related: [Schedule](schedule.md), [Prioritize date](prioritize-date.md), [Filtering and sorting](../views/filtering-and-sorting.md)
 

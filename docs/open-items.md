@@ -147,6 +147,22 @@ Findings from plan 2's final review, deferred.
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
 
+## Follow-ups from plan 2 (Dates)
+
+Minor review findings deferred from the Dates plan (the plan that follows plan 1b; not the sync plan above), plus one question.
+
+- **Question: a time zone this device doesn't know.** If the account's time zone is newer than this device's IANA rules, settings fall back to UTC silently, so "today" can be a day off there. Options:
+  - **Keep it.**
+  - **Show a notice** that the device's time zone data is out of date.
+  - **Use the device's own zone** instead of UTC as the fallback.
+- **Dates domain:** a loop of one hard and one soft link drops the hard link for date passing (as `redundantLinkIds` and `nextUp` do); overdue and high priority use "at or before now"; `signUp` doesn't guard the result of setting the time zone, so a throw would reject sign-up after the account exists; `defaultPresetView('today')` returns a fresh object each call; `upcomingTasks` sorts `visibleTasks` in place; `storedDate` in a daylight-saving gap shifts forward silently, untested; `shortLabel` has no summer-time test; the "UTC" prefix and city names in zone labels aren't translated.
+- **Date text:** a schedule crossing midnight shows its end time without the day; a duration shows only its largest unit; 24-hour output should use `hourCycle: 'h23'` to avoid "24:05" in some browsers; some tests pin ICU-dependent strings (commas, AM/PM spaces); `useClock` runs one timer and listener per caller; `dayLabel` gives "27 Fri" in en-US where the wireframe has "Fri 27".
+- **Date pickers and detail:** the phone sheet has "Close" where the wireframe has a "Done" chip; the time-needs-date gate is still in `DatePicker.vue`; QDate shows coloured dots where the wireframe outlines the scheduled date; the "Implied: {when}, from" line can't be reordered by translations (use `<i18n-t>`); wide Dates rows stack the label above the value; "Duration…" opens the schedule picker; a held value masks a remote edit arriving while a picker is open; the popover is top-aligned to the window and weakly tied to its trigger; the create dialog duplicates its ⋯ menu for phone and desktop.
+- **Styling:** `TaskListView`'s `.overdue` uses raw hex colours, and `TimeZoneBar` uses grey utility classes and hard pixel sizes (use Sass variables, or record the exception in [Visual style](design-decisions/visual-style.md)); `.visually-hidden` is defined three times (make it global).
+- **Tests:** the polyfill e2e doesn't assert the polyfill chunk was requested; Upcoming lacks a zone-dependent day-boundary test; one acceptance test compares order by `createdAt` and could swap on a millisecond tie; `time-zone.test.ts` duplicates the bar helper; the 200 ms wall-clock assertion in the domain may flake on loaded CI; several acceptance tests were not seen failing first (process).
+- **Performance and tidiness:** `zoneOptions` is rebuilt per keystroke; `TaskListView` calls `lines(task)` about eight times per row; `TaskRow.deadline.asDeadline` is unused; `openFromInput` isn't gated to dialog mode; `temporal-polyfill` is only a domain dev dependency, so a non-client consumer on an old runtime gets no polyfill.
+- **Slow Electron and e2e runs:** two long e2e tests are marked slow; a renderer crashed at seven Playwright workers (see [Test-driven development](design-decisions/test-driven-development.md)).
+
 ## Follow-ups from plan 3
 
 Findings from plan 3's reviews, deferred. Fix each when its area is next touched.

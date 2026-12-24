@@ -1,6 +1,6 @@
 # Schedule
 
-Status: Specified
+Status: Implemented
 Release: v1
 Related: [Dependency graph with dates](../../design-decisions/dependency-graph-with-dates.md), [Floating dates, zoned times](../../design-decisions/floating-dates-zoned-times.md), [Deadlines](deadlines.md), [Auto-scheduler](auto-scheduler.md), [Calendar view](../views/calendar-view.md)
 
