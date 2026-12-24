@@ -44,6 +44,7 @@ When tasks from several lists are shown together, each one shows its list, so th
 - **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order.
 - Completed tasks can be shown or hidden.
 - Blocked tasks can be shown or hidden.
+- Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice.
 
 ## Scenarios
 
@@ -175,6 +176,13 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Given "Buy milk" is completed
 - When the user hides completed tasks
 - Then "Buy milk" is not shown
+
+### Hide tasks scheduled later
+
+- Given "Renew passport" in "Admin" is scheduled for next Monday, and "File receipts" in "Admin" has no schedule
+- When the user selects "Admin" and hides tasks scheduled later
+- Then only "File receipts" is shown
+- And on next Monday, "Renew passport" is shown in "Admin" and in Today
 
 ### Hide blocked tasks
 

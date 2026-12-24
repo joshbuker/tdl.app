@@ -1,0 +1,105 @@
+<style>
+  :root{--bg-primary:#1d1d1f;--bg-secondary:#2d2d2f;--bg-tertiary:#3d3d3f;--border:#424245;--text-primary:#f5f5f7;--text-secondary:#86868b;--text-tertiary:#636366;--accent:#0a84ff;--accent-hover:#409cff;--selected-bg:rgba(10,132,255,.15);--selected-border:#0a84ff}
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden;position:relative}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc}
+  .sp{flex:1}
+  .wf .cols{display:flex;min-height:430px}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0;color:#9a9a9f;font-size:13px}
+  .wf .side{width:250px;border-left:1px solid #3a3a3e;background:#202024;padding:12px;display:flex;flex-direction:column;gap:6px;font-size:13px;position:relative}
+  .wf .title{font-size:18px;font-weight:600;color:#ececef}
+  .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .attr .k{color:#aeaeb2}
+  .attr .v{font-weight:600;text-align:right}
+  .attr.open{background:#24345e;border-radius:4px;padding:4px 6px}
+  .sub{display:block;font-weight:400;font-size:11px;color:#aeaeb2}
+  .muted{color:#8e8e93;font-weight:400}
+  .pop{position:absolute;background:#2a2a2e;border:1px solid #66666b;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.6);padding:10px;font-size:13px;width:250px;z-index:2}
+  .q{display:flex;justify-content:space-between;padding:4px 6px;border-radius:4px}
+  .q .d{color:#8e8e93}
+  hr{border:0;border-top:1px solid #444448;margin:6px 0}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12px;margin-top:4px}
+  .cal .h{color:#8e8e93;font-size:10px}
+  .cal span{padding:3px 0;border-radius:4px;position:relative}
+  .cal .t{outline:1px solid #8e8e93}
+  .cal .s{outline:2px solid #0a84ff}
+  .cal .dsel{background:#d9534f;color:#fff}
+  .mrow{display:flex;justify-content:space-between;color:#c8c8cc;font-size:12px;margin-top:2px}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .chip{border:1px solid #55555a;border-radius:12px;padding:1px 8px;font-size:11px;background:#26262a;white-space:nowrap}
+  .chip.on{border-color:#0a84ff;background:#173257}
+  .fld{display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:4px 6px;border:1px solid #55555a;border-radius:4px}
+  .phone{width:250px;border:2px solid #8e8e93;border-radius:22px;background:#111;overflow:hidden;font:13px/1.4 system-ui,sans-serif;color:#ececef;position:relative;height:540px;flex:none}
+  .phone .page{padding:12px;color:#5a5a5f;font-size:12px;filter:brightness(.5)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#2a2a2e;border-radius:14px 14px 0 0;border-top:1px solid #66666b;padding:10px 12px 14px}
+  .grab{width:36px;height:4px;border-radius:2px;background:#66666b;margin:0 auto 8px}
+  .sheet .q{padding:6px 4px;border-bottom:1px solid #38383c}
+  .pair{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .notes{font-size:13px;color:#c8c8cc;margin:10px 0 0;padding-left:18px}
+  .notes li{margin:3px 0}
+</style>
+
+<h2>Date pickers: one per date, the deadline with a time</h2>
+<p class="subtitle">The Deadline picker is open this time: it has a time like Schedule does, but no duration. "Buy paint" (right) shows a deadline it inherits. Agreed 2026-12-23 (option A: a separate picker per date).</p>
+
+<div class="pair">
+  <div class="wf" style="width:560px">
+    <div class="bar">Task detail<span class="sp"></span>Share · Copy link · ⋯ · ✕</div>
+    <div class="cols">
+      <div class="main"><div class="title">○ Paint fence</div>Notes…<br>Prerequisites: Buy paint</div>
+      <div class="side">
+        <div class="attr"><span class="k">List</span><span class="v">House</span></div>
+        <div class="attr"><span class="k">Schedule</span><span class="v">Thursday 15:00–16:00</span></div>
+        <div class="attr open"><span class="k">Deadline</span><span class="v">Friday 17:00</span></div>
+        <div class="attr"><span class="k">Prioritize</span><span class="v muted">+ Add</span></div>
+        <div class="attr"><span class="k">Tags</span><span class="v muted">+ Add</span></div>
+        <div class="pop" style="right:8px;top:86px">
+          <div class="q"><span>☀ Today</span><span class="d">Mon</span></div>
+          <div class="q"><span>→ Tomorrow</span><span class="d">Tue</span></div>
+          <div class="q"><span>⇥ End of next week</span><span class="d">Fri 27</span></div>
+          <div class="q"><span>⊘ No deadline</span><span></span></div>
+          <hr>
+          <div class="mrow"><span>November 2026</span><span>‹ ›</span></div>
+          <div class="cal"><span class="h">M</span><span class="h">T</span><span class="h">W</span><span class="h">T</span><span class="h">F</span><span class="h">S</span><span class="h">S</span>
+            <span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span>
+            <span class="t">16</span><span>17</span><span>18</span><span class="s">19</span><span class="dsel">20</span><span>21</span><span>22</span>
+            <span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span>28</span><span>29</span></div>
+          <div class="fld"><span>🕒 Time</span><b>17:00 ✕</b></div>
+          <div class="chips"><span class="chip">9:00</span><span class="chip">12:00</span><span class="chip on">17:00</span><span class="chip">23:00</span><span class="chip">Other…</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="page">Paint fence<br>House · Thu 15:00 · Due Fri 17:00<br><br>Notes…</div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <b>Deadline</b>
+      <div class="q"><span>☀ Today</span></div>
+      <div class="q"><span>→ Tomorrow</span></div>
+      <div class="q"><span>⇥ End of next week</span></div>
+      <div class="mrow" style="margin-top:6px"><span>November 2026</span><span>‹ ›</span></div>
+      <div class="cal"><span class="h">M</span><span class="h">T</span><span class="h">W</span><span class="h">T</span><span class="h">F</span><span class="h">S</span><span class="h">S</span>
+        <span class="t">16</span><span>17</span><span>18</span><span class="s">19</span><span class="dsel">20</span><span>21</span><span>22</span>
+        <span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span>28</span><span>29</span></div>
+      <div class="fld"><span>🕒 Time</span><b>17:00 ✕</b></div>
+      <div class="chips"><span class="chip">No deadline</span><span class="sp"></span><span class="chip on">Done</span></div>
+    </div>
+  </div>
+
+  <div class="wf" style="width:280px">
+    <div class="bar">Buy paint<span class="sp"></span>✕</div>
+    <div class="side" style="width:auto;border:0">
+      <div class="attr"><span class="k">Schedule</span><span class="v muted">+ Add</span></div>
+      <div class="attr"><span class="k">Deadline</span><span class="v">Friday 16:00<span class="sub">implied by Paint fence (1 h)</span></span></div>
+      <div class="attr"><span class="k">Prioritize</span><span class="v muted">+ Add</span></div>
+    </div>
+  </div>
+</div>
+
+<ul class="notes">
+  <li>The Schedule picker is as before (quick choices, month, Time and Duration). Prioritize is like Deadline: date, optional time.</li>
+  <li>The picker's month outlines the scheduled date (blue) while you set the deadline, so you can see one against the other.</li>
+  <li>Time quick choices for a deadline: 9:00, 12:00, 17:00 (close of business), 23:00, or any time.</li>
+  <li>An implied deadline is worked out from a deadline with a time exactly (17:00 minus 1 hour = 16:00), and from a date-only one as a date, as agreed.</li>
+</ul>
