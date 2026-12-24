@@ -10,7 +10,6 @@ export type PlaceholderKey =
   | 'calendar'
   | 'tree'
   | 'graph'
-  | 'search'
   | 'savedFilters'
   | 'tags'
   | 'trash'
@@ -48,7 +47,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   calendar: { labelKey: 'pages.calendar', plan: '5' },
   tree: { labelKey: 'pages.tree', plan: '5' },
   graph: { labelKey: 'pages.graph', plan: '5' },
-  search: { labelKey: 'nav.search', plan: '1b' },
   savedFilters: { labelKey: 'nav.savedFilters', plan: '4' },
   tags: { labelKey: 'nav.tags', plan: '4' },
   trash: { labelKey: 'nav.trash', plan: '3' },

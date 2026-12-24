@@ -161,8 +161,8 @@ describe('tabPath', () => {
     expect(tabPath(tab, DEFAULT_SETTINGS, lists)).toBe('/presets/inbox/list');
   });
 
-  test('the Search tab opens its placeholder', () => {
-    expect(tabPath({ kind: 'search' }, DEFAULT_SETTINGS, lists)).toBe('/placeholder/search');
+  test('the Search tab opens search over the page', () => {
+    expect(tabPath({ kind: 'search' }, DEFAULT_SETTINGS, lists)).toBe('?search=');
   });
 });
 
@@ -342,7 +342,7 @@ describe('tabEntries', () => {
       ['presets.today', '/presets/today/list', true, 'today'],
       ['presets.inbox', '/presets/inbox/list', false, 'inbox'],
       ['presets.upcoming', '/presets/upcoming/list', true, 'date_range'],
-      ['nav.search', '/placeholder/search', true, 'search'],
+      ['nav.search', '?search=', false, 'search'],
       ['nav.browse', '/browse', false, 'menu'],
     ]);
   });

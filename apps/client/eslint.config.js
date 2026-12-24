@@ -95,7 +95,8 @@ export default defineConfigWithVueTs(
       // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
-      // the JSON itself.
+      // the JSON itself; commands.*, named by shell/commands.ts, by its
+      // test; search's group headings, named by display/search-display.ts, by its test.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -116,6 +117,8 @@ export default defineConfigWithVueTs(
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',
+            '/^commands\\./',
+            '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.noAccount$/',
             '/^closeWarning\\./',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.timeFormats)\\./',

@@ -299,6 +299,7 @@ import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
+import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
@@ -306,7 +307,7 @@ import { taskDetailView, type DetailList } from '@/display/task-detail-display.t
 import { historyRows } from '@/display/task-display.ts';
 import { failureKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
-import { dialogOf, taskLinkUrl } from '@/shell/dialogs.ts';
+import { dialogOf, taskLinkUrl, taskShownOf } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
 import { notices } from '@/shell/notices.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
@@ -323,13 +324,15 @@ const { t } = useI18n();
 const phone = computed(() => $q.screen.lt.sm);
 
 const dialog = computed(() => dialogOf(route.query));
-const open = computed(() => dialog.value.kind === 'task');
+// Open for `?task=`, and under search opened over it (the palette, with the task's commands).
+const open = computed(() => taskShownOf(dialog.value) !== null);
 // The task shown: it stays while the dialog closes, so the content doesn't change as it fades.
 const shownTaskId = ref<Id | null>(null);
 watch(
   dialog,
   (current) => {
-    if (current.kind === 'task') shownTaskId.value = current.taskId;
+    const taskId = taskShownOf(current);
+    if (taskId !== null) shownTaskId.value = taskId;
   },
   { immediate: true },
 );
@@ -508,6 +511,42 @@ const {
   openEditReason,
   saveReason,
 } = useLinkEditing(ready, shownTaskId, error);
+
+// Search shows recently opened tasks: each task opened here (one the user can see) is noted.
+watch(
+  () => (open.value ? (view.value?.id ?? null) : null),
+  (taskId) => {
+    if (taskId !== null) {
+      controller.noteRecentTask(taskId).catch((failed: unknown) => {
+        console.error(failed);
+      });
+    }
+  },
+  { immediate: true },
+);
+
+// The command palette's commands for the open task, run here, where their state is.
+watch(taskDetailRequest, (request) => {
+  const task = view.value;
+  if (request === null || task === null || request.taskId !== task.id) return;
+  taskDetailRequest.value = null;
+  switch (request.action) {
+    case 'complete':
+    case 'incomplete':
+      void setCompleted(task.id, request.action === 'complete');
+      return;
+    case 'moveTo':
+      if (task.moveTo.length > 0) picking.value = true;
+      return;
+    case 'addPrerequisite':
+    case 'addPostrequisite':
+      openAddLink(request.action === 'addPrerequisite' ? 'prerequisite' : 'postrequisite');
+      return;
+    case 'copyLink':
+      void copyLink();
+      return;
+  }
+});
 </script>
 
 <style scoped>

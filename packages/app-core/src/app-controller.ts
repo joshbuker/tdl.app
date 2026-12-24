@@ -1,6 +1,7 @@
 import { newId, noticeDurationMs, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
 import { NetworkError, Replica, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
+import { RecentItems } from './recent-items.ts';
 import type { KeyValue, Platform } from './platform.ts';
 import { ApiError, meSchema, ServerApi, type Me } from './server-api.ts';
 import { SettingsStore } from './settings-store.ts';
@@ -60,6 +61,7 @@ export class AppController {
   /** Stops the open replica's live updates. */
   private stopLive: (() => void) | null = null;
   private readonly settingsStore = new SettingsStore();
+  private readonly recentItems = new RecentItems();
   private readonly peopleCache: PeopleCache;
   /** Settles when the open replica's first sync attempt has ended or can't happen (see `firstSync`). */
   private firstSyncDone: Promise<void> = Promise.resolve();
@@ -138,6 +140,25 @@ export class AppController {
   async clearDeviceOverride(field: string): Promise<void> {
     this.readyState();
     await this.settingsStore.clear(field);
+    this.notify();
+  }
+
+  // Recent items
+
+  /** The tasks recently opened and commands recently used on this device, newest first. */
+  recent(): { taskIds: readonly Id[]; commandIds: readonly string[] } {
+    return { taskIds: this.recentItems.tasks(), commandIds: this.recentItems.commands() };
+  }
+
+  /** The user opened a task: stored, then listeners fire. */
+  async noteRecentTask(id: Id): Promise<void> {
+    await this.recentItems.noteTask(id);
+    this.notify();
+  }
+
+  /** The user ran a command: stored, then listeners fire. */
+  async noteRecentCommand(id: string): Promise<void> {
+    await this.recentItems.noteCommand(id);
     this.notify();
   }
 
@@ -363,6 +384,7 @@ export class AppController {
     });
     await this.settingsStore.load(keyValue);
     await this.peopleCache.load(keyValue);
+    await this.recentItems.load(keyValue);
 
     // A new device has nothing to show until its first sync; one that held data has.
     this.settleFirstSync();
@@ -459,6 +481,7 @@ export class AppController {
     this.settleFirstSync();
     this.settingsStore.reset();
     this.peopleCache.reset();
+    this.recentItems.reset();
     const { replicaStore, keyValue } = await this.openStorage();
     // The values beside the replica go first: if deleting stops midway, the replica left behind
     // still names its user, so `open()` clears anything kept for them before another user's.
@@ -528,6 +551,9 @@ export class AppController {
   }
 
   private setState(state: AppState): void {
+    const previous = this.current;
+    // A search left behind would go on indexing a large batch for a state that's gone.
+    if (previous.kind === 'ready' && (state.kind !== 'ready' || state.search !== previous.search)) previous.search.dispose();
     this.current = state;
     this.notify();
   }

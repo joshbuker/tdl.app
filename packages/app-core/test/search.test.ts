@@ -1,6 +1,6 @@
 import { newId, type Id, type Task } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
-import { matchCommands, TaskSearch } from '../src/search.ts';
+import { excerptOf, matchCommands, TaskSearch } from '../src/search.ts';
 import { task, tasksOf } from './search-fixtures.ts';
 
 const ALL = { includeDone: true, limit: 20 };
@@ -127,6 +127,64 @@ describe('TaskSearch excerpts', () => {
   });
 });
 
+describe('excerptOf', () => {
+  const marked = (excerpt: ReturnType<typeof excerptOf>): string[] =>
+    excerpt === null ? [] : excerpt.ranges.map(([from, to]) => excerpt.text.slice(from, to));
+
+  test('marks whole words only, as the index matched them', () => {
+    // "art" is a word the index matched; "article" starts with it but is another word.
+    const excerpt = excerptOf('An article on art history', ['art', 'history']);
+    expect(marked(excerpt)).toEqual(['art', 'history']);
+  });
+
+  test('a word that only starts with a matched word is not the first match', () => {
+    expect(excerptOf('An article', ['art'])).toBeNull();
+  });
+
+  test('line breaks and runs of whitespace become single spaces', () => {
+    const excerpt = excerptOf('Ask the\n\nplumber\ton  Monday', ['plumber']);
+    expect(excerpt).toEqual({ text: 'Ask the plumber on Monday', ranges: [[8, 15]] });
+  });
+
+  test('cuts on any whitespace, not only spaces', () => {
+    const lead = Array.from({ length: 20 }, (_, i) => `w${String(i)}`).join('\n');
+    const excerpt = excerptOf(`${lead}\nplumber`, ['plumber']);
+    if (excerpt === null) throw new Error('expected an excerpt');
+    expect(excerpt.text.startsWith('…w')).toBe(true);
+    expect(excerpt.text).not.toMatch(/\n/);
+    expect(marked(excerpt)).toEqual(['plumber']);
+  });
+
+  test('markdown syntax is left out', () => {
+    const notes = '# Visit\n\n- **Ask** the [plumber](https://example.com/p) on `Monday`\n> _soon_';
+    expect(excerptOf(notes, ['plumber'])).toEqual({
+      text: 'Visit Ask the plumber on Monday soon',
+      ranges: [[14, 21]],
+    });
+  });
+
+  test('underscores inside words are kept', () => {
+    expect(excerptOf('see file_name for plumber', ['plumber'])?.text).toBe('see file_name for plumber');
+  });
+});
+
+describe('TaskSearch dispose', () => {
+  test('a large batch stops indexing once disposed, and updates are ignored', () => {
+    const idle = new ManualIdle();
+    const search = new TaskSearch({ idle: idle.idle });
+    const others = Array.from({ length: 300 }, (_, i) => task(`Task ${String(i)}`));
+    search.update(tasksOf(...others));
+    expect(idle.waiting).toBe(1);
+
+    search.dispose();
+    idle.flush();
+    expect(idle.waiting).toBe(0);
+    search.update(tasksOf(task('Buy milk'), ...others));
+    expect(idle.waiting).toBe(0);
+    expect(search.search('milk', ALL)).toEqual([]);
+  });
+});
+
 describe('TaskSearch update', () => {
   test('a renamed task is found by its new title, not its old one', () => {
     const milk = task('Buy milk');
@@ -169,6 +227,24 @@ describe('TaskSearch update', () => {
     idle.flush();
     expect(idsOf(search, 'pant fense')).toEqual([fence.id]);
     expect(idsOf(search, 'white')).toEqual([fence.id]);
+  });
+
+  test('before the index is built, the title scan matches words as the index does', () => {
+    const idle = new ManualIdle();
+    const search = new TaskSearch({ idle: idle.idle });
+    const fence = task('Paint fence');
+    const others = Array.from({ length: 300 }, (_, i) => task(`Task ${String(i)}`));
+    search.update(tasksOf(fence, ...others));
+
+    // The word being typed (the last) as a prefix of a word; earlier ones as whole words.
+    expect(idsOf(search, 'paint fen')).toEqual([fence.id]);
+    expect(idsOf(search, 'fence pai')).toEqual([fence.id]);
+    // Not the inside of a word, and not an earlier word's prefix.
+    expect(idsOf(search, 'ence')).toEqual([]);
+    expect(idsOf(search, 'pai fence')).toEqual([]);
+    // The index agrees on earlier words (it also allows typos, so "ence" is one from "fence").
+    idle.flush();
+    expect(idsOf(search, 'pai fence')).toEqual([]);
   });
 
   test('changes during a large batch are picked up by it', () => {

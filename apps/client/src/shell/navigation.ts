@@ -60,6 +60,9 @@ export interface SidebarSections {
   add: { savedFilters: AddEntry; tags: AddEntry };
 }
 
+/** A list as search and the command palette name it (a `NavigationList` will do). */
+export type ListName = Pick<NavigationList, 'id' | 'title' | 'icon' | 'color'>;
+
 /** A list as the sidebar and Browse show it. */
 export interface NavigationList {
   id: Id;
@@ -92,6 +95,12 @@ const ICONS: Record<string, string> = {
 function iconOf(key: string): string {
   return ICONS[key] ?? 'tag';
 }
+
+/**
+ * The Search tab's address: search over the page that's open (shell/dialogs.ts). Relative, so it
+ * stays on the page; AppTabBar opens it with the history state of a dialog opened over the page.
+ */
+export const SEARCH_PATH = '?search=';
 
 const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 
@@ -151,7 +160,7 @@ export function startPath(settings: Settings, lists: ReadonlyMap<Id, unknown>): 
  * sidebar, so the default tabs don't all open Inbox; a list that's gone opens Inbox.
  */
 export function tabPath(tab: Tab, settings: Settings, lists: ReadonlyMap<Id, unknown>): string {
-  if (tab.kind === 'search') return placeholderPath('search');
+  if (tab.kind === 'search') return SEARCH_PATH;
   const target = tabTarget(tab, settings, lists);
   return presetPath(target.preset, target.page);
 }
@@ -338,13 +347,12 @@ export function tabEntries(
     // Two tabs may open the same preset (on different pages), so keys carry the position.
     const key = `tab-${String(index)}`;
     if (tab.kind === 'search') {
-      const path = placeholderPath('search');
       return {
         key,
         labelKey: 'nav.search',
         label: null,
-        path,
-        placeholder: true,
+        path: SEARCH_PATH,
+        placeholder: false,
         icon: iconOf('search'),
       };
     }

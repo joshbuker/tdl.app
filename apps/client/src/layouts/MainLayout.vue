@@ -46,6 +46,7 @@
 
     <TaskDetailDialog v-if="ready !== null" />
     <CreateTaskDialog v-if="ready !== null" />
+    <SearchDialog v-if="ready !== null" />
     <NoticeHost :bottom="noticeBottom" />
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
     <LogOutDialog :warning="warning" @close="warning = null" @discard="discard" />
@@ -55,10 +56,11 @@
 <script setup lang="ts">
 import { useQuasar } from 'quasar';
 import { computed, provide, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import CreateTaskDialog from '@/components/CreateTaskDialog.vue';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import NoticeHost from '@/components/NoticeHost.vue';
+import SearchDialog from '@/components/SearchDialog.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
 import TaskDetailDialog from '@/components/TaskDetailDialog.vue';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
@@ -70,6 +72,8 @@ import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.t
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
 import { useNotices } from '@/composables/useNotices.ts';
+import { useSearchDialog } from '@/composables/useSearchDialog.ts';
+import { newListRequest } from '@/composables/useShellRequests.ts';
 import { useShortcuts } from '@/composables/useShortcuts.ts';
 import { useCloseWarning, useHeld } from '@/composables/useUndo.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
@@ -82,6 +86,7 @@ import { errorNoticeOf } from '@/shell/notices.ts';
 // across the breakpoint keeps the user where they are.
 const { state, controller } = useApp();
 const router = useRouter();
+const route = useRoute();
 const $q = useQuasar();
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
@@ -90,6 +95,10 @@ const device = useDevice();
 const listsById = computed(() => device.value?.lists ?? new Map<string, { title: string }>());
 
 const sidebarOpen = ref(true);
+// The palette's New list opens its field in the sidebar, so the sidebar shows.
+watch(newListRequest, (request) => {
+  if (request !== null) sidebarOpen.value = true;
+});
 
 // Notices sit above the phone's tab bar and its + button (56 px, 18 px above the tab bar), with
 // a gap, or above the create dialog's sheet while it's open; on wider screens, at the bottom of
@@ -107,6 +116,13 @@ const noticeBottom = computed(() => {
 const held = useHeld();
 const notices = useNotices();
 useCloseWarning(held);
+// `/` and Ctrl+K open the same box: search and the command palette.
+const search = useSearchDialog(router, route);
+function openSearch(): boolean {
+  if (ready.value === null) return false;
+  void search.openSearch();
+  return true;
+}
 useShortcuts(
   {
     undo: () => {
@@ -118,11 +134,13 @@ useShortcuts(
       return true;
     },
     addTask: addTaskHere.open,
+    search: openSearch,
+    palette: openSearch,
   },
-  // Task detail or the create dialog is open: no shortcut opens another dialog on top of it.
-  () =>
-    dialogOf(router.currentRoute.value.query).kind !== 'none' ||
-    createDialog.context.value !== null,
+  // Search or the create dialog is open: no shortcut opens another dialog on top of it.
+  () => search.open.value || createDialog.context.value !== null,
+  // Task detail is open: search opens over it, with the task's commands; `q` doesn't.
+  () => dialogOf(route.query).kind === 'task',
 );
 
 const settings = useSettings();

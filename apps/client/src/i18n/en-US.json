@@ -503,5 +503,79 @@
     "taskMoved": "Moved “{title}” to {list}",
     "uncompleted": "Marked “{title}” incomplete",
     "unlinked": "Removed the link"
+  },
+  "commands": {
+    "go": {
+      "inbox": "Go to Inbox",
+      "today": "Go to Today",
+      "upcoming": "Go to Upcoming",
+      "shared": "Go to Shared with me",
+      "all": "Go to All tasks",
+      "invitations": "Go to Invitations",
+      "trash": "Go to Trash",
+      "settings": "Open Settings",
+      "devices": "Devices"
+    },
+    "goToList": "Go to {name}",
+    "settingsCategory": {
+      "account": "Account settings",
+      "language": "Language and region settings",
+      "appearance": "Appearance settings",
+      "navigation": "Navigation settings",
+      "notifications": "Notification settings",
+      "tasks": "Task settings",
+      "shortcuts": "Keyboard shortcut settings",
+      "integrations": "Integration settings",
+      "importExport": "Import and export settings",
+      "server": "Server settings",
+      "admin": "Administration settings"
+    },
+    "addTask": "Add task",
+    "newList": "New list",
+    "newSavedFilter": "New saved filter",
+    "showAs": {
+      "list": "Show as List",
+      "calendar": "Show as Calendar",
+      "tree": "Show as Tree",
+      "graph": "Show as Graph"
+    },
+    "showCompleted": "Show completed tasks",
+    "hideCompleted": "Hide completed tasks",
+    "showBlocked": "Show blocked tasks",
+    "hideBlocked": "Hide blocked tasks",
+    "task": {
+      "complete": "Complete task",
+      "incomplete": "Mark task incomplete",
+      "moveTo": "Move task to list",
+      "addPrerequisite": "Add prerequisite",
+      "addPostrequisite": "Add postrequisite",
+      "copyLink": "Copy link to task"
+    },
+    "searchTasks": "Search tasks",
+    "switchTheme": "Switch theme",
+    "logOut": "Log out",
+    "notBuilt": "Not built yet"
+  },
+  "search": {
+    "dialog": "Search and commands",
+    "field": "Search tasks, lists and commands",
+    "fieldShort": "Search",
+    "results": "Results",
+    "includeDone": "Include done",
+    "recentTasks": "Recent tasks",
+    "recentCommands": "Recent commands",
+    "recent": "Recent",
+    "tasks": "Tasks",
+    "tasksCount": "Tasks · {count}",
+    "lists": "Lists",
+    "commands": "Commands",
+    "noTasks": "No matching tasks",
+    "nothingRecent": "Nothing opened recently. Type to search.",
+    "addTask": "Add task “{text}”",
+    "done": "Done",
+    "back": "Close search",
+    "hintMove": "↑↓ move",
+    "hintOpen": "↵ open",
+    "hintClose": "Esc close"
   }
 }

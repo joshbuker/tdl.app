@@ -10,9 +10,10 @@ const key = (k: string, modifiers: Partial<Omit<KeyLike, 'key'>> = {}): KeyLike 
   ...modifiers,
 });
 
-const idle = { typing: false, dialogOpen: false, mac: false };
+const idle = { typing: false, dialogOpen: false, overTask: false, mac: false };
 const typing = { ...idle, typing: true };
 const inDialog = { ...idle, dialogOpen: true };
+const overTask = { ...idle, overTask: true };
 const mac = { ...idle, mac: true };
 
 describe('shortcutFor', () => {
@@ -60,6 +61,13 @@ describe('shortcutFor', () => {
     expect(shortcutFor(key('q'), inDialog)).toBeNull();
     expect(shortcutFor(key('/'), inDialog)).toBeNull();
     expect(shortcutFor(key('k', { ctrlKey: true }), inDialog)).toBeNull();
+  });
+
+  test('over task detail, which no shortcut opened, "/" and Ctrl+K open search; "q" does not', () => {
+    expect(shortcutFor(key('/'), overTask)).toBe('search');
+    expect(shortcutFor(key('k', { ctrlKey: true }), { ...overTask, typing: true })).toBe('palette');
+    expect(shortcutFor(key('q'), overTask)).toBeNull();
+    expect(shortcutFor(key('z', { ctrlKey: true }), overTask)).toBe('undo');
   });
 
   test('other keys are not shortcuts', () => {

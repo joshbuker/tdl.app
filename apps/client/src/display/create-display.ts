@@ -21,7 +21,13 @@ import { byText, detailListOf, type DetailList } from './task-detail-display.ts'
  * create a prerequisite or postrequisite of `taskId` (`linked`).
  */
 export type CreateContext =
-  { kind: 'plain'; presetListId: Id | null } | { kind: 'linked'; taskId: Id; side: LinkSide };
+  | { kind: 'plain'; presetListId: Id | null; title?: string }
+  | { kind: 'linked'; taskId: Id; side: LinkSide };
+
+/** The title the box starts with: search's "Add task ‹text›" passes the text; otherwise empty. */
+export function initialTitle(context: CreateContext): string {
+  return context.kind === 'plain' ? (context.title ?? '') : '';
+}
 
 /** Which side of the linked task a new or chosen task goes: before it, or after it. */
 export type LinkSide = 'prerequisite' | 'postrequisite';

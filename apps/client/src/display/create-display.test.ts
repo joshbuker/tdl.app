@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, type Id, type Person } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import {
+  initialTitle,
   CANT_LINK_KEYS,
   canAddHere,
   cantLinkKey,
@@ -151,6 +152,16 @@ describe('createDefaults', () => {
         DEFAULT_SETTINGS,
       ),
     ).toEqual({ listId: 'inbox' });
+  });
+});
+
+describe('initialTitle', () => {
+  test('"Add task ‹text›" in search opens the dialog with the text; otherwise it starts empty', () => {
+    expect(initialTitle({ kind: 'plain', presetListId: null, title: 'Call plumber' })).toBe(
+      'Call plumber',
+    );
+    expect(initialTitle({ kind: 'plain', presetListId: null })).toBe('');
+    expect(initialTitle({ kind: 'linked', taskId: 'x', side: 'prerequisite' })).toBe('');
   });
 });
 

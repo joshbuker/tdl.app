@@ -177,6 +177,7 @@ import {
   createDefaults,
   createListOptions,
   duplicateRows,
+  initialTitle,
   linkCandidates,
   type CreateContext,
   type DuplicatesView,
@@ -234,6 +235,7 @@ watch(context, (opened) => {
   }
   if (opened === null || ready.value === null || device.value === null) return;
   entry.reset();
+  entry.type(initialTitle(opened));
   settingError.value = null;
   listId.value = createDefaults(opened, device.value, ready.value.me, settings.value).listId;
 });

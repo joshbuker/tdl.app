@@ -78,7 +78,7 @@
 
 <script setup lang="ts">
 import { moveInOrder, type Id, type ShareTarget } from '@tdl/domain';
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ListMenu from '@/components/ListMenu.vue';
 import ListStyleDialog from '@/components/ListStyleDialog.vue';
@@ -90,6 +90,7 @@ import SectionHeading from '@/components/shell/SectionHeading.vue';
 import { useApp } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { useNotices } from '@/composables/useNotices.ts';
+import { newListRequest } from '@/composables/useShellRequests.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { movedListOrder, type ListEntry, type SidebarSections } from '@/shell/navigation.ts';
 import { notices } from '@/shell/notices.ts';
@@ -106,6 +107,14 @@ const { invitations } = useInvitations(controller);
 
 /** Whether the New list field shows, under the Lists heading. */
 const addingList = ref(false);
+// The palette's New list: the field opens, here or, on phones, in Browse as it shows (just after).
+watch(
+  newListRequest,
+  (request) => {
+    if (request !== null && Date.now() - request.at < 2000) addingList.value = true;
+  },
+  { immediate: true },
+);
 
 // Order: Move up, Move down and dragging each save the user's list order, held with an Undo notice.
 

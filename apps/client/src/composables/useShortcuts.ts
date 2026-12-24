@@ -25,6 +25,7 @@ function onMac(): boolean {
 export function useShortcuts(
   handlers: Partial<Record<ShortcutAction, () => boolean>>,
   dialogOpen: () => boolean = () => false,
+  overTask: () => boolean = () => false,
 ): void {
   const mac = onMac();
   const onKeydown = (event: KeyboardEvent): void => {
@@ -32,6 +33,7 @@ export function useShortcuts(
     const action = shortcutFor(event, {
       typing: typingIn(document.activeElement),
       dialogOpen: dialogOpen(),
+      overTask: overTask(),
       mac,
     });
     if (action === null) return;

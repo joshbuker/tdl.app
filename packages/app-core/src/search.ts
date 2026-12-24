@@ -59,6 +59,7 @@ export class TaskSearch {
   /** Tasks whose index entry doesn't match `latest` yet. */
   private readonly dirty = new Set<Id>();
   private draining = false;
+  private disposed = false;
 
   constructor(options: { idle?: (fn: () => void) => void } = {}) {
     this.idle = options.idle ?? defaultIdle;
@@ -66,6 +67,7 @@ export class TaskSearch {
 
   /** Follows the state: adds, replaces and removes tasks that changed since the last call. */
   update(tasks: ReadonlyMap<Id, Task>): void {
+    if (this.disposed) return;
     this.latest = tasks;
     for (const [id, task] of tasks) {
       const seen = this.indexed.get(id);
@@ -101,8 +103,18 @@ export class TaskSearch {
     return [...hits.filter((hit) => !hit.done), ...hits.filter((hit) => hit.done)].slice(0, limit);
   }
 
+  /**
+   * Stops following the replica: a large batch still being indexed stops at its next step, and
+   * later updates are ignored. For when the app leaves the state it belongs to (logging out, say).
+   */
+  dispose(): void {
+    this.disposed = true;
+    this.dirty.clear();
+  }
+
   /** One idle step of a large batch, rescheduling itself until nothing is left. */
   private readonly step = (): void => {
+    if (this.disposed) return;
     this.drain(CHUNK);
     if (this.dirty.size > 0) {
       this.idle(this.step);
@@ -124,7 +136,8 @@ export class TaskSearch {
       }
       const task = this.latest.get(id);
       if (task === undefined) continue;
-      this.index.add({ id, title: task.title, notes: task.notes });
+      // Notes are indexed as the plain text they show as, so matches are words the user sees.
+      this.index.add({ id, title: task.title, notes: plainText(task.notes) });
       this.indexed.set(id, { title: task.title, notes: task.notes, done: task.completedAt !== null });
     }
   }
@@ -146,16 +159,22 @@ export class TaskSearch {
     };
   }
 
-  /** While the index is being built: tasks whose title contains every word, in no particular order. */
+  /**
+   * While the index is being built: tasks whose title has every word, as the index matches them
+   * (the word being typed as a prefix, the others whole) but without typos, in no particular order.
+   */
   private scanTitles(text: string, limit: number, includeDone: boolean): TaskHit[] {
     const terms = words(text);
+    const typing = terms.length - 1;
     const hits: TaskHit[] = [];
     for (const task of this.latest.values()) {
       if (hits.length >= limit) break;
       const done = task.completedAt !== null;
       if (done && !includeDone) continue;
-      const title = task.title.toLowerCase();
-      if (terms.every((term) => title.includes(term))) hits.push({ taskId: task.id, titleMatch: true, excerpt: null, done });
+      const title = words(task.title);
+      const has = (term: string, i: number): boolean =>
+        title.some((word) => (i === typing ? word.startsWith(term) : word === term));
+      if (terms.every(has)) hits.push({ taskId: task.id, titleMatch: true, excerpt: null, done });
     }
     return hits;
   }
@@ -163,37 +182,64 @@ export class TaskSearch {
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Finds `terms` at word starts, case-folded. */
+/** Finds `terms` as whole words, case-folded: the index's matched terms are whole words. */
 const termPattern = (terms: readonly string[]): RegExp =>
-  new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...terms].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})`, 'giu');
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${[...terms].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}])`,
+    'giu',
+  );
 
 /**
- * The part of `notes` around the first of `terms` (matched words, as the index reports them),
- * with every match inside it. Starts and ends on word boundaries, with "…" where it cuts.
+ * Markdown (notes are markdown) as the plain text it shows: links and images as their text, and
+ * without heading, quote and list markers, emphasis, code marks, fences and HTML tags, on one line.
+ * A light strip, not a parser: it only has to read well in an excerpt and match what's indexed.
+ */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/^[ \t]*(?:```|~~~).*$/gm, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+    .replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1')
+    .replace(/<\/?[A-Za-z][^>]*>/g, ' ')
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, ' ')
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
+    .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, '')
+    .replace(/\*+|~~|`+/g, '')
+    .replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The part of `notes`, as plain text (see `plainText`), around the first of `terms` (matched
+ * words, as the index reports them), with every match inside it marked. Starts and ends between
+ * words, with "…" where it cuts.
  */
 export function excerptOf(notes: string, terms: readonly string[]): { text: string; ranges: [number, number][] } | null {
-  const first = termPattern(terms).exec(notes);
+  const plain = plainText(notes);
+  const first = termPattern(terms).exec(plain);
   if (first === null) return null;
   let start = Math.max(0, first.index - EXCERPT_LEAD);
-  let end = Math.min(notes.length, start + EXCERPT_LENGTH);
+  let end = Math.min(plain.length, start + EXCERPT_LENGTH);
   if (start > 0) {
-    const space = notes.indexOf(' ', start);
+    const space = plain.indexOf(' ', start - 1);
     start = space === -1 || space >= first.index ? first.index : space + 1;
   }
-  if (end < notes.length) {
-    const space = notes.lastIndexOf(' ', end);
+  if (end < plain.length) {
+    const space = plain.lastIndexOf(' ', end);
     if (space > first.index + first[0].length) end = space;
   }
   const lead = start > 0 ? '…' : '';
-  const body = notes.slice(start, end);
+  const body = plain.slice(start, end);
   const ranges: [number, number][] = [];
   const pattern = termPattern(terms);
   for (let match = pattern.exec(body); match !== null; match = pattern.exec(body)) {
-    // A match at the very start of the body is only at a word start if the notes' character before is not a letter.
-    if (match.index === 0 && start > 0 && /[\p{L}\p{N}]/u.test(notes.charAt(start - 1))) continue;
+    // A match at the very start of the body is only a whole word if the character before is not a letter.
+    if (match.index === 0 && start > 0 && /[\p{L}\p{N}]/u.test(plain.charAt(start - 1))) continue;
     ranges.push([lead.length + match.index, lead.length + match.index + match[0].length]);
   }
-  return { text: `${lead}${body}${end < notes.length ? '…' : ''}`, ranges };
+  return { text: `${lead}${body}${end < plain.length ? '…' : ''}`, ranges };
 }
 
 /** Commands whose label matches `text`, best first, with the same typo tolerance as search. */

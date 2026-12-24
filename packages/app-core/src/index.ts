@@ -4,6 +4,7 @@ export { MemoryKeyValue, type KeyValue, type Platform } from './platform.ts';
 export { ApiError, ServerApi, type Invitation, type Me, type ServerApiOptions, type SessionView, type ShareRole, type ShareTarget } from './server-api.ts';
 export { copyRejected, rejectedTaskContent, type CopiedTask } from './rejected.ts';
 export { PeopleCache, type PeopleCacheOptions } from './people-cache.ts';
-export { matchCommands, TaskSearch, type TaskHit } from './search.ts';
+export { RECENT_COMMANDS_KEY, RECENT_LIMIT, RECENT_TASKS_KEY, RecentItems } from './recent-items.ts';
+export { excerptOf, matchCommands, plainText, TaskSearch, type TaskHit } from './search.ts';
 export { SettingsStore } from './settings-store.ts';
 export { UndoController, type Held, type HeldRequest, type NoticeText, type Timers, type UndoControllerOptions } from './undo.ts';

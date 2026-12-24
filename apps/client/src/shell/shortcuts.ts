@@ -17,6 +17,11 @@ export interface ShortcutContext {
   typing: boolean;
   /** A dialog a shortcut opened is open: no shortcut opens another on top of it. */
   dialogOpen: boolean;
+  /**
+   * Task detail is open, which no shortcut opened: search and the palette (one box) open over
+   * it, with the task's commands; "q" doesn't.
+   */
+  overTask: boolean;
   /** macOS and iOS use Cmd where others use Ctrl. */
   mac: boolean;
 }
@@ -39,7 +44,7 @@ export function shortcutFor(event: KeyLike, context: ShortcutContext): ShortcutA
   }
   if (context.typing || context.dialogOpen) return null;
   if (event.key === '/') return 'search';
-  if (key === 'q' && !event.shiftKey) return 'addTask';
+  if (key === 'q' && !event.shiftKey && !context.overTask) return 'addTask';
   return null;
 }
 

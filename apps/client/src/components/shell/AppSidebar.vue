@@ -9,7 +9,7 @@
         no-caps
         icon="search"
         :label="$t('nav.search')"
-        :to="placeholderPath('search')"
+        :to="searchTo"
       />
     </div>
     <NavigationList :sections="sections" />
@@ -18,11 +18,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import NavigationList from '@/components/shell/NavigationList.vue';
 import { useNavigationLists, useSettings } from '@/composables/useApp.ts';
 import { sidebarSections } from '@/shell/navigation.ts';
-import { placeholderPath } from '@/shell/placeholders.ts';
+import { openedState, withDialog } from '@/shell/dialogs.ts';
 
 // The sidebar on wide screens (MainLayout puts it in a drawer): + Add task and Search, then the
 // presets, saved filters, lists, tags, and Invitations, Trash and Settings.
@@ -30,4 +31,12 @@ const lists = useNavigationLists();
 const settings = useSettings();
 
 const sections = computed(() => sidebarSections(settings.value, lists.value));
+
+// Search opens over the page that's open, as `/` does (shell/dialogs.ts).
+const route = useRoute();
+const searchTo = computed(() => ({
+  path: route.path,
+  query: withDialog(route.query, { kind: 'search', text: '' }),
+  state: openedState(),
+}));
 </script>

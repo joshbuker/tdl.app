@@ -1,0 +1,124 @@
+import type { Id } from '@tdl/domain';
+import { useQuasar } from 'quasar';
+import { computed, type ComputedRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
+import type { LabelledCommand } from '../display/search-display.ts';
+import { taskDetailView } from '../display/task-detail-display.ts';
+import { changeSettings } from '../forms/setting-changes.ts';
+import {
+  commandRun,
+  commandsFor,
+  type CommandContext,
+  type CommandRun,
+} from '../shell/commands.ts';
+import { parsePresetRoute } from '../shell/navigation.ts';
+import { useApp, useDevice, useNavigationLists, useSettings } from './useApp.ts';
+import { useCreateDialog } from './useCreateDialog.ts';
+import { useLogOut } from './useLogOut.ts';
+import { useNotices } from './useNotices.ts';
+import { newListRequest, taskDetailRequest } from './useShellRequests.ts';
+
+export interface Commands {
+  /** The commands that apply where the user is, with their labels translated. */
+  commands: ComputedRef<LabelledCommand[]>;
+  /** What running `id` does here, or null if it doesn't apply. */
+  runOf: (id: string) => CommandRun | null;
+  /** Does it (search is already closed), and remembers it as recently used. */
+  run: (id: string, effect: CommandRun) => Promise<void>;
+}
+
+/**
+ * The command palette's commands (shell/commands.ts) for the page showing and the task detail
+ * the palette is over (`openTaskId`), and running them.
+ */
+export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
+  const { state, controller } = useApp();
+  const device = useDevice();
+  const settings = useSettings();
+  const lists = useNavigationLists();
+  const route = useRoute();
+  const router = useRouter();
+  const $q = useQuasar();
+  const { t } = useI18n();
+  const createDialog = useCreateDialog();
+  const logOut = useLogOut();
+  const notices = useNotices();
+
+  const context = computed((): CommandContext => {
+    const { presetId, page } = route.params;
+    const preset =
+      typeof presetId === 'string' && typeof page === 'string'
+        ? parsePresetRoute(presetId, page)
+        : null;
+    const taskId = openTaskId.value;
+    const view =
+      taskId === null || state.value.kind !== 'ready' || device.value === null
+        ? null
+        : taskDetailView(device.value, state.value.me, taskId, new Map());
+    return {
+      route: route.path,
+      presetId: preset?.preset ?? null,
+      page: preset?.page ?? null,
+      openTaskId: view === null ? null : taskId,
+      lists: lists.value,
+      settings: settings.value,
+      ...(view === null
+        ? {}
+        : {
+            openTask: { done: view.done, editable: view.editable, canMove: view.moveTo.length > 0 },
+          }),
+    };
+  });
+
+  const commands = computed(() =>
+    commandsFor(context.value).map((command) => ({
+      ...command,
+      label: t(command.labelKey, command.labelParams ?? {}),
+    })),
+  );
+
+  async function change(changes: { field: string; value: unknown }[]): Promise<void> {
+    const error = await changeSettings(controller, changes);
+    if (error !== null) notices.error({ key: error });
+  }
+
+  async function run(id: string, effect: CommandRun): Promise<void> {
+    await controller.noteRecentCommand(id).catch((error: unknown) => {
+      console.error(error);
+    });
+    switch (effect.kind) {
+      case 'navigate':
+        await router.push(effect.path);
+        return;
+      case 'page':
+        await router.push(effect.path);
+        if (effect.change !== null) await change([effect.change]);
+        return;
+      case 'setting':
+        await change([{ field: effect.field, value: effect.value }]);
+        return;
+      case 'addTask':
+        createDialog.open({ kind: 'plain', presetListId: effect.presetListId });
+        return;
+      case 'newList':
+        // On phones the field is in Browse.
+        if ($q.screen.lt.sm && route.path !== '/browse') await router.push('/browse');
+        newListRequest.value = { at: Date.now() };
+        return;
+      case 'task':
+        taskDetailRequest.value = { action: effect.action, taskId: effect.taskId };
+        return;
+      case 'search':
+        return;
+      case 'theme':
+        await change([{ field: 'theme', value: $q.dark.isActive ? 'light' : 'dark' }]);
+        return;
+      case 'logOut':
+        await logOut();
+        return;
+    }
+  }
+
+  return { commands, runOf: (id) => commandRun(id, context.value), run };
+}

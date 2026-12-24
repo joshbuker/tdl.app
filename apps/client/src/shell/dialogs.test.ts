@@ -6,6 +6,7 @@ import {
   linkedState,
   openedState,
   taskLinkPath,
+  taskShownOf,
   taskLinkUrl,
   withDialog,
 } from './dialogs.ts';
@@ -28,6 +29,16 @@ describe('dialogOf', () => {
     expect(dialogOf({ search: '' })).toEqual({ kind: 'search', text: '' });
   });
 
+  test('a search over task detail: the palette opened over a task', () => {
+    expect(dialogOf({ task: TASK, search: 'comp' })).toEqual({
+      kind: 'search',
+      text: 'comp',
+      overTaskId: TASK,
+    });
+    // An invalid task ID: just the search.
+    expect(dialogOf({ task: 'nope', search: '' })).toEqual({ kind: 'search', text: '' });
+  });
+
   test('an invalid task ID opens nothing', () => {
     expect(dialogOf({ task: 'not-an-id' })).toEqual({ kind: 'none' });
     expect(dialogOf({ task: TASK.toUpperCase() })).toEqual({ kind: 'none' });
@@ -43,6 +54,7 @@ describe('withDialog', () => {
       { kind: 'task', taskId: TASK },
       { kind: 'search', text: 'paint fence' },
       { kind: 'search', text: '' },
+      { kind: 'search', text: 'x', overTaskId: TASK },
     ] as const) {
       expect(dialogOf(withDialog({}, dialog))).toEqual(dialog);
     }
@@ -58,6 +70,15 @@ describe('withDialog', () => {
 
   test('drops query values that are not text', () => {
     expect(withDialog({ a: null, b: ['x'], c: 'y' }, { kind: 'none' })).toEqual({ c: 'y' });
+  });
+});
+
+describe('taskShownOf', () => {
+  test('the task detail shows: its own, or the one under a search over it', () => {
+    expect(taskShownOf({ kind: 'task', taskId: TASK })).toBe(TASK);
+    expect(taskShownOf({ kind: 'search', text: '', overTaskId: TASK })).toBe(TASK);
+    expect(taskShownOf({ kind: 'search', text: '' })).toBeNull();
+    expect(taskShownOf({ kind: 'none' })).toBeNull();
   });
 });
 

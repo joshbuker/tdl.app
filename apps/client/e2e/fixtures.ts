@@ -65,6 +65,21 @@ export function taskDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Task', exact: true });
 }
 
+/** Search and the command palette: one box. */
+export function searchDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Search and commands', exact: true });
+}
+
+/** The box's field. */
+export function searchField(page: Page): Locator {
+  return searchDialog(page).getByRole('combobox', { name: 'Search tasks, lists and commands' });
+}
+
+/** The box's results. */
+export function searchResults(page: Page): Locator {
+  return searchDialog(page).getByRole('listbox', { name: 'Results' });
+}
+
 /** The create dialog. */
 export function createDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: 'New task', exact: true });

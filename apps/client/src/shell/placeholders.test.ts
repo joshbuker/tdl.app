@@ -27,7 +27,6 @@ describe('PLACEHOLDERS', () => {
         "calendar",
         "tree",
         "graph",
-        "search",
         "savedFilters",
         "tags",
         "trash",

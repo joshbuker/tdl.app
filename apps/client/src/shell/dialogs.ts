@@ -5,14 +5,31 @@ import { isId, type Id } from '@tdl/domain';
 // Back works (Edit a task spec). Each history entry the app pushes for a dialog carries its depth
 // in the history state: 0 for the first task, one more for each linked task chosen from it.
 
+/** A search opened over task detail (`overTaskId`) is the palette with that task's commands. */
 export type DialogState =
-  { kind: 'none' } | { kind: 'task'; taskId: Id } | { kind: 'search'; text: string };
+  | { kind: 'none' }
+  | { kind: 'task'; taskId: Id }
+  | { kind: 'search'; text: string; overTaskId?: Id };
 
-/** The dialog an address's query opens: `?task=<id>` or `?search=<text>`. */
+/**
+ * The dialog an address's query opens: `?task=<id>`, `?search=<text>`, or both: the search over
+ * that task's detail.
+ */
 export function dialogOf(query: Record<string, unknown>): DialogState {
+  if (typeof query.search === 'string') {
+    return isId(query.task)
+      ? { kind: 'search', text: query.search, overTaskId: query.task }
+      : { kind: 'search', text: query.search };
+  }
   if (isId(query.task)) return { kind: 'task', taskId: query.task };
-  if (typeof query.search === 'string') return { kind: 'search', text: query.search };
   return { kind: 'none' };
+}
+
+/** The task task detail shows: the dialog's own, or the one a search is over; null for none. */
+export function taskShownOf(dialog: DialogState): Id | null {
+  if (dialog.kind === 'task') return dialog.taskId;
+  if (dialog.kind === 'search') return dialog.overTaskId ?? null;
+  return null;
 }
 
 /** `query` with `dialog` open in it instead of any other: the page's own query stays. */
@@ -25,7 +42,10 @@ export function withDialog(
     if (key !== 'task' && key !== 'search' && typeof value === 'string') result[key] = value;
   }
   if (dialog.kind === 'task') result.task = dialog.taskId;
-  if (dialog.kind === 'search') result.search = dialog.text;
+  if (dialog.kind === 'search') {
+    if (dialog.overTaskId !== undefined) result.task = dialog.overTaskId;
+    result.search = dialog.text;
+  }
   return result;
 }
 

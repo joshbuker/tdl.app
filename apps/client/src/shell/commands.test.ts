@@ -1,0 +1,215 @@
+import { DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
+import { describe, expect, test } from 'vitest';
+import enUS from '../i18n/en-US.json';
+import { commandRun, commandsFor, type Command, type CommandContext } from './commands.ts';
+
+const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
+const TASK = '0190a1b2-c3d4-7e5f-8a6b-0000000000aa';
+
+const house = { id: HOUSE, title: 'House', icon: 'house-icon', color: '#26a69a' };
+
+const base: CommandContext = {
+  route: '/presets/inbox/list',
+  presetId: 'inbox',
+  page: 'list',
+  openTaskId: null,
+  lists: [house],
+  settings: DEFAULT_SETTINGS,
+};
+
+const ids = (commands: Command[]): string[] => commands.map((command) => command.id);
+const byId = (commands: Command[], id: string): Command | undefined =>
+  commands.find((command) => command.id === id);
+
+/** A translation key's text, as en-US.json has it. */
+function text(key: string): string {
+  let node: unknown = enUS;
+  for (const part of key.split('.')) node = (node as Record<string, unknown>)[part];
+  if (typeof node !== 'string') throw new Error(`no translation for ${key}`);
+  return node;
+}
+
+describe('commandsFor', () => {
+  test('the agreed set, outside task detail', () => {
+    expect(ids(commandsFor(base))).toEqual([
+      // Go to: each preset and list, Settings and each category, Invitations, Devices.
+      'go:today',
+      'go:upcoming',
+      'go:shared',
+      'go:all',
+      `go:list-${HOUSE}`,
+      'go:invitations',
+      'go:trash',
+      'go:settings',
+      'go:settings/account',
+      'go:settings/language',
+      'go:settings/appearance',
+      'go:settings/navigation',
+      'go:settings/notifications',
+      'go:settings/tasks',
+      'go:settings/shortcuts',
+      'go:settings/integrations',
+      'go:settings/importExport',
+      'go:settings/server',
+      'go:devices',
+      // Create.
+      'create:task',
+      'create:list',
+      'create:savedFilter',
+      // The current page.
+      'page:calendar',
+      'page:tree',
+      'page:graph',
+      'page:showCompleted',
+      // Blocked tasks show by default.
+      'page:hideBlocked',
+      // App.
+      'app:search',
+      'app:theme',
+      'app:logOut',
+    ]);
+  });
+
+  test("a Go to command for the page that's open isn't listed", () => {
+    expect(ids(commandsFor(base))).not.toContain('go:inbox');
+    expect(ids(commandsFor({ ...base, route: '/settings' }))).toContain('go:inbox');
+    expect(ids(commandsFor({ ...base, route: '/settings' }))).not.toContain('go:settings');
+  });
+
+  test('every label is translated, and a list is named', () => {
+    const commands = commandsFor({ ...base, openTaskId: TASK });
+    for (const command of commands) expect(text(command.labelKey)).not.toBe('');
+    expect(byId(commands, `go:list-${HOUSE}`)?.labelParams).toEqual({ name: 'House' });
+  });
+
+  test('placeholder commands are marked and open their placeholder', () => {
+    const commands = commandsFor(base);
+    const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
+    expect(placeholders).toEqual([
+      'go:today',
+      'go:upcoming',
+      'go:trash',
+      'create:savedFilter',
+      'page:calendar',
+      'page:tree',
+      'page:graph',
+    ]);
+    expect(commandRun('go:today', base)).toEqual({ kind: 'navigate', path: '/presets/today/list' });
+    expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/placeholder/trash' });
+    expect(commandRun('create:savedFilter', base)).toEqual({
+      kind: 'navigate',
+      path: '/placeholder/savedFilters',
+    });
+    expect(commandRun('page:tree', base)).toEqual({
+      kind: 'page',
+      path: '/presets/inbox/tree',
+      change: { field: 'preset.inbox.page', value: 'tree' },
+    });
+  });
+
+  test('shortcuts: Add task is q and Search tasks is /', () => {
+    const commands = commandsFor(base);
+    expect(byId(commands, 'create:task')?.shortcut).toBe('q');
+    expect(byId(commands, 'app:search')?.shortcut).toBe('/');
+    expect(text(byId(commands, 'app:search')?.labelKey ?? '')).toBe('Search tasks');
+    expect(byId(commands, 'go:settings')?.shortcut).toBeNull();
+  });
+
+  test('page commands only on a preset, and show or hide as the page has it', () => {
+    expect(
+      ids(commandsFor({ ...base, route: '/settings', presetId: null, page: null })),
+    ).not.toContain('page:tree');
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { inbox: { page: 'list', showCompleted: true, showBlocked: false } },
+    };
+    const commands = ids(commandsFor({ ...base, settings }));
+    expect(commands).toContain('page:hideCompleted');
+    expect(commands).toContain('page:showBlocked');
+    expect(commandRun('page:hideCompleted', { ...base, settings })).toEqual({
+      kind: 'setting',
+      field: 'preset.inbox.showCompleted',
+      value: false,
+    });
+  });
+
+  test("a placeholder preset has no show or hide, and hidden pages aren't offered", () => {
+    const today = commandsFor({ ...base, route: '/presets/today/list', presetId: 'today' });
+    expect(ids(today)).not.toContain('page:showCompleted');
+    const settings: Settings = { ...DEFAULT_SETTINGS, pagesShown: ['list', 'tree'] };
+    const pages = ids(commandsFor({ ...base, settings })).filter((id) => id.startsWith('page:'));
+    expect(pages).toEqual(['page:tree', 'page:showCompleted', 'page:hideBlocked']);
+  });
+
+  test('task commands only with a task open', () => {
+    const open = ids(commandsFor({ ...base, openTaskId: TASK }));
+    expect(open.filter((id) => id.startsWith('task:'))).toEqual([
+      'task:complete',
+      'task:moveTo',
+      'task:addPrerequisite',
+      'task:addPostrequisite',
+      'task:copyLink',
+    ]);
+    expect(ids(commandsFor(base)).filter((id) => id.startsWith('task:'))).toEqual([]);
+  });
+
+  test('a done task offers Mark incomplete; one the user may not change, only Copy link', () => {
+    const done = {
+      ...base,
+      openTaskId: TASK,
+      openTask: { done: true, editable: true, canMove: false },
+    };
+    expect(ids(commandsFor(done)).filter((id) => id.startsWith('task:'))).toEqual([
+      'task:incomplete',
+      'task:addPrerequisite',
+      'task:addPostrequisite',
+      'task:copyLink',
+    ]);
+    const viewer = {
+      ...base,
+      openTaskId: TASK,
+      openTask: { done: false, editable: false, canMove: false },
+    };
+    expect(ids(commandsFor(viewer)).filter((id) => id.startsWith('task:'))).toEqual([
+      'task:copyLink',
+    ]);
+    expect(commandRun('task:complete', { ...base, openTaskId: TASK })).toEqual({
+      kind: 'task',
+      action: 'complete',
+      taskId: TASK,
+    });
+  });
+
+  test('what the others do', () => {
+    expect(commandRun(`go:list-${HOUSE}`, base)).toEqual({
+      kind: 'navigate',
+      path: `/presets/list-${HOUSE}/list`,
+    });
+    expect(commandRun('go:settings/appearance', base)).toEqual({
+      kind: 'navigate',
+      path: '/settings/appearance',
+    });
+    expect(commandRun('go:devices', base)).toEqual({ kind: 'navigate', path: '/settings/account' });
+    expect(commandRun('go:invitations', base)).toEqual({ kind: 'navigate', path: '/invitations' });
+    expect(commandRun('create:list', base)).toEqual({ kind: 'newList' });
+    expect(commandRun('app:search', base)).toEqual({ kind: 'search' });
+    expect(commandRun('app:theme', base)).toEqual({ kind: 'theme' });
+    expect(commandRun('app:logOut', base)).toEqual({ kind: 'logOut' });
+  });
+
+  test("Add task adds to the open list, or where there's none, the default list", () => {
+    const onHouse = {
+      ...base,
+      route: `/presets/list-${HOUSE}/list`,
+      presetId: `list-${HOUSE}` as const,
+    };
+    expect(commandRun('create:task', onHouse)).toEqual({ kind: 'addTask', presetListId: HOUSE });
+    expect(commandRun('create:task', base)).toEqual({ kind: 'addTask', presetListId: null });
+  });
+
+  test("a command that isn't listed in the context does nothing", () => {
+    expect(commandRun('task:complete', base)).toBeNull();
+    expect(commandRun('go:inbox', base)).toBeNull();
+    expect(commandRun('nonsense', base)).toBeNull();
+  });
+});

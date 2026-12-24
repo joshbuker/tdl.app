@@ -909,6 +909,18 @@ describe('AppController settings', () => {
 });
 
 describe('AppController search', () => {
+  test('leaving the ready state disposes its search, so a large batch stops indexing', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch().on('POST /api/auth/sign-out', { status: 200, body: { success: true } });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const dispose = vi.spyOn(ready(controller).search, 'dispose');
+    await controller.logOut('discard');
+    expect(controller.state().kind).toBe('logged-out');
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+
   test("search follows the replica's tasks: created, renamed, then the replica reopened", async () => {
     const platform = await storedPlatform(meOf('alice'));
     const server = new FakeFetch();
@@ -931,6 +943,33 @@ describe('AppController search', () => {
     await restarted.start();
     expect(ready(restarted).search.search('bread', { includeDone: true, limit: 5 }).map((hit) => hit.taskId)).toEqual([taskId.value]);
     restarted.close();
+  });
+});
+
+describe('AppController recent items', () => {
+  test('recent tasks and commands are kept on the device, and gone after logging out', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch().on('POST /api/auth/sign-out', { status: 200, body: { success: true } });
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const changed = vi.fn();
+    controller.onChange(changed);
+    expect(controller.recent()).toEqual({ taskIds: [], commandIds: [] });
+
+    await controller.noteRecentTask('task-a');
+    await controller.noteRecentCommand('create:task');
+    expect(controller.recent()).toEqual({ taskIds: ['task-a'], commandIds: ['create:task'] });
+    expect(changed).toHaveBeenCalledTimes(2);
+    controller.close();
+
+    const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await restarted.start();
+    expect(restarted.recent()).toEqual({ taskIds: ['task-a'], commandIds: ['create:task'] });
+    server.online = true;
+    await restarted.logOut('discard');
+    expect(restarted.recent()).toEqual({ taskIds: [], commandIds: [] });
+    expect(await platform.keyValue.get('recent.tasks')).toBeNull();
   });
 });
 
