@@ -36,6 +36,7 @@ describe('parseDateValue', () => {
       '2026-02-30',
       '15:00',
       '2026-11-19T15:00+09:00[+09:00]',
+      '2026-11-19T15:00+09:00[+0900]',
       '',
     ]) {
       expect(parseDateValue(text), text).toBeNull();
@@ -75,7 +76,7 @@ describe('parseDuration', () => {
     const days = parseDuration('P2D');
     expect(days?.toString()).toBe('P2D');
     expect(days && durationMs(days)).toBe(172_800_000);
-    for (const text of ['PT0M', 'P1DT2H', 'PT1.5H', '-PT1H', 'P367D', 'P1W']) {
+    for (const text of ['PT0M', 'P1DT2H', 'PT1.5H', '-PT1H', 'P367D', 'P1W', 'PT9007199254740991H', 'PT99999999999999999999M']) {
       expect(parseDuration(text), text).toBeNull();
     }
   });
@@ -97,7 +98,8 @@ describe('days and zones', () => {
   test('valid zones', () => {
     expect(isTimeZone('Europe/Paris')).toBe(true);
     expect(isTimeZone('UTC')).toBe(true);
-    for (const id of ['Mars/Olympus', '+09:00', '', 42]) expect(isTimeZone(id), String(id)).toBe(false);
+    for (const id of ['Mars/Olympus', '+09:00', '+0900', '+09', '-05', '', 42]) expect(isTimeZone(id), String(id)).toBe(false);
+    expect(isTimeZone('Etc/GMT+9')).toBe(true);
     expect(canonicalTimeZone('asia/tokyo')).toBe('Asia/Tokyo');
   });
 

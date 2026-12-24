@@ -11,8 +11,9 @@ export type DateValue =
 
 const DATE_FORM = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME_FORM = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}([+-]\d{2}:\d{2}))\[([^\]]+)\]$/;
-// Letters, digits, `_`, `+` and `-`, parts split by `/`; no `:`, so an offset isn't a zone name.
-const ZONE_NAME_FORM = /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/;
+// Letters, digits, `_`, `+` and `-`, parts split by `/`; starting with a letter (or `_`) keeps
+// offsets like `+09:00`, `+0900` and `+09` from being zone names.
+const ZONE_NAME_FORM = /^[A-Za-z_][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/;
 const DURATION_FORM = /^(?:P(\d+)D|PT(\d+)([MH]))$/;
 
 const MS_PER_MINUTE = 60_000;
@@ -65,11 +66,14 @@ export function parseDuration(text: string): Temporal.Duration | null {
   if (!form) return null;
   const amount = Number(form[1] ?? form[2]);
   if (!Number.isSafeInteger(amount) || amount < 1) return null;
+  // Checked in its own unit first: Temporal throws on amounts beyond its range.
+  const unitMs = form[1] !== undefined ? MS_PER_DAY : form[3] === 'H' ? MS_PER_HOUR : MS_PER_MINUTE;
+  if (amount * unitMs > MAX_DURATION_MS) return null;
   const duration =
     form[1] !== undefined
       ? Temporal.Duration.from({ days: amount })
       : Temporal.Duration.from(form[3] === 'H' ? { hours: amount } : { minutes: amount });
-  return durationMs(duration) > MAX_DURATION_MS ? null : duration;
+  return duration;
 }
 
 /** A duration's length, a day counting as 24 hours. */
