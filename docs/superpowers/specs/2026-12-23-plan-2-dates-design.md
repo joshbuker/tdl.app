@@ -40,6 +40,7 @@ As with the earlier plans, the author switches from Todoist only once all of v1 
 - Dates as in [Floating dates, zoned times](../../design-decisions/floating-dates-zoned-times.md): calendar dates as `2026-11-17`, date-times as RFC 9557 strings.
 - The protocol changes freely until v1: development databases are reset, and nothing is migrated.
 - New dependencies go through the dependency-safety rules ([Dependency safety](../../design-decisions/dependency-safety.md)).
+- Dates are task content that end-to-end encryption will hide from the server later ([End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), so nothing on the server may depend on reading them beyond checking their format today. Today, Upcoming and implied dates are computed on the device.
 
 ## Approaches
 
@@ -64,6 +65,8 @@ Each is one synced task field (newest change wins per field, as for other fields
 - **`schedule`**: a calendar date (`2026-11-19`), a date-time (`2026-11-19T15:00+09:00[Asia/Tokyo]`), or none.
 - **`duration`**: an ISO 8601 duration in the unit it was entered (`PT15M`, `PT2H`, `P2D`), or none. Days count as 24 hours in arithmetic.
 - **`deadline`** and **`prioritizeDate`**: a calendar date, a date-time, or none.
+
+All four are the same for everyone with access, like the title. [Sharing](../../features/app/sharing.md) named the schedule and deadline; it now names the duration and prioritize date too (my call: the prioritize date passes down the shared graph, so a personal one would make the High priority flag differ between collaborators).
 
 A time needs a date, so a time-only value can't be stored (plan 3 adds it for recurring tasks). The date and time of the schedule are one field, so the picker's "changing one part keeps the others" happens on the device before the change is sent. Duration is a separate field, so changing the date never touches it.
 
@@ -100,7 +103,7 @@ A `weekStart` setting under Language and region: "Region default" (the default) 
 
 - **Relative text** as in [Schedule](../../features/scheduling/schedule.md), in a client display module with unit tests, honouring the time format setting and the language.
 - **Task rows** show the schedule, the deadline (red when overdue, marked "implied" when it is), and a "High priority" mark.
-- **Task detail** has Schedule, Deadline and Prioritize rows in its attributes, with implied values read-only beneath, naming their task. On phones they are chips, like the other attributes.
+- **Task detail** has Schedule, Deadline and Prioritize rows in its attributes, with implied values read-only beneath, naming their task. Together they are the Dates group that [Edit a task](../../features/tasks/edit-task.md) describes; recurrence and reminders join it in plans 3 and 6. On phones they are chips, like the other attributes.
 
 ### Pickers
 
@@ -114,7 +117,7 @@ A `weekStart` setting under Language and region: "Region default" (the default) 
 ### Scenarios and specs
 
 - Time zone, Deadlines and Prioritize date move to Specified at the start of the plan, and every spec below to Implemented when its scenarios pass.
-- In scope: every scenario in [Time zone](../../features/account/time-zone.md), [Schedule](../../features/scheduling/schedule.md), [Deadlines](../../features/scheduling/deadlines.md) and [Prioritize date](../../features/scheduling/prioritize-date.md); in [Filtering and sorting](../../features/views/filtering-and-sorting.md): "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines" and "Hide tasks scheduled later"; "Implied deadline is shown" in [Edit a task](../../features/tasks/edit-task.md); "First day of the week" in [Personalization](../../features/app/personalization.md).
+- In scope: every scenario in [Time zone](../../features/account/time-zone.md), [Schedule](../../features/scheduling/schedule.md), [Deadlines](../../features/scheduling/deadlines.md) and [Prioritize date](../../features/scheduling/prioritize-date.md); in [Filtering and sorting](../../features/views/filtering-and-sorting.md): "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines" and "Hide tasks scheduled later"; "Implied deadline is shown" in [Edit a task](../../features/tasks/edit-task.md); "Edits to different fields merge" in [Offline use](../../features/app/offline.md), which sets a deadline; "First day of the week" in [Personalization](../../features/app/personalization.md).
 
 ## Left to the builder
 
