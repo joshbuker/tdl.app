@@ -34,36 +34,36 @@ export type PlaceholderKey =
 export interface Placeholder {
   /** What it stands for: an i18n key. */
   labelKey: string;
-  /** The plan that builds it, e.g. '1b', '2', '5' (docs/superpowers/specs/2026-12-15-v1-build-order-design.md). */
+  /** The plan that builds it, e.g. '4', '12' (docs/superpowers/specs/2026-12-15-v1-build-order-design.md). */
   plan: string;
 }
 
 export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
-  calendar: { labelKey: 'pages.calendar', plan: '5' },
-  tree: { labelKey: 'pages.tree', plan: '5' },
-  graph: { labelKey: 'pages.graph', plan: '5' },
-  savedFilters: { labelKey: 'nav.savedFilters', plan: '4' },
-  tags: { labelKey: 'nav.tags', plan: '4' },
-  trash: { labelKey: 'nav.trash', plan: '3' },
-  deleteList: { labelKey: 'placeholders.deleteList', plan: '3' },
-  deleteTask: { labelKey: 'placeholders.deleteTask', plan: '3' },
-  showInGraph: { labelKey: 'placeholders.showInGraph', plan: '5' },
-  subtasks: { labelKey: 'placeholders.subtasks', plan: '3' },
-  comments: { labelKey: 'placeholders.comments', plan: '7' },
-  notifications: { labelKey: 'nav.notifications', plan: '6' },
-  quickFilters: { labelKey: 'placeholders.quickFilters', plan: '4' },
-  sort: { labelKey: 'nav.sort', plan: '4' },
-  'settings.account.profile': { labelKey: 'placeholders.settings.account.profile', plan: '8' },
-  'settings.account.password': { labelKey: 'placeholders.settings.account.password', plan: '8' },
-  'settings.account.twoStep': { labelKey: 'placeholders.settings.account.twoStep', plan: '8' },
-  'settings.account.delete': { labelKey: 'placeholders.settings.account.delete', plan: '9' },
-  'settings.language': { labelKey: 'placeholders.settings.language', plan: '8' },
-  'settings.notifications': { labelKey: 'placeholders.settings.notifications', plan: '6' },
-  'settings.shortcuts': { labelKey: 'placeholders.settings.shortcuts', plan: '9' },
-  'settings.integrations': { labelKey: 'placeholders.settings.integrations', plan: '9' },
-  'settings.importExport': { labelKey: 'placeholders.settings.importExport', plan: '9' },
-  'settings.server': { labelKey: 'placeholders.settings.server', plan: '8' },
-  'settings.admin': { labelKey: 'placeholders.settings.admin', plan: '8' },
+  calendar: { labelKey: 'pages.calendar', plan: '14' },
+  tree: { labelKey: 'pages.tree', plan: '12' },
+  graph: { labelKey: 'pages.graph', plan: '13' },
+  savedFilters: { labelKey: 'nav.savedFilters', plan: '10' },
+  tags: { labelKey: 'nav.tags', plan: '7' },
+  trash: { labelKey: 'nav.trash', plan: '4' },
+  deleteList: { labelKey: 'placeholders.deleteList', plan: '4' },
+  deleteTask: { labelKey: 'placeholders.deleteTask', plan: '4' },
+  showInGraph: { labelKey: 'placeholders.showInGraph', plan: '13' },
+  subtasks: { labelKey: 'placeholders.subtasks', plan: '4' },
+  comments: { labelKey: 'placeholders.comments', plan: '18' },
+  notifications: { labelKey: 'nav.notifications', plan: '15' },
+  quickFilters: { labelKey: 'placeholders.quickFilters', plan: '8' },
+  sort: { labelKey: 'nav.sort', plan: '9' },
+  'settings.account.profile': { labelKey: 'placeholders.settings.account.profile', plan: '21' },
+  'settings.account.password': { labelKey: 'placeholders.settings.account.password', plan: '20' },
+  'settings.account.twoStep': { labelKey: 'placeholders.settings.account.twoStep', plan: '20' },
+  'settings.account.delete': { labelKey: 'placeholders.settings.account.delete', plan: '25' },
+  'settings.language': { labelKey: 'placeholders.settings.language', plan: '22' },
+  'settings.notifications': { labelKey: 'placeholders.settings.notifications', plan: '15' },
+  'settings.shortcuts': { labelKey: 'placeholders.settings.shortcuts', plan: '25' },
+  'settings.integrations': { labelKey: 'placeholders.settings.integrations', plan: '24' },
+  'settings.importExport': { labelKey: 'placeholders.settings.importExport', plan: '25' },
+  'settings.server': { labelKey: 'placeholders.settings.server', plan: '22' },
+  'settings.admin': { labelKey: 'placeholders.settings.admin', plan: '23' },
 };
 
 /** The quick filters' chips, as in the navigation wireframe; each opens the quickFilters placeholder. */

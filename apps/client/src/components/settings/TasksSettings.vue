@@ -24,7 +24,7 @@ import SettingRow from '@/components/settings/SettingRow.vue';
 import type { SettingsMode } from '@/display/settings-display.ts';
 
 // Tasks: whether the create dialog stays open after adding a task (Create a task spec). The rest
-// of the category comes with plan 6.
+// of the category comes with plan 15.
 defineProps<{ mode: SettingsMode }>();
 
 const { t } = useI18n();

@@ -252,7 +252,7 @@ export function sidebarSections(
 ): SidebarSections {
   return {
     presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings)),
-    // None until plan 4 builds saved filters and tags.
+    // None until plans 7 and 10 build tags and saved filters.
     savedFilters: [],
     lists: [...lists].map(({ id, title, icon, color, count }) => {
       const preset = listPresetId(id);

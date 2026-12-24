@@ -23,7 +23,7 @@ import { useI18n } from 'vue-i18n';
 import { placeholderPath, QUICK_FILTER_CHIPS } from '@/shell/placeholders.ts';
 
 // Quick filters, under the header of a preset's page at every width: list, deadline, priority,
-// next up and "+ Filter". Until plan 4 builds them, each opens their placeholder.
+// next up and "+ Filter". Until plan 8 builds them, each opens their placeholder.
 const { t } = useI18n();
 const label = computed(() => t('placeholders.quickFilters'));
 </script>

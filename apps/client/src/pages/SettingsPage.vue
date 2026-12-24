@@ -113,7 +113,7 @@ const { t } = useI18n();
 // (below Quasar's `md` breakpoint): the categories, then one, with a way back.
 const stacked = computed(() => $q.screen.lt.md);
 
-// Nobody is an admin until plan 8 builds Administration.
+// Nobody is an admin until plan 23 builds Administration.
 const categories = settingsCategories(false);
 
 const known = computed(() => categories.find((c) => c.key === props.category)?.key ?? null);

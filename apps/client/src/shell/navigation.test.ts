@@ -83,15 +83,15 @@ describe('presetContent', () => {
   test('other pages are placeholders, for every preset', () => {
     expect(presetContent('inbox', 'graph')).toEqual({
       kind: 'placeholder',
-      placeholder: { labelKey: 'pages.graph', plan: '5' },
+      placeholder: { labelKey: 'pages.graph', plan: '13' },
     });
     expect(presetContent('today', 'tree')).toEqual({
       kind: 'placeholder',
-      placeholder: { labelKey: 'pages.tree', plan: '5' },
+      placeholder: { labelKey: 'pages.tree', plan: '12' },
     });
     expect(presetContent('upcoming', 'calendar')).toEqual({
       kind: 'placeholder',
-      placeholder: { labelKey: 'pages.calendar', plan: '5' },
+      placeholder: { labelKey: 'pages.calendar', plan: '14' },
     });
   });
 

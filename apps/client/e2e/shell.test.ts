@@ -39,7 +39,7 @@ test('on desktop the sidebar shows every entry in order', async ({ page, signUp 
 
   await sidebar.getByRole('link', { name: 'Trash' }).click();
   await expect(page).toHaveURL('/placeholder/trash');
-  await expect(page.getByText("Trash isn't built yet. Plan 3 builds it.")).toBeVisible();
+  await expect(page.getByText("Trash isn't built yet. Plan 4 builds it.")).toBeVisible();
   await page.getByRole('button', { name: 'Go back' }).click();
   await expect(page.getByRole('heading', { name: 'House' })).toBeVisible();
 });
@@ -139,7 +139,7 @@ for (const [device, viewport] of [
 
     await chips.nth(1).click();
     await expect(page).toHaveURL('/placeholder/quickFilters');
-    await expect(page.getByText("Quick filters isn't built yet. Plan 4 builds it.")).toBeVisible();
+    await expect(page.getByText("Quick filters isn't built yet. Plan 8 builds it.")).toBeVisible();
     // Only a preset's page has them.
     await expect(quickFilters).toHaveCount(0);
   });

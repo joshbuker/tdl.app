@@ -59,7 +59,7 @@
                   <q-item-section side><q-icon name="link" /></q-item-section>
                   <q-item-section>{{ $t('task.copyLink') }}</q-item-section>
                 </q-item>
-                <!-- Deleting comes with the Trash (plan 3). -->
+                <!-- Deleting comes with the Trash (plan 4). -->
                 <q-item v-close-popup clickable role="menuitem" :to="placeholderPath('deleteTask')">
                   <q-item-section side><q-icon name="delete" /></q-item-section>
                   <q-item-section>{{ $t('task.delete') }}</q-item-section>
@@ -190,7 +190,7 @@
             @edit-reason="openEditReason"
           />
 
-          <!-- Placeholders until their plans: subtasks (3) and comments (7). -->
+          <!-- Placeholders until their plans: subtasks (4) and comments (18). -->
           <section :aria-label="$t('task.subtasks')" class="row items-center no-wrap">
             <h2 class="text-overline text-grey col q-my-none">{{ $t('task.subtasks') }}</h2>
             <q-btn
@@ -215,7 +215,7 @@
               :to="placeholderPath('comments')"
             />
           </section>
-          <!-- The slice's history list, until plan 3 builds Activity. -->
+          <!-- The slice's history list, until plan 6 builds Activity. -->
           <section :aria-label="$t('task.activity')">
             <h2 class="text-overline text-grey q-my-none">{{ $t('task.activity') }}</h2>
             <TaskHistory :rows="history" />

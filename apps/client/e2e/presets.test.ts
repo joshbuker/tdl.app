@@ -16,7 +16,7 @@ test.describe('preset pages', () => {
       .getByRole('link', { name: 'Inbox' })
       .click();
     await expect(page).toHaveURL('/presets/inbox/calendar');
-    await expect(page.getByText("Calendar isn't built yet. Plan 5 builds it.")).toBeVisible();
+    await expect(page.getByText("Calendar isn't built yet. Plan 14 builds it.")).toBeVisible();
   });
 
   test("an address that names no preset or page isn't found", async ({ page, signUp }) => {

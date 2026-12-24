@@ -40,7 +40,7 @@
           <q-item-section side><q-icon name="share" /></q-item-section>
           <q-item-section>{{ $t('listMenu.share') }}</q-item-section>
         </q-item>
-        <!-- Only the owner deletes a list; deleting comes with the Trash (plan 3). -->
+        <!-- Only the owner deletes a list; deleting comes with the Trash (plan 4). -->
         <q-separator v-if="controls.delete" />
         <q-item
           v-if="controls.delete"
@@ -65,7 +65,7 @@ import type { ListEntry } from '@/shell/navigation.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
 
 // A list's ⋮ in the sidebar and Browse: Rename (in place), Color and icon, Move up and Move down,
-// Share, and Delete, a placeholder until plan 3. The parent does each, and hosts the dialogs, which
+// Share, and Delete, a placeholder until plan 4. The parent does each, and hosts the dialogs, which
 // stay open if the list leaves the sidebar (as when leaving a shared list).
 const props = defineProps<{ entry: ListEntry; first: boolean; last: boolean }>();
 const emit = defineEmits<{ rename: []; style: []; share: []; move: [by: -1 | 1] }>();

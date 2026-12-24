@@ -1,5 +1,5 @@
 // The keyboard shortcuts (Keyboard shortcuts spec): which action a key press asks for, if any.
-// Plan 9 makes them changeable; until then these are the defaults.
+// Plan 25 makes them changeable; until then these are the defaults.
 
 export type ShortcutAction = 'undo' | 'search' | 'palette' | 'addTask';
 
