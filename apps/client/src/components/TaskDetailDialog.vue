@@ -2,6 +2,7 @@
   <!-- Task detail over the page the user was on, full screen on phones (Edit a task spec). The
   task lives in the address (shell/dialogs.ts), so changing the route mustn't dismiss it. -->
   <q-dialog
+    data-back-layer="task"
     :model-value="open"
     :maximized="phone"
     no-route-dismiss

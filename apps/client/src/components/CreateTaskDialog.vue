@@ -3,6 +3,7 @@
   the box, the list chip, the possible duplicates and the buttons. Phones: a sheet at the bottom,
   above the keyboard, with the duplicates floating above it. -->
   <q-dialog
+    data-back-layer="create"
     :model-value="context !== null"
     :position="phone ? 'bottom' : 'standard'"
     no-route-dismiss

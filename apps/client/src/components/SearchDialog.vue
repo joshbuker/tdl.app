@@ -3,6 +3,7 @@
   page: `?search=<text>` (shell/dialogs.ts). Wide screens: a centred box; phones: full
   screen, the field at the top with the keyboard up. -->
   <q-dialog
+    data-back-layer="search"
     :model-value="open"
     :maximized="phone"
     no-route-dismiss
