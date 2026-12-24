@@ -1,6 +1,6 @@
 # Subtasks
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Link tasks](../dependencies/link-tasks.md)
 
@@ -17,6 +17,11 @@ From #3's schema: "Simple bullet list for a next action. Anything more complicat
 - Subtasks are records of their own, each with a title, an order and a completed flag, so edits to different subtasks made at the same time on different devices are all kept. #3 also stored them as records.
 - Subtasks cannot have links, dates or subtasks of their own.
 - "+ Add subtask" in task detail opens a line in the checklist itself, not the create dialog: the user types a title and presses Enter, and a new empty line follows for the next subtask. Leaving an empty line adds nothing.
+- A subtask's title is edited in place: Enter or leaving the box saves it. Titles are trimmed, and an empty title is refused (see [Strict validation](../../design-decisions/strict-validation.md)).
+- Each subtask has a ⋮ menu: Convert to task, Move up, Move down, Delete. Subtasks can also be dragged into order (a handle on desktop, a long press on phones); Move up and Move down are the alternative to dragging.
+- Adding, checking, renaming, moving and deleting a subtask are each one change, held with an Undo notice like any other (see [Undo](undo.md)).
+- Anyone who can edit the task can change its subtasks. Those who can only view or comment see them but can't change them (see [Sharing](../app/sharing.md)).
+- Subtasks go to the Trash with their task and come back with it; permanently deleting the task deletes them (see [Delete a task](delete-task.md)).
 - Completing a task leaves its subtasks as they are: unchecked ones stay unchecked, so it shows what was skipped, and reopening the task shows the checklist as it was. (A recurring task unchecks them all at its next occurrence; see [Recurring tasks](../scheduling/recurring-tasks.md).)
 - Task rows show subtask progress, e.g. "1/3" with a checklist icon, when the task has subtasks, on phones too. Rows of tasks without subtasks show nothing.
 - A subtask can be converted into a real task. The new task's form is prefilled with the subtask's title and the original task's details (list, tags, dates and so on), which the user can edit before saving. On save, the new task becomes a prerequisite of the original, and the subtask is removed. The original's history still shows the subtask and its conversion.
@@ -61,6 +66,30 @@ From #3's schema: "Simple bullet list for a next action. Anything more complicat
 - Given "Pack for trip" has subtasks "Toothbrush" then "Charger"
 - When the user moves "Charger" above "Toothbrush"
 - Then the subtasks show "Charger" first
+
+### Rename a subtask
+
+- Given "Pack for trip" has a subtask "Charger"
+- When the user changes its title to "Phone charger" and presses Enter
+- Then the subtask is called "Phone charger"
+
+### Delete a subtask
+
+- Given "Pack for trip" has subtasks "Toothbrush" and "Charger"
+- When the user deletes "Charger"
+- Then "Pack for trip" has only "Toothbrush"
+- And a notice offers Undo
+
+### Reorder without dragging
+
+- Given "Pack for trip" has subtasks "Toothbrush" then "Charger"
+- When the user chooses Move up on "Charger"
+- Then the subtasks show "Charger" first
+
+### Viewers can't change subtasks
+
+- Given "bob" can view but not edit "Pack for trip", which has a subtask "Toothbrush"
+- Then "bob" sees "Toothbrush" but can't check, rename, move or delete it
 
 ### Subtasks have no links, dates or subtasks
 
