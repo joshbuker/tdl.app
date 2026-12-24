@@ -184,4 +184,33 @@ test.describe('Settings page', () => {
     await page.reload();
     await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
   });
+
+  test('on a phone, the time zone list opens by role, takes focus, and gives it back', async ({
+    page,
+    signUp,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signUp(page, 'settings-zone-phone');
+    await page.goto('/settings/language');
+    const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
+    await zone.click({ timeout: 5000 });
+
+    // Focus is in the list's search field; typing filters it.
+    const search = page.getByRole('dialog').getByRole('combobox');
+    await expect(search).toBeFocused();
+    await page.keyboard.type('paris');
+    await page.getByRole('option', { name: /Paris \(Europe\/Paris\)/ }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    // The choice is shown, and focus is back on the control.
+    await expect(zone).toHaveValue('Paris (Europe/Paris)');
+    await expect(zone).toBeFocused();
+
+    // The keyboard reaches it too: Enter opens the list again, Escape closes it and keeps focus.
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog').getByRole('combobox')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(zone).toBeFocused();
+  });
 });

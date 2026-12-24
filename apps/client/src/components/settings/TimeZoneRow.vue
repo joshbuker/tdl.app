@@ -9,6 +9,7 @@
     <template #default="{ value, save }">
       <!-- Search by city, region or ID; on a phone the list opens as a dialog. -->
       <q-select
+        ref="select"
         class="zone"
         dense
         options-dense
@@ -26,6 +27,7 @@
         :options="shown"
         :model-value="value"
         @filter="(query: string, update: (fn: () => void) => void) => filter(value, query, update)"
+        @click.capture="openFromInput"
         @update:model-value="save"
       >
         <template #option="{ opt, itemProps }">
@@ -49,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SettingRow from '@/components/settings/SettingRow.vue';
 import { filterZones, withZone, zoneOptions, type ZoneOption } from '@/display/time-zones.ts';
@@ -63,6 +65,13 @@ const all = (current: string): ZoneOption[] =>
   withZone(zoneOptions(locale.value, now), current, locale.value, now);
 
 const shown = ref<ZoneOption[]>([]);
+const select = useTemplateRef('select');
+
+// In a dialog select Quasar stops a click on the closed field's input, so a click that reaches it
+// (a tap, or a screen reader activating the combobox) wouldn't open the list. Open it here.
+function openFromInput(event: MouseEvent): void {
+  if (event.target instanceof HTMLInputElement) select.value?.showPopup();
+}
 
 function filter(current: string, query: string, update: (fn: () => void) => void): void {
   update(() => {
@@ -76,5 +85,15 @@ const formatZone = (zone: string): string => zone;
 <style scoped>
 .zone {
   min-width: 220px;
+  width: 340px;
+  max-width: 100%;
+}
+
+/* In a dialog select Quasar makes the closed field's input ignore the pointer (the field around it
+   handles the tap), so the input, which carries the combobox role and name, couldn't be clicked
+   or targeted by assistive technology. Let it receive the pointer, and open the list from its
+   click ourselves (Quasar stops that click before the field sees it; see openFromInput). */
+.zone :deep(.q-field__input.no-pointer-events) {
+  pointer-events: auto !important;
 }
 </style>

@@ -64,6 +64,9 @@ async function optionsOf(page: Page, select: string): Promise<string[]> {
   return names.map((n) => n.trim());
 }
 
+// "First day of the week" starts from English (United States); the others don't depend on the locale.
+test.use({ locale: 'en-US' });
+
 test.describe('Personalization', () => {
   test('Override on one device', async ({ browser, page: laptop, signUp }) => {
     // Given "alice"'s app opens on her list "Home" (she's logged in on her phone too)
