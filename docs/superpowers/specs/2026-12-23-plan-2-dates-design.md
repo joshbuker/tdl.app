@@ -79,7 +79,7 @@ A time needs a date, so a time-only value can't be stored (plan 3 adds it for re
 ### Presets
 
 - **Today:** incomplete tasks scheduled for today or earlier, flagged high priority, or whose effective deadline is today or earlier; blocked tasks hidden, as Today's default for the existing Blocked toggle (my call). Missed plans show their date; overdue tasks are marked.
-- **Upcoming:** tasks scheduled after today, and unscheduled tasks whose effective deadline is after today under that date, marked as a deadline, and as implied when it is (decided by the author). Grouped under date headings, in date order.
+- **Upcoming:** tasks scheduled after today, and unscheduled tasks whose own deadline is after today under that date, marked as a deadline. Implied deadlines aren't listed, matching the calendar's rule (decided by the author). Grouped under date headings, in date order.
 - **"Tasks scheduled later"** is a show/hide toggle beside completed and blocked, shown by default and remembered per preset, like the others. Upcoming doesn't offer it (everything there is later). In Today it hides nothing a deadline or the High priority flag brought in, since those mean the task needs attention now (my call).
 - Today and Upcoming replace their placeholders.
 

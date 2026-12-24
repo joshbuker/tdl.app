@@ -24,7 +24,7 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **All Tasks**: every task.
   - **Inbox**: the user's default list, where new tasks land (see [Lists](../organization/lists.md)).
   - **Today**: incomplete tasks scheduled for today or earlier, plus incomplete tasks flagged as high priority (see [Prioritize date](../scheduling/prioritize-date.md)), plus incomplete tasks whose effective deadline (their own or one implied by the tasks they block) is today or has passed (see [Deadlines](../scheduling/deadlines.md)). Other unscheduled tasks are not included. A task scheduled for an earlier day shows that date. Blocked tasks are hidden, so a task appears once it is next up (see [Next up](../dependencies/next-up.md)).
-  - **Upcoming**: tasks scheduled after today, in date order, plus unscheduled tasks whose effective deadline (their own or one implied by the tasks they block) is after today, under that date and marked as a deadline (and as implied, when it is).
+  - **Upcoming**: tasks scheduled after today, in date order, plus unscheduled tasks whose own deadline is after today, under that date and marked as a deadline. Implied deadlines aren't listed, as on the calendar (see [Calendar view](calendar-view.md)): they would flood it, and are shown on each task and in Today instead.
   - **Shared with me**: tasks shared with the user directly, whose lists they can't see (see [Sharing](../app/sharing.md)).
   - One preset per list.
   - One preset per tag.
