@@ -150,6 +150,7 @@ export function linkCandidates(
     state.tasks.values(),
     state.links.values(),
     me.userId,
+    { tasks: state.trash.tasks.values(), links: state.trash.links.values() },
   );
   const candidates: LinkCandidate[] = [];
   for (const { taskId } of hits) {

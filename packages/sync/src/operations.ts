@@ -34,6 +34,10 @@ export const metaChangeSchema = z.discriminatedUnion('kind', [
     role: z.enum(['editor', 'commenter', 'viewer']),
   }),
   z.object({ kind: z.literal('revokeGrant') }),
+  // On a task or a list. Who and when come from the operation's author and HLC.
+  z.object({ kind: z.literal('trash') }),
+  z.object({ kind: z.literal('restore') }),
+  z.object({ kind: z.literal('deletePermanently') }),
 ]);
 export type MetaChange = z.infer<typeof metaChangeSchema>;
 

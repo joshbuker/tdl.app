@@ -11,8 +11,9 @@ import {
   switchable,
   type FakeServer,
 } from './fake-transport.ts';
-import { orderSubtasks } from '@tdl/domain';
-import { at, createLink, createList, createSubtask, createTask, grant, setField } from './ops.ts';
+import { accessData } from '../src/state.ts';
+import { buildGraph, linkCheckerFor, nextUpTaskIds, orderSubtasks } from '@tdl/domain';
+import { at, createLink, createList, createSubtask, createTask, grant, setField, trash } from './ops.ts';
 
 const alice = 'alice';
 const bob = 'bob';
@@ -1390,5 +1391,151 @@ describe('onChange', () => {
     await replica.createTask('inbox', 'Buy milk');
     expect(onError).toHaveBeenCalledWith(boom);
     expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the Trash', () => {
+  /** Alice's world, plus bob's Garage (alice edits it) with "Sweep", and bob's Attic, where alice edits only "Box". */
+  function shared(): FakeServer {
+    const server = world();
+    server.seed(
+      createList('garage', at(20, 'b'), bob),
+      grant('g2', alice, { kind: 'list', id: 'garage' }, 'editor', at(21, 'b'), bob),
+      createTask('sweep', 'garage', at(22, 'b'), bob),
+      setField('task', 'sweep', 'title', 'Sweep', at(23, 'b'), bob),
+      createList('attic', at(24, 'b'), bob),
+      createTask('box', 'attic', at(25, 'b'), bob),
+      grant('g3', alice, { kind: 'task', id: 'box' }, 'editor', at(26, 'b'), bob),
+    );
+    return server;
+  }
+  const nextUp = (replica: Replica): Set<string> => {
+    const { tasks, links } = replica.state();
+    return nextUpTaskIds(buildGraph(tasks.values(), links.values()));
+  };
+  const done = { ok: true, value: undefined };
+
+  test('trashTask moves the task and its link to the trash, and restoreTask puts both back', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    await replica.addLink('paint', 'fence');
+    expect(await replica.trashTask('paint')).toEqual(done);
+    expect(replica.state().tasks.has('paint')).toBe(false);
+    expect(replica.state().trash.tasks.get('paint')).toMatchObject({ title: 'Buy paint', trashed: { by: alice } });
+    expect(replica.state().trash.links.size).toBe(1);
+    expect(nextUp(replica)).toEqual(new Set(['fence']));
+
+    expect(await replica.restoreTask('paint')).toEqual(done);
+    expect(replica.state().tasks.has('paint')).toBe(true);
+    expect(replica.state().links.size).toBe(1);
+    expect(nextUp(replica)).toEqual(new Set(['paint']));
+    expect(replica.pending().map((op) => op.meta?.kind)).toEqual(['createLink', 'trash', 'restore']);
+  });
+
+  test('trashTask can be held as one action, so undoing it leaves the task where it was', async () => {
+    const { replica } = await device(world());
+    const action = replica.newAction();
+    expect(await replica.trashTask('paint', { action })).toEqual(done);
+    expect(replica.state().tasks.has('paint')).toBe(false);
+    await replica.undoHeld();
+    expect(replica.state().tasks.has('paint')).toBe(true);
+    expect(replica.pending()).toEqual([]);
+  });
+
+  test("a list editor can trash a task; an editor of the single task, or a viewer, can't", async () => {
+    const server = shared();
+    server.seed(createTask('oil', 'shed', at(30, 'b'), bob));
+    const { replica } = await device(server);
+    expect(await replica.trashTask('sweep')).toEqual(done);
+    expect(await replica.trashTask('box')).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
+    expect(await replica.trashTask('oil')).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
+    expect(await replica.trashTask('ghost')).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
+  });
+
+  test('only the owner can trash or restore a list; trashing it moves its tasks too', async () => {
+    const server = shared();
+    const { replica } = await device(server);
+    expect(await replica.trashList('garage')).toEqual({ ok: false, errors: [{ field: 'listId', code: 'forbidden' }] });
+    expect(await replica.trashList('inbox')).toEqual(done);
+    expect(replica.state().lists.has('inbox')).toBe(false);
+    expect([...replica.state().trash.tasks.values()].map((t) => [t.id, t.trashed])).toEqual([
+      ['paint', null],
+      ['fence', null],
+    ]);
+    expect(await replica.restoreList('inbox')).toEqual(done);
+    expect(replica.state().lists.has('inbox')).toBe(true);
+    expect(replica.state().tasks.has('paint')).toBe(true);
+  });
+
+  test("restoring a task in a trashed list sends restore on the list, which only the list's owner may do", async () => {
+    const server = shared();
+    server.seed(trash('list', 'garage', at(40, 'b'), bob));
+    const { replica } = await device(server);
+    expect(await replica.restoreTask('sweep')).toEqual({ ok: false, errors: [{ field: 'listId', code: 'forbidden' }] });
+
+    const mine = world();
+    const own = await device(mine);
+    await own.replica.trashList('inbox');
+    expect(await own.replica.restoreTask('paint')).toEqual(done);
+    expect(own.replica.pending().at(-1)).toMatchObject({ record: { type: 'list', id: 'inbox' }, meta: { kind: 'restore' } });
+    expect(own.replica.state().tasks.has('paint')).toBe(true);
+  });
+
+  test('a link that would close a cycle through a trashed task is refused, here and in the link dialog check', async () => {
+    const server = world();
+    server.seed(createTask('stain', 'inbox', at(30), alice), setField('task', 'stain', 'title', 'Stain fence', at(31), alice));
+    const { replica } = await device(server);
+    // Buy paint → Paint fence → Stain fence, then Paint fence goes to the Trash.
+    await replica.addLink('paint', 'fence');
+    await replica.addLink('fence', 'stain');
+    await replica.trashTask('fence');
+
+    const cycle = { ok: false, rejection: { code: 'cycle', prerequisiteId: 'stain', postrequisiteId: 'paint' } };
+    expect(await replica.addLink('stain', 'paint')).toEqual(cycle);
+    const state = replica.state();
+    const check = linkCheckerFor(accessData(state), state.tasks.values(), state.links.values(), alice, {
+      tasks: state.trash.tasks.values(),
+      links: state.trash.links.values(),
+    });
+    expect(check('stain', 'paint')).toEqual(cycle);
+    // The trashed task counts as completed, so the path through it doesn't make this redundant.
+    expect(check('paint', 'stain')).toEqual({ ok: true });
+    expect((await replica.addLink('paint', 'stain')).ok).toBe(true);
+  });
+
+  test('deletePermanently needs the item in the Trash and the right to delete it', async () => {
+    const server = shared();
+    const { replica } = await device(server);
+    const invalid = { ok: false, errors: [{ field: 'id', code: 'invalid' }] };
+    expect(await replica.deletePermanently({ type: 'task', id: 'paint' })).toEqual(invalid);
+    await replica.trashTask('paint');
+    expect(await replica.deletePermanently({ type: 'task', id: 'paint' })).toEqual(done);
+    expect(replica.pending().at(-1)).toMatchObject({ record: { type: 'task', id: 'paint' }, meta: { kind: 'deletePermanently' } });
+
+    // A task in a trashed list goes with its list, not on its own.
+    await replica.trashList('inbox');
+    expect(await replica.deletePermanently({ type: 'task', id: 'fence' })).toEqual(invalid);
+    expect(await replica.deletePermanently({ type: 'list', id: 'inbox' })).toEqual(done);
+  });
+
+  test("a rejected subtask edit is listed with the subtask's title", async () => {
+    const server = world();
+    server.seed(createSubtask('s1', 'paint', at(30), alice), setField('subtask', 's1', 'title', 'Brush', at(31), alice));
+    const { replica } = await device(server);
+    server.reject = () => ({ code: 'not-found' });
+    await replica.setSubtaskField('s1', 'checked', true);
+    await replica.sync();
+    expect(replica.rejected()[0]?.title).toBe('Brush');
+  });
+
+  test('a rejected edit to a trashed task keeps its title', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    await replica.trashTask('paint');
+    await replica.sync();
+    server.reject = () => ({ code: 'not-found' });
+    await replica.setTaskField('paint', 'notes', 'Blue');
+    await replica.sync();
+    expect(replica.rejected()[0]?.title).toBe('Buy paint');
   });
 });

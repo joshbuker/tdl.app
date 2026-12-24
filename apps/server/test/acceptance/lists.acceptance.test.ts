@@ -215,6 +215,61 @@ describe('Lists', () => {
     // Then "Buy milk" is shown and "Paint fence" is not
     expect(shownInList(phone, alice, groceries)).toEqual(['Buy milk']);
   });
+
+  test('Delete a list with tasks', async () => {
+    // Given a list "Groceries" with the task "Buy milk"
+    const alice = await server.signUp('alice');
+    const phone = await server.device(alice);
+    const groceries = ok(await phone.createList('Groceries'));
+    const milk = ok(await phone.createTask(groceries, 'Buy milk'));
+    await settle(phone);
+
+    // When the user deletes "Groceries"
+    ok(await phone.trashList(groceries));
+    await settle(phone);
+
+    // Then "Groceries" and "Buy milk" are in the Trash
+    const laptop = await server.device(alice);
+    const { lists, tasks, trash } = laptop.state();
+    expect(lists.has(groceries)).toBe(false);
+    expect(tasks.has(milk)).toBe(false);
+    expect(trash.lists.get(groceries)).toMatchObject({ title: 'Groceries', trashed: { by: alice.userId } });
+    expect(trash.tasks.get(milk)).toMatchObject({ title: 'Buy milk', trashed: null });
+  });
+
+  test('Cannot delete the default list', async () => {
+    const alice = await server.signUp('alice');
+    const phone = await server.device(alice);
+
+    // When the user tries to delete their default list
+    ok(await phone.trashList(alice.defaultListId));
+    await settle(phone);
+
+    // Then it is not deleted (telling the user why is the app's, before it sends anything)
+    expect(phone.rejected()).toMatchObject([{ code: 'invalid', op: { record: { type: 'list', id: alice.defaultListId }, meta: { kind: 'trash' } } }]);
+    expect(phone.state().lists.get(alice.defaultListId)?.title).toBe('Inbox');
+    expect((await server.device(alice)).state().trash.lists.size).toBe(0);
+  });
+
+  test('Restoring a task restores its list', async () => {
+    // Given "Groceries" and its task "Buy milk" are in the Trash
+    const alice = await server.signUp('alice');
+    const phone = await server.device(alice);
+    const groceries = ok(await phone.createList('Groceries'));
+    const milk = ok(await phone.createTask(groceries, 'Buy milk'));
+    ok(await phone.trashList(groceries));
+    await settle(phone);
+
+    // When the user restores "Buy milk"
+    ok(await phone.restoreTask(milk));
+    await settle(phone);
+
+    // Then "Groceries" is restored with "Buy milk" in it
+    const laptop = await server.device(alice);
+    expect(laptop.state().lists.get(groceries)?.title).toBe('Groceries');
+    expect(laptop.state().tasks.get(milk)).toMatchObject({ title: 'Buy milk', listId: groceries });
+    expect(laptop.state().trash.tasks.size).toBe(0);
+  });
 });
 
 describe('Next up', () => {

@@ -111,4 +111,20 @@ describe('userGraph and checkNewLinkFor', () => {
     }
     expect(check('C', 'A')).toMatchObject({ ok: false, rejection: { code: 'cycle' } });
   });
+
+  test("trashed tasks' links count for cycles, and trashed tasks count as completed for redundancy", () => {
+    // A → B → C, with B in the Trash.
+    const live = [task('A', { listId: 'House' }), task('C', { listId: 'House' })];
+    const trashedB = task('B', { listId: 'House' });
+    const links = [link('A', 'B'), link('B', 'C')];
+    const data = world([...live, trashedB], [house], []);
+    const trashed = { tasks: [trashedB], links };
+
+    // Restoring B would close C → A → B → C.
+    expect(checkNewLinkFor(data, live, [], 'alice', 'C', 'A', trashed)).toMatchObject({ ok: false, rejection: { code: 'cycle' } });
+    // The path through B is through finished work, so A → C isn't redundant.
+    expect(checkNewLinkFor(data, live, [], 'alice', 'A', 'C', trashed)).toEqual({ ok: true });
+    // Without the trash, nothing connects them.
+    expect(checkNewLinkFor(data, live, [], 'alice', 'C', 'A')).toEqual({ ok: true });
+  });
 });

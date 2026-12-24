@@ -186,6 +186,7 @@ describe('blockedWarning', () => {
       subtasks: new Map(),
       grants: new Map(),
       settings: new Map(),
+      trash: { tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map() },
     };
     for (const [id, ownerId] of [
       ['inbox', 'me'],

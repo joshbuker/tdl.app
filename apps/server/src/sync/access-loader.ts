@@ -1,7 +1,7 @@
 import type { AccessData, Grant, Id, Link, List } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, eq, inArray, or } from 'drizzle-orm';
-import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
+import { grants, links, lists, operations, subtasks, tasks, user } from '../db/schema.ts';
 import type { Tx } from './apply.ts';
 
 export type LinkEnds = Pick<Link, 'id' | 'prerequisiteId' | 'postrequisiteId'>;
@@ -12,16 +12,32 @@ export interface SubtaskRef {
   taskId: Id;
 }
 
+/** A task's or list's Trash columns: `trashedAt` is null when it isn't trashed. */
+export interface TrashColumns {
+  trashedAt: Date | null;
+  trashedBy: Id | null;
+  trashHlc: string | null;
+}
+
 /**
  * The server's own current state for the records an operation involves: the access data the
  * domain resolver needs, the links involved, and whether the operation's record already exists.
- * Metadata only; content is never read.
+ * For a task or list operation, also the Trash columns of the task (if any) and of the list (the
+ * record, or the task's list), and whether the list is its owner's default list. Metadata only;
+ * content is never read.
  */
 export interface LoadedAccess {
   access: AccessData;
   links: LinkEnds[];
   exists: boolean;
+  isDefaultList: boolean;
+  trash: { task: TrashColumns | null; list: TrashColumns | null };
 }
+
+const noTrash = { task: null, list: null };
+
+const trashColumns = { trashedAt: lists.trashedAt, trashedBy: lists.trashedBy, trashHlc: lists.trashHlc };
+const taskTrashColumns = { trashedAt: tasks.trashedAt, trashedBy: tasks.trashedBy, trashHlc: tasks.trashHlc };
 
 /** Loads what authorizing and fanning out `op` needs. Never trusts the operation's claims about existing records. */
 export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
@@ -29,16 +45,21 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
 
   if (type === 'list') {
     const access = await collect(tx, { listIds: [id] });
-    return { access, links: [], exists: access.lists.has(id) };
+    const [list] = await tx.select(trashColumns).from(lists).where(eq(lists.id, id));
+    const [owner] = await tx.select({ id: user.id }).from(user).where(eq(user.defaultListId, id)).limit(1);
+    return { access, links: [], exists: list !== undefined, isDefaultList: owner !== undefined, trash: { task: null, list: list ?? null } };
   }
 
   // Settings have no access data: only their own user may change them, which `authorize` decides.
-  if (type === 'settings') return { access: empty(), links: [], exists: false };
+  if (type === 'settings') return none();
 
   if (type === 'task') {
     const listIds = op.meta?.kind === 'createTask' || op.meta?.kind === 'moveTask' ? [op.meta.listId] : [];
     const access = await collect(tx, { listIds, taskIds: [id] });
-    return { access, links: [], exists: access.tasks.has(id) };
+    const [task] = await tx.select(taskTrashColumns).from(tasks).where(eq(tasks.id, id));
+    const listId = access.tasks.get(id)?.listId;
+    const [list] = listId === undefined ? [] : await tx.select(trashColumns).from(lists).where(eq(lists.id, listId));
+    return { access, links: [], exists: task !== undefined, isDefaultList: false, trash: { task: task ?? null, list: list ?? null } };
   }
 
   if (type === 'link') {
@@ -48,11 +69,11 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
       .where(eq(links.id, id));
     if (op.meta?.kind === 'createLink') {
       const access = await collect(tx, { taskIds: [op.meta.prerequisiteId, op.meta.postrequisiteId] });
-      return { access, links: [], exists: link !== undefined };
+      return { access, links: [], exists: link !== undefined, isDefaultList: false, trash: noTrash };
     }
-    if (link === undefined) return { access: empty(), links: [], exists: false };
+    if (link === undefined) return none();
     const access = await collect(tx, { taskIds: [link.prerequisiteId, link.postrequisiteId] });
-    return { access, links: [link], exists: true };
+    return { access, links: [link], exists: true, isDefaultList: false, trash: noTrash };
   }
 
   if (type === 'subtask') {
@@ -65,20 +86,23 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
         .where(and(eq(operations.recordType, 'subtask'), eq(operations.recordId, id)))
         .limit(1);
       const access = await collect(tx, { taskIds: [op.meta.taskId] });
-      return { access, links: [], exists: subtask !== undefined || earlier !== undefined };
+      return { access, links: [], exists: subtask !== undefined || earlier !== undefined, isDefaultList: false, trash: noTrash };
     }
-    if (subtask === undefined) return { access: empty(), links: [], exists: false };
+    if (subtask === undefined) return none();
     const access = await collect(tx, { taskIds: [subtask.taskId] });
-    return { access, links: [], exists: true };
+    return { access, links: [], exists: true, isDefaultList: false, trash: noTrash };
   }
 
   // A grant record: its target, as stored, or as the `grant` operation names it.
   const [stored] = await tx.select({ targetKind: grants.targetKind, targetId: grants.targetId }).from(grants).where(eq(grants.id, id));
   const target = op.meta?.kind === 'grant' ? op.meta.target : stored === undefined ? null : { kind: stored.targetKind, id: stored.targetId };
-  if (target === null) return { access: empty(), links: [], exists: false };
+  if (target === null) return none();
   const access = await collectTarget(tx, target);
-  return { access, links: [], exists: stored !== undefined };
+  return { access, links: [], exists: stored !== undefined, isDefaultList: false, trash: noTrash };
 }
+
+/** Nothing loaded: no such record, or one with no access data. */
+const none = (): LoadedAccess => ({ access: empty(), links: [], exists: false, isDefaultList: false, trash: noTrash });
 
 /** The access data for a grant target: the list or task, the task's list, and every grant on them. */
 export function collectTarget(tx: Tx, target: { kind: string; id: Id }): Promise<AccessData> {
@@ -98,7 +122,10 @@ export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[]; sub
   const listRows =
     listIds.length === 0
       ? []
-      : await tx.select({ id: lists.id, ownerId: lists.ownerId, editorsCanShare: lists.editorsCanShare }).from(lists).where(inArray(lists.id, listIds));
+      : await tx
+          .select({ id: lists.id, ownerId: lists.ownerId, editorsCanShare: lists.editorsCanShare, trashedAt: lists.trashedAt })
+          .from(lists)
+          .where(inArray(lists.id, listIds));
 
   const targets = [
     ...(listIds.length === 0 ? [] : [and(eq(grants.targetKind, 'list'), inArray(grants.targetId, listIds))]),
@@ -110,11 +137,12 @@ export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[]; sub
 
   return {
     // List titles are content and never read; the resolver doesn't need them.
-    lists: new Map<Id, List>(listRows.map((l) => [l.id, { ...l, title: '', color: '', icon: '' }])),
+    lists: new Map<Id, List>(listRows.map(({ id, ownerId, editorsCanShare }) => [id, { id, ownerId, editorsCanShare, title: '', color: '', icon: '' }])),
     tasks: new Map(taskRows.map((t) => [t.id, t])),
     grants: grantRows.map(
       (g): Grant => ({ id: g.id, userId: g.userId, target: { kind: g.targetKind as Grant['target']['kind'], id: g.targetId }, role: g.role as Grant['role'] }),
     ),
     subtasks: new Map([...(ids.subtasks ?? []), ...subtaskRows].map((s) => [s.id, { taskId: s.taskId }])),
+    trashedLists: new Set(listRows.filter((l) => l.trashedAt !== null).map((l) => l.id)),
   };
 }

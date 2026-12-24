@@ -1,5 +1,5 @@
 import { audienceOf, type AccessData, type Id } from '@tdl/domain';
-import { createClock, operationSchema, type Operation } from '@tdl/sync';
+import { compareHlc, createClock, operationSchema, type Operation } from '@tdl/sync';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
@@ -122,11 +122,30 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
     case 'revokeGrant':
       await tx.delete(grants).where(eq(grants.id, id));
       return;
+    case 'trash':
+    case 'restore':
+      await markTrash(tx, op, meta.kind, actor.userId);
+      return;
+    // Refused by `authorize` until permanent deletion is built.
+    case 'deletePermanently':
+      return;
     case undefined:
       if (op.record.type === 'list' && op.content?.field === 'editorsCanShare' && typeof op.content.value === 'boolean') {
         await tx.update(lists).set({ editorsCanShare: op.content.value }).where(eq(lists.id, id));
       }
   }
+}
+
+/**
+ * Records a `trash` or `restore` on a task or list, unless a later one (by HLC) is already applied.
+ * When and by whom are the operation's HLC clock time and author, as every device shows them.
+ */
+async function markTrash(tx: Tx, op: Operation, kind: 'trash' | 'restore', authorId: Id): Promise<void> {
+  const table = op.record.type === 'list' ? lists : tasks;
+  const [row] = await tx.select({ trashHlc: table.trashHlc }).from(table).where(eq(table.id, op.record.id));
+  if (row === undefined || (row.trashHlc !== null && compareHlc(op.hlc, row.trashHlc) <= 0)) return;
+  const trashed = kind === 'trash' ? { trashedAt: new Date(Number(op.hlc.slice(0, 15))), trashedBy: authorId } : { trashedAt: null, trashedBy: null };
+  await tx.update(table).set({ ...trashed, trashHlc: op.hlc }).where(eq(table.id, op.record.id));
 }
 
 /**

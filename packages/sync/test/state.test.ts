@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { accessData, historyOf, materialize } from '../src/state.ts';
+import { buildGraph, nextUpTaskIds } from '@tdl/domain';
+import { accessData, historyOf, materialize, recordTitle } from '../src/state.ts';
 import {
   at,
   createLink,
@@ -10,8 +11,10 @@ import {
   moveTask,
   removeLink,
   removeSubtask,
+  restore,
   revokeGrant,
   setField,
+  trash,
 } from './ops.ts';
 
 const alice = 'alice';
@@ -181,6 +184,107 @@ describe('materialize subtasks', () => {
   test('accessData exposes subtasks by their task', () => {
     const state = materialize([createSubtask('s1', 't1', at(1), alice)]);
     expect(accessData(state).subtasks?.get('s1')?.taskId).toBe('t1');
+  });
+});
+
+describe('materialize the Trash', () => {
+  /** Alice's list "House" with "A" before "B", and a subtask of "A". */
+  const house = () => [
+    createList('house', at(1), alice),
+    setField('list', 'house', 'title', 'House', at(2), alice),
+    createTask('a', 'house', at(3), alice),
+    setField('task', 'a', 'title', 'A', at(4), alice),
+    createTask('b', 'house', at(5), alice),
+    setField('task', 'b', 'title', 'B', at(6), alice),
+    createLink('ab', 'a', 'b', at(7), alice),
+    createSubtask('s1', 'a', at(8), alice),
+  ];
+  const nextUp = (state: ReturnType<typeof materialize>) => nextUpTaskIds(buildGraph(state.tasks.values(), state.links.values()));
+
+  test('a trashed task, its links and its subtasks move to the trash, so its postrequisite is next up', () => {
+    const state = materialize([...house(), trash('task', 'a', at(1_800_000_000_000, 'b'), bob)]);
+    expect(state.tasks.has('a')).toBe(false);
+    expect(state.trash.tasks.get('a')).toMatchObject({ title: 'A', trashed: { at: '2027-01-15T08:00:00.000Z', by: bob } });
+    expect(state.links.has('ab')).toBe(false);
+    expect(state.trash.links.has('ab')).toBe(true);
+    expect(state.subtasks.has('s1')).toBe(false);
+    expect(state.trash.subtasks.has('s1')).toBe(true);
+    expect(nextUp(state)).toEqual(new Set(['b']));
+  });
+
+  test('the latest trash or restore by HLC decides, whatever the arrival order', () => {
+    const ops = [...house(), trash('task', 'a', at(10), alice), restore('task', 'a', at(11, 'b'), bob)];
+    for (const order of [ops, [...ops].reverse()]) {
+      const state = materialize(order);
+      expect(state.tasks.get('a')?.title).toBe('A');
+      expect(state.links.has('ab')).toBe(true);
+      expect(state.subtasks.has('s1')).toBe(true);
+      expect(state.trash.tasks.size).toBe(0);
+      expect(nextUp(state)).toEqual(new Set(['a']));
+    }
+    const retrashed = materialize([...ops, trash('task', 'a', at(12), alice)]);
+    expect(retrashed.trash.tasks.get('a')?.trashed).toEqual({ at: new Date(12).toISOString(), by: alice });
+  });
+
+  test('trashing a list moves the list, its tasks (trashed null), their links and subtasks to the trash', () => {
+    const state = materialize([
+      ...house(),
+      createList('inbox', at(9), alice),
+      createTask('c', 'inbox', at(10), alice),
+      createLink('bc', 'b', 'c', at(11), alice),
+      trash('list', 'house', at(20), alice),
+    ]);
+    expect(state.lists.has('house')).toBe(false);
+    expect(state.trash.lists.get('house')).toMatchObject({ title: 'House', trashed: { at: new Date(20).toISOString(), by: alice } });
+    expect([...state.trash.tasks.keys()].sort()).toEqual(['a', 'b']);
+    expect(state.trash.tasks.get('b')?.trashed).toBeNull();
+    expect([...state.trash.links.keys()].sort()).toEqual(['ab', 'bc']);
+    expect(state.trash.subtasks.has('s1')).toBe(true);
+    expect([...state.tasks.keys()]).toEqual(['c']);
+    expect(nextUp(state)).toEqual(new Set(['c']));
+  });
+
+  test('a task trashed on its own before its list keeps its own mark, and stays trashed when the list is restored', () => {
+    const ops = [...house(), trash('task', 'a', at(20, 'b'), bob), trash('list', 'house', at(21), alice)];
+    expect(materialize(ops).trash.tasks.get('a')?.trashed).toEqual({ at: new Date(20).toISOString(), by: bob });
+    const restored = materialize([...ops, restore('list', 'house', at(22), alice)]);
+    expect(restored.lists.has('house')).toBe(true);
+    expect(restored.tasks.has('b')).toBe(true);
+    expect(restored.trash.tasks.has('a')).toBe(true);
+  });
+
+  test('content edits to a trashed task and its subtasks apply to the trashed copy', () => {
+    const state = materialize([
+      ...house(),
+      trash('task', 'a', at(10), alice),
+      setField('task', 'a', 'title', 'A renamed', at(11, 'b'), bob),
+      setField('subtask', 's1', 'checked', true, at(12, 'b'), bob),
+    ]);
+    expect(state.trash.tasks.get('a')?.title).toBe('A renamed');
+    expect(state.trash.subtasks.get('s1')?.checked).toBe(true);
+  });
+
+  test('accessData includes trashed tasks and lists, and names the trashed lists', () => {
+    const state = materialize([...house(), trash('list', 'house', at(20), alice)]);
+    const data = accessData(state);
+    expect(data.lists.has('house')).toBe(true);
+    expect(data.tasks.has('a')).toBe(true);
+    expect(data.subtasks?.has('s1')).toBe(true);
+    expect(data.trashedLists).toEqual(new Set(['house']));
+  });
+
+  test("recordTitle reads live and trashed records, and a subtask by its title, else its task's", () => {
+    const state = materialize([
+      ...house(),
+      setField('subtask', 's1', 'title', 'Brush', at(9), alice),
+      createSubtask('s2', 'b', at(10), alice),
+      trash('task', 'a', at(20), alice),
+    ]);
+    expect(recordTitle(state, { type: 'task', id: 'a' })).toBe('A');
+    expect(recordTitle(state, { type: 'list', id: 'house' })).toBe('House');
+    expect(recordTitle(state, { type: 'subtask', id: 's1' })).toBe('Brush');
+    expect(recordTitle(state, { type: 'subtask', id: 's2' })).toBe('B');
+    expect(recordTitle(state, { type: 'link', id: 'ab' })).toBeUndefined();
   });
 });
 

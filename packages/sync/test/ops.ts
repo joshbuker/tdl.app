@@ -57,3 +57,9 @@ export const createSubtask = (id: Id, taskId: Id, hlc: string, authorId: Id): Te
 
 export const removeSubtask = (id: Id, hlc: string, authorId: Id): TestOp =>
   op({ type: 'subtask', id }, hlc, authorId, { meta: { kind: 'removeSubtask' }, content: null });
+
+export const trash = (type: 'task' | 'list', id: Id, hlc: string, authorId: Id): TestOp =>
+  op({ type, id }, hlc, authorId, { meta: { kind: 'trash' }, content: null });
+
+export const restore = (type: 'task' | 'list', id: Id, hlc: string, authorId: Id): TestOp =>
+  op({ type, id }, hlc, authorId, { meta: { kind: 'restore' }, content: null });

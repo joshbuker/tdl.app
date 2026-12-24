@@ -1,27 +1,30 @@
-import { can, canMoveTask, listRole, roleAllows, taskAccess, type FieldError, type Id } from '@tdl/domain';
+import { can, canMoveTask, canTrashList, listRole, roleAllows, taskAccess, type FieldError, type Id } from '@tdl/domain';
 import type { MetaChange, Operation, RecordRef } from '@tdl/sync';
 import type { LoadedAccess } from './access-loader.ts';
 
-export type Decision = 'ok' | 'not-found' | 'forbidden';
+export type Decision = 'ok' | 'not-found' | 'forbidden' | 'invalid';
 
-const recordTypeOf: Record<MetaChange['kind'], RecordRef['type']> = {
-  createList: 'list',
-  createTask: 'task',
-  moveTask: 'task',
-  createLink: 'link',
-  removeLink: 'link',
-  createSubtask: 'subtask',
-  removeSubtask: 'subtask',
-  grant: 'grant',
-  revokeGrant: 'grant',
+const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = {
+  createList: ['list'],
+  createTask: ['task'],
+  moveTask: ['task'],
+  createLink: ['link'],
+  removeLink: ['link'],
+  createSubtask: ['subtask'],
+  removeSubtask: ['subtask'],
+  grant: ['grant'],
+  revokeGrant: ['grant'],
+  trash: ['task', 'list'],
+  restore: ['task', 'list'],
+  deletePermanently: ['task', 'list'],
 };
 
 /**
- * Whether the operation's record type fits its change: each metadata change targets one record
- * type, and content targets a list, task, link, subtask or settings record. The operation schema doesn't check this.
+ * Whether the operation's record type fits its change: each metadata change targets its record
+ * types, and content targets a list, task, link, subtask or settings record. The operation schema doesn't check this.
  */
 export function shapeErrors(op: Operation): FieldError[] {
-  const expected = op.meta === null ? op.record.type !== 'grant' : recordTypeOf[op.meta.kind] === op.record.type;
+  const expected = op.meta === null ? op.record.type !== 'grant' : recordTypesOf[op.meta.kind].includes(op.record.type);
   return expected ? [] : [{ field: 'record.type', code: 'invalid' }];
 }
 
@@ -76,6 +79,11 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'revokeGrant':
       return 'forbidden';
 
+    case 'trash':
+    case 'restore':
+    case 'deletePermanently':
+      return trashDecision(loaded, userId, op.record.type, id, meta.kind);
+
     case undefined:
       break;
   }
@@ -118,4 +126,26 @@ function subtaskDecision({ access }: LoadedAccess, userId: Id, subtaskId: Id): D
   const subtask = access.subtasks?.get(subtaskId);
   if (subtask === undefined || taskAccess(access, userId, subtask.taskId) === null) return 'not-found';
   return can(access, userId, 'edit', subtask.taskId) ? 'ok' : 'forbidden';
+}
+
+/**
+ * Trash, restore and permanent deletion: on a task, the right to delete it (owner, or editor through
+ * the list); on a list, its owner. The default list can't be trashed. Only a trashed item, and not a
+ * task in a trashed list (it goes with its list), can be permanently deleted.
+ */
+function trashDecision(loaded: LoadedAccess, userId: Id, type: RecordRef['type'], id: Id, kind: 'trash' | 'restore' | 'deletePermanently'): Decision {
+  const { access, trash } = loaded;
+  const listTrashed = (trash.list?.trashedAt ?? null) !== null;
+  if (type === 'task') {
+    if (taskAccess(access, userId, id) === null) return 'not-found';
+    if (!can(access, userId, 'deleteTask', id)) return 'forbidden';
+    if (kind === 'deletePermanently' && ((trash.task?.trashedAt ?? null) === null || listTrashed)) return 'invalid';
+  } else {
+    if (listRole(access, userId, id) === null) return 'not-found';
+    if (!canTrashList(access, userId, id)) return 'forbidden';
+    if (kind === 'trash' && loaded.isDefaultList) return 'invalid';
+    if (kind === 'deletePermanently' && !listTrashed) return 'invalid';
+  }
+  // Permanent deletion isn't built yet: refused until it is.
+  return kind === 'deletePermanently' ? 'invalid' : 'ok';
 }

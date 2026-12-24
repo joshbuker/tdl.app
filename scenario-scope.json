@@ -70,6 +70,7 @@
     "Warned when closing with a held change",
     "Undo with a shortcut"
   ],
+  "tasks/delete-task.md": ["Trashed task doesn't block", "Trash is shared"],
   "tasks/subtasks.md": [
     "Check off a subtask",
     "Add subtasks in a row",
@@ -92,7 +93,10 @@
     "Shared list with the same title",
     "Order is per user",
     "List shows its next-up count",
-    "Filter by list"
+    "Filter by list",
+    "Delete a list with tasks",
+    "Cannot delete the default list",
+    "Restoring a task restores its list"
   ],
   "dependencies/link-tasks.md": [
     "Add a prerequisite",

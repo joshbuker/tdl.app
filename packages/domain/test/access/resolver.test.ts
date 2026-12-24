@@ -116,6 +116,11 @@ describe('canMoveTask', () => {
     const d = data([onList('alice', "Bob's", 'editor')]);
     expect(canMoveTask(d, 'alice', 'Paint fence', "Bob's")).toBe(true);
   });
+
+  test('no task can be moved into a trashed list', () => {
+    const d: AccessData = { ...data([]), trashedLists: new Set(['Garden']) };
+    expect(canMoveTask(d, 'alice', 'Paint fence', 'Garden')).toBe(false);
+  });
 });
 
 describe('stale access data', () => {

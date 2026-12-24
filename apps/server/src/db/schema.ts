@@ -94,12 +94,23 @@ export const revokedSessions = pgTable('revoked_sessions', {
   revokedAt: now('revoked_at'),
 });
 
+// Being in the Trash is metadata, not content: the server checks permissions and purges by it.
+// `trashedAt` and `trashedBy` are the latest `trash` operation's HLC clock time and author (null when
+// not trashed); `trashHlc` is the HLC of the latest `trash` or `restore` applied, so an older one
+// arriving late is ignored.
+const trashColumns = () => ({
+  trashedAt: timestamp('trashed_at', { withTimezone: true }),
+  trashedBy: uuid('trashed_by').references(() => user.id),
+  trashHlc: text('trash_hlc'),
+});
+
 export const lists = pgTable('lists', {
   id: uuid('id').primaryKey(),
   ownerId: uuid('owner_id')
     .notNull()
     .references(() => user.id),
   editorsCanShare: boolean('editors_can_share').notNull().default(false),
+  ...trashColumns(),
 });
 
 export const tasks = pgTable(
@@ -109,6 +120,7 @@ export const tasks = pgTable(
     listId: uuid('list_id')
       .notNull()
       .references(() => lists.id),
+    ...trashColumns(),
   },
   (t) => [index().on(t.listId)],
 );

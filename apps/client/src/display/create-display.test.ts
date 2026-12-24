@@ -27,6 +27,7 @@ function syncedState(): DeviceState {
     subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
+    trash: { tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map() },
   };
   addList(state, 'inbox', 'Inbox');
   return state;
@@ -337,6 +338,25 @@ describe('linkCandidates', () => {
     expect(candidates).toEqual([
       { taskId: 'fence', disabled: 'not-editable' },
       { taskId: 'D', disabled: null },
+    ]);
+  });
+  test("a trashed task's links still count for loops, and it counts as done for redundancy", () => {
+    const state = chain();
+    // "B" goes to the Trash, with both its links.
+    const b = state.tasks.get('B');
+    if (b === undefined) throw new Error('no B');
+    state.tasks.delete('B');
+    state.trash.tasks.set('B', { ...b, trashed: { at: '2026-12-24T00:00:00Z', by: me.userId } });
+    for (const [id, l] of state.links) {
+      state.trash.links.set(id, l);
+      state.links.delete(id);
+    }
+
+    expect(linkCandidates(hits('C'), prerequisiteOf('A'), state, me)).toEqual([
+      { taskId: 'C', disabled: 'cycle' },
+    ]);
+    expect(linkCandidates(hits('A'), prerequisiteOf('C'), state, me)).toEqual([
+      { taskId: 'A', disabled: null },
     ]);
   });
 });

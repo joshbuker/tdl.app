@@ -1,6 +1,6 @@
 import type { List, Role } from '../model.ts';
 
-export type Action = 'view' | 'comment' | 'edit' | 'addTask' | 'deleteTask' | 'shareTask' | 'manageAccess';
+export type Action = 'view' | 'comment' | 'edit' | 'addTask' | 'deleteTask' | 'shareTask' | 'manageAccess' | 'trashList';
 
 const rank: Record<Role, number> = { viewer: 0, commenter: 1, editor: 2, owner: 3 };
 
@@ -32,6 +32,7 @@ export function roleAllows(
     case 'shareTask':
       return role === 'owner' || (role === 'editor' && via === 'list' && list.editorsCanShare);
     case 'manageAccess':
+    case 'trashList':
       return role === 'owner';
   }
 }

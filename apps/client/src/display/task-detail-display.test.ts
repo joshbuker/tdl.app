@@ -40,6 +40,7 @@ function syncedState(): DeviceState {
     subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
+    trash: { tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map() },
   };
   addList(state, 'inbox', 'Inbox');
   return state;
