@@ -81,6 +81,11 @@ export function durationMs(d: Temporal.Duration): number {
   return d.days * MS_PER_DAY + d.hours * MS_PER_HOUR + d.minutes * MS_PER_MINUTE;
 }
 
+/** Whether `id` is spelled like a zone name, whether or not this device knows the zone. */
+export function isZoneNameForm(id: unknown): id is string {
+  return typeof id === 'string' && ZONE_NAME_FORM.test(id);
+}
+
 /** An IANA zone name Temporal accepts, or 'UTC'; not an offset like '+09:00'. */
 export function isTimeZone(id: unknown): id is string {
   if (typeof id !== 'string' || !ZONE_NAME_FORM.test(id)) return false;

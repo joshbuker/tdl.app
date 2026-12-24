@@ -1,4 +1,4 @@
-import { ACCOUNT_ONLY_SETTINGS, resolveSettings, validateSetting, type Settings, type Validated } from '@tdl/domain';
+import { ACCOUNT_ONLY_SETTINGS, deviceTimeZone as detectDeviceTimeZone, resolveSettings, resolveTimeZone, validateSetting, type Settings, type Validated } from '@tdl/domain';
 import type { JsonValue } from '@tdl/sync';
 import type { KeyValue } from './platform.ts';
 
@@ -18,7 +18,19 @@ export class SettingsStore {
   private generation = 0;
   /** The latest write, so writes happen in order. */
   private writing: Promise<void> = Promise.resolve();
-  private resolved: { account: ReadonlyMap<string, unknown>; overrides: ReadonlyMap<string, unknown>; settings: Settings } | null = null;
+  private resolved: {
+    account: ReadonlyMap<string, unknown>;
+    overrides: ReadonlyMap<string, unknown>;
+    settings: Settings;
+    timeZoneUnknown: boolean;
+  } | null = null;
+
+  /** `deviceTimeZone` is the zone dates follow when the account's isn't known here. */
+  private readonly deviceTimeZone: () => string;
+
+  constructor(deviceTimeZone: () => string = detectDeviceTimeZone) {
+    this.deviceTimeZone = deviceTimeZone;
+  }
 
   /** Replaces what is in memory with what `keyValue` holds. */
   async load(keyValue: KeyValue): Promise<void> {
@@ -42,11 +54,21 @@ export class SettingsStore {
 
   /** The effective settings: an override, then the account's value, then the default. Same object until an input changes. */
   effective(account: ReadonlyMap<string, unknown>): Settings {
+    return this.resolve(account).settings;
+  }
+
+  /** Whether the account's time zone is one this device doesn't know, so its own zone is used instead. */
+  timeZoneUnknown(account: ReadonlyMap<string, unknown>): boolean {
+    return this.resolve(account).timeZoneUnknown;
+  }
+
+  private resolve(account: ReadonlyMap<string, unknown>): NonNullable<SettingsStore['resolved']> {
     const cached = this.resolved;
-    if (cached?.account === account && cached.overrides === this.overrides) return cached.settings;
-    const settings = resolveSettings(account, this.overrides);
-    this.resolved = { account, overrides: this.overrides, settings };
-    return settings;
+    if (cached?.account === account && cached.overrides === this.overrides) return cached;
+    const zone = resolveTimeZone(account.get('timeZone'), this.deviceTimeZone());
+    const settings = { ...resolveSettings(account, this.overrides), timeZone: zone.zone };
+    this.resolved = { account, overrides: this.overrides, settings, timeZoneUnknown: zone.unknown };
+    return this.resolved;
   }
 
   async set(field: string, value: unknown): Promise<Validated<void>> {

@@ -1,6 +1,7 @@
 import {
   listIdOfPreset,
   listPresetId,
+  offersShowLater,
   presetField,
   presetView,
   shownPages,
@@ -185,8 +186,8 @@ function currentPage(context: CommandContext): Entry[] {
     });
   };
   const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
-  // Upcoming is the tasks scheduled later: there is nothing to defer.
-  if (preset !== 'upcoming') toggles.push(toggle('showLater', 'Later'));
+  // Today and Upcoming have nothing to defer.
+  if (offersShowLater(preset)) toggles.push(toggle('showLater', 'Later'));
   return [...pages, ...toggles];
 }
 

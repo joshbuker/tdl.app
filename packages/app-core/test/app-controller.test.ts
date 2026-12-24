@@ -1284,6 +1284,20 @@ describe('AppController firstSync', () => {
       expect(changes).toBeGreaterThan(0);
     });
 
+    test("an account zone this device doesn't know: dates follow the device, nothing is offered to switch, the account is unchanged", async () => {
+      const carol = meOf('carol');
+      const platform = await storedPlatform(carol);
+      // The server refuses such a zone on push; one set from a newer device arrives in the feed.
+      const op = { id: newId(), hlc: '000000000000001:000000:node', record: { type: 'settings' as const, id: carol.userId }, meta: null, content: { field: 'timeZone', value: 'Mars/Olympus_Mons' } };
+      await platform.store.putPending([op]);
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: new FakeFetch().fetch, deviceTimeZone: () => 'Europe/Paris' });
+      await controller.start();
+      expect(controller.settings().timeZone).toBe('Europe/Paris');
+      expect(controller.timeZoneUnknown()).toBe(true);
+      expect(controller.timeZoneOffer()).toBeNull();
+      expect(controller.accountSetting('timeZone')).toBe('Mars/Olympus_Mons');
+    });
+
     test('the offer follows the account: a change that sets it to the device zone clears it', async () => {
       const { controller } = await signedUp(() => 'Europe/Paris');
       await controller.setAccountSetting('timeZone', 'Asia/Tokyo');

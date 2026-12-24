@@ -9,6 +9,7 @@ import {
   presetField,
   presetView,
   resolveSettings,
+  resolveTimeZone,
   shownPages,
   validateSetting,
   type PresetId,
@@ -246,5 +247,24 @@ describe('time zone and week start settings', () => {
     expect(validateSetting('preset.inbox.showLater', false)).toEqual({ ok: true, value: false });
     expect(validateSetting('preset.inbox.showLater', 'no').ok).toBe(false);
     expect(presetField('inbox', 'showLater')).toBe('preset.inbox.showLater');
+  });
+});
+
+describe('resolveTimeZone', () => {
+  test("a well-formed zone this device doesn't know falls back to the device's, flagged", () => {
+    expect(resolveTimeZone('Mars/Olympus_Mons', 'Europe/Paris')).toEqual({ zone: 'Europe/Paris', unknown: true });
+  });
+
+  test('a known zone is used as it is', () => {
+    expect(resolveTimeZone('Asia/Tokyo', 'Europe/Paris')).toEqual({ zone: 'Asia/Tokyo', unknown: false });
+  });
+
+  test('no account value is UTC, not unknown', () => {
+    expect(resolveTimeZone(undefined, 'Europe/Paris')).toEqual({ zone: 'UTC', unknown: false });
+  });
+
+  test('a value that is not a zone name at all is ignored, not unknown', () => {
+    expect(resolveTimeZone('not a zone', 'Europe/Paris')).toEqual({ zone: 'UTC', unknown: false });
+    expect(resolveTimeZone(42, 'Europe/Paris')).toEqual({ zone: 'UTC', unknown: false });
   });
 });

@@ -579,6 +579,7 @@
   "timeZone": {
     "dismiss": "Dismiss",
     "keep": "Keep {account}",
+    "outOfDate": "This device's time zone data is out of date, so dates here follow this device's time zone ({zone}).",
     "offer": "Your device is in {device} time. Switch from {account}?",
     "switch": "Switch"
   },

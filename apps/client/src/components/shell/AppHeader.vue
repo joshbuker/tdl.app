@@ -212,6 +212,7 @@
 
 <script setup lang="ts">
 import {
+  offersShowLater,
   presetField,
   presetView,
   shownPages,
@@ -306,7 +307,7 @@ async function savePage(page: Page): Promise<void> {
 
 type Toggle = 'showCompleted' | 'showBlocked' | 'showLater';
 
-/** Show completed, blocked and scheduled-later tasks; Upcoming has no later to hide. */
+/** Show completed, blocked and scheduled-later tasks; Today and Upcoming have no later to hide. */
 const toggles = computed(() => {
   if (current.value === null) return null;
   const { preset } = current.value;
@@ -316,7 +317,7 @@ const toggles = computed(() => {
     { property: 'showBlocked', label: t('layout.showBlocked'), checked: view.showBlocked },
     { property: 'showLater', label: t('layout.showLater'), checked: view.showLater },
   ];
-  return all.filter((toggle) => preset !== 'upcoming' || toggle.property !== 'showLater');
+  return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(preset));
 });
 
 async function setToggle(property: Toggle, value: boolean): Promise<void> {

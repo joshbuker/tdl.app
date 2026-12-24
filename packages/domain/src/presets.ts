@@ -52,6 +52,12 @@ function byDisplayOrder(a: CreatedTask, b: CreatedTask): number {
   );
 }
 
+/** Today's order: the display order, with the completed ones in the order they were completed. */
+function byTodayOrder(a: CreatedTask, b: CreatedTask): number {
+  if (a.completedAt !== null && b.completedAt !== null) return byText(a.completedAt, b.completedAt) || byText(a.id, b.id);
+  return byDisplayOrder(a, b);
+}
+
 const readDate = (text: string | null): DateValue | null => (text === null ? null : parseDateValue(text));
 
 /** The day a task is scheduled for, in the account's zone, or null if it has no schedule. */
@@ -60,9 +66,14 @@ function scheduledDay(task: Task, zone: string): Temporal.PlainDate | null {
   return value === null ? null : dayOf(value, zone);
 }
 
-/** Today's tasks: incomplete ones scheduled today or earlier, flagged high priority, or with an effective deadline today or earlier. */
+/** Whether a completion time falls on `day` in `zone`. */
+function completedOn(completedAt: string, day: Temporal.PlainDate, zone: string): boolean {
+  return Temporal.Instant.from(completedAt).toZonedDateTimeISO(zone).toPlainDate().equals(day);
+}
+
+/** Today's tasks: incomplete ones scheduled today or earlier, flagged high priority, or with an effective deadline today or earlier; and those completed today. */
 function dueToday(task: CreatedTask, dates: TaskDates, today: Temporal.PlainDate, zone: string): boolean {
-  if (task.completedAt !== null) return false;
+  if (task.completedAt !== null) return completedOn(task.completedAt, today, zone);
   const scheduled = scheduledDay(task, zone);
   if (scheduled !== null && Temporal.PlainDate.compare(scheduled, today) <= 0) return true;
   if (dates.highPriority) return true;
@@ -120,7 +131,7 @@ export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcom
     .filter((t) =>
       preset === 'today' ? dueToday(t, allDates.get(t.id) as TaskDates, today, zone) : matches(input, preset, t),
     )
-    .sort(byDisplayOrder);
+    .sort(preset === 'today' ? byTodayOrder : byDisplayOrder);
   const shown = matched.filter((t) => {
     if (!view.showCompleted && t.completedAt !== null) return false;
     const blocked = t.completedAt === null && !nextUp.has(t.id);

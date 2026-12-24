@@ -165,12 +165,13 @@ describe('commandsFor', () => {
     });
   });
 
-  test('the toggles include Tasks scheduled later, except on Upcoming', () => {
-    const on = (presetId: 'today' | 'upcoming'): string[] =>
+  test('the toggles include Tasks scheduled later, except on Today and Upcoming', () => {
+    const on = (presetId: 'inbox' | 'today' | 'upcoming'): string[] =>
       ids(commandsFor({ ...base, route: `/presets/${presetId}/list`, presetId })).filter((id) =>
         id.endsWith('Later'),
       );
-    expect(on('today')).toEqual(['page:hideLater']);
+    expect(on('inbox')).toEqual(['page:hideLater']);
+    expect(on('today')).toEqual([]);
     expect(on('upcoming')).toEqual([]);
     const settings: Settings = {
       ...DEFAULT_SETTINGS,

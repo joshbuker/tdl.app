@@ -6,6 +6,8 @@ import { eq, inArray } from 'drizzle-orm';
 import { buildApp } from '../src/app.ts';
 import { createDb, runMigrations, type Db } from '../src/db/client.ts';
 import { operations, session, user } from '../src/db/schema.ts';
+import { lockFeedWrites } from '../src/sync/apply.ts';
+import { insertFeed } from '../src/sync/visibility.ts';
 import { testConfig } from './test-config.ts';
 
 export { createDb, type Db };
@@ -86,4 +88,29 @@ export async function contentChangesOf(db: Db, recordId: string): Promise<unknow
     .where(eq(operations.recordId, recordId))
     .orderBy(operations.seq);
   return rows.map((row) => row.content).filter((content) => content !== null);
+}
+
+/** The ID of the user named `username`. */
+export async function userIdOf(db: Db, username: string): Promise<string> {
+  const [found] = await db.select({ id: user.id }).from(user).where(eq(user.username, username));
+  if (found === undefined) throw new Error(`no user ${username}`);
+  return found.id;
+}
+
+/**
+ * Stores a settings operation for `userId` and its feed row without validating it, as another
+ * device with newer data would have made it (the server refuses such a value on push, e.g. a time
+ * zone it doesn't know). Its HLC is ahead of the app's own operations.
+ */
+export async function insertSettingOp(db: Db, userId: string, field: string, value: unknown): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockFeedWrites(tx);
+    const hlc = `${String(Date.now() + 60_000).padStart(15, '0')}:000000:e2e-device`;
+    const [stored] = await tx
+      .insert(operations)
+      .values({ id: crypto.randomUUID(), hlc, recordType: 'settings', recordId: userId, meta: null, content: { field, value }, authorId: userId })
+      .returning({ seq: operations.seq });
+    if (stored === undefined) throw new Error('operation not stored');
+    await insertFeed(tx, [{ userId, kind: 'op', opSeq: stored.seq, recordType: 'settings', recordId: userId }]);
+  });
 }

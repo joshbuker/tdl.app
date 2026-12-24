@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { userIdOf } from '@tdl/server/testing';
 import { expect, openNewTask, openTaskId, setTaskFields, test, untilOnServer } from './fixtures.ts';
 
 /** The switch bar: a status above the page. */
@@ -100,5 +101,47 @@ test.describe('Time zone', () => {
     // Then "Call plumber" counts as today's at once, without a reload
     await page.getByRole('link', { name: 'Today', exact: true }).first().click();
     await expect(page.getByRole('link', { name: 'Call plumber', exact: true })).toBeVisible();
+  });
+
+  test("A time zone this device doesn't know", async ({
+    page,
+    signUp,
+    contentChanges,
+    db,
+    insertSettingOp,
+  }) => {
+    // 00:30 Tuesday in Paris, 23:30 Monday in UTC
+    await page.clock.setFixedTime(new Date('2026-11-16T23:30:00Z'));
+    await signUp(page, 'tz-unknown');
+    // "Call plumber" is scheduled for Tuesday: today in Paris, but tomorrow in UTC
+    await openNewTask(page, 'Call plumber');
+    const plumber = openTaskId(page);
+    await untilOnServer(contentChanges, plumber);
+    await setTaskFields(page, plumber, { schedule: '2026-11-17' });
+
+    // Given the account's time zone is one this device's time zone data doesn't include, and the device is in Paris
+    const zone = 'Mars/Olympus_Mons';
+    await insertSettingOp('tz-unknown', 'timeZone', zone);
+
+    // When the user opens the app on that device
+    await page.goto('/presets/today/list');
+
+    // Then dates there follow Paris time
+    await expect(page.getByRole('link', { name: 'Call plumber', exact: true })).toBeVisible();
+    // And a notice says this device's time zone data is out of date
+    const notice = page.getByRole('status').filter({ hasText: 'out of date' });
+    await expect(notice).toContainText(
+      "This device's time zone data is out of date, so dates here follow this device's time zone (Paris).",
+    );
+    // (and it doesn't offer to switch, which would overwrite the account's newer zone)
+    await expect(bar(page)).toHaveCount(0);
+    // And the account's time zone is unchanged
+    const settingsId = await userIdOf(db, 'tz-unknown');
+    const changes = (await contentChanges(settingsId)) as { field: string; value: unknown }[];
+    expect(changes.filter((c) => c.field === 'timeZone').at(-1)?.value).toBe(zone);
+
+    // The notice can be dismissed
+    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(notice).toHaveCount(0);
   });
 });

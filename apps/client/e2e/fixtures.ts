@@ -1,6 +1,13 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
-import { contentChangesOf, createDb, expireSessions, type Db } from '@tdl/server/testing';
+import {
+  contentChangesOf,
+  createDb,
+  expireSessions,
+  insertSettingOp,
+  userIdOf,
+  type Db,
+} from '@tdl/server/testing';
 
 export { expect };
 
@@ -309,6 +316,11 @@ interface Fixtures {
   expireSession: (username: string) => Promise<void>;
   /** The content changes (`{ field, value }`) the server holds for a record, oldest first. */
   contentChanges: (recordId: string) => Promise<unknown[]>;
+  /**
+   * Stores a setting of `username`'s account as another device would have, without the server's
+   * validation (it refuses, e.g., a time zone it doesn't know). Takes effect when the app next loads.
+   */
+  insertSettingOp: (username: string, field: string, value: unknown) => Promise<void>;
 }
 
 export const test = base.extend<Fixtures, { db: Db }>({
@@ -342,5 +354,10 @@ export const test = base.extend<Fixtures, { db: Db }>({
   },
   contentChanges: async ({ db }, use) => {
     await use((recordId) => contentChangesOf(db, recordId));
+  },
+  insertSettingOp: async ({ db }, use) => {
+    await use(async (username, field, value) => {
+      await insertSettingOp(db, await userIdOf(db, username), field, value);
+    });
   },
 });
