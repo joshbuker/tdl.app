@@ -123,3 +123,10 @@ The rules keep the graph meaningful. A cycle would mean nothing can ever be star
 - When he makes his own task "Buy paint" a prerequisite of "Paint fence"
 - Then the link is added, and "Paint fence" is blocked for "bob"
 - And "alice" doesn't see "Buy paint", and "Paint fence" is still next up for her
+
+## Open questions
+
+- **After linking an existing task from the create dialog** (task detail's "+ Add prerequisite" or "+ Add postrequisite", then choosing a match), does the dialog follow the "keep the create dialog open" setting? Deferred by the author on 2026-12-23. Options:
+  - **Follow the setting** (as built in plan 1b): with it on, the dialog stays open so several tasks can be linked in a row, the same as rapid entry.
+  - **Always close** after linking a match, whatever the setting; the setting only covers creating.
+  - **A separate setting** for linking.
