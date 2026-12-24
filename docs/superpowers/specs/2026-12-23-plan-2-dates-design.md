@@ -2,6 +2,8 @@
 
 Date: 2026-12-23. Brainstormed on 2026-12-23.
 
+Approved by the user on 2026-12-23.
+
 ## Intent
 
 Plan 2 is the third plan of the [v1 build order](2026-12-15-v1-build-order-design.md). It gives tasks dates: when the user plans to do them (the schedule), when they must be done by (the deadline) and when they should start getting attention (the prioritize date), with deadlines and prioritize dates passed down the dependency graph. With dates, Today and Upcoming mean something, and they replace their placeholders. Most later plans show or filter on dates.
