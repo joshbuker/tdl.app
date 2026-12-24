@@ -48,6 +48,10 @@ function addTask(state: DeviceState, id: Id, title: string, listId: Id, complete
     title,
     notes: '',
     completedAt: completed ? at(100) : null,
+    schedule: null,
+    duration: null,
+    deadline: null,
+    prioritizeDate: null,
     createdAt: at(state.tasks.size),
   });
 }

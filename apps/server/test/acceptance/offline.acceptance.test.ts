@@ -60,6 +60,32 @@ describe('Offline use', () => {
     expect((await server.device(alice)).state().links.get(link.id)).toMatchObject({ prerequisiteId: buyPaint, postrequisiteId: paintFence });
   });
 
+  test('Edits to different fields merge', async () => {
+    const alice = await server.signUp('alice');
+    const phoneNetwork = new Network();
+    const laptopNetwork = new Network();
+    const phone = await server.device(alice, { network: phoneNetwork });
+    const laptop = await server.device(alice, { network: laptopNetwork });
+    const paintFence = ok(await phone.createTask(alice.defaultListId, 'Paint fence'));
+    await settle(phone, laptop);
+
+    // Given "Paint fence" is edited offline on two devices: one changes its title, the other sets its deadline to Friday
+    phoneNetwork.online = false;
+    laptopNetwork.online = false;
+    ok(await phone.setTaskField(paintFence, 'title', 'Paint the fence'));
+    ok(await laptop.setTaskField(paintFence, 'deadline', '2026-11-20'));
+
+    // When both devices sync
+    phoneNetwork.online = true;
+    laptopNetwork.online = true;
+    await settle(laptop, phone);
+
+    // Then "Paint fence" is titled "Paint the fence" and is due Friday
+    for (const replica of [phone, laptop]) {
+      expect(replica.state().tasks.get(paintFence)).toMatchObject({ title: 'Paint the fence', deadline: '2026-11-20' });
+    }
+  });
+
   test('Conflicting edits keep the most recent', async () => {
     const alice = await server.signUp('alice');
     let time = Date.now();

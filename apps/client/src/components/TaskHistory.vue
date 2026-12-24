@@ -75,6 +75,16 @@ function describe({ change, recordType }: HistoryEntry): string {
       return t('history.notes');
     case 'completedAt':
       return change.value === null ? t('history.uncompleted') : t('history.completed');
+    case 'schedule':
+      return change.value === null ? t('history.scheduleCleared') : t('history.schedule');
+    case 'duration':
+      return change.value === null ? t('history.durationCleared') : t('history.duration');
+    case 'deadline':
+      return change.value === null ? t('history.deadlineCleared') : t('history.deadline');
+    case 'prioritizeDate':
+      return change.value === null
+        ? t('history.prioritizeDateCleared')
+        : t('history.prioritizeDate');
     default:
       return t('history.other');
   }

@@ -2,7 +2,7 @@ import type { Grant, Id, Link, List, Task } from '../src/model.ts';
 
 /** An incomplete task in list 'L', titled with its ID. */
 export function task(id: Id, opts: Partial<Task> = {}): Task {
-  return { id, listId: 'L', title: id, notes: '', completedAt: null, ...opts };
+  return { id, listId: 'L', title: id, notes: '', completedAt: null, schedule: null, duration: null, deadline: null, prioritizeDate: null, ...opts };
 }
 
 /** A completed task. */

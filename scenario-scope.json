@@ -124,6 +124,7 @@
   "app/offline.md": [
     "Create offline",
     "Link offline",
+    "Edits to different fields merge",
     "Conflicting edits keep the most recent",
     "Links that together form a cycle",
     "Live updates",

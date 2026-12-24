@@ -208,7 +208,18 @@ describe('blockedWarning', () => {
       role: 'viewer',
     });
     const task = (id: Id, title: string, listId: Id): void => {
-      s.tasks.set(id, { id, listId, title, notes: '', completedAt: null, createdAt: at(0) });
+      s.tasks.set(id, {
+        id,
+        listId,
+        title,
+        notes: '',
+        completedAt: null,
+        schedule: null,
+        duration: null,
+        deadline: null,
+        prioritizeDate: null,
+        createdAt: at(0),
+      });
     };
     task('b', 'B', 'inbox');
     task('a', 'A', 'inbox');

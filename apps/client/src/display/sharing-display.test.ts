@@ -32,6 +32,10 @@ function stateWith(grants: Grant[], editorsCanShare = false): DeviceState {
     title: 'Paint fence',
     notes: '',
     completedAt: null,
+    schedule: null,
+    duration: null,
+    deadline: null,
+    prioritizeDate: null,
     createdAt: '',
   });
   for (const grant of grants) state.grants.set(grant.id, grant);

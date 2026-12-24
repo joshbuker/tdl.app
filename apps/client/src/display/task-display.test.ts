@@ -23,6 +23,10 @@ function stateOf(
       title: t.title,
       notes: '',
       completedAt: t.done === true ? at(100) : null,
+      schedule: null,
+      duration: null,
+      deadline: null,
+      prioritizeDate: null,
       createdAt: t.createdAt ?? at(i),
     });
   }
