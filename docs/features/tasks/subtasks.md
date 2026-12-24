@@ -16,6 +16,9 @@ From #3's schema: "Simple bullet list for a next action. Anything more complicat
 
 - Subtasks are records of their own, each with a title, an order and a completed flag, so edits to different subtasks made at the same time on different devices are all kept. #3 also stored them as records.
 - Subtasks cannot have links, dates or subtasks of their own.
+- "+ Add subtask" in task detail opens a line in the checklist itself, not the create dialog: the user types a title and presses Enter, and a new empty line follows for the next subtask. Leaving an empty line adds nothing.
+- Completing a task leaves its subtasks as they are: unchecked ones stay unchecked, so it shows what was skipped, and reopening the task shows the checklist as it was. (A recurring task unchecks them all at its next occurrence; see [Recurring tasks](../scheduling/recurring-tasks.md).)
+- Task rows show subtask progress, e.g. "1/3" with a checklist icon, when the task has subtasks, on phones too. Rows of tasks without subtasks show nothing.
 - A subtask can be converted into a real task. The new task's form is prefilled with the subtask's title and the original task's details (list, tags, dates and so on), which the user can edit before saving. On save, the new task becomes a prerequisite of the original, and the subtask is removed. The original's history still shows the subtask and its conversion.
 
 ## Scenarios
@@ -32,6 +35,26 @@ From #3's schema: "Simple bullet list for a next action. Anything more complicat
 - When the user converts "Buy adapter" into a task
 - Then "Buy adapter" is a task and a prerequisite of "Pack for trip"
 - And it is no longer a subtask
+
+### Add subtasks in a row
+
+- Given "Pack for trip" has no subtasks
+- When the user chooses "+ Add subtask", types "Toothbrush" and presses Enter, then types "Charger" and presses Enter
+- Then "Pack for trip" has subtasks "Toothbrush" then "Charger"
+- And an empty line waits for the next subtask
+
+### Completing a task leaves its subtasks alone
+
+- Given "Pack for trip" has subtasks "Toothbrush", checked, and "Charger", unchecked
+- When the user completes "Pack for trip"
+- Then "Toothbrush" is still checked and "Charger" still unchecked
+
+### Rows show subtask progress
+
+- Given "Pack for trip" has three subtasks, one checked
+- And "Buy milk" has none
+- Then the row for "Pack for trip" shows "1/3"
+- And the row for "Buy milk" shows no count
 
 ### Reorder subtasks
 
