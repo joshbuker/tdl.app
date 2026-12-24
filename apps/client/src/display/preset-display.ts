@@ -21,6 +21,7 @@ import {
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
 import { listControls } from './sharing-display.ts';
+import { subtaskCounts } from './subtasks-display.ts';
 import { pageContent } from './sync-display.ts';
 import { listIcon } from '../shell/list-icons.ts';
 import type { ListChip, TaskRow } from './task-display.ts';
@@ -140,6 +141,7 @@ export function presetPageView(
       : result.tasks.map((task) => ({ task, asDeadline: false }));
   const showList = spansLists(entries.map((entry) => entry.task));
   const today = todayIn(ctx.timeZone, ctx.now);
+  const counts = subtaskCounts(state);
   const toRow = ({ task, asDeadline }: UpcomingEntry): TaskRow => ({
     id: task.id,
     title: task.title,
@@ -147,6 +149,7 @@ export function presetPageView(
     completedAt: task.completedAt,
     nextUp: nextUp.has(task.id),
     ...dateFields(task, dates.get(task.id), today, ctx.timeZone, asDeadline),
+    subtasks: counts.get(task.id) ?? null,
     // A task shared on its own may be in a list that isn't on the device: no name to show.
     list: showList ? listName(state, task.listId) : null,
   });

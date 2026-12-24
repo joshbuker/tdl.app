@@ -31,7 +31,6 @@ describe('PLACEHOLDERS', () => {
         "deleteList",
         "deleteTask",
         "showInGraph",
-        "subtasks",
         "comments",
         "notifications",
         "quickFilters",

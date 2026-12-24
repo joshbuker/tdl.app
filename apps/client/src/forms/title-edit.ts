@@ -37,6 +37,13 @@ export class TitleEdit {
     this.error = null;
   }
 
+  /** Escape: drops the unsaved typing and its error, showing the stored title again. */
+  cancel(): void {
+    this.typed = this.title;
+    this.dirty = false;
+    this.error = null;
+  }
+
   /** Saves the typed title, if it's unsaved and differs from the stored one. */
   async commit(
     save: (title: string) => Promise<Validated<unknown>>,

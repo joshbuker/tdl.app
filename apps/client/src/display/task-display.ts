@@ -1,5 +1,6 @@
 import type { DateValue, Id } from '@tdl/domain';
 import { HLC_PATTERN, type DeviceState, type HistoryEntry } from '@tdl/sync';
+import { subtaskHistoryLabels, type HistoryLabel } from './subtasks-display.ts';
 
 // What the list pages and task detail show, worked out from the replica's state. The rules come
 // from @tdl/domain; this module only picks and orders.
@@ -21,6 +22,8 @@ export interface TaskRow {
   /** Its effective deadline: its own, or the earlier one a task it blocks implies. */
   deadline: { value: DateValue; implied: boolean; overdue: boolean; asDeadline: boolean } | null;
   highPriority: boolean;
+  /** How many of its subtasks are checked, shown as "1/3"; null when it has none. */
+  subtasks: { done: number; total: number } | null;
   /** The task's list, shown as a chip when a page's tasks span several lists; otherwise null. */
   list: ListChip | null;
 }
@@ -38,6 +41,8 @@ export interface HistoryRow {
   entry: HistoryEntry;
   at: Date;
   mine: boolean;
+  /** Its words when worked out here (subtask changes); null for TaskHistory to describe. */
+  label: HistoryLabel | null;
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -56,9 +61,17 @@ export function hlcTime(hlc: string): Date {
   return new Date(Number(match[1]));
 }
 
-/** History entries, newest first, with their time and whether the user made them. */
+/**
+ * History entries, newest first, with their time and whether the user made them. A subtask change
+ * is one row, labelled as a subtask change (see subtaskHistoryLabels).
+ */
 export function historyRows(entries: readonly HistoryEntry[], userId: Id): HistoryRow[] {
-  return [...entries]
-    .reverse()
-    .map((entry) => ({ entry, at: hlcTime(entry.hlc), mine: entry.authorId === userId }));
+  const labels = subtaskHistoryLabels(entries);
+  const rows: HistoryRow[] = [];
+  for (const entry of [...entries].reverse()) {
+    const label = labels.get(entry.opId) ?? null;
+    if (label === 'skip') continue;
+    rows.push({ entry, at: hlcTime(entry.hlc), mine: entry.authorId === userId, label });
+  }
+  return rows;
 }

@@ -97,4 +97,30 @@ describe('historyRows', () => {
       ['first', 1000, true],
     ]);
   });
+
+  test('subtask changes are labelled as such, one row per change', () => {
+    const sub = (opId: string, ms: number, change: HistoryEntry['change']): HistoryEntry => ({
+      opId,
+      hlc: `${String(ms).padStart(15, '0')}:000000:device`,
+      authorId: 'me',
+      change,
+      recordType: 'subtask',
+      recordId: 's1',
+    });
+    const rows = historyRows(
+      [
+        entry('rename', 500, 'me'),
+        sub('create', 1000, { kind: 'createSubtask', taskId: 't' }),
+        sub('title', 1000, { field: 'title', value: 'Charger' }),
+        sub('position', 1000, { field: 'position', value: 'a0' }),
+        sub('check', 2000, { field: 'checked', value: true }),
+      ],
+      'me',
+    );
+    expect(rows.map((row) => [row.entry.opId, row.label])).toEqual([
+      ['check', { key: 'history.subtaskChecked', params: { title: 'Charger' } }],
+      ['create', { key: 'history.subtaskAdded', params: { title: 'Charger' } }],
+      ['rename', null],
+    ]);
+  });
 });

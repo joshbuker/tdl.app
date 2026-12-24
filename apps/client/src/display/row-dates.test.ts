@@ -20,6 +20,7 @@ const row = (extra: Partial<TaskRow>): TaskRow => ({
   schedule: null,
   deadline: null,
   highPriority: false,
+  subtasks: null,
   list: null,
   ...extra,
 });

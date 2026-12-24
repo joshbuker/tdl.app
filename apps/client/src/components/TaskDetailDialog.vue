@@ -169,6 +169,8 @@
           </div>
           <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
 
+          <!-- The order of the wireframes: notes, subtasks, prerequisites, postrequisites. -->
+          <TaskSubtasks :key="view.id" :task-id="view.id" :editable="view.editable" />
           <TaskLinks
             :heading="$t('task.prerequisites')"
             :add-label="$t('task.addPrerequisite')"
@@ -190,19 +192,7 @@
             @edit-reason="openEditReason"
           />
 
-          <!-- Placeholders until their plans: subtasks (4) and comments (18). -->
-          <section :aria-label="$t('task.subtasks')" class="row items-center no-wrap">
-            <h2 class="text-overline text-grey col q-my-none">{{ $t('task.subtasks') }}</h2>
-            <q-btn
-              flat
-              dense
-              no-caps
-              color="primary"
-              icon="add"
-              :label="$t('task.addSubtask')"
-              :to="placeholderPath('subtasks')"
-            />
-          </section>
+          <!-- A placeholder until its plan: comments (18). -->
           <section :aria-label="$t('task.comments')" class="row items-center no-wrap">
             <h2 class="text-overline text-grey col q-my-none">{{ $t('task.comments') }}</h2>
             <q-btn
@@ -313,6 +303,7 @@ import TaskDates from '@/components/TaskDates.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
+import TaskSubtasks from '@/components/TaskSubtasks.vue';
 import TitleField from '@/components/TitleField.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';

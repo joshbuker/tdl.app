@@ -91,7 +91,8 @@ export default defineConfigWithVueTs(
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
-      // history.byOther, named by sharing-display.ts, by keys.test.ts; undo.* and notices.noAccount,
+      // history.byOther, named by sharing-display.ts, by keys.test.ts; history.subtask*, named by
+      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; undo.* and notices.noAccount,
       // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
@@ -119,12 +120,13 @@ export default defineConfigWithVueTs(
             '/^empty\\.(inbox|today|upcoming|shared|all|list)$/',
             '/^list\\.(deadline|deadlineImplied|overdue|overdueImplied)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
-            '/^placeholders\\.(quickFilters|deleteList|deleteTask|showInGraph|subtasks|comments|settings\\..+)$/',
+            '/^placeholders\\.(quickFilters|deleteList|deleteTask|showInGraph|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',
             '/^create\\.cantLink\\./',
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',
+            '/^history\\.subtask/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.noAccount$/',

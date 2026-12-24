@@ -70,7 +70,18 @@
     "Warned when closing with a held change",
     "Undo with a shortcut"
   ],
-  "tasks/subtasks.md": ["Viewers can't change subtasks", "Subtasks have no links, dates or subtasks"],
+  "tasks/subtasks.md": [
+    "Check off a subtask",
+    "Add subtasks in a row",
+    "Completing a task leaves its subtasks alone",
+    "Rows show subtask progress",
+    "Reorder subtasks",
+    "Rename a subtask",
+    "Delete a subtask",
+    "Reorder without dragging",
+    "Viewers can't change subtasks",
+    "Subtasks have no links, dates or subtasks"
+  ],
   "organization/lists.md": [
     "Create a list",
     "Duplicate list titles are allowed",

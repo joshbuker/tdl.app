@@ -45,6 +45,21 @@ export const notices = {
   invited: (username: string): NoticeText => ({ key: 'undo.invited', params: { username } }),
   removed: (): NoticeText => ({ key: 'undo.removed' }),
   left: (): NoticeText => ({ key: 'undo.left' }),
+  subtaskAdded: (title: string): NoticeText => ({ key: 'undo.subtaskAdded', params: { title } }),
+  /** Checking or unchecking a subtask. */
+  subtaskChecked: (title: string, checked: boolean): NoticeText => ({
+    key: checked ? 'undo.subtaskChecked' : 'undo.subtaskUnchecked',
+    params: { title },
+  }),
+  subtaskRenamed: (title: string): NoticeText => ({
+    key: 'undo.subtaskRenamed',
+    params: { title },
+  }),
+  subtaskMoved: (title: string): NoticeText => ({ key: 'undo.subtaskMoved', params: { title } }),
+  subtaskDeleted: (title: string): NoticeText => ({
+    key: 'undo.subtaskDeleted',
+    params: { title },
+  }),
 };
 
 /** The keys the notices use (checked by keys.test.ts). */
@@ -71,6 +86,12 @@ export const NOTICE_KEYS = [
   'undo.invited',
   'undo.removed',
   'undo.left',
+  'undo.subtaskAdded',
+  'undo.subtaskChecked',
+  'undo.subtaskUnchecked',
+  'undo.subtaskRenamed',
+  'undo.subtaskMoved',
+  'undo.subtaskDeleted',
   'notices.undo',
   'notices.dismiss',
   'notices.noAccount',

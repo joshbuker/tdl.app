@@ -3,7 +3,9 @@
   <q-list dense>
     <q-item v-for="row in rows" :key="row.entry.opId">
       <q-item-section>
-        <q-item-label>{{ describe(row.entry) }}</q-item-label>
+        <q-item-label>{{
+          row.label === null ? describe(row.entry) : $t(row.label.key, row.label.params)
+        }}</q-item-label>
         <q-item-label caption>
           {{
             $t('history.madeBy', {

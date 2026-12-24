@@ -148,4 +148,16 @@ describe('TitleEdit', () => {
     await edit.commit(save, true);
     expect(saves).toEqual([]);
   });
+
+  test('cancelling drops the typing and its error, and leaving then saves nothing', async () => {
+    const edit = new TitleEdit('Charger');
+    const { saves, save } = recorder();
+    edit.type('');
+    edit.error = 'errors.required';
+    edit.cancel();
+    expect(edit.typed).toBe('Charger');
+    expect(edit.error).toBeNull();
+    await edit.blur(save);
+    expect(saves).toEqual([]);
+  });
 });
