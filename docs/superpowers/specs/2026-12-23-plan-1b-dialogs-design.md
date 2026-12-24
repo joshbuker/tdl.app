@@ -39,7 +39,7 @@ As with 1a, the author switches from Todoist only once all of v1 is built, so 1b
 - From the screen map: Vue and Quasar, WCAG 2.2 AA, translations from day one, offline first, business logic out of components.
 - The protocol changes freely until v1: development databases are reset, and nothing is migrated.
 - An edit is stored before it's shown, so nothing seen is lost on a reload (decided in plan 1a). Held changes follow the same rule.
-- Push stays before pull in sync (see "Follow-ups from plan 2" in `docs/open-items.md`).
+- Push stays before pull in sync (see "Follow-ups from thin-slice plan 2" in `docs/open-items.md`).
 - Electron tests and demos never open windows on the user's screen (see [Building the apps](../../building-the-apps.md)).
 - Screens are checked against the wireframes with screenshots before they're called done.
 
