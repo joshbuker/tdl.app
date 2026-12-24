@@ -119,7 +119,7 @@ describe('the Trash on the server', () => {
     expect(await server.push(eve, { type: 'list', id: house }, trashOp)).toMatchObject({ status: 'rejected', code: 'not-found' });
   });
 
-  test('deletePermanently is invalid on a live task, and refused for now on a trashed one', async () => {
+  test('deletePermanently is invalid on a live task, and accepted on a trashed one', async () => {
     const alice = await server.signUp('alice');
     const phone = await server.device(alice);
     const milk = ok(await phone.createTask(alice.defaultListId, 'Buy milk'));
@@ -129,7 +129,7 @@ describe('the Trash on the server', () => {
     expect(await server.push(alice, { type: 'task', id: milk }, deleteOp)).toMatchObject({ status: 'rejected', code: 'invalid' });
     ok(await phone.trashTask(milk));
     await settle(phone);
-    expect(await server.push(alice, { type: 'task', id: milk }, deleteOp)).toMatchObject({ status: 'rejected', code: 'invalid' });
+    expect(await server.push(alice, { type: 'task', id: milk }, deleteOp)).toMatchObject({ status: 'accepted' });
   });
 
   test('a task cannot be moved into a trashed list', async () => {

@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
 import { collect, loadAccess, type LoadedAccess } from './access-loader.ts';
+import { purgeRecord } from './purge.ts';
 import { affectedUsers, applyVisibilityChange, insertFeed, loadVisibilityScope } from './visibility.ts';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -60,6 +61,12 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
     })
     .returning({ seq: operations.seq });
   if (stored === undefined) throw new Error('operation not stored');
+
+  // Permanent deletion deletes this operation too, with the record's others; its `purge` rows tell the audience.
+  if (op.meta?.kind === 'deletePermanently' && (op.record.type === 'task' || op.record.type === 'list')) {
+    await purgeRecord(tx, { type: op.record.type, id: op.record.id });
+    return stored.seq;
+  }
 
   if (scope !== null && scopeBefore !== null) {
     const scopeAfter = await collect(tx, scope);
@@ -126,7 +133,7 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
     case 'restore':
       await markTrash(tx, op, meta.kind, actor.userId);
       return;
-    // Refused by `authorize` until permanent deletion is built.
+    // `applyOperation` purges the record once the operation is stored.
     case 'deletePermanently':
       return;
     case undefined:

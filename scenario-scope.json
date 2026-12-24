@@ -70,7 +70,13 @@
     "Warned when closing with a held change",
     "Undo with a shortcut"
   ],
-  "tasks/delete-task.md": ["Trashed task doesn't block", "Trash is shared"],
+  "tasks/delete-task.md": [
+    "Trashed task doesn't block",
+    "Trash is shared",
+    "Trash empties after 30 days",
+    "Offline edits to a deleted task",
+    "Emptying only removes your own trashed items"
+  ],
   "tasks/subtasks.md": [
     "Check off a subtask",
     "Add subtasks in a row",

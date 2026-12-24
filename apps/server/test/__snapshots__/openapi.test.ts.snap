@@ -830,6 +830,53 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                             ],
                             "type": "object",
                           },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              "kind": {
+                                "enum": [
+                                  "purge",
+                                ],
+                                "type": "string",
+                              },
+                              "record": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                    "type": "string",
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "list",
+                                      "task",
+                                      "link",
+                                      "grant",
+                                      "settings",
+                                      "subtask",
+                                    ],
+                                    "type": "string",
+                                  },
+                                },
+                                "required": [
+                                  "type",
+                                  "id",
+                                ],
+                                "type": "object",
+                              },
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "record",
+                            ],
+                            "type": "object",
+                          },
                         ],
                       },
                       "type": "array",

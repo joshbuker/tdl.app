@@ -109,7 +109,7 @@ async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
 }
 
 /** Every subtask ever made on one of `taskIds`, removed ones included. Reads only `createSubtask` metadata. */
-async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
+export async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
   if (taskIds.length === 0) return [];
   const taskId = sql<string>`${operations.meta}->>'taskId'`;
   return tx

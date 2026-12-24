@@ -147,6 +147,5 @@ function trashDecision(loaded: LoadedAccess, userId: Id, type: RecordRef['type']
     if (kind === 'trash' && loaded.isDefaultList) return 'invalid';
     if (kind === 'deletePermanently' && !listTrashed) return 'invalid';
   }
-  // Permanent deletion isn't built yet: refused until it is.
-  return kind === 'deletePermanently' ? 'invalid' : 'ok';
+  return 'ok';
 }

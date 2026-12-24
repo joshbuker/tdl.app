@@ -52,7 +52,8 @@ export async function startE2eServer(options: { webRoot: string; port?: number }
     const port = options.port ?? (await freePort());
     const url = `http://127.0.0.1:${String(port)}`;
     const config = { ...testConfig(databaseUrl), port, origin: url, webRoot: resolve(options.webRoot) };
-    const app = await buildApp(config, { db: handle.db });
+    // The 30-day purge job is off: nothing in an e2e run is 30 days old.
+    const app = await buildApp(config, { db: handle.db, purgeIntervalMs: null });
     await app.listen({ host: '127.0.0.1', port });
     return {
       url,

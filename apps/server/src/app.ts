@@ -31,6 +31,7 @@ import { createSessionCheck, createSessionGuard } from './session-guard.ts';
 import { createSessionSockets, type SessionSockets } from './session-sockets.ts';
 import { createFeedTransaction } from './sync/feed-transaction.ts';
 import { createNotifier, type Notifier } from './sync/notifier.ts';
+import { purgeExpired } from './sync/purge.ts';
 
 export interface AppDeps {
   db: Db;
@@ -41,7 +42,14 @@ export interface AppDeps {
   sessionSockets?: SessionSockets;
   /** The sync protocol version this server speaks. Defaults to PROTOCOL_VERSION; tests set others. */
   protocolVersion?: string;
+  /**
+   * How often the 30-day purge runs, after a first run at start. Defaults to hourly; null turns the
+   * job off, first run included (tests run it by hand).
+   */
+  purgeIntervalMs?: number | null;
 }
+
+const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 // Notifications are small, and a device sends only its auth message.
 const MAX_WS_PAYLOAD = 1024;
@@ -162,5 +170,33 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     { prefix: '/api' },
   );
 
+  startPurgeJob(app, deps.purgeIntervalMs === undefined ? PURGE_INTERVAL_MS : deps.purgeIntervalMs, () => purgeExpired(feedTransaction, new Date(now())));
+
   return app;
+}
+
+/**
+ * Runs `purge` now and every `intervalMs`, one run at a time, until the app closes; closing waits
+ * for a run in flight. A failed run is logged, and the next one tries again.
+ */
+function startPurgeJob(app: FastifyInstance, intervalMs: number | null, purge: () => Promise<number>): void {
+  if (intervalMs === null) return;
+  let running: Promise<void> | null = null;
+  const run = (): void => {
+    if (running !== null) return;
+    running = purge()
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        app.log.error(error, 'purge failed');
+      })
+      .finally(() => {
+        running = null;
+      });
+  };
+  const timer = setInterval(run, intervalMs).unref();
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+    await running;
+  });
+  run();
 }

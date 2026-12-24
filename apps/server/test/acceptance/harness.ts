@@ -36,6 +36,9 @@ import {
 import { expect } from 'vitest';
 import { buildApp } from '../../src/app.ts';
 import type { Db } from '../../src/db/client.ts';
+import { createFeedTransaction, type FeedTransaction } from '../../src/sync/feed-transaction.ts';
+import { createNotifier } from '../../src/sync/notifier.ts';
+import { purgeExpired } from '../../src/sync/purge.ts';
 import { testConfig, testDb } from '../db.ts';
 
 export const PASSWORD = 'correct horse battery';
@@ -124,16 +127,24 @@ export class TestServer {
   readonly close: () => Promise<void>;
   /** The server's database, for checks the API doesn't offer. */
   readonly db: Db;
+  /** Opens a transaction that may write the feed, notifying devices after it commits, as the server does. */
+  readonly feedTransaction: FeedTransaction;
   private readonly api: Api;
   private readonly names = new Map<string, number>();
   private readonly clock = createClock('acceptance', () => Date.now());
 
-  constructor(url: string, origin: string, close: () => Promise<void>, db: Db, protocolVersion: string) {
+  constructor(url: string, origin: string, close: () => Promise<void>, db: Db, protocolVersion: string, feedTransaction: FeedTransaction) {
     this.url = url;
     this.origin = origin;
     this.close = close;
     this.db = db;
+    this.feedTransaction = feedTransaction;
     this.api = new Api(url, origin, protocolVersion);
+  }
+
+  /** Runs the 30-day purge as the server's job would at `now` (the job itself is off in tests). Returns how many items it purged. */
+  purgeExpired(now: Date): Promise<number> {
+    return purgeExpired(this.feedTransaction, now);
   }
 
   request(method: string, path: string, options?: RequestOptions): Promise<Reply & { headers: Headers }> {
@@ -218,12 +229,13 @@ function tokenOf(headers: Headers): string {
 export async function startServer({ protocolVersion = PROTOCOL_VERSION }: { protocolVersion?: string } = {}): Promise<TestServer> {
   const database = await testDb();
   const config = testConfig(database.url);
-  const app = await buildApp(config, { db: database.db, protocolVersion });
+  const notifier = createNotifier();
+  const app = await buildApp(config, { db: database.db, protocolVersion, notifier, purgeIntervalMs: null });
   const url = await app.listen({ port: 0, host: '127.0.0.1' });
   return new TestServer(url, config.origin, async () => {
     await app.close();
     await database.close();
-  }, database.db, protocolVersion);
+  }, database.db, protocolVersion, createFeedTransaction(database.db, notifier));
 }
 
 const MAX_ROUNDS = 10;
