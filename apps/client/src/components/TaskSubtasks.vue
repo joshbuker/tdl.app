@@ -32,6 +32,7 @@
           :row="row"
           :editable="view.editable"
           :phone="phone"
+          :refused-key="inTrash ? NOT_SAVED_IN_TRASH_KEY : null"
           :rename="(title: string) => rename(row.id, title)"
           @check="(checked) => check(row, checked)"
           @move="(by) => move(row, index + by)"
@@ -77,6 +78,7 @@ import SubtaskRow from '@/components/SubtaskRow.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { subtasksView, type SubtaskRow as Row } from '@/display/subtasks-display.ts';
+import { NOT_SAVED_IN_TRASH_KEY } from '@/display/task-detail-display.ts';
 import { failureKey } from '@/forms/account-forms.ts';
 import { notices } from '@/shell/notices.ts';
 
@@ -98,6 +100,9 @@ const view = computed(() =>
     ? { heading: null, rows: [], editable: false }
     : subtasksView(device.value, props.taskId, props.editable),
 );
+// Trashed (maybe on another device while a subtask was being renamed): its subtasks are read-only,
+// so a rename typed before then is refused, and says why.
+const inTrash = computed(() => device.value?.trash.tasks.has(props.taskId) === true);
 const heading = computed(() => {
   const count = view.value.heading;
   if (count === null) return t('task.subtasks');

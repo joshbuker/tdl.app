@@ -134,7 +134,10 @@ export interface TaskDetailView {
   trash: DetailTrash | null;
 }
 
-/** What an edit refused because the task is in the Trash says (checked by keys.test.ts). */
+/**
+ * What a subtask edit refused because its task is in the Trash says (checked by keys.test.ts).
+ * The task's own fields still save to the trashed copy (design: edits to a trashed task apply).
+ */
 export const NOT_SAVED_IN_TRASH_KEY = 'task.notSavedInTrash';
 
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

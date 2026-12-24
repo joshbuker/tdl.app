@@ -245,9 +245,6 @@ export class Replica {
 
   async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt' | DateField, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
-    // A trashed task is read-only until it's restored. The server still applies edits made before
-    // it was trashed (an offline device's), so this is the app's rule, not the protocol's.
-    if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;
     await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })], options);

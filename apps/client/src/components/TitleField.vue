@@ -5,7 +5,7 @@
       :readonly="readonly"
       :label="label"
       :error="edit.error !== null"
-      :error-message="edit.error === null ? undefined : $t(refusedKey ?? edit.error)"
+      :error-message="edit.error === null ? undefined : $t(edit.error)"
       @update:model-value="(value) => edit.type(String(value ?? ''))"
       @blur="blur"
     />
@@ -25,8 +25,6 @@ const props = defineProps<{
   title: string;
   label: string;
   readonly?: boolean;
-  /** What a refused save says instead of its error code's message, e.g. why it's read-only now. */
-  refusedKey?: string | null;
   save: (title: string) => Promise<Validated<unknown>>;
 }>();
 

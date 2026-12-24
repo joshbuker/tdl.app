@@ -43,15 +43,16 @@ test('Delete a list from its menu: it and its tasks go to the Trash, and the app
   await expect.poll(() => trashed('list', listId), { timeout: 10_000 }).toBe(true);
 });
 
-test('A task trashed on another device while open switches to read-only, and a title being typed is not lost silently', async ({
+test('A task trashed on another device while open switches to read-only, and a title being typed saves to the trashed copy', async ({
   page,
   browser,
   signUp,
+  contentChanges,
 }) => {
   await signUp(page, 'delete-task-elsewhere');
   await useFastNotices(page);
   // This device has "Buy milk" open, and starts renaming it.
-  await openNewTask(page, 'Buy milk');
+  const taskId = await openNewTask(page, 'Buy milk');
   await waitForApplied(page);
   const dialog = taskDialog(page);
   const title = dialog.getByRole('textbox', { name: 'Title' });
@@ -73,15 +74,19 @@ test('A task trashed on another device while open switches to read-only, and a t
   await expect(title).toHaveValue('Buy oat milk');
   await expect(title).not.toBeEditable();
 
-  // Leaving the field says the rename wasn't saved, rather than dropping it.
+  // Leaving the field saves the rename to the trashed copy (edits to a trashed task apply).
   await page.keyboard.press('Tab');
-  await expect(dialog.getByText('It’s in the Trash, so this change wasn’t saved.')).toBeVisible();
+  await waitForApplied(page);
   await expect(title).toHaveValue('Buy oat milk');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect
+    .poll(() => contentChanges(taskId), { timeout: 10_000 })
+    .toContainEqual({ field: 'title', value: 'Buy oat milk' });
 
-  // The Trash still has it by its old name.
+  // It's still in the Trash, by its new name.
   await closeTask(page);
   await openTrash(page);
-  await expect(trashRow(page, 'Buy milk')).toHaveCount(1);
+  await expect(trashRow(page, 'Buy oat milk')).toHaveCount(1);
 });
 
 test('On a phone, tapping a trashed task opens it read-only, and it can be deleted permanently from there', async ({

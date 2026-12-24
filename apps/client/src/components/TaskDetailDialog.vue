@@ -126,7 +126,6 @@
               :title="view.title"
               :label="$t('task.title')"
               :readonly="!view.editable"
-              :refused-key="view.trash === null ? null : NOT_SAVED_IN_TRASH_KEY"
               :save="renameTask"
             />
           </div>
@@ -356,11 +355,7 @@ import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
-import {
-  NOT_SAVED_IN_TRASH_KEY,
-  taskDetailView,
-  type DetailList,
-} from '@/display/task-detail-display.ts';
+import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { historyRows } from '@/display/task-display.ts';
 import { errorKey, failureKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
@@ -510,10 +505,7 @@ const renameTask = computed(() => {
 const pendingNotes = createPendingSave(
   async ({ taskId, value }: { taskId: string; value: string }) => {
     if (ready.value === null || value === device.value?.tasks.get(taskId)?.notes) return;
-    const result = await ready.value.replica.setTaskField(taskId, 'notes', value);
-    // Trashed elsewhere while typed: kept on screen, saying why it wasn't saved.
-    const trashed = device.value?.trash.tasks.has(taskId) === true;
-    notesError.value = !result.ok && trashed ? NOT_SAVED_IN_TRASH_KEY : failureKey(result);
+    notesError.value = failureKey(await ready.value.replica.setTaskField(taskId, 'notes', value));
   },
   1000,
 );

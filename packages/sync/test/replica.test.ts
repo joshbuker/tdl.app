@@ -1617,21 +1617,20 @@ describe('the Trash', () => {
   test('a rejected edit to a trashed task keeps its title', async () => {
     const server = world();
     const { replica } = await device(server);
-    // Edited, then trashed before the edit synced: the server refuses the edit.
-    await replica.setTaskField('paint', 'notes', 'Blue');
     await replica.trashTask('paint');
-    server.reject = (op) => (op.content === null ? undefined : { code: 'not-found' });
+    await replica.sync();
+    server.reject = () => ({ code: 'not-found' });
+    await replica.setTaskField('paint', 'notes', 'Blue');
     await replica.sync();
     expect(replica.rejected()[0]?.title).toBe('Buy paint');
   });
 
-  test("a trashed task's fields can't be edited here, trashed on its own or with its list", async () => {
+  test('an edit to a trashed task lands on the trashed copy, which stays in the Trash (Review Focus 4)', async () => {
     const { replica } = await device(world());
-    const invalid = { ok: false, errors: [{ field: 'taskId', code: 'invalid' }] };
     await replica.trashTask('paint');
-    expect(await replica.setTaskField('paint', 'title', 'Buy blue paint')).toEqual(invalid);
-    await replica.trashList('inbox');
-    expect(await replica.setTaskField('fence', 'notes', 'Two coats')).toEqual(invalid);
-    expect(replica.pending().map((op) => op.meta?.kind)).toEqual(['trash', 'trash']);
+    expect(await replica.setTaskField('paint', 'title', 'Buy blue paint')).toEqual(done);
+    const state = replica.state();
+    expect(state.tasks.has('paint')).toBe(false);
+    expect(state.trash.tasks.get('paint')).toMatchObject({ title: 'Buy blue paint', trashed: { by: alice } });
   });
 });

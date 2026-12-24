@@ -36,7 +36,7 @@
         :aria-label="$t('task.subtaskTitle')"
         :input-class="{ 'text-strike text-grey': row.checked }"
         :error="edit.error !== null"
-        :error-message="edit.error === null ? undefined : $t(edit.error)"
+        :error-message="edit.error === null ? undefined : $t(refusedKey ?? edit.error)"
         @update:model-value="(value) => edit.type(String(value ?? ''))"
         @keydown.enter.prevent="commit"
         @keydown.escape.stop="edit.cancel()"
@@ -106,6 +106,8 @@ const props = defineProps<{
   row: SubtaskRow;
   editable: boolean;
   phone: boolean;
+  /** What a refused rename says instead of its error code's message: why it's read-only now. */
+  refusedKey?: string | null;
   rename: (title: string) => Promise<Validated<unknown>>;
 }>();
 const emit = defineEmits<{
