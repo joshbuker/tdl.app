@@ -70,6 +70,40 @@
     "save": "Save task",
     "title": "Task name"
   },
+  "datePicker": {
+    "amount": "Amount",
+    "clearTime": "Clear time",
+    "close": "Close",
+    "duration": "Duration",
+    "durationInvalid": "Enter a whole number, at most 366 days in all.",
+    "month": "Month",
+    "none": {
+      "schedule": "No schedule",
+      "deadline": "No deadline",
+      "prioritize": "No prioritize date"
+    },
+    "other": "Other…",
+    "quick": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "weekend": "This weekend",
+      "nextWeek": "Next week"
+    },
+    "set": "Set",
+    "time": "Time",
+    "timeNeedsDate": "Pick a date first: a time needs one.",
+    "title": {
+      "schedule": "Schedule",
+      "deadline": "Deadline",
+      "prioritize": "Prioritize date"
+    },
+    "unit": {
+      "label": "Unit",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days"
+    }
+  },
   "dates": {
     "day": "{count} day",
     "dayAt": "{day} {start}",

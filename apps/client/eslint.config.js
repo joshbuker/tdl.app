@@ -98,7 +98,8 @@ export default defineConfigWithVueTs(
       // the JSON itself; commands.*, named by shell/commands.ts, by its
       // test; list.deadline, .deadlineImplied, .overdue and .overdueImplied, named by
       // display/row-dates.ts, by its test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
-      // by display/date-text.ts, by its test.
+      // by display/date-text.ts, by its test; datePicker.title, .quick, .none and .unit, named by
+      // template strings in DatePicker.vue.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -106,6 +107,7 @@ export default defineConfigWithVueTs(
           ignores: [
             '/^errors\\./',
             '/^dates\\./',
+            '/^datePicker\\.(title|quick|none|unit)\\./',
             '/^(share\\.(you|someone)|history\\.(byYou|byOther))$/',
             '/^status\\./',
             '/^share\\.roles\\./',
