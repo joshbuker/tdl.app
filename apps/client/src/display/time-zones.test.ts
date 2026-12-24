@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { filterZones, withZone, zoneOptions } from './time-zones.ts';
+import { filterZones, shortLabel, withZone, zoneOptions } from './time-zones.ts';
 
 const winter = Temporal.Instant.from('2026-12-15T12:00:00Z');
 const summer = Temporal.Instant.from('2026-07-15T12:00:00Z');
@@ -73,5 +73,20 @@ describe('withZone', () => {
     const lacking = options.filter((o) => o.id !== 'Europe/Paris');
     const result = withZone(lacking, 'Europe/Paris', 'en-US', winter);
     expect(result.map((o) => o.id).sort()).toEqual(options.map((o) => o.id).sort());
+  });
+});
+
+describe('shortLabel', () => {
+  const options = zoneOptions('en-US', winter);
+  const short = (id: string): string => shortLabel(options.find((o) => o.id === id)!);
+
+  test('the city and the offset, without the region path', () => {
+    expect(short('Europe/Paris')).toBe('Paris (UTC+01:00)');
+    expect(short('America/Argentina/Rio_Gallegos')).toBe('Rio Gallegos (UTC-03:00)');
+    expect(short('America/North_Dakota/New_Salem')).toBe('New Salem (UTC-06:00)');
+  });
+
+  test('UTC is just UTC', () => {
+    expect(short('UTC')).toBe('UTC');
   });
 });

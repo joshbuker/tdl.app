@@ -174,15 +174,15 @@ test.describe('Settings page', () => {
     await zone.click();
     await zone.fill('são pa');
     await page.getByRole('option', { name: /Sao Paulo \(America\/Sao_Paulo\)/ }).click();
-    await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
+    await expect(zone).toHaveValue('Sao Paulo (UTC-03:00)');
 
     // This device mode shows the same value, and says it can't differ.
     await page.getByRole('button', { name: 'This device', exact: true }).click();
     await expect(page.getByText("can't differ per device")).toBeVisible();
-    await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
+    await expect(zone).toHaveValue('Sao Paulo (UTC-03:00)');
 
     await page.reload();
-    await expect(zone).toHaveValue('Sao Paulo (America/Sao_Paulo)');
+    await expect(zone).toHaveValue('Sao Paulo (UTC-03:00)');
   });
 
   test('on a phone, the time zone list opens by role, takes focus, and gives it back', async ({
@@ -193,6 +193,17 @@ test.describe('Settings page', () => {
     await signUp(page, 'settings-zone-phone');
     await page.goto('/settings/language');
     const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
+
+    // The field sits under its label and note, across the row, with nothing overlapping.
+    const label = await page.getByText('Time zone', { exact: true }).first().boundingBox();
+    const note = await page.getByText("can't differ per device").boundingBox();
+    const field = await zone.locator('xpath=ancestor::label[1]').boundingBox();
+    expect(label && note && field).toBeTruthy();
+    expect(field!.y).toBeGreaterThanOrEqual(note!.y + note!.height);
+    expect(field!.width).toBeGreaterThan(300);
+    expect(label!.height).toBeLessThan(30);
+    expect(note!.height).toBeLessThan(40);
+
     await zone.click({ timeout: 5000 });
 
     // Focus is in the list's search field; typing filters it.
@@ -203,7 +214,7 @@ test.describe('Settings page', () => {
     await expect(page.getByRole('dialog')).toBeHidden();
 
     // The choice is shown, and focus is back on the control.
-    await expect(zone).toHaveValue('Paris (Europe/Paris)');
+    await expect(zone).toHaveValue('Paris (UTC+01:00)');
     await expect(zone).toBeFocused();
 
     // The keyboard reaches it too: Enter opens the list again, Escape closes it and keeps focus.
@@ -212,5 +223,23 @@ test.describe('Settings page', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(zone).toBeFocused();
+  });
+
+  test('at 1280px the longest zone names show whole in the field', async ({ page, signUp }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signUp(page, 'settings-zone-long');
+    await page.goto('/settings/language');
+    const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
+    for (const [query, shown] of [
+      ['rio gallegos', 'Rio Gallegos (UTC-03:00)'],
+      ['new salem', 'New Salem (UTC-06:00)'],
+    ] as const) {
+      await zone.click();
+      await zone.fill(query);
+      await page.getByRole('option').first().click();
+      await expect(zone).toHaveValue(shown);
+      const [scroll, client] = await zone.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+      expect(scroll).toBeLessThanOrEqual(client);
+    }
   });
 });

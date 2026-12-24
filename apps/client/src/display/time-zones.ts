@@ -15,6 +15,13 @@ function labelOf(id: string): string {
   return `${city} (${id})`;
 }
 
+/** What a chosen zone shows in its field, where the full label may not fit: "Rio Gallegos (UTC-03:00)". */
+export function shortLabel(option: ZoneOption): string {
+  if (option.id === 'UTC') return 'UTC';
+  const city = (option.id.split('/').pop() ?? option.id).replaceAll('_', ' ');
+  return `${city} (UTC${option.offset})`;
+}
+
 function optionFor(id: string, now: Temporal.Instant): ZoneOption | null {
   try {
     const zoned = now.toZonedDateTimeISO(id);
