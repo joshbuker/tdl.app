@@ -575,6 +575,12 @@
     "title": "Title",
     "unlink": "Unlink"
   },
+  "timeZone": {
+    "dismiss": "Dismiss",
+    "keep": "Keep {account}",
+    "offer": "Your device is in {device} time. Switch from {account}?",
+    "switch": "Switch"
+  },
   "undo": {
     "completed": "Completed “{title}”",
     "completedUnlinking": "Completed “{title}” and unlinked 1 prerequisite | Completed “{title}” and unlinked {count} prerequisites",

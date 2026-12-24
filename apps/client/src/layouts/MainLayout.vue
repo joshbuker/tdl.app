@@ -33,6 +33,7 @@
     <q-page-container>
       <!-- On phones, room below the page for the + button, so it never covers a control. On a
       background the theme's text doesn't read on, a surface behind the page (see appearance.ts). -->
+      <TimeZoneBar v-if="ready !== null" />
       <div
         :class="{ 'room-for-add': ready !== null && phone }"
         :style="surface === null ? undefined : { backgroundColor: surface }"
@@ -63,6 +64,7 @@ import NoticeHost from '@/components/NoticeHost.vue';
 import SearchDialog from '@/components/SearchDialog.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
 import TaskDetailDialog from '@/components/TaskDetailDialog.vue';
+import TimeZoneBar from '@/components/TimeZoneBar.vue';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import AppHeader from '@/components/shell/AppHeader.vue';
 import AppSidebar from '@/components/shell/AppSidebar.vue';

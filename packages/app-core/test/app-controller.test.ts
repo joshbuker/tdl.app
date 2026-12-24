@@ -1283,5 +1283,14 @@ describe('AppController firstSync', () => {
       expect(controller.timeZoneOffer()).toBeNull();
       expect(changes).toBeGreaterThan(0);
     });
+
+    test('the offer follows the account: a change that sets it to the device zone clears it', async () => {
+      const { controller } = await signedUp(() => 'Europe/Paris');
+      await controller.setAccountSetting('timeZone', 'Asia/Tokyo');
+      expect(controller.timeZoneOffer()).toBe('Europe/Paris');
+      // As a synced change from another device would.
+      await controller.setAccountSetting('timeZone', 'Europe/Paris');
+      expect(controller.timeZoneOffer()).toBeNull();
+    });
   });
 });

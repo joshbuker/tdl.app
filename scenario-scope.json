@@ -1,6 +1,6 @@
 {
   "account/sign-up.md": ["Sign up"],
-  "account/time-zone.md": ["Invalid time zone", "UTC when the time zone can't be detected", "Today follows the user's time zone"],
+  "account/time-zone.md": ["Invalid time zone", "UTC when the time zone can't be detected", "Today follows the user's time zone", "Suggest the device's time zone", "New account uses the device's time zone", "Changing the time zone updates today", "Dismiss the offer for a time zone"],
   "account/login.md": [
     "Log in",
     "Log in with email",

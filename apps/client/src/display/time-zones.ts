@@ -8,18 +8,21 @@ export interface ZoneOption {
   offset: string;
 }
 
-/** The city of a zone ID ("America/Sao_Paulo" is "Sao Paulo"), with its ID after it. */
+/** The city of a zone ID, the part after the last "/" with spaces for underscores: "Sao Paulo". UTC is "UTC". */
+export function cityOf(id: string): string {
+  return (id.split('/').pop() ?? id).replaceAll('_', ' ');
+}
+
+/** The city of a zone ID, with its ID after it: "Sao Paulo (America/Sao_Paulo)". */
 function labelOf(id: string): string {
   if (id === 'UTC') return id;
-  const city = (id.split('/').pop() ?? id).replaceAll('_', ' ');
-  return `${city} (${id})`;
+  return `${cityOf(id)} (${id})`;
 }
 
 /** What a chosen zone shows in its field, where the full label may not fit: "Rio Gallegos (UTC-03:00)". */
 export function shortLabel(option: ZoneOption): string {
   if (option.id === 'UTC') return 'UTC';
-  const city = (option.id.split('/').pop() ?? option.id).replaceAll('_', ' ');
-  return `${city} (UTC${option.offset})`;
+  return `${cityOf(option.id)} (UTC${option.offset})`;
 }
 
 function optionFor(id: string, now: Temporal.Instant): ZoneOption | null {
