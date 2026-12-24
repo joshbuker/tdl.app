@@ -113,6 +113,8 @@ export interface TaskDetailView {
   done: boolean;
   /** The user may change the task: its title, notes, completion and links. */
   editable: boolean;
+  /** In the Trash: read-only, even when there's no notice to show (`trash` null). */
+  inTrash: boolean;
   /** The sharing dialog has something for the user to do. */
   canShare: boolean;
   /** The user may delete it (move it to the Trash): its list's owner or an editor of the list. */
@@ -130,7 +132,10 @@ export interface TaskDetailView {
   /** By title. */
   postrequisites: LinkedTask[];
   dates: DetailDates;
-  /** In the Trash: everything above is read-only, and this says so. Null for a live task. */
+  /**
+   * The Trash notice: who, when, days left, Restore. Null for a live task, and for one trashed
+   * only through a list that isn't on the device (`inTrash` still says it's in the Trash).
+   */
   trash: DetailTrash | null;
 }
 
@@ -209,6 +214,7 @@ export function taskDetailView(
     notes: task.notes,
     done: task.completedAt !== null,
     editable,
+    inTrash,
     canShare:
       !inTrash && hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
     canDelete: !inTrash && can(access, me.userId, 'deleteTask', taskId),

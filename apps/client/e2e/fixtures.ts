@@ -184,6 +184,29 @@ export async function setTaskFields(
   expect(results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
 }
 
+/**
+ * Moves a task to the Trash straight on the server, as another device would, without the open
+ * page losing focus (a second browser page would take it). The page gets it through the live feed.
+ */
+export async function trashOnServer(page: Page, taskId: string): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  const ms = Date.now() + 60_000;
+  const op = {
+    id: crypto.randomUUID(),
+    hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
+    record: { type: 'task', id: taskId },
+    meta: { kind: 'trash' },
+    content: null,
+  };
+  const reply = await page.request.post('/api/sync/push', {
+    data: { ops: [op] },
+    headers: { origin, 'tdl-protocol': PROTOCOL_VERSION },
+  });
+  expect(reply.ok()).toBe(true);
+  const { results } = (await reply.json()) as { results: { status: string }[] };
+  expect(results.map((r) => r.status)).toEqual(['accepted']);
+}
+
 /** Chooses Delete in task detail's ⋯ menu. */
 export async function deleteOpenTask(page: Page): Promise<void> {
   await taskDialog(page).getByRole('button', { name: 'More', exact: true }).click();

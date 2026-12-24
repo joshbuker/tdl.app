@@ -44,7 +44,7 @@
             @click="copyLink"
           />
           <q-btn
-            v-if="view.trash === null"
+            v-if="!view.inTrash"
             flat
             dense
             no-caps
@@ -111,7 +111,7 @@
           <div class="row items-start no-wrap">
             <!-- Round, as in the wireframes. None in the Trash, as in the Trash wireframe. -->
             <q-checkbox
-              v-if="view.trash === null"
+              v-if="!view.inTrash"
               checked-icon="check_circle"
               unchecked-icon="radio_button_unchecked"
               :model-value="view.done"
@@ -133,7 +133,7 @@
           <div
             v-if="view.progress !== null || view.openPrerequisites > 0"
             class="row items-center q-gutter-x-sm text-caption text-grey-5 progress-line"
-            :class="{ 'no-checkbox': view.trash !== null }"
+            :class="{ 'no-checkbox': view.inTrash }"
           >
             <TaskBadges :open-prerequisites="view.openPrerequisites" />
             <span v-if="view.progress !== null">{{
@@ -233,7 +233,7 @@
           <section :aria-label="$t('task.comments')" class="row items-center no-wrap">
             <h2 class="text-overline text-grey col q-my-none">{{ $t('task.comments') }}</h2>
             <q-btn
-              v-if="view.trash === null"
+              v-if="!view.inTrash"
               flat
               dense
               no-caps
@@ -641,7 +641,7 @@ watch(taskDetailRequest, (request) => {
   if (request === null || task === null || request.taskId !== task.id) return;
   taskDetailRequest.value = null;
   // A trashed task is read-only: only its link can be copied.
-  if (task.trash !== null && request.action !== 'copyLink') return;
+  if (task.inTrash && request.action !== 'copyLink') return;
   switch (request.action) {
     case 'complete':
     case 'incomplete':

@@ -53,6 +53,7 @@
             hide-bottom-space
             :aria-label="$t('task.newSubtask')"
             :placeholder="$t('task.newSubtask')"
+            :readonly="!view.editable"
             :error="lineError !== null"
             :error-message="lineError === null ? undefined : $t(lineError)"
             @update:model-value="lineError = null"
@@ -193,7 +194,8 @@ async function save(): Promise<boolean> {
       current.replica.addSubtask(props.taskId, title, options),
     );
     if (!result.ok) {
-      lineError.value = failureKey(result);
+      // Trashed elsewhere while it was typed: kept, saying why it wasn't added.
+      lineError.value = inTrash.value ? NOT_SAVED_IN_TRASH_KEY : failureKey(result);
       return false;
     }
     lineError.value = null;
@@ -220,6 +222,13 @@ async function addLine(): Promise<void> {
 async function leaveLine(): Promise<void> {
   if (!adding.value) return;
   if (await save()) {
+    newTitle.value = '';
+    lineError.value = null;
+    adding.value = false;
+  } else if (!view.value.editable) {
+    // Read-only now (in the Trash): the line can't be fixed, so it closes, and the section says
+    // what wasn't added.
+    error.value = lineError.value;
     newTitle.value = '';
     lineError.value = null;
     adding.value = false;

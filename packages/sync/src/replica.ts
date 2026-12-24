@@ -317,6 +317,8 @@ export class Replica {
   /** Adds a subtask at the end of the task's checklist. Needs edit on the task. */
   async addSubtask(taskId: Id, title: string, options?: EditOptions): Promise<{ ok: true; id: Id } | { ok: false; errors: FieldError[] }> {
     if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
+    // A trashed task's checklist is read-only, as its subtasks' edits are refused (they aren't live).
+    if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
     const valid = validateField('subtask', 'title', title);
     if (!valid.ok) return valid;
     const id = this.newId();

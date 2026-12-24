@@ -35,6 +35,7 @@
 import { presetView } from '@tdl/domain';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import EmptyState from '@/components/EmptyState.vue';
 import TaskListView from '@/components/TaskListView.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
@@ -45,6 +46,7 @@ import { dayHeading } from '@/display/row-dates.ts';
 import { presetPageView } from '@/display/preset-display.ts';
 import { changeSettings, resetToggleChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
+import { dialogOf } from '@/shell/dialogs.ts';
 import { presetContent } from '@/shell/navigation.ts';
 
 // A preset on a page: its tasks on List (Upcoming by day), and a placeholder on the pages not
@@ -100,7 +102,9 @@ const createDialog = useCreateDialog();
 const emptyState = ref<InstanceType<typeof EmptyState> | null>(null);
 
 // With nothing here, the next step is adding a task: on opening such a preset, or emptying one,
-// + Add task has focus; not while the create dialog is open over the page (an Undo there can empty it).
+// + Add task has focus; not while the create dialog is open over the page (an Undo there can empty it),
+// nor task detail or search (the open task trashed elsewhere empties it while a field there is typed in).
+const route = useRoute();
 watch(
   [
     () => props.presetId,
@@ -108,6 +112,7 @@ watch(
   ],
   async ([, ready]) => {
     if (!ready || createDialog.context.value !== null) return;
+    if (dialogOf(route.query).kind !== 'none') return;
     await nextTick();
     emptyState.value?.focus();
   },

@@ -411,6 +411,7 @@ describe('taskDetailView for a trashed task', () => {
       notes: 'Two coats',
       done: false,
       editable: false,
+      inTrash: true,
       canShare: false,
       canDelete: false,
       moveTo: [],
@@ -426,10 +427,33 @@ describe('taskDetailView for a trashed task', () => {
     });
   });
 
-  test('a live task has no Trash notice', () => {
+  test('a live task has no Trash notice, and is not in the Trash', () => {
     const state = syncedState();
     addTask(state, 'fence', 'Paint fence');
-    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.trash).toBeNull();
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)).toMatchObject({
+      inTrash: false,
+      trash: null,
+    });
+  });
+
+  test("in the Trash through a list that isn't on the device: read-only, with no notice to show", () => {
+    // Shared on its own, from a list of bob's that isn't on the device and that bob trashed.
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence', 'bobs');
+    state.grants.set('g-fence', {
+      id: 'g-fence',
+      userId: me.userId,
+      target: { kind: 'task', id: 'fence' },
+      role: 'editor',
+    });
+    trashTask(state, 'fence', null);
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)).toMatchObject({
+      inTrash: true,
+      trash: null,
+      editable: false,
+      canDelete: false,
+    });
   });
 
   test('its links are listed, read-only, whether the other end is live or trashed too', () => {

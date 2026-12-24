@@ -1625,6 +1625,17 @@ describe('the Trash', () => {
     expect(replica.rejected()[0]?.title).toBe('Buy paint');
   });
 
+  test("a trashed task's checklist can't be added to, trashed on its own or with its list", async () => {
+    const { replica } = await device(world());
+    const invalid = { ok: false, errors: [{ field: 'taskId', code: 'invalid' }] };
+    await replica.trashTask('paint');
+    expect(await replica.addSubtask('paint', 'Brush')).toEqual(invalid);
+    await replica.trashList('inbox');
+    expect(await replica.addSubtask('fence', 'Sand')).toEqual(invalid);
+    expect(replica.state().trash.subtasks.size).toBe(0);
+    expect(replica.pending().map((op) => op.meta?.kind)).toEqual(['trash', 'trash']);
+  });
+
   test('an edit to a trashed task lands on the trashed copy, which stays in the Trash (Review Focus 4)', async () => {
     const { replica } = await device(world());
     await replica.trashTask('paint');

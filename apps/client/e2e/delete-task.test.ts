@@ -11,6 +11,7 @@ import {
   openTrash,
   taskDialog,
   test,
+  trashOnServer,
   trashRow,
   undoNotice,
   useFastNotices,
@@ -121,4 +122,38 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
   await expect(dialog).toBeHidden();
   await expect(trashRow(page, 'Buy milk')).toHaveCount(0);
   await expect.poll(() => exists('task', taskId), { timeout: 10_000 }).toBe(false);
+});
+
+test('A subtask being added when the task is trashed on another device is refused, saying why', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'delete-task-subtask-elsewhere');
+  await useFastNotices(page);
+  // This device has "Pack" open, and is typing a new subtask.
+  const taskId = await openNewTask(page, 'Pack');
+  await waitForApplied(page);
+  const region = taskDialog(page).getByRole('region', { name: 'Subtasks' });
+  await region.getByRole('button', { name: 'Add subtask' }).click();
+  const line = region.getByRole('textbox', { name: 'New subtask' });
+  await line.fill('Charger');
+
+  // Another device deletes the task.
+  await trashOnServer(page, taskId);
+
+  // The line turns read-only, keeping the typing; Enter says why it isn't added.
+  await expect(
+    taskDialog(page).getByRole('status').filter({ hasText: 'In the Trash' }),
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(line).not.toBeEditable();
+  await line.press('Enter');
+  const why = 'It’s in the Trash, so this change wasn’t saved.';
+  await expect(region.getByText(why)).toBeVisible();
+  await expect(line).toHaveValue('Charger');
+
+  // Leaving it closes the line, and the section still says so.
+  await page.keyboard.press('Tab');
+  await expect(line).toHaveCount(0);
+  await expect(region.getByRole('alert')).toHaveText(why);
+  await expect(region.getByRole('checkbox', { name: 'Charger' })).toHaveCount(0);
 });
