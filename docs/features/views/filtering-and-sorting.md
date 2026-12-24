@@ -42,9 +42,9 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **Effective deadline**: the earlier of its deadline and its implied deadline (see [Deadlines](../scheduling/deadlines.md)).
   - **High priority**: whether its [prioritize date](../scheduling/prioritize-date.md) has passed.
 - **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order.
-- Completed tasks can be shown or hidden.
+- Completed tasks can be shown or hidden. On Today, showing them adds the tasks completed today, crossed out, since Today otherwise matches only incomplete tasks.
 - Blocked tasks can be shown or hidden.
-- Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice.
+- Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
 ## Scenarios
 
@@ -184,13 +184,20 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Then only "File receipts" is shown
 - And on next Monday, "Renew passport" is shown in "Admin" and in Today
 
+### Today shows tasks completed today
+
+- Given "Call plumber" was completed today and "Buy milk" was completed yesterday
+- When the user selects Today and shows completed tasks
+- Then "Call plumber" is shown, crossed out
+- And "Buy milk" is not shown
+
+### Today doesn't offer hiding tasks scheduled later
+
+- When the user selects Today
+- Then the toggle for tasks scheduled later is not offered
+
 ### Hide blocked tasks
 
 - Given "Paint fence" waits on its incomplete prerequisite "Buy paint"
 - When the user selects All Tasks and hides blocked tasks
 - Then "Paint fence" is not shown, and "Buy paint" is
-
-## Open questions
-
-- **Completed toggle on Today**: Today matches incomplete tasks only, so its Completed toggle reveals nothing. Options: keep it so and hide the toggle on Today; show tasks completed today when the toggle is on; show completed tasks scheduled or due today.
-- **"Show tasks scheduled later" toggle on Today**: it is offered on Today but is a no-op there, since Today exempts everything it matches. Options: hide it on Today; give it a meaning (for example, also show tasks scheduled later today or tomorrow).

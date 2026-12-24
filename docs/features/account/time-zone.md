@@ -1,6 +1,6 @@
 # Time zone
 
-Status: Implemented
+Status: Specified
 Release: v1
 Related: [Schedule](../scheduling/schedule.md)
 
@@ -16,6 +16,7 @@ In every attempt. What counts as "today", and when reminders fire, depend on it.
 
 - A new account's time zone is the device's time zone at sign-up, or UTC if it can't be detected.
 - Only valid time zones are accepted.
+- If the account's time zone is one this device doesn't know (its time zone data is older than the zone), the device uses its own time zone instead and shows a notice that its time zone data is out of date. The account's time zone is not changed.
 - Changing the time zone immediately updates what counts as today and the times shown.
 - When the device's time zone differs from the account's, the app offers to switch, in a slim bar above the page that stays until the user answers (e.g. "Your device is in Paris time. Switch from Tokyo? Switch · Keep Tokyo · ✕"). It doesn't block the page. The user can switch, keep the account's time zone, or dismiss the offer for that time zone. The time zone never changes without the user choosing it, so travelling doesn't shift dates by surprise.
 
@@ -44,6 +45,14 @@ In every attempt. What counts as "today", and when reminders fire, depend on it.
 - Given the device's time zone can't be detected
 - When "carol" signs up
 - Then her time zone is UTC
+
+### A time zone this device doesn't know
+
+- Given the account's time zone is one this device's time zone data doesn't include, and the device is in Paris
+- When the user opens the app on that device
+- Then dates there follow Paris time
+- And a notice says this device's time zone data is out of date
+- And the account's time zone is unchanged
 
 ### Invalid time zone
 
