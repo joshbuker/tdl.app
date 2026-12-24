@@ -4,6 +4,8 @@ import {
   addTask,
   closeTask,
   expect,
+  linkCandidates,
+  linkDialog,
   notesText,
   notesView,
   openNewTask,
@@ -30,12 +32,13 @@ test('a refused link shows why, and next up follows the links', async ({ page, s
     .getByRole('link', { name: 'A' })
     .click();
   await taskDialog(page).getByRole('button', { name: 'Add prerequisite' }).click();
-  const adding = page.getByRole('dialog', { name: 'Add prerequisite' });
-  await adding.getByRole('combobox', { name: 'Task' }).fill('B');
-  await page.getByRole('option', { name: 'B', exact: true }).click();
-  await adding.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(adding.getByRole('alert')).toHaveText('That link would make a loop.');
+  const adding = linkDialog(page);
+  await adding.getByRole('textbox', { name: 'Task name' }).fill('B');
+  await expect(
+    linkCandidates(adding).getByRole('button', { name: "B, can't be linked: Would make a loop" }),
+  ).toBeDisabled();
   await adding.getByRole('button', { name: 'Cancel' }).click();
+  await expect(adding).toBeHidden();
 
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();
   await expect(taskDialog(page)).toBeHidden();
@@ -417,7 +420,7 @@ test('a click below the notes, while editing them, still lands', async ({ page, 
 
   await notes.fill(longNotes);
   await slowClick(dialog.getByRole('button', { name: 'Add prerequisite' }));
-  const adding = page.getByRole('dialog', { name: 'Add prerequisite' });
+  const adding = linkDialog(page);
   await expect(adding).toBeVisible();
   await adding.getByRole('button', { name: 'Cancel' }).click();
   await expect(adding).toBeHidden();

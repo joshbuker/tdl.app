@@ -28,6 +28,20 @@ export function checkNewLinkFor(
   prerequisiteId: Id,
   postrequisiteId: Id,
 ): ReturnType<typeof checkNewLink> {
+  return linkCheckerFor(data, tasks, links, userId)(prerequisiteId, postrequisiteId);
+}
+
+/**
+ * `checkNewLinkFor` for many possible links at once (e.g. every task a search found), with the
+ * user's graph built only once.
+ */
+export function linkCheckerFor(
+  data: AccessData,
+  tasks: Iterable<Task>,
+  links: Iterable<Link>,
+  userId: Id,
+): (prerequisiteId: Id, postrequisiteId: Id) => ReturnType<typeof checkNewLink> {
   const g = userGraph(data, tasks, links, userId);
-  return checkNewLink(g, prerequisiteId, postrequisiteId, (id) => can(data, userId, 'edit', id));
+  return (prerequisiteId, postrequisiteId) =>
+    checkNewLink(g, prerequisiteId, postrequisiteId, (id) => can(data, userId, 'edit', id));
 }

@@ -256,17 +256,6 @@
       </q-card>
     </q-dialog>
 
-    <AddLinkDialog
-      v-model="addingLink"
-      :title="
-        addingDirection === 'prerequisite'
-          ? $t('task.addPrerequisite')
-          : $t('task.addPostrequisite')
-      "
-      :options="linkOptions"
-      :error="addLinkError"
-      @pick="addLink"
-    />
     <EditReasonDialog
       v-model="editingReason"
       :title="reasonLink?.title ?? ''"
@@ -297,7 +286,6 @@ import { copyToClipboard, useQuasar } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import AddLinkDialog from '@/components/AddLinkDialog.vue';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
@@ -511,6 +499,7 @@ async function moveTo(list: DetailList): Promise<void> {
 const picking = ref(false);
 const sharing = ref(false);
 const {
+  openAddLink,
   removeLink,
   editingReason,
   reasonLink,
@@ -518,13 +507,7 @@ const {
   savingReason,
   openEditReason,
   saveReason,
-  addingLink,
-  addingDirection,
-  addLinkError,
-  openAddLink,
-  linkOptions,
-  addLink,
-} = useLinkEditing(ready, device, shownTaskId, error);
+} = useLinkEditing(ready, shownTaskId, error);
 </script>
 
 <style scoped>

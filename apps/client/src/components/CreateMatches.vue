@@ -1,17 +1,24 @@
 <template>
-  <!-- Possible duplicates of the title being typed (Create a task spec): choosing one opens it. -->
+  <!-- Possible duplicates of the title being typed (Create a task spec): choosing one opens it.
+  Opened from task detail (`link`), they're tasks to link instead, those that can't be linked
+  disabled with the reason (Link tasks spec). -->
   <div class="create-matches">
     <div class="text-overline text-grey-5 q-px-sm" aria-live="polite">
-      {{ $t('create.matchesCount', { count: view.total }) }}
+      {{
+        link
+          ? $t('create.linkMatchesCount', { count: view.total })
+          : $t('create.matchesCount', { count: view.total })
+      }}
     </div>
-    <div role="list" :aria-label="$t('create.matches')">
+    <div role="list" :aria-label="link ? $t('create.linkMatches') : $t('create.matches')">
       <div v-for="row in view.rows" :key="row.taskId" role="listitem">
         <q-item
           clickable
           dense
           tag="button"
           class="full-width match"
-          :aria-label="row.done ? $t('create.matchDone', { title: row.title }) : row.title"
+          :disable="reasonOf(row) !== null"
+          :aria-label="labelOf(row)"
           @click="emit('choose', row.taskId)"
         >
           <q-item-section side>
@@ -25,11 +32,17 @@
             <q-item-label :class="{ 'text-strike text-grey-5': row.done }" class="ellipsis">
               {{ row.title }}
             </q-item-label>
+            <q-item-label v-if="reasonOf(row) !== null" caption>
+              {{ reasonOf(row) }}
+            </q-item-label>
           </q-item-section>
           <q-item-section v-if="!compact && (row.list !== null || row.done)" side>
             <q-item-label caption>
               {{ [row.done ? $t('create.done') : null, row.list].filter(Boolean).join(' · ') }}
             </q-item-label>
+          </q-item-section>
+          <q-item-section v-if="link && reasonOf(row) === null" side aria-hidden="true">
+            <q-badge outline color="secondary" :label="$t('create.link')" class="link-badge" />
           </q-item-section>
         </q-item>
       </div>
@@ -41,13 +54,37 @@
 </template>
 
 <script setup lang="ts">
-import type { Id } from '@tdl/domain';
-import type { DuplicatesView } from '@/display/create-display.ts';
+import type { Id, LinkRejection } from '@tdl/domain';
+import { useI18n } from 'vue-i18n';
+import {
+  cantLinkKey,
+  type DuplicateRow,
+  type DuplicatesView,
+  type LinkSide,
+} from '@/display/create-display.ts';
 
-// The create dialog's possible duplicates: under the chips on wide screens, floating above the
-// sheet on phones (`compact`, without the lists, to fit).
-defineProps<{ view: DuplicatesView; compact?: boolean }>();
+// The create dialog's matches: under the chips on wide screens, floating above the sheet on
+// phones (`compact`, without the lists, to fit).
+const props = defineProps<{
+  view: DuplicatesView;
+  compact?: boolean;
+  /** Linking from task detail: the side, and why each match can't be linked (null if it can). */
+  link?: { side: LinkSide; disabled: ReadonlyMap<Id, LinkRejection['code'] | null> } | null;
+}>();
 const emit = defineEmits<{ choose: [taskId: Id] }>();
+const { t } = useI18n();
+
+/** Why the row can't be linked, or null. */
+function reasonOf(row: DuplicateRow): string | null {
+  const code = props.link?.disabled.get(row.taskId) ?? null;
+  return code === null || !props.link ? null : t(cantLinkKey(code, props.link.side));
+}
+
+function labelOf(row: DuplicateRow): string {
+  const reason = reasonOf(row);
+  if (reason !== null) return t('create.cantLinkLabel', { title: row.title, reason });
+  return row.done ? t('create.matchDone', { title: row.title }) : row.title;
+}
 </script>
 
 <style scoped>
@@ -58,5 +95,9 @@ const emit = defineEmits<{ choose: [taskId: Id] }>();
   background: transparent;
   color: inherit;
   font: inherit;
+}
+
+.link-badge {
+  padding: 2px 8px;
 }
 </style>

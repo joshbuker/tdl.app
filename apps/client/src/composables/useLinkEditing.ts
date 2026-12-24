@@ -1,25 +1,30 @@
 import type { Id } from '@tdl/domain';
-import type { DeviceState } from '@tdl/sync';
 import { ref, type ComputedRef, type Ref } from 'vue';
+import type { LinkSide } from '../display/create-display.ts';
 import type { LinkedTask } from '../display/task-detail-display.ts';
-import { taskOptions, type TaskOption } from '../display/task-display.ts';
-import { errorKey, failureKey } from '../forms/account-forms.ts';
+import { failureKey } from '../forms/account-forms.ts';
 import { notices } from '../shell/notices.ts';
 import type { ReadyState } from './useApp.ts';
-
-export type LinkDirection = 'prerequisite' | 'postrequisite';
+import { useCreateDialog } from './useCreateDialog.ts';
 
 /**
- * Changing the open task's links in task detail, each held with an Undo notice: adding one from
- * a picker, unlinking, and editing a link's reason in a small dialog. It owns those dialogs' open,
- * error and saving state; an unlink that fails reports to `error`, task detail's own error line.
+ * Changing the open task's links in task detail, each held with an Undo notice: adding one
+ * through the create dialog, linked to the task (a new task or an existing one), unlinking, and
+ * editing a link's reason in a small dialog. It owns that dialog's open, error and saving state;
+ * an unlink that fails reports to `error`, task detail's own error line.
  */
 export function useLinkEditing(
   ready: ComputedRef<ReadyState | null>,
-  device: ComputedRef<DeviceState | null>,
   taskId: Ref<Id | null>,
   error: Ref<string | null>,
 ) {
+  const createDialog = useCreateDialog();
+
+  /** "+ Add prerequisite" or "+ Add postrequisite": the create dialog, linked to the task. */
+  function openAddLink(side: LinkSide): void {
+    if (taskId.value !== null) createDialog.open({ kind: 'linked', taskId: taskId.value, side });
+  }
+
   async function removeLink(linkId: Id): Promise<void> {
     const current = ready.value;
     if (current === null) return;
@@ -64,41 +69,8 @@ export function useLinkEditing(
     if (reasonError.value === null) editingReason.value = false;
   }
 
-  // Until the create dialog's linked mode (Task 11), "+ Add" picks an existing task.
-  const addingLink = ref(false);
-  const addingDirection = ref<LinkDirection>('prerequisite');
-  const addLinkError = ref<string | null>(null);
-
-  function openAddLink(direction: LinkDirection): void {
-    addingDirection.value = direction;
-    addLinkError.value = null;
-    addingLink.value = true;
-  }
-
-  /** The tasks the picker offers for `search`. */
-  function linkOptions(search: string): TaskOption[] {
-    return device.value === null || taskId.value === null
-      ? []
-      : taskOptions(device.value, taskId.value, search);
-  }
-
-  async function addLink(otherId: Id): Promise<void> {
-    const current = ready.value;
-    const id = taskId.value;
-    if (current === null || id === null) return;
-    const [prerequisiteId, postrequisiteId] =
-      addingDirection.value === 'prerequisite' ? [otherId, id] : [id, otherId];
-    const result = await current.undo.edit(notices.linked(), (options) =>
-      current.replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
-    );
-    if (!result.ok) {
-      addLinkError.value = errorKey(result.rejection.code);
-      return;
-    }
-    addingLink.value = false;
-  }
-
   return {
+    openAddLink,
     removeLink,
     editingReason,
     reasonLink,
@@ -106,11 +78,5 @@ export function useLinkEditing(
     savingReason,
     openEditReason,
     saveReason,
-    addingLink,
-    addingDirection,
-    addLinkError,
-    openAddLink,
-    linkOptions,
-    addLink,
   };
 }

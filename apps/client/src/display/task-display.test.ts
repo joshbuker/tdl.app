@@ -1,7 +1,7 @@
 import type { Id } from '@tdl/domain';
 import type { DeviceState, HistoryEntry } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { historyRows, hlcTime, listRows, taskOptions } from './task-display.ts';
+import { historyRows, hlcTime, listRows } from './task-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 13, 0, 0, n)).toISOString();
 
@@ -59,28 +59,6 @@ describe('listRows', () => {
     expect(listRows(state)).toEqual([
       { id: 'l2', title: 'Inbox' },
       { id: 'l1', title: 'Shed' },
-    ]);
-  });
-});
-
-describe('taskOptions', () => {
-  const state = stateOf([
-    { id: 'b', title: 'Buy paint' },
-    { id: 'a', title: 'Paint fence' },
-    { id: 'm', title: 'Buy milk' },
-  ]);
-
-  test('offers the other tasks, by title', () => {
-    expect(taskOptions(state, 'a')).toEqual([
-      { value: 'm', label: 'Buy milk' },
-      { value: 'b', label: 'Buy paint' },
-    ]);
-  });
-
-  test('keeps the tasks whose title contains the search, ignoring case', () => {
-    expect(taskOptions(state, 'm', ' PAINT ')).toEqual([
-      { value: 'b', label: 'Buy paint' },
-      { value: 'a', label: 'Paint fence' },
     ]);
   });
 });

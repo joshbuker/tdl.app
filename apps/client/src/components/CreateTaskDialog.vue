@@ -6,7 +6,7 @@
     :model-value="context !== null"
     :position="phone ? 'bottom' : 'standard'"
     no-route-dismiss
-    :aria-label="$t('create.dialog')"
+    :aria-label="linkedTo === null ? $t('create.dialog') : linkedTo.heading"
     @update:model-value="(value: boolean) => !value && close()"
     @show="focusTitle"
     @hide="onHidden"
@@ -15,10 +15,18 @@
       <!-- The whole sheet, the matches above it included, so notices sit above both. -->
       <q-resize-observer v-if="phone" @resize="(size) => (sheetHeight = size.height)" />
       <q-card v-if="phone && duplicates.total > 0" flat bordered class="q-mb-sm">
-        <CreateMatches :view="duplicates" compact @choose="choose" />
+        <CreateMatches :view="duplicates" :link="candidates" compact @choose="choose" />
       </q-card>
 
       <q-card class="create-card column no-wrap q-pa-sm q-gutter-y-sm">
+        <!-- From task detail: one line says what the new task will be linked to. -->
+        <div
+          v-if="linkedTo !== null"
+          class="linked-to text-grey-4 ellipsis"
+          :class="phone ? 'text-caption' : 'text-subtitle2'"
+        >
+          {{ phone ? linkedTo.line : linkedTo.heading }}
+        </div>
         <!-- One box: the title, larger, its line, then the notes, smaller. -->
         <div>
           <q-input
@@ -112,7 +120,12 @@
         </div>
 
         <template v-if="!phone">
-          <CreateMatches v-if="duplicates.total > 0" :view="duplicates" @choose="choose" />
+          <CreateMatches
+            v-if="duplicates.total > 0"
+            :view="duplicates"
+            :link="candidates"
+            @choose="choose"
+          />
           <div class="row items-center no-wrap q-gutter-x-sm">
             <q-checkbox
               dense
@@ -123,7 +136,13 @@
             />
             <q-space />
             <q-btn flat no-caps :label="$t('create.cancel')" @click="close" />
-            <q-btn unelevated no-caps color="secondary" :label="$t('create.add')" @click="submit" />
+            <q-btn
+              unelevated
+              no-caps
+              color="secondary"
+              :label="linkedTo === null ? $t('create.add') : $t('create.addAsNew')"
+              @click="submit"
+            />
           </div>
         </template>
         <div v-if="settingError !== null" role="alert" class="text-negative text-caption">
@@ -145,9 +164,10 @@
 </template>
 
 <script setup lang="ts">
-import type { Id, Person } from '@tdl/domain';
+import type { Id, LinkRejection, Person } from '@tdl/domain';
 import { useQuasar, type QInput } from 'quasar';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import CreateMatches from '@/components/CreateMatches.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
@@ -157,18 +177,22 @@ import {
   createDefaults,
   createListOptions,
   duplicateRows,
+  linkCandidates,
+  type CreateContext,
   type DuplicatesView,
+  type LinkSide,
 } from '@/display/create-display.ts';
 import type { DetailList } from '@/display/task-detail-display.ts';
-import { CreateEntry } from '@/forms/create-task.ts';
+import { errorKey } from '@/forms/account-forms.ts';
+import { CreateEntry, createTask, linkTask, type CreateTarget } from '@/forms/create-task.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
-import { notices } from '@/shell/notices.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
 // notice naming it; the dialog then stays open for the next, or closes, as the setting says.
 const { state, controller } = useApp();
+const { t } = useI18n();
 const device = useDevice();
 const settings = useSettings();
 const route = useRoute();
@@ -186,12 +210,10 @@ const MATCHES_SHOWN = { phone: 3, wide: 5 };
 const MATCHES_COUNTED = 100;
 
 const entry = reactive(
-  new CreateEntry<Id>(async (title, notes, listId) => {
+  new CreateEntry<CreateTarget>(async (title, notes, target) => {
     const current = ready.value;
     if (current === null) return { ok: false, errors: [{ field: 'listId', code: 'forbidden' }] };
-    return current.undo.edit(notices.taskCreated(title.trim()), (options) =>
-      current.replica.createTask(listId, title, notes, options),
-    );
+    return createTask(current.undo, current.replica, target, title, notes);
   }),
 );
 
@@ -202,9 +224,13 @@ const listId = ref<Id | null>(null);
 // What had focus when the dialog opened, to go back to when it closes.
 let opener: HTMLElement | null = null;
 
+// What it was opened with: it stays while the dialog closes, so it doesn't change as it fades.
+const shown = shallowRef<CreateContext | null>(null);
+
 watch(context, (opened) => {
   if (opened !== null) {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    shown.value = opened;
   }
   if (opened === null || ready.value === null || device.value === null) return;
   entry.reset();
@@ -231,11 +257,53 @@ function pickList(picked: DetailList): void {
   picking.value = false;
 }
 
+/** Opened from task detail: the task and side a new or chosen task is linked to. */
+const link = computed(() => {
+  const opened = shown.value;
+  return opened?.kind === 'linked' ? { taskId: opened.taskId, side: opened.side } : null;
+});
+/** What the dialog says it links to: its name and heading (wide screens), or a line (phones). */
+const linkedTo = computed(() => {
+  if (link.value === null) return null;
+  const title = device.value?.tasks.get(link.value.taskId)?.title ?? '';
+  return link.value.side === 'prerequisite'
+    ? {
+        heading: t('create.addingPrerequisite', { title }),
+        line: t('create.prerequisiteOf', { title }),
+      }
+    : {
+        heading: t('create.addingPostrequisite', { title }),
+        line: t('create.postrequisiteOf', { title }),
+      };
+});
+
 // Recomputed as the title changes, and as tasks change (the device's state).
+const hits = computed(() =>
+  ready.value === null ? [] : ready.value.search.titles(entry.title, MATCHES_COUNTED),
+);
 const duplicates = computed<DuplicatesView>(() => {
-  if (ready.value === null || device.value === null) return { rows: [], total: 0, more: 0 };
-  const hits = ready.value.search.titles(entry.title, MATCHES_COUNTED);
-  return duplicateRows(hits, device.value, phone.value ? MATCHES_SHOWN.phone : MATCHES_SHOWN.wide);
+  if (device.value === null) return { rows: [], total: 0, more: 0 };
+  const limit = phone.value ? MATCHES_SHOWN.phone : MATCHES_SHOWN.wide;
+  return duplicateRows(hits.value, device.value, limit);
+});
+/** Linking: which matches can't be linked, and why. Only those shown are checked. */
+const candidates = computed<{
+  side: LinkSide;
+  disabled: ReadonlyMap<Id, LinkRejection['code'] | null>;
+} | null>(() => {
+  const opened = shown.value;
+  if (opened?.kind !== 'linked' || ready.value === null || device.value === null) return null;
+  const rows = new Set(duplicates.value.rows.map((row) => row.taskId));
+  const checked = linkCandidates(
+    hits.value.filter((hit) => rows.has(hit.taskId)),
+    opened,
+    device.value,
+    ready.value.me,
+  );
+  return {
+    side: opened.side,
+    disabled: new Map(checked.map((candidate) => [candidate.taskId, candidate.disabled])),
+  };
 });
 
 const keepOpen = computed(() => settings.value.keepCreateOpen);
@@ -266,7 +334,7 @@ async function submit(): Promise<void> {
   if (listId.value === null) return;
   // Focus stays in the box (the phone's ↑ and Add would take it), ready for the next task.
   focusTitle();
-  const result = await entry.submit(listId.value);
+  const result = await entry.submit({ listId: listId.value, link: link.value });
   if (result === 'created' && !keepOpen.value) close();
 }
 
@@ -292,8 +360,27 @@ function close(): void {
   dialog.close();
 }
 
-/** Opens a possible duplicate in task detail instead of creating a task. */
+/**
+ * Opens a possible duplicate in task detail instead of creating a task; from task detail, links
+ * it instead, then stays open for the next or closes, as after creating one.
+ */
 async function choose(taskId: Id): Promise<void> {
+  const current = ready.value;
+  if (link.value !== null) {
+    if (current === null) return;
+    const result = await linkTask(current.undo, current.replica, link.value, taskId);
+    if (!result.ok) {
+      entry.error = errorKey(result.rejection.code);
+      return;
+    }
+    if (!keepOpen.value) {
+      close();
+      return;
+    }
+    entry.reset();
+    focusTitle();
+    return;
+  }
   close();
   await nextTick();
   await router.push({
@@ -321,5 +408,10 @@ async function choose(taskId: Id): Promise<void> {
 
 .scroll-x {
   overflow-x: auto;
+}
+
+/* The line naming the task it links to, over the box, as in the wireframes. */
+.linked-to {
+  padding: 2px 4px 0;
 }
 </style>

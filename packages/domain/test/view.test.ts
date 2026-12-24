@@ -3,7 +3,7 @@ import type { AccessData } from '../src/access/resolver.ts';
 import { findLoops } from '../src/graph/analysis.ts';
 import type { Grant, Link, List, Task } from '../src/model.ts';
 import { nextUpTaskIds } from '../src/next-up.ts';
-import { checkNewLinkFor, userGraph } from '../src/view.ts';
+import { checkNewLinkFor, linkCheckerFor, userGraph } from '../src/view.ts';
 import { link, task } from './fixtures.ts';
 
 function list(id: string, ownerId: string): List {
@@ -98,5 +98,17 @@ describe('userGraph and checkNewLinkFor', () => {
       ok: false,
       rejection: { code: 'not-editable', taskId: 'Get paid' },
     });
+  });
+
+  test('linkCheckerFor checks many links against one graph, as checkNewLinkFor does each', () => {
+    const tasks = [task('A', { listId: 'House' }), task('B', { listId: 'House' }), task('C', { listId: 'House' }), task('Get paid', { listId: "Alice's" })];
+    const links = [link('A', 'B'), link('B', 'C')];
+    const data = world(tasks, [house, alices], [bobOnHouse('editor')]);
+    const check = linkCheckerFor(data, tasks, links, 'bob');
+
+    for (const [pre, post] of [['C', 'A'], ['A', 'C'], ['A', 'B'], ['A', 'A'], ['Get paid', 'A'], ['C', 'Get paid']] as const) {
+      expect(check(pre, post)).toEqual(checkNewLinkFor(data, tasks, links, 'bob', pre, post));
+    }
+    expect(check('C', 'A')).toMatchObject({ ok: false, rejection: { code: 'cycle' } });
   });
 });

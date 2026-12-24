@@ -84,7 +84,9 @@
     "Can't link a task to itself",
     "Link already exists",
     "Both tasks must be editable",
-    "Private prerequisite on a shared task"
+    "Private prerequisite on a shared task",
+    "Invalid candidates are shown disabled",
+    "Create and link in one step"
   ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",

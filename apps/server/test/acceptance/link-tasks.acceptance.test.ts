@@ -10,7 +10,7 @@ import {
 } from '@tdl/domain';
 import { accessData, type Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ok, settle, startServer, type TestServer, type User } from './harness.ts';
+import { ok, settle, startServer, withUndo, type TestServer, type User } from './harness.ts';
 
 const graphOf = (replica: Replica) => buildGraph(replica.state().tasks.values(), replica.state().links.values());
 /** What the replica's user sees: only the tasks they can see, and the links between them. */
@@ -169,6 +169,41 @@ describe('Link tasks', () => {
     for (const replica of [phone, laptop]) {
       expect(replica.state().links.get(aBeforeC)).toMatchObject({ prerequisiteId: a, postrequisiteId: c });
       expect([...redundantLinkIds(graphOf(replica))]).toEqual([aBeforeC]);
+    }
+  });
+
+  test('Create and link in one step', async () => {
+    // Given a task "Paint fence"
+    const { user, phone, laptop, ids } = await setUp('Paint fence');
+    const [paintFence] = ids as [Id];
+    const { undo, timers } = withUndo(server, user, phone);
+    const titled = (replica: Replica, title: string) => [...replica.state().tasks.values()].filter((t) => t.title === title);
+    /** Creates "Buy paint" and links it before "Paint fence", as one held action (the client's createTask). */
+    const createAndLink = () =>
+      undo.edit({ key: 'undo.createdPrerequisite' }, async (options) => {
+        const created = ok(await phone.createTask(user.defaultListId, 'Buy paint', '', options));
+        const linked = await phone.addLink(created, paintFence, 'hard', '', options);
+        if (!linked.ok) expect.fail(`link rejected: ${JSON.stringify(linked.rejection)}`);
+        return { created, link: linked.id };
+      });
+
+    // When the user adds a prerequisite by typing a title that matches no existing task, "Buy paint"
+    // (and, the first time, chooses Undo: the task and its link go together)
+    await createAndLink();
+    expect(undo.held()).toMatchObject({ kind: 'edit' });
+    await undo.undo();
+    expect(titled(phone, 'Buy paint')).toEqual([]);
+    expect(phone.state().links.size).toBe(0);
+    const { created, link } = await createAndLink();
+    await settle(phone, laptop);
+    expect(titled(laptop, 'Buy paint')).toEqual([]); // Held until its notice goes, both together.
+    await timers.expire(undo);
+    await settle(phone, laptop);
+
+    // Then a new task "Buy paint" is created and linked as a prerequisite of "Paint fence"
+    for (const replica of [phone, laptop]) {
+      expect(titled(replica, 'Buy paint')).toMatchObject([{ id: created, listId: user.defaultListId }]);
+      expect(prerequisitesOf(graphOf(replica), paintFence)).toMatchObject([{ id: link, prerequisiteId: created }]);
     }
   });
 

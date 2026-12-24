@@ -1,6 +1,8 @@
-import type { Validated } from '@tdl/domain';
+import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
+import { newId, type Id, type Validated } from '@tdl/domain';
+import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
-import { CreateEntry } from './create-task.ts';
+import { CreateEntry, createTask, linkTask } from './create-task.ts';
 
 type Created = { title: string; notes: string };
 
@@ -161,5 +163,139 @@ describe('CreateEntry', () => {
     entry.reset();
 
     expect(entry).toMatchObject({ title: '', notes: '', error: null });
+  });
+});
+
+/** A device that never reaches the server: everything stays on it. */
+const offline: Transport = {
+  push: () => Promise.reject(new NetworkError()),
+  pull: () => Promise.reject(new NetworkError()),
+  subscribe: () => () => undefined,
+  serverVersion: () => null,
+};
+
+/** Notices that never go by themselves, so a held action stays held. */
+const neverExpire: Timers = { set: () => 0, clear: () => undefined };
+
+/** A replica with "Paint fence" (and any other tasks named) in one list, and Undo over it. */
+async function withFence(...others: string[]) {
+  const replica = await Replica.open({
+    store: new MemoryStore(),
+    transport: offline,
+    userId: newId(),
+    deviceId: 'phone',
+  });
+  const list = await replica.createList('House');
+  if (!list.ok) throw new Error('no list');
+  const ids: Id[] = [];
+  for (const title of ['Paint fence', ...others]) {
+    const created = await replica.createTask(list.value, title);
+    if (!created.ok) throw new Error('no task');
+    ids.push(created.value);
+  }
+  const undo = new UndoController({
+    replica,
+    server: () => new ServerApi({ baseUrl: 'http://localhost', token: 'tok' }),
+    keyValue: new MemoryKeyValue(),
+    durationMs: () => 4500,
+    onError: (error) => {
+      throw error;
+    },
+    timers: neverExpire,
+  });
+  return { replica, undo, listId: list.value, fence: ids[0] as Id, ids: ids.slice(1) };
+}
+
+const titled = (replica: Replica, title: string) =>
+  [...replica.state().tasks.values()].filter((t) => t.title === title);
+const linksOf = (replica: Replica) =>
+  [...replica.state().links.values()].map((l) => [l.prerequisiteId, l.postrequisiteId]);
+
+describe('createTask', () => {
+  test('without a link, creates the task alone, held with a notice naming it', async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const result = await createTask(undo, replica, { listId, link: null }, 'Buy paint', '');
+
+    expect(result.ok).toBe(true);
+    expect(titled(replica, 'Buy paint')).toHaveLength(1);
+    expect(undo.held()).toMatchObject({
+      notice: { key: 'undo.taskCreated', params: { title: 'Buy paint' } },
+    });
+  });
+
+  test('linked: creates the task and links it as one held action, and Undo removes both', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const link = { taskId: fence, side: 'prerequisite' as const };
+    const pendingBefore = replica.pending().length;
+
+    const result = await createTask(undo, replica, { listId, link }, '  Buy paint ', 'Primer too');
+
+    if (!result.ok) expect.fail('not created');
+    expect(titled(replica, 'Buy paint')).toMatchObject([{ listId, notes: 'Primer too' }]);
+    expect(linksOf(replica)).toEqual([[result.value, fence]]);
+    expect(undo.held()).toMatchObject({
+      notice: { key: 'undo.createdPrerequisite', params: { title: 'Buy paint' } },
+    });
+
+    await undo.undo();
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+    expect(linksOf(replica)).toEqual([]);
+    expect(replica.pending()).toHaveLength(pendingBefore);
+  });
+
+  test('linked as a postrequisite, the link goes from the task', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'postrequisite' } },
+      'Clean brushes',
+      '',
+    );
+
+    if (!result.ok) expect.fail('not created');
+    expect(linksOf(replica)).toEqual([[fence, result.value]]);
+    expect(undo.held()).toMatchObject({ notice: { key: 'undo.createdPostrequisite' } });
+  });
+
+  test("a link that can't be made cancels the new task too", async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: 'missing', side: 'prerequisite' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'link', code: 'forbidden' }] });
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+    expect(undo.held()).toBeNull();
+    expect(replica.heldAction()).toBeNull();
+  });
+});
+
+describe('linkTask', () => {
+  test('links an existing task on the chosen side, held with a notice', async () => {
+    const { replica, undo, fence, ids } = await withFence('Buy paint');
+    const [paint] = ids as [Id];
+
+    const result = await linkTask(undo, replica, { taskId: fence, side: 'prerequisite' }, paint);
+
+    expect(result.ok).toBe(true);
+    expect(linksOf(replica)).toEqual([[paint, fence]]);
+    expect(undo.held()).toMatchObject({ notice: { key: 'undo.linked' } });
+  });
+
+  test('a refused link says why and holds nothing', async () => {
+    const { replica, undo, fence } = await withFence();
+
+    const result = await linkTask(undo, replica, { taskId: fence, side: 'postrequisite' }, fence);
+
+    expect(result).toEqual({ ok: false, rejection: { code: 'self' } });
+    expect(undo.held()).toBeNull();
   });
 });

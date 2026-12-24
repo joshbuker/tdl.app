@@ -1,4 +1,8 @@
-import { validateTaskInput, type Validated } from '@tdl/domain';
+import type { UndoController } from '@tdl/app-core';
+import { validateTaskInput, type Id, type LinkRejection, type Validated } from '@tdl/domain';
+import type { EditOptions, Replica } from '@tdl/sync';
+import { linkEnds, type LinkSide } from '../display/create-display.ts';
+import { notices } from '../shell/notices.ts';
 import { errorKey } from './account-forms.ts';
 
 /** How a submit ended: the task was created, the box was refused as typed, or creating failed. */
@@ -69,4 +73,54 @@ export class CreateEntry<T = void> {
     this.error = errorKey(code);
     return 'failed';
   }
+}
+
+/** Where a new task goes: its list, and the task it's linked to, if any, and on which side. */
+export interface CreateTarget {
+  listId: Id;
+  link: { taskId: Id; side: LinkSide } | null;
+}
+
+/**
+ * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
+ * and linked as one action, so Undo removes both; if the link can't be made, neither is.
+ */
+export async function createTask(
+  undo: UndoController,
+  replica: Replica,
+  target: CreateTarget,
+  title: string,
+  notes: string,
+): Promise<Validated<Id>> {
+  const { link } = target;
+  const notice =
+    link === null
+      ? notices.taskCreated(title.trim())
+      : notices.createdLinked(title.trim(), link.side);
+  let action: EditOptions = {};
+  const result = await undo.edit(notice, async (options): Promise<Validated<Id>> => {
+    action = options;
+    const created = await replica.createTask(target.listId, title, notes, options);
+    if (!created.ok || link === null) return created;
+    const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
+    const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
+    return linked.ok ? created : { ok: false, errors: [{ field: 'link', code: 'forbidden' }] };
+  });
+  // The task was created before its link was refused: cancel it, so none of it happens.
+  const held = undo.held();
+  if (!result.ok && held?.kind === 'edit' && held.action === action.action) await undo.undo();
+  return result;
+}
+
+/** Links an existing task on `link`'s side of its task, held with an Undo notice. */
+export function linkTask(
+  undo: UndoController,
+  replica: Replica,
+  link: { taskId: Id; side: LinkSide },
+  otherId: Id,
+): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
+  const { prerequisiteId, postrequisiteId } = linkEnds(link, otherId);
+  return undo.edit(notices.linked(), (options) =>
+    replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
+  );
 }

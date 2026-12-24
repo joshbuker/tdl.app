@@ -126,8 +126,26 @@ export async function closeTask(page: Page): Promise<void> {
 }
 
 /**
+ * The create dialog opened from task detail's "+ Add prerequisite" or "+ Add postrequisite",
+ * named for the task it links to.
+ */
+export function linkDialog(
+  page: Page,
+  direction: 'prerequisite' | 'postrequisite' = 'prerequisite',
+): Locator {
+  const name = direction === 'prerequisite' ? 'Add prerequisite to' : 'Add postrequisite to';
+  return page.getByRole('dialog', { name: new RegExp(`^${name} `) });
+}
+
+/** The tasks the link dialog offers to link, as the title is typed. */
+export function linkCandidates(dialog: Locator): Locator {
+  return dialog.getByRole('list', { name: 'Link an existing task' });
+}
+
+/**
  * Links the task open in task detail to the task titled `title`, as its prerequisite or
- * postrequisite, through "+ Add".
+ * postrequisite: "+ Add" opens the create dialog linked to it, and the task is chosen from its
+ * matches. The dialog then closes.
  */
 export async function addLink(
   page: Page,
@@ -136,10 +154,14 @@ export async function addLink(
 ): Promise<void> {
   const name = direction === 'prerequisite' ? 'Add prerequisite' : 'Add postrequisite';
   await taskDialog(page).getByRole('button', { name }).click();
-  const dialog = page.getByRole('dialog', { name });
-  await dialog.getByRole('combobox', { name: 'Task' }).fill(title);
-  await page.getByRole('option', { name: title, exact: true }).click();
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  const dialog = linkDialog(page, direction);
+  const box = dialog.getByRole('textbox', { name: 'Task name' });
+  await expect(box).toBeFocused();
+  await box.fill(title);
+  await linkCandidates(dialog).getByRole('button', { name: title, exact: true }).click();
+  // It stays open for the next by default, cleared.
+  await expect(box).toHaveValue('');
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 }
 

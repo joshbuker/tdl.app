@@ -1,10 +1,4 @@
 {
-  "addLink": {
-    "add": "Add",
-    "cancel": "Cancel",
-    "noOptions": "No matching tasks",
-    "task": "Task"
-  },
   "app": {
     "name": "TDL App"
   },
@@ -45,10 +39,25 @@
   },
   "create": {
     "add": "Add",
+    "addAsNew": "Add as new",
+    "addingPostrequisite": "Add postrequisite to “{title}”",
+    "addingPrerequisite": "Add prerequisite to “{title}”",
     "cancel": "Cancel",
+    "cantLink": {
+      "cycle": "Would make a loop",
+      "exists": "Already linked",
+      "not-editable": "You can't edit this task",
+      "redundantAfter": "Already comes after it through other tasks",
+      "redundantBefore": "Already comes before it through other tasks",
+      "self": "Can't link a task to itself"
+    },
+    "cantLinkLabel": "{title}, can't be linked: {reason}",
     "dialog": "New task",
     "done": "Done",
     "keepOpen": "Keep open for the next task",
+    "link": "Link",
+    "linkMatches": "Link an existing task",
+    "linkMatchesCount": "Link an existing task · {count}",
     "matchDone": "{title}, completed",
     "matches": "Existing tasks",
     "matchesCount": "Existing tasks · {count}",
@@ -56,6 +65,8 @@
     "notes": "Notes",
     "options": "More",
     "pickList": "Add to a list",
+    "postrequisiteOf": "Postrequisite of “{title}”",
+    "prerequisiteOf": "Prerequisite of “{title}”",
     "save": "Save task",
     "title": "Task name"
   },
@@ -476,6 +487,8 @@
     "completed": "Completed “{title}”",
     "completedUnlinking": "Completed “{title}” and unlinked 1 prerequisite | Completed “{title}” and unlinked {count} prerequisites",
     "completedWith": "Completed “{title}” and 1 prerequisite | Completed “{title}” and {count} prerequisites",
+    "createdPostrequisite": "Added “{title}” as a postrequisite",
+    "createdPrerequisite": "Added “{title}” as a prerequisite",
     "invited": "Invited {username}",
     "left": "Left",
     "linked": "Linked the tasks",

@@ -3,10 +3,13 @@ import { DEFAULT_SETTINGS, type Id, type Person } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import {
+  CANT_LINK_KEYS,
   canAddHere,
+  cantLinkKey,
   createDefaults,
   createListOptions,
   duplicateRows,
+  linkCandidates,
   presetListIdOf,
 } from './create-display.ts';
 
@@ -239,5 +242,94 @@ describe('duplicateRows', () => {
 
     expect(view.rows).toEqual([{ taskId: 'shared', title: 'Buy milk', done: false, list: null }]);
     expect(view.total).toBe(1);
+  });
+});
+
+function addLink(state: DeviceState, prerequisiteId: Id, postrequisiteId: Id): void {
+  const id = `${prerequisiteId}->${postrequisiteId}`;
+  state.links.set(id, {
+    id,
+    prerequisiteId,
+    postrequisiteId,
+    kind: 'hard',
+    reason: '',
+    createdAt: at(0),
+  });
+}
+
+describe('linkCandidates', () => {
+  const prerequisiteOf = (taskId: Id) => ({
+    kind: 'linked' as const,
+    taskId,
+    side: 'prerequisite' as const,
+  });
+  const postrequisiteOf = (taskId: Id) => ({
+    kind: 'linked' as const,
+    taskId,
+    side: 'postrequisite' as const,
+  });
+
+  /** "A" before "B", "B" before "C", and "D" on its own. */
+  function chain(): DeviceState {
+    const state = syncedState();
+    for (const id of ['A', 'B', 'C', 'D']) addTask(state, id, id);
+    addLink(state, 'A', 'B');
+    addLink(state, 'B', 'C');
+    return state;
+  }
+  const hits = (...ids: Id[]): TaskHit[] => ids.map((id) => hit(id));
+
+  test('the task itself and one that would make a loop are disabled; the others can be chosen', () => {
+    const candidates = linkCandidates(hits('A', 'B', 'D'), prerequisiteOf('A'), chain(), me);
+
+    expect(candidates).toEqual([
+      { taskId: 'A', disabled: 'self' },
+      { taskId: 'B', disabled: 'cycle' },
+      { taskId: 'D', disabled: null },
+    ]);
+  });
+
+  test('one already linked, and one already before it through other tasks, are disabled', () => {
+    const candidates = linkCandidates(hits('B', 'A', 'D'), prerequisiteOf('C'), chain(), me);
+
+    expect(candidates).toEqual([
+      { taskId: 'B', disabled: 'exists' },
+      { taskId: 'A', disabled: 'redundant' },
+      { taskId: 'D', disabled: null },
+    ]);
+  });
+
+  test('as a postrequisite, the links go the other way', () => {
+    const candidates = linkCandidates(hits('A', 'B', 'C', 'D'), postrequisiteOf('B'), chain(), me);
+
+    expect(candidates).toEqual([
+      { taskId: 'A', disabled: 'cycle' },
+      { taskId: 'B', disabled: 'self' },
+      { taskId: 'C', disabled: 'exists' },
+      { taskId: 'D', disabled: null },
+    ]);
+  });
+
+  test("a task the user can't edit is disabled; one no longer on the device is left out", () => {
+    const state = chain();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'viewer');
+    addTask(state, 'fence', 'Paint fence', 'house');
+
+    const candidates = linkCandidates(hits('fence', 'gone', 'D'), prerequisiteOf('A'), state, me);
+
+    expect(candidates).toEqual([
+      { taskId: 'fence', disabled: 'not-editable' },
+      { taskId: 'D', disabled: null },
+    ]);
+  });
+});
+
+describe('cantLinkKey', () => {
+  test('says why, with which way a redundant link goes', () => {
+    expect(cantLinkKey('cycle', 'prerequisite')).toBe('create.cantLink.cycle');
+    expect(cantLinkKey('redundant', 'prerequisite')).toBe('create.cantLink.redundantBefore');
+    expect(cantLinkKey('redundant', 'postrequisite')).toBe('create.cantLink.redundantAfter');
+    expect(CANT_LINK_KEYS).toContain(cantLinkKey('not-editable', 'postrequisite'));
   });
 });

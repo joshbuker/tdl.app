@@ -1,5 +1,17 @@
 import type { Page } from '@playwright/test';
-import { addTask, createDialog, createList, expect, openCreateDialog, test } from './fixtures.ts';
+import {
+  addTask,
+  createDialog,
+  createList,
+  expect,
+  linkCandidates,
+  linkDialog,
+  openCreateDialog,
+  openNewTask,
+  taskDialog,
+  test,
+  undoNotice,
+} from './fixtures.ts';
 
 /** How many pixels differ between two PNG screenshots of the same size, counted in the page. */
 async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<number> {
@@ -244,4 +256,47 @@ test.describe('the create dialog', () => {
       );
     });
   }
+
+  test('from task detail: linking a match, then closing gives focus back to + Add', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-link-focus');
+    await addTask(page, 'Buy paint');
+    await openNewTask(page, 'Paint fence');
+    const addAfter = taskDialog(page).getByRole('button', { name: 'Add postrequisite' });
+
+    await addAfter.click();
+    const dialog = linkDialog(page, 'postrequisite');
+    await expect(dialog.getByText('Add postrequisite to “Paint fence”')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Add as new' })).toBeVisible();
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    await name.fill('paint');
+    // The task itself is offered too, but can't be chosen.
+    await expect(
+      linkCandidates(dialog).getByRole('button', {
+        name: "Paint fence, can't be linked: Can't link a task to itself",
+      }),
+    ).toBeDisabled();
+    await linkCandidates(dialog).getByRole('button', { name: 'Buy paint', exact: true }).click();
+    await expect(undoNotice(page)).toContainText('Linked the tasks');
+    // Kept open for the next, where the task just linked is now already linked.
+    await expect(name).toHaveValue('');
+    await expect(name).toBeFocused();
+    await name.fill('Buy');
+    await expect(
+      linkCandidates(dialog).getByRole('button', {
+        name: "Buy paint, can't be linked: Already linked",
+      }),
+    ).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await expect(addAfter).toBeFocused();
+    await expect(
+      taskDialog(page)
+        .getByRole('region', { name: 'Postrequisites' })
+        .getByRole('link', { name: 'Buy paint' }),
+    ).toBeVisible();
+  });
 });

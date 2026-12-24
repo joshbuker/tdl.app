@@ -8,6 +8,11 @@ import { errorKey } from '../forms/account-forms.ts';
 /** The Undo notice of each change the user can make, with what it names. */
 export const notices = {
   taskCreated: (title: string): NoticeText => ({ key: 'undo.taskCreated', params: { title } }),
+  /** Creating a task as a prerequisite or postrequisite of another, in one step. */
+  createdLinked: (title: string, side: 'prerequisite' | 'postrequisite'): NoticeText => ({
+    key: side === 'prerequisite' ? 'undo.createdPrerequisite' : 'undo.createdPostrequisite',
+    params: { title },
+  }),
   completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
   /** Completing a task with `count` of its prerequisites. */
   completedWith: (title: string, count: number): NoticeText => ({
@@ -40,6 +45,8 @@ export const notices = {
 /** The keys the notices use (checked by keys.test.ts). */
 export const NOTICE_KEYS = [
   'undo.taskCreated',
+  'undo.createdPrerequisite',
+  'undo.createdPostrequisite',
   'undo.completed',
   'undo.completedWith',
   'undo.completedUnlinking',

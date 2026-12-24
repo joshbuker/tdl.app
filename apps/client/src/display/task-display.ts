@@ -29,11 +29,6 @@ export interface ListChip {
   textColor: string;
 }
 
-export interface TaskOption {
-  value: Id;
-  label: string;
-}
-
 export interface HistoryRow {
   entry: HistoryEntry;
   at: Date;
@@ -47,18 +42,6 @@ export function listRows(state: DeviceState): ListRow[] {
   return [...state.lists.values()]
     .map(({ id, title }) => ({ id, title }))
     .sort((a, b) => a.title.localeCompare(b.title) || byText(a.id, b.id));
-}
-
-/**
- * The tasks a user can pick as a prerequisite of `taskId`, by title, whose title contains
- * `search` (ignoring case). Whether a link is allowed is checked when it is added.
- */
-export function taskOptions(state: DeviceState, taskId: Id, search = ''): TaskOption[] {
-  const needle = search.trim().toLocaleLowerCase();
-  return [...state.tasks.values()]
-    .filter((task) => task.id !== taskId && task.title.toLocaleLowerCase().includes(needle))
-    .map((task) => ({ value: task.id, label: task.title }))
-    .sort((a, b) => a.label.localeCompare(b.label) || byText(a.value, b.value));
 }
 
 /** When an operation was made, from its HLC. */

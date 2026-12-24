@@ -1,6 +1,14 @@
 import type { Me, TaskHit } from '@tdl/app-core';
-import { listIdOfPreset, type Id, type Person, type PresetId, type Settings } from '@tdl/domain';
-import type { DeviceState } from '@tdl/sync';
+import {
+  linkCheckerFor,
+  listIdOfPreset,
+  type Id,
+  type LinkRejection,
+  type Person,
+  type PresetId,
+  type Settings,
+} from '@tdl/domain';
+import { accessData, type DeviceState } from '@tdl/sync';
 import { listControls } from './sharing-display.ts';
 import { byText, detailListOf, type DetailList } from './task-detail-display.ts';
 
@@ -13,8 +21,20 @@ import { byText, detailListOf, type DetailList } from './task-detail-display.ts'
  * create a prerequisite or postrequisite of `taskId` (`linked`).
  */
 export type CreateContext =
-  | { kind: 'plain'; presetListId: Id | null }
-  | { kind: 'linked'; taskId: Id; side: 'prerequisite' | 'postrequisite' };
+  { kind: 'plain'; presetListId: Id | null } | { kind: 'linked'; taskId: Id; side: LinkSide };
+
+/** Which side of the linked task a new or chosen task goes: before it, or after it. */
+export type LinkSide = 'prerequisite' | 'postrequisite';
+
+/** The two ends of a link between `taskId` and `otherId`, the other on `side` of it. */
+export function linkEnds(
+  link: { taskId: Id; side: LinkSide },
+  otherId: Id,
+): { prerequisiteId: Id; postrequisiteId: Id } {
+  return link.side === 'prerequisite'
+    ? { prerequisiteId: otherId, postrequisiteId: link.taskId }
+    : { prerequisiteId: link.taskId, postrequisiteId: otherId };
+}
 
 /** Whether the user may add tasks to the list (false for one not on the device). */
 function canAddTo(state: DeviceState, me: Me, listId: Id): boolean {
@@ -100,4 +120,63 @@ export function duplicateRows(hits: TaskHit[], state: DeviceState, limit: number
   }
   const rows = found.slice(0, limit);
   return { rows, total: found.length, more: found.length - rows.length };
+}
+
+/** A match offered to link (Link tasks spec), disabled with the reason it can't be. */
+export interface LinkCandidate {
+  taskId: Id;
+  disabled: LinkRejection['code'] | null;
+}
+
+/**
+ * Each of `hits` still on the device, in order, as a task to link on the context's side of its
+ * task: disabled when the link would be refused (the task itself, already linked, a loop, a
+ * redundant link, or a task the user can't edit), by the rules the user's own graph gives.
+ */
+export function linkCandidates(
+  hits: TaskHit[],
+  context: Extract<CreateContext, { kind: 'linked' }>,
+  state: DeviceState,
+  me: Me,
+): LinkCandidate[] {
+  const check = linkCheckerFor(
+    accessData(state),
+    state.tasks.values(),
+    state.links.values(),
+    me.userId,
+  );
+  const candidates: LinkCandidate[] = [];
+  for (const { taskId } of hits) {
+    if (!state.tasks.has(taskId)) continue;
+    const { prerequisiteId, postrequisiteId } = linkEnds(context, taskId);
+    const result = check(prerequisiteId, postrequisiteId);
+    candidates.push({ taskId, disabled: result.ok ? null : result.rejection.code });
+  }
+  return candidates;
+}
+
+/** The translation keys of why a candidate can't be linked (checked by keys.test.ts). */
+export const CANT_LINK_KEYS = [
+  'create.cantLink.self',
+  'create.cantLink.not-editable',
+  'create.cantLink.exists',
+  'create.cantLink.cycle',
+  'create.cantLink.redundantBefore',
+  'create.cantLink.redundantAfter',
+] as const;
+
+/**
+ * Why a candidate can't be linked, as a translation key. A redundant prerequisite already comes
+ * before the task, a redundant postrequisite already after it.
+ */
+export function cantLinkKey(
+  code: LinkRejection['code'],
+  side: LinkSide,
+): (typeof CANT_LINK_KEYS)[number] {
+  if (code === 'redundant') {
+    return side === 'prerequisite'
+      ? 'create.cantLink.redundantBefore'
+      : 'create.cantLink.redundantAfter';
+  }
+  return `create.cantLink.${code}`;
 }
