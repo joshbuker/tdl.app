@@ -17,7 +17,7 @@ In every attempt. What counts as "today", and when reminders fire, depend on it.
 - A new account's time zone is the device's time zone at sign-up, or UTC if it can't be detected.
 - Only valid time zones are accepted.
 - Changing the time zone immediately updates what counts as today and the times shown.
-- When the device's time zone differs from the account's, the app offers to switch. The user can switch, keep the account's time zone, or dismiss the offer for that time zone. The time zone never changes without the user choosing it, so travelling doesn't shift dates by surprise.
+- When the device's time zone differs from the account's, the app offers to switch, in a slim bar above the page that stays until the user answers (e.g. "Your device is in Paris time. Switch from Tokyo? Switch · Keep Tokyo · ✕"). It doesn't block the page. The user can switch, keep the account's time zone, or dismiss the offer for that time zone. The time zone never changes without the user choosing it, so travelling doesn't shift dates by surprise.
 
 ## Scenarios
 
@@ -31,7 +31,7 @@ In every attempt. What counts as "today", and when reminders fire, depend on it.
 
 - Given the account's time zone is Tokyo and the device is in Paris
 - When the user opens the app
-- Then the app offers to switch to Paris, and nothing changes until the user accepts
+- Then a bar above the page offers to switch to Paris, and nothing changes until the user accepts
 
 ### New account uses the device's time zone
 

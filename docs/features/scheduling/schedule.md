@@ -19,6 +19,8 @@ The schedule says when the user intends to do a task. Views such as Today or Upc
 - A task's date, time and duration are each optional, and can be set in any combination, except that a time needs a date. A time without a date is only allowed on a [recurring task](recurring-tasks.md) (e.g. "every day at 9") or, in v2, as part of a time window for the [Auto-scheduler](auto-scheduler.md).
 - A date without a time is a calendar date (e.g. 2026-11-17), the same for everyone with access, and shown with its day of the week. It counts as today when it is today in the viewer's time zone. A date with a time records the time zone it was set in, and is shown in each viewer's own time zone (see [Floating dates, zoned times](../../design-decisions/floating-dates-zoned-times.md)).
 - A scheduled date in the past is a missed plan, not overdue. "Overdue" applies only to [Deadlines](deadlines.md). Missed tasks stay in Today while they are next up, showing the date they were scheduled for.
+- A duration is a number of minutes, hours or days, picked from quick choices (15 minutes, 30 minutes, 1 hour, 2 hours, 1 day and so on) or entered as any amount. A day is 24 hours.
+- Dates read relatively when near: "Today", "Tomorrow", "Yesterday", and the weekday name within the next week ("Thursday"). Other dates are short dates in the style of the user's language and region ("Thu 19 Nov"), with the year only when it isn't this year. Task detail and hovering show the full date. The same applies to deadlines and prioritize dates.
 - Changing one part of the schedule keeps the others.
 - A task can be scheduled earlier than one of its prerequisites. Both dates are kept, and the task shows a warning that a prerequisite is scheduled after it.
 - Dates, times and durations can be typed in natural language, in a new task's title or in the schedule field, as well as set with pickers (see [Natural-language entry](../tasks/natural-language-entry.md)).
@@ -45,6 +47,17 @@ The schedule says when the user intends to do a task. Views such as Today or Upc
 
 - When the user schedules "Dentist" for Thursday at 15:00 for 1 hour
 - Then "Dentist" shows Thursday 15:00 to 16:00
+
+### Near dates read relatively
+
+- Given today is Monday 2026-11-16
+- And "Call plumber" is scheduled for 2026-11-17, "Dentist" for 2026-11-19, and "Renew passport" for 2026-12-03
+- Then they show "Tomorrow", "Thursday" and "Thu 3 Dec"
+
+### Duration in days
+
+- When the user gives "Paint fence" a duration of 2 days
+- Then "Paint fence" shows a duration of 2 days, counted as 48 hours
 
 ### Changing one part keeps the others
 
