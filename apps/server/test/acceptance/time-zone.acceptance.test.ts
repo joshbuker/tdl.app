@@ -1,7 +1,7 @@
 import { AppController, MemoryKeyValue, type AppState, type Platform } from '@tdl/app-core';
 import { createHttpTransport, MemoryStore } from '@tdl/sync';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { PASSWORD, settle, startServer, type TestServer } from './harness.ts';
+import { PASSWORD, ok, presetShown, settle, startServer, type TestServer } from './harness.ts';
 
 /** A native app's platform (bearer tokens) over a store in memory. */
 function tokenPlatform(): Platform {
@@ -74,5 +74,21 @@ describe('Time zone', () => {
     const { replica } = ready(app);
     await settle(replica);
     expect(replica.state().settings.get('timeZone')).toBe('UTC');
+  });
+
+  test("Today follows the user's time zone", async () => {
+    // Given the user's time zone is Tokyo and it is 23:30 on Monday in Tokyo (14:30 Monday UTC)
+    const alice = await server.signUp('alice');
+    const phone = await server.device(alice);
+    const task = ok(await phone.createTask(alice.defaultListId, 'Call plumber'));
+    // And a task is scheduled for Tuesday
+    ok(await phone.setTaskField(task, 'schedule', '2026-11-17'));
+    await settle(phone);
+
+    // Then the task does not count as today's, even though it is already Monday 14:30 in UTC
+    const monday = '2026-11-16T14:30:00Z';
+    expect(presetShown(phone, alice, 'today', monday, {}, 'Asia/Tokyo').tasks).toEqual([]);
+    // (it is Tuesday in Tokyo half an hour later)
+    expect(presetShown(phone, alice, 'today', '2026-11-16T15:00:00Z', {}, 'Asia/Tokyo').tasks.map((t) => t.title)).toEqual(['Call plumber']);
   });
 });

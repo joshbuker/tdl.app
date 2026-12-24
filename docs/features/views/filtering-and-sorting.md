@@ -189,3 +189,7 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Given "Paint fence" waits on its incomplete prerequisite "Buy paint"
 - When the user selects All Tasks and hides blocked tasks
 - Then "Paint fence" is not shown, and "Buy paint" is
+
+## Open questions
+
+- **Completed toggle on Today**: Today matches incomplete tasks only, so its Completed toggle reveals nothing. Options: keep it so and hide the toggle on Today; show tasks completed today when the toggle is on; show completed tasks scheduled or due today.

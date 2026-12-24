@@ -47,7 +47,10 @@ const view = computed(() => {
   if (shown.value.kind !== 'preset') return null;
   if (state.value.kind !== 'ready' || device.value === null) return null;
   const { preset } = shown.value;
-  return presetPageView(device.value, state.value.me, preset, presetView(settings.value, preset));
+  return presetPageView(device.value, state.value.me, preset, presetView(settings.value, preset), {
+    timeZone: settings.value.timeZone,
+    now: Temporal.Now.instant(),
+  });
 });
 
 const settingError = ref<string | null>(null);

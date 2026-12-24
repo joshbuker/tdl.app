@@ -5,6 +5,7 @@ import {
   listIdOfPreset,
   presetTasks,
   spansLists,
+  type DateContext,
   type Id,
   type List,
   type PresetId,
@@ -85,6 +86,7 @@ export function presetPageView(
   me: Me,
   preset: ListedPreset,
   view: PresetView,
+  ctx: DateContext,
 ): PresetPageView {
   const listId = presetListId(me, preset);
   const list = listId === null ? undefined : state.lists.get(listId);
@@ -104,6 +106,8 @@ export function presetPageView(
     links: state.links.values(),
     userId: me.userId,
     defaultListId: me.defaultListId,
+    timeZone: ctx.timeZone,
+    now: ctx.now,
   };
   const { tasks, hiddenCount, nextUp } = presetTasks(input, preset, view);
   const showList = spansLists(tasks);

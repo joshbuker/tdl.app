@@ -1,6 +1,23 @@
 // Drives the slice headlessly, the way a device does: through the HTTP API, a Replica, and the domain.
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { buildGraph, newId, nextUpTaskIds, taskDates, userGraph, type Id, type Role, type Task, type TaskDates } from '@tdl/domain';
+import {
+  buildGraph,
+  defaultPresetView,
+  newId,
+  nextUpTaskIds,
+  presetTasks,
+  taskDates,
+  upcomingTasks,
+  userGraph,
+  type Id,
+  type PresetId,
+  type PresetResult,
+  type PresetView,
+  type Role,
+  type Task,
+  type TaskDates,
+  type UpcomingResult,
+} from '@tdl/domain';
 import {
   createClock,
   createHttpTransport,
@@ -246,6 +263,32 @@ export function datesByTitle(replica: Replica, user: User, now: string, timeZone
   const g = userGraph(accessData(state), state.tasks.values(), state.links.values(), user.userId);
   const dates = taskDates(g, { timeZone, now: Temporal.Instant.from(now) });
   return new Map([...dates].map(([id, d]) => [g.tasks.get(id)?.title ?? id, d]));
+}
+
+/** What a preset shows the user on this device at `now`, from the preset's default view with `view` applied (London by default). */
+export function presetShown(
+  replica: Replica,
+  user: User,
+  preset: Exclude<PresetId, 'upcoming'>,
+  now: string,
+  view: Partial<PresetView> = {},
+  timeZone = 'Europe/London',
+): PresetResult {
+  const state = replica.state();
+  return presetTasks(
+    { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone, now: Temporal.Instant.from(now) },
+    preset,
+    { ...defaultPresetView(preset), ...view },
+  );
+}
+
+/** What Upcoming shows the user on this device at `now`. */
+export function upcomingShown(replica: Replica, user: User, now: string, view: Partial<PresetView> = {}, timeZone = 'Europe/London'): UpcomingResult {
+  const state = replica.state();
+  return upcomingTasks(
+    { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone, now: Temporal.Instant.from(now) },
+    { ...defaultPresetView('upcoming'), ...view },
+  );
 }
 
 /** The replica's task with this title; fails the test if there is not exactly one. */

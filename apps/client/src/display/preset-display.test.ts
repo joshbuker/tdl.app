@@ -12,6 +12,8 @@ import { describe, expect, test } from 'vitest';
 import { listIcon } from '../shell/list-icons.ts';
 import { presetHeaderView, presetPageView, type ListedPreset } from './preset-display.ts';
 
+const ctx = { timeZone: 'UTC', now: Temporal.Instant.from('2026-12-15T12:00:00Z') };
+
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
 
 /** A list's preset. */
@@ -66,19 +68,25 @@ function syncedState(): DeviceState {
 describe('presetPageView', () => {
   test('a list not on the device is loading before the first sync, and not found after it', () => {
     const preset = listPreset('house');
-    expect(presetPageView(emptyState(), me, preset, DEFAULT_PRESET_VIEW).content).toBe('loading');
-    expect(presetPageView(syncedState(), me, preset, DEFAULT_PRESET_VIEW).content).toBe(
+    expect(presetPageView(emptyState(), me, preset, DEFAULT_PRESET_VIEW, ctx).content).toBe(
+      'loading',
+    );
+    expect(presetPageView(syncedState(), me, preset, DEFAULT_PRESET_VIEW, ctx).content).toBe(
       'not-found',
     );
   });
 
   test('built-in presets are loading until the first sync', () => {
-    expect(presetPageView(emptyState(), me, 'all', DEFAULT_PRESET_VIEW).content).toBe('loading');
-    expect(presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW).content).toBe('found');
+    expect(presetPageView(emptyState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).content).toBe(
+      'loading',
+    );
+    expect(presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).content).toBe(
+      'found',
+    );
   });
 
   test('Inbox is named by its key, and new tasks go to the default list', () => {
-    const view = presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW);
+    const view = presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
     expect(view.titleKey).toBe('presets.inbox');
     expect(view.title).toBeNull();
     expect(view.addToListId).toBe(me.defaultListId);
@@ -87,7 +95,7 @@ describe('presetPageView', () => {
   test("a list preset is named by the list's title, and new tasks go to the list", () => {
     const state = syncedState();
     addList(state, 'house', 'House');
-    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW);
+    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx);
     expect(view.titleKey).toBeNull();
     expect(view.title).toBe('House');
     expect(view.addToListId).toBe('house');
@@ -95,8 +103,12 @@ describe('presetPageView', () => {
   });
 
   test("All tasks and Shared with me don't take new tasks", () => {
-    expect(presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW).addToListId).toBeNull();
-    expect(presetPageView(syncedState(), me, 'shared', DEFAULT_PRESET_VIEW).addToListId).toBeNull();
+    expect(
+      presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).addToListId,
+    ).toBeNull();
+    expect(
+      presetPageView(syncedState(), me, 'shared', DEFAULT_PRESET_VIEW, ctx).addToListId,
+    ).toBeNull();
   });
 
   test("a viewer's list doesn't take new tasks, and says who shares it", () => {
@@ -108,7 +120,7 @@ describe('presetPageView', () => {
       target: { kind: 'list', id: 'house' },
       role: 'viewer',
     });
-    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW);
+    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx);
     expect(view.addToListId).toBeNull();
     expect(view.sharedBy).toBe('bob');
   });
@@ -121,7 +133,7 @@ describe('presetPageView', () => {
     if (house !== undefined) state.lists.set('house', { ...house, color: '#ffee58', icon: 'home' });
     addTask(state, 'milk', 'Buy milk', 'groceries');
     addTask(state, 'fence', 'Paint fence', 'house');
-    expect(presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW).rows).toEqual([
+    expect(presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW, ctx).rows).toEqual([
       {
         id: 'milk',
         title: 'Buy milk',
@@ -158,7 +170,7 @@ describe('presetPageView', () => {
     addList(state, 'house', 'House');
     addTask(state, 'paint', 'Buy paint', 'house');
     addTask(state, 'fence', 'Paint fence', 'house');
-    const rows = presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW).rows;
+    const rows = presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW, ctx).rows;
     expect(rows.map((row) => row.list)).toEqual([null, null]);
   });
 
@@ -176,7 +188,7 @@ describe('presetPageView', () => {
       createdAt: at(0),
     });
     const shown = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
-    const rows = presetPageView(state, me, 'inbox', shown).rows;
+    const rows = presetPageView(state, me, 'inbox', shown, ctx).rows;
     expect(
       rows.map(({ id, completed, completedAt, nextUp }) => ({
         id,
@@ -192,13 +204,13 @@ describe('presetPageView', () => {
   });
 
   test('with no tasks, the empty state says what belongs here', () => {
-    expect(presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW).empty).toEqual({
+    expect(presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
       kind: 'nothing',
       messageKey: 'empty.inbox',
     });
     const state = syncedState();
     addList(state, 'house', 'House');
-    expect(presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW).empty).toEqual({
+    expect(presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
       kind: 'nothing',
       messageKey: 'empty.list',
     });
@@ -208,11 +220,11 @@ describe('presetPageView', () => {
     const state = syncedState();
     addTask(state, 'done', 'Done', 'inbox', true);
     // Completed tasks are hidden by default.
-    const view = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW);
+    const view = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
     expect(view.rows).toEqual([]);
     expect(view.empty).toEqual({ kind: 'filtered', hiddenCount: 1 });
     const shown = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
-    expect(presetPageView(state, me, 'inbox', shown).empty).toBeNull();
+    expect(presetPageView(state, me, 'inbox', shown, ctx).empty).toBeNull();
   });
 });
 
