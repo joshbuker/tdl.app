@@ -4,5 +4,5 @@
     "rootDir": ".",
     "types": []
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "vitest.config.ts"]
 }

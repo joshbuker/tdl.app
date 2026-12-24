@@ -15,5 +15,8 @@
   },
   "dependencies": {
     "uuid": "^14.0.3"
+  },
+  "devDependencies": {
+    "temporal-polyfill": "1.0.9"
   }
 }

@@ -1,6 +1,6 @@
 # Time zone
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Schedule](../scheduling/schedule.md)
 

@@ -1,6 +1,6 @@
 # Prioritize date
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Deadlines](deadlines.md), [Schedule](schedule.md)
 
