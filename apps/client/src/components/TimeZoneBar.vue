@@ -1,42 +1,43 @@
 <template>
-  <!-- Polite status: announced when it appears, never takes focus, and doesn't block the page. -->
-  <q-banner
-    v-if="zones !== null"
-    dense
-    inline-actions
-    role="status"
-    class="zone-bar"
-    :class="$q.dark.isActive ? 'bg-grey-9 text-white' : 'bg-grey-3 text-dark'"
-  >
-    <span class="zone-bar__text">{{ $t('timeZone.offer', text.params) }}</span>
-    <template #action>
-      <q-btn
-        flat
-        dense
-        no-caps
-        class="zone-bar__button text-weight-bold"
-        :label="$t('timeZone.switch')"
-        @click="switchZone"
-      />
-      <q-btn
-        flat
-        dense
-        no-caps
-        class="zone-bar__button"
-        :label="$t('timeZone.keep', { account: text.params.account })"
-        @click="dismiss"
-      />
-      <q-btn
-        flat
-        dense
-        round
-        class="zone-bar__button"
-        icon="close"
-        :aria-label="$t('timeZone.dismiss')"
-        @click="dismiss"
-      />
-    </template>
-  </q-banner>
+  <!-- A status region that is always in the page, with the banner inside it: screen readers announce what is added to a region they already know, not a region that appears with its content. It never takes focus and doesn't block the page. -->
+  <div role="status">
+    <q-banner
+      v-if="zones !== null"
+      dense
+      inline-actions
+      class="zone-bar"
+      :class="$q.dark.isActive ? 'bg-grey-9 text-white' : 'bg-grey-3 text-dark'"
+    >
+      <span class="zone-bar__text">{{ $t('timeZone.offer', text.params) }}</span>
+      <template #action>
+        <q-btn
+          flat
+          dense
+          no-caps
+          class="zone-bar__button text-weight-bold"
+          :label="$t('timeZone.switch')"
+          @click="switchZone"
+        />
+        <q-btn
+          flat
+          dense
+          no-caps
+          class="zone-bar__button"
+          :label="$t('timeZone.keep', { account: text.params.account })"
+          @click="dismiss"
+        />
+        <q-btn
+          flat
+          dense
+          round
+          class="zone-bar__button"
+          icon="close"
+          :aria-label="$t('timeZone.dismiss')"
+          @click="dismiss"
+        />
+      </template>
+    </q-banner>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -53,6 +54,7 @@ const settings = useSettings();
 const notices = useNotices();
 
 const zones = computed(() => {
+  // Read `state` so this follows changes: the controller notifies and `startApp` triggers the state in place, which `controller.timeZoneOffer` (not reactive itself) depends on.
   void state.value;
   if (state.value.kind !== 'ready') return null;
   const device = controller.timeZoneOffer();

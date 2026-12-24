@@ -11,3 +11,6 @@ coverage
 
 # Android emulator devices (see docs/building-the-apps.md).
 .android/
+
+# Crash core dumps (e.g. from headless browsers during test runs)
+core.*

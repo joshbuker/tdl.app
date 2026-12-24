@@ -150,6 +150,8 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
   page,
   signUp,
 }) => {
+  // Eleven widths, each loading several pages: long by design, and slower still in a full run.
+  test.slow();
   await signUp(page, 'shell-widths');
   await createList(page, 'A list with a name far too long to fit in the header');
   const long = page.url();

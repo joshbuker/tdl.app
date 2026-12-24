@@ -23,6 +23,9 @@ export const PASSWORD = 'correct horse battery staple';
 /** Where a logged-in user lands: by default, Inbox on the List page (the desktop app's router uses the hash). */
 export const defaultListUrl = /#\/presets\/inbox\/list$/;
 
+/** Where `/` takes a logged-in user: Today on the List page. */
+export const homeUrl = /#\/presets\/today\/list$/;
+
 const clientDir = fileURLToPath(new URL('..', import.meta.url));
 
 /**
@@ -74,7 +77,7 @@ export function openedExternally(app: ElectronApplication): Promise<string[]> {
   );
 }
 
-/** Signs `username` up from the login page, ending logged in on their default list. */
+/** Signs `username` up from the login page, landing on Today, then going to Inbox, their default list. */
 export async function signUp(page: Page, username: string): Promise<void> {
   await page.getByRole('link', { name: 'Create an account' }).click();
   await page.getByLabel('Username').fill(username);
@@ -84,6 +87,11 @@ export async function signUp(page: Page, username: string): Promise<void> {
   await page.getByLabel('Family name').fill('Tester');
   await page.getByRole('checkbox', { name: 'I accept the terms of service' }).click();
   await page.getByRole('button', { name: 'Sign up' }).click();
+  await expect(page).toHaveURL(homeUrl);
+  await page
+    .getByRole('navigation', { name: 'Navigation' })
+    .getByRole('link', { name: 'Inbox' })
+    .click();
   await expect(page).toHaveURL(defaultListUrl);
 }
 
