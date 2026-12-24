@@ -18,22 +18,23 @@ import { useClock } from './useClock.ts';
 export function useDateEditing(
   view: ComputedRef<TaskDetailView | null>,
   error: Ref<string | null>,
-): { changeDate: (kind: PickerKind, after: PickerValue) => Promise<void> } {
+): { changeDate: (kind: PickerKind, after: PickerValue) => Promise<boolean> } {
   const { state } = useApp();
   const { timeZone } = useClock();
 
-  async function changeDate(kind: PickerKind, after: PickerValue): Promise<void> {
+  async function changeDate(kind: PickerKind, after: PickerValue): Promise<boolean> {
     const current = state.value.kind === 'ready' ? state.value : null;
     const task = view.value;
-    if (current === null || task === null) return;
+    if (current === null || task === null) return false;
     const zone = timeZone.value;
     const change = pickerChange(kind, pickerValuesOf(task.dates, zone)[kind], after, zone);
     // A time without a date: the picker says so itself.
-    if (!change.ok) return;
-    if (Object.keys(change.fields).length === 0) return;
+    if (!change.ok) return false;
+    if (Object.keys(change.fields).length === 0) return true;
     error.value = failureKey(
       await setDateFields(current.undo, current.replica, task, kind, change.fields),
     );
+    return error.value === null;
   }
 
   return { changeDate };

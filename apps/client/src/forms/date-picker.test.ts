@@ -16,7 +16,9 @@ import {
   pickerHasDuration,
   pickerText,
   pickerValuesOf,
+  dropHeld,
   samePickerValue,
+  settleHeld,
   pickerValueOf,
   plainDateOfCalendar,
   quickChoices,
@@ -562,5 +564,29 @@ describe('samePickerValue', () => {
     expect(samePickerValue(a, withDate(none, date('2026-11-20')))).toBe(false);
     expect(samePickerValue(a, withTime(a, time('09:00')))).toBe(false);
     expect(samePickerValue(a, withDuration(a, Temporal.Duration.from('PT1H')))).toBe(false);
+  });
+});
+
+describe('held picker values', () => {
+  const none = pickerValueOf(null, null, 'UTC');
+  const thursday = withDate(none, date('2026-11-19'));
+  const friday = withDate(none, date('2026-11-20'));
+  const shown = { schedule: none, deadline: none, prioritize: none };
+
+  test('a refused edit drops its held value, so the picker shows the task again', () => {
+    const held = { schedule: thursday, deadline: friday };
+
+    expect(dropHeld(held, 'schedule')).toEqual({ deadline: friday });
+  });
+
+  test('with an edit in flight, a held value stays until the task shows it', () => {
+    const held = { schedule: thursday, deadline: friday };
+
+    expect(settleHeld(held, { ...shown, schedule: thursday }, true)).toEqual({ deadline: friday });
+    expect(settleHeld(held, shown, true)).toEqual(held);
+  });
+
+  test('with nothing in flight, nothing is held: a change made elsewhere shows', () => {
+    expect(settleHeld({ schedule: thursday }, { ...shown, schedule: friday }, false)).toEqual({});
   });
 });

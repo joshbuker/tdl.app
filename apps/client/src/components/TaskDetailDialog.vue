@@ -121,7 +121,7 @@
               :editable="view.editable"
               phone
               :link-to="linkTo"
-              @change="changeDate"
+              :save="changeDate"
             />
           </div>
 
@@ -251,7 +251,7 @@
               :editable="view.editable"
               :phone="false"
               :link-to="linkTo"
-              @change="changeDate"
+              :save="changeDate"
             />
           </div>
         </div>

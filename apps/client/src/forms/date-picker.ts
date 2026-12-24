@@ -365,3 +365,30 @@ export function samePickerValue(a: PickerValue, b: PickerValue): boolean {
   ];
   return text(a).join('|') === text(b).join('|');
 }
+
+/** Picker values held while their edits reach the task, by kind. */
+export type HeldValues = Partial<Record<PickerKind, PickerValue>>;
+
+/** A refused edit: its value is no longer held, so the picker shows the task's again. */
+export function dropHeld(held: HeldValues, kind: PickerKind): HeldValues {
+  const { [kind]: dropped, ...rest } = held;
+  void dropped;
+  return rest;
+}
+
+/**
+ * What stays held when the task's dates change or an edit finishes: with an edit in flight, the
+ * values the task doesn't show yet; with none, nothing, so a change made elsewhere shows.
+ */
+export function settleHeld(
+  held: HeldValues,
+  shown: Record<PickerKind, PickerValue>,
+  editInFlight: boolean,
+): HeldValues {
+  if (!editInFlight) return {};
+  return Object.fromEntries(
+    Object.entries(held).filter(
+      ([kind, value]) => !samePickerValue(value, shown[kind as PickerKind]),
+    ),
+  );
+}

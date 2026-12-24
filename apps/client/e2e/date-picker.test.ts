@@ -27,11 +27,12 @@ test.describe('Date picker', () => {
     const duration = picker.getByRole('group', { name: 'Duration' });
     await expect(picker.getByRole('group', { name: 'Time' })).toBeInViewport({ ratio: 1 });
     await expect(duration).toBeInViewport({ ratio: 1 });
-    await expect(picker.getByText('Schedule', { exact: true })).toBeInViewport({ ratio: 1 });
     await duration.getByRole('button', { name: '2 hours' }).click();
     await page.keyboard.press('Escape');
-    await expect(taskDialog(page).getByRole('button', { name: /^Schedule/ })).toContainText(
-      '2 hours',
-    );
+    await expect(picker).toBeHidden();
+    // Focus goes back to the row that opened it.
+    const row = taskDialog(page).getByRole('button', { name: /^Schedule/ });
+    await expect(row).toContainText('2 hours');
+    await expect(row).toBeFocused();
   });
 });

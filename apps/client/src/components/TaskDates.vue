@@ -128,9 +128,11 @@ import { useClock } from '@/composables/useClock.ts';
 import { hour12Of, type Text } from '@/display/date-text.ts';
 import { detailDateLines, type DetailDates } from '@/display/task-detail-display.ts';
 import {
+  dropHeld,
   otherDatesOf,
+  settleHeld,
+  type HeldValues,
   pickerValuesOf,
-  samePickerValue,
   type PickerKind,
   type PickerValue,
 } from '@/forms/date-picker.ts';
@@ -143,8 +145,9 @@ const props = defineProps<{
   phone: boolean;
   /** Where choosing the task an implied date comes from goes. */
   linkTo: (taskId: string) => RouteLocationRaw;
+  /** Makes the edit; false when it was refused. */
+  save: (kind: PickerKind, value: PickerValue) => Promise<boolean>;
 }>();
-const emit = defineEmits<{ change: [kind: PickerKind, value: PickerValue] }>();
 
 const ICONS: Record<PickerKind, string> = {
   schedule: 'event',
@@ -157,27 +160,27 @@ const settings = useSettings();
 const { today, timeZone } = useClock();
 
 // What the picker was last set to, until the task shows it: clicks made faster than the edit
-// reaches the task (a date, then a time) build on each other instead of on the old value.
-const typed = ref<Partial<Record<PickerKind, PickerValue>>>({});
-// An entry goes once the task shows it, not before: an earlier edit arriving must not undo a later click.
+// reaches the task (a date, then a time) build on each other instead of on the old value. A
+// refused edit drops its value (forms/date-picker.ts holds the rules).
+const typed = ref<HeldValues>({});
+let inFlight = 0;
+const shown = (): Record<PickerKind, PickerValue> => pickerValuesOf(props.dates, timeZone.value);
 watch(
   () => props.dates,
   () => {
-    const shown = pickerValuesOf(props.dates, timeZone.value);
-    typed.value = Object.fromEntries(
-      Object.entries(typed.value).filter(
-        ([kind, value]) => !samePickerValue(value, shown[kind as PickerKind]),
-      ),
-    );
+    typed.value = settleHeld(typed.value, shown(), inFlight > 0);
   },
 );
-const values = computed(() => ({
-  ...pickerValuesOf(props.dates, timeZone.value),
-  ...typed.value,
-}));
-function change(value: PickerValue): void {
-  typed.value = { ...typed.value, [active.value]: value };
-  emit('change', active.value, value);
+const values = computed(() => ({ ...pickerValuesOf(props.dates, timeZone.value), ...typed.value }));
+async function change(value: PickerValue): Promise<void> {
+  const kind = active.value;
+  typed.value = { ...typed.value, [kind]: value };
+  inFlight += 1;
+  const saved = await props.save(kind, value);
+  inFlight -= 1;
+  typed.value = saved
+    ? settleHeld(typed.value, shown(), inFlight > 0)
+    : dropHeld(typed.value, kind);
 }
 const lines = computed(() =>
   detailDateLines(props.dates, {
