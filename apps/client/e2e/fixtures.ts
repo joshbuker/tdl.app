@@ -72,6 +72,7 @@ export function createDialog(page: Page): Locator {
 
 /** Opens the create dialog from + Add task (the sidebar's, or the phone's floating +). */
 export async function openCreateDialog(page: Page): Promise<void> {
+  // The first: the sidebar's (or the phone's +), and an empty list's own + Add task.
   await page.getByRole('button', { name: 'Add task', exact: true }).first().click();
   await expect(createDialog(page).getByRole('textbox', { name: 'Task name' })).toBeFocused();
 }

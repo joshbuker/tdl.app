@@ -44,19 +44,20 @@
     "title": "Couldn't sync"
   },
   "create": {
-    "dialog": "New task",
-    "title": "Task name",
-    "notes": "Notes",
-    "matches": "Existing tasks",
-    "matchesCount": "Existing tasks · {count}",
-    "matchDone": "{title}, completed",
-    "done": "Done",
-    "more": "+{count} more",
-    "keepOpen": "Keep open for the next task",
     "add": "Add",
     "cancel": "Cancel",
+    "dialog": "New task",
+    "done": "Done",
+    "keepOpen": "Keep open for the next task",
+    "matchDone": "{title}, completed",
+    "matches": "Existing tasks",
+    "matchesCount": "Existing tasks · {count}",
+    "more": "+{count} more",
+    "notes": "Notes",
     "options": "More",
-    "pickList": "Add to a list"
+    "pickList": "Add to a list",
+    "save": "Save task",
+    "title": "Task name"
   },
   "devices": {
     "current": "This device",

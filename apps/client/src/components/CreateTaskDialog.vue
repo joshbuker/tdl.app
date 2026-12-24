@@ -9,14 +9,16 @@
     :aria-label="$t('create.dialog')"
     @update:model-value="(value: boolean) => !value && close()"
     @show="focusTitle"
+    @hide="onHidden"
   >
     <div class="create column no-wrap" :class="phone ? 'phone full-width' : 'wide'">
+      <!-- The whole sheet, the matches above it included, so notices sit above both. -->
+      <q-resize-observer v-if="phone" @resize="(size) => (sheetHeight = size.height)" />
       <q-card v-if="phone && duplicates.total > 0" flat bordered class="q-mb-sm">
         <CreateMatches :view="duplicates" compact @choose="choose" />
       </q-card>
 
       <q-card class="create-card column no-wrap q-pa-sm q-gutter-y-sm">
-        <q-resize-observer v-if="phone" @resize="(size) => (sheetHeight = size.height)" />
         <!-- One box: the title, larger, its line, then the notes, smaller. -->
         <div>
           <q-input
@@ -28,7 +30,7 @@
             dense
             hide-bottom-space
             input-class="text-h6"
-            :input-style="{ maxHeight: '5.5em' }"
+            :input-style="{ maxHeight: '6rem' }"
             :placeholder="$t('create.title')"
             :aria-label="$t('create.title')"
             :error="entry.error !== null"
@@ -104,7 +106,7 @@
             dense
             icon="arrow_upward"
             :color="entry.title.trim() === '' ? 'grey-7' : 'secondary'"
-            :aria-label="$t('nav.addTask')"
+            :aria-label="$t('create.save')"
             @click="submit"
           />
         </div>
@@ -161,6 +163,7 @@ import type { DetailList } from '@/display/task-detail-display.ts';
 import { CreateEntry } from '@/forms/create-task.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
+import { returnFocus } from '@/shell/focus-return.ts';
 import { notices } from '@/shell/notices.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
@@ -196,7 +199,13 @@ const settingError = ref<string | null>(null);
 
 // The list the next task goes to: the defaults each time the dialog opens, then as picked.
 const listId = ref<Id | null>(null);
+// What had focus when the dialog opened, to go back to when it closes.
+let opener: HTMLElement | null = null;
+
 watch(context, (opened) => {
+  if (opened !== null) {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
   if (opened === null || ready.value === null || device.value === null) return;
   entry.reset();
   settingError.value = null;
@@ -261,6 +270,23 @@ async function submit(): Promise<void> {
   if (result === 'created' && !keepOpen.value) close();
 }
 
+/**
+ * Once closed, Quasar puts focus back on what opened the dialog. If that has left the page (the
+ * empty state's + Add task, gone once the first task is added), focus would be lost: it goes to
+ * the first link on the page (the first task), or the page itself. Not if focus is elsewhere
+ * already, e.g. in task detail after choosing a match.
+ */
+function onHidden(): void {
+  const active = document.activeElement;
+  if (active !== null && active !== document.body) return;
+  returnFocus(opener, () => {
+    const main = document.querySelector<HTMLElement>('main');
+    if (main !== null && !main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+    return [document.querySelector<HTMLElement>('main a[href]'), main];
+  });
+  opener = null;
+}
+
 function close(): void {
   picking.value = false;
   dialog.close();
@@ -278,6 +304,11 @@ async function choose(taskId: Id): Promise<void> {
 </script>
 
 <style scoped>
+.create {
+  /* For the resize observer inside it. */
+  position: relative;
+}
+
 .create.wide {
   width: 560px;
   max-width: 90vw;

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { createDialog, createList, expect, openCreateDialog, test } from './fixtures.ts';
+import { addTask, createDialog, createList, expect, openCreateDialog, test } from './fixtures.ts';
 
 /** How many pixels differ between two PNG screenshots of the same size, counted in the page. */
 async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<number> {
@@ -160,10 +160,66 @@ test.describe('the create dialog', () => {
     await page.keyboard.press('Escape');
 
     await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy milk');
-    await dialog.getByRole('button', { name: 'Add task', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save task', exact: true }).click();
     await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
+  });
+
+  test('closing gives focus back to + Add task, which opened it', async ({ page, signUp }) => {
+    await signUp(page, 'create-focus-back');
+    await addTask(page, 'Buy milk');
+    const sidebarAdd = page
+      .getByRole('navigation', { name: 'Navigation' })
+      .getByRole('button', { name: 'Add task', exact: true });
+
+    await sidebarAdd.click();
+    await expect(createDialog(page).getByRole('textbox', { name: 'Task name' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(createDialog(page)).toBeHidden();
+
+    await expect(sidebarAdd).toBeFocused();
+  });
+
+  test('opened from an empty list, closing with Escape focuses the first task', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-focus-empty');
+    const emptyAdd = page.getByRole('main').getByRole('button', { name: 'Add task', exact: true });
+    await expect(emptyAdd).toBeFocused();
+
+    await emptyAdd.click();
+    const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
+    await name.fill('Buy milk');
+    await name.press('Enter');
+    await expect(name).toHaveValue('');
+    // The first task replaces the empty state, and its + Add task with it.
+    await expect(emptyAdd).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(createDialog(page)).toBeHidden();
+
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeFocused();
+  });
+
+  test('opened from an empty list, closing after adding focuses the first task', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-focus-close');
+    await page.goto('/settings/tasks');
+    await page.getByRole('switch', { name: 'Keep the create dialog open' }).click();
+    await page.goto('/presets/inbox/list');
+    const emptyAdd = page.getByRole('main').getByRole('button', { name: 'Add task', exact: true });
+    await expect(emptyAdd).toBeFocused();
+
+    await emptyAdd.click();
+    const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
+    await name.fill('Buy milk');
+    await name.press('Enter');
+    await expect(createDialog(page)).toBeHidden();
+
+    await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeFocused();
   });
 
   for (const scheme of ['light', 'dark'] as const) {
