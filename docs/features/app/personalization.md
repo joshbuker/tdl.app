@@ -14,7 +14,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 ## Rules
 
-- Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. opening on a different preset on a phone).
+- Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. opening on a different preset on a phone), except the time zone, which all devices share so they agree on what "today" is (see [Time zone](../account/time-zone.md)).
 - Settings has an Account and a This device mode. Account mode, the default each time Settings opens, edits the account's values and notes any setting this device overrides. This device mode marks itself clearly, and shows for each setting whether it follows the account or its own value, with a way to go back to the account's.
 - A change made outside Settings (switching a preset's page, showing or hiding completed and blocked tasks) changes the value where it comes from: this device's own value if it has one, otherwise the account's.
 - The user chooses what the app opens on: a preset, and optionally a fixed page for it. Without a fixed page, it opens on the page last used with that preset. The default is Today. Decided 2026-12-15, replacing a single default page, since each preset remembers its own page.

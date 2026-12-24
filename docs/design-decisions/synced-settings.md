@@ -12,7 +12,7 @@ Settings are a fifth synced record kind, `settings`, beside lists, tasks, links 
 - **No create operation:** the first content operation on the record brings it into being.
 - **Each setting is one content field** (e.g. `theme`, `tabs`, `preset.<preset>.page`), set by an ordinary content operation. Two devices changing different settings never clash, and for the same setting the newest change wins, as with task fields.
 - **Only its user** can read or change it: the server rejects operations on another user's settings as `not-found`, and the record's audience is its user alone. Values are checked with `@tdl/domain`'s `validateSetting`, on the device and on the server ([Strict validation](strict-validation.md)).
-- **Device overrides** sit in the device's own key-value store, beside the synced record, and are never synced.
+- **Device overrides** sit in the device's own key-value store, beside the synced record, and are never synced. The time zone can't be overridden: all devices must agree on what "today" is ([Time zone](../features/account/time-zone.md)).
 - **Resolving** a setting: this device's override, else the account's value, else the default. A stored value this build doesn't accept falls back to the default. This lives in `@tdl/domain` (`resolveSettings`), with unit tests.
 
 Other people's names, which settle the same question for data the user reads but doesn't write, are not synced: a device asks `POST /api/people` for user IDs it has no name for, and caches the answers in its key-value store so names work offline. The server answers only for people the caller shares something with or sees in a grant.
