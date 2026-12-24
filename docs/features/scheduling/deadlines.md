@@ -18,7 +18,9 @@ In a dependency graph, a deadline on a task is effectively a deadline on everyth
 
 - Dates and times work as in [Schedule](schedule.md): a date alone is a calendar date, and a time records its time zone (see [Floating dates, zoned times](../../design-decisions/floating-dates-zoned-times.md)).
 - An incomplete task past its deadline is shown as overdue.
+- Incomplete tasks whose deadline is today or has passed are shown in Today, even when they aren't scheduled (see [Filtering and sorting](../views/filtering-and-sorting.md)).
 - A task's implied deadline is the latest time it can finish and still leave room for the incomplete tasks it blocks: for each task it directly blocks, that task's effective deadline minus its duration, and the earliest of those. Tasks without a duration count as zero. It is computed from the graph, not stored.
+- A deadline that is a date without a time counts as the end of that day when durations are subtracted, and an implied deadline worked out from one is shown as a date only. So a task due Friday that takes 3 hours gives its prerequisites an implied deadline of Friday, and one that takes 2 days gives Wednesday.
 - A task's effective deadline is the earlier of its own deadline and its implied deadline.
 - Tasks can be sorted by effective deadline (see [Filtering and sorting](../views/filtering-and-sorting.md)).
 
@@ -28,6 +30,11 @@ In a dependency graph, a deadline on a task is effectively a deadline on everyth
 
 - Given "A" is a prerequisite of "B", "B" takes 2 days, and "B" is due Friday
 - Then "A" has an implied deadline of Wednesday
+
+### Short durations keep the date
+
+- Given "A" is a prerequisite of "B", "B" takes 3 hours, and "B" is due Friday with no time
+- Then "A" has an implied deadline of Friday, with no time
 
 ### Overdue task is highlighted
 

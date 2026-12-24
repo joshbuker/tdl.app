@@ -23,7 +23,7 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Presets:
   - **All Tasks**: every task.
   - **Inbox**: the user's default list, where new tasks land (see [Lists](../organization/lists.md)).
-  - **Today**: incomplete tasks scheduled for today or earlier, plus incomplete tasks flagged as high priority (see [Prioritize date](../scheduling/prioritize-date.md)). Other unscheduled tasks are not included. A task scheduled for an earlier day shows that date. Blocked tasks are hidden, so a task appears once it is next up (see [Next up](../dependencies/next-up.md)).
+  - **Today**: incomplete tasks scheduled for today or earlier, plus incomplete tasks flagged as high priority (see [Prioritize date](../scheduling/prioritize-date.md)), plus incomplete tasks whose deadline is today or has passed (see [Deadlines](../scheduling/deadlines.md)). Other unscheduled tasks are not included. A task scheduled for an earlier day shows that date. Blocked tasks are hidden, so a task appears once it is next up (see [Next up](../dependencies/next-up.md)).
   - **Upcoming**: tasks scheduled after today, in date order.
   - **Shared with me**: tasks shared with the user directly, whose lists they can't see (see [Sharing](../app/sharing.md)).
   - One preset per list.
@@ -60,6 +60,15 @@ When tasks from several lists are shown together, each one shows its list, so th
 - When the user selects Today
 - Then "Call plumber" is shown, noting yesterday's date
 - And "Buy milk" is not shown
+
+### Today shows tasks due today or overdue
+
+- Given "Renew insurance" has no schedule and a deadline of today
+- And "File taxes" has no schedule and a deadline of yesterday
+- And "Book flights" has no schedule and a deadline of next week
+- When the user selects Today
+- Then "Renew insurance" and "File taxes" are shown, and "File taxes" is marked overdue
+- And "Book flights" is not shown
 
 ### Today hides blocked tasks
 

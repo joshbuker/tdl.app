@@ -61,3 +61,8 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 - When the user creates "File taxes {April 15}"
 - Then the task is titled "File taxes" with a deadline of April 15
+
+### Priority in the title
+
+- When the user creates "Call plumber p1"
+- Then the task is titled "Call plumber" with priority p1
