@@ -27,6 +27,7 @@ The rules keep the graph meaningful. A cycle would mean nothing can ever be star
 - When a new link makes an existing link redundant, the existing link is kept and shown as redundant. It is never removed without the user asking. In v2, all of a task's redundant links can be removed at once (see [Prune redundant links](prune-redundant-links.md)).
 - When searching for a task to link, tasks that can't be linked (itself, recurring, already linked, would create a cycle, would be redundant) are shown disabled, with the reason.
 - When adding a prerequisite or postrequisite, typing a title that matches no task creates a new task in the same list and links it in one step. If the user can't add tasks to that list (e.g. the task was shared with them directly), the new task goes into their default list.
+- After linking an existing task chosen from the create dialog's matches, the dialog follows the "keep the create dialog open" setting, as it does after creating (see [Create a task](../tasks/create-task.md)): with it on, the dialog stays open and cleared so several tasks can be linked in a row.
 - Deleting a task keeps its links while it is in the Trash. Permanently deleting it removes them, and the tasks on the other side remain (see [Delete a task](../tasks/delete-task.md)).
 
 ## Scenarios
@@ -123,10 +124,3 @@ The rules keep the graph meaningful. A cycle would mean nothing can ever be star
 - When he makes his own task "Buy paint" a prerequisite of "Paint fence"
 - Then the link is added, and "Paint fence" is blocked for "bob"
 - And "alice" doesn't see "Buy paint", and "Paint fence" is still next up for her
-
-## Open questions
-
-- **After linking an existing task from the create dialog** (task detail's "+ Add prerequisite" or "+ Add postrequisite", then choosing a match), does the dialog follow the "keep the create dialog open" setting? Deferred by the author on 2026-12-23. Options:
-  - **Follow the setting** (as built in plan 1b): with it on, the dialog stays open so several tasks can be linked in a row, the same as rapid entry.
-  - **Always close** after linking a match, whatever the setting; the setting only covers creating.
-  - **A separate setting** for linking.
