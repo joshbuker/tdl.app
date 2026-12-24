@@ -126,7 +126,7 @@
               </q-menu>
             </q-btn>
             <q-btn
-              v-for="chip in dateChips"
+              v-for="chip in dateChipList"
               :key="chip.kind"
               outline
               rounded
@@ -263,12 +263,12 @@ import { CreateEntry, createTask, linkTask, type CreateTarget } from '@/forms/cr
 import {
   createDateFields,
   otherDatesOf,
-  pickerText,
+  dateChips,
   pickerValueOf,
   type PickerKind,
   type PickerValue,
 } from '@/forms/date-picker.ts';
-import { hour12Of, type Text } from '@/display/date-text.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
@@ -320,40 +320,19 @@ const optionsAnchor = computed(
 
 const { t, locale } = useI18n();
 
-function render(text: Text | null): string | null {
-  if (text === null) return null;
-  return 'key' in text ? t(text.key, text.params ?? {}) : text.text;
-}
-
-/** The date and deadline chips, and the prioritize date's once it is set (it has no chip until then). */
-const dateChips = computed(() => {
-  const o = {
-    locale: locale.value,
-    timeZone: timeZone.value,
-    hour12: hour12Of(settings.value.timeFormat),
-    today: today.value,
-  };
-  const chip = (kind: PickerKind, icon: string, name: string) => {
-    const text = render(pickerText(dateValues.value[kind], o));
-    return {
-      kind,
-      icon,
-      text,
-      // Set, a chip says what the date is for, except the date itself.
-      label:
-        text === null || kind === 'schedule'
-          ? (text ?? name)
-          : t('create.chipSet', { name, when: text }),
-      ariaLabel: t('task.dateRow', { field: name, value: text ?? t('task.dateNotSet') }),
-    };
-  };
-  const chips = [
-    chip('schedule', 'event', t('create.date')),
-    chip('deadline', 'flag', t('create.deadline')),
-  ];
-  const prioritize = chip('prioritize', 'notification_important', t('task.prioritize'));
-  return prioritize.text === null ? chips : [...chips, prioritize];
-});
+/** The date and deadline chips, and the prioritize date's once it is set. */
+const dateChipList = computed(() =>
+  dateChips(
+    dateValues.value,
+    {
+      locale: locale.value,
+      timeZone: timeZone.value,
+      hour12: hour12Of(settings.value.timeFormat),
+      today: today.value,
+    },
+    t,
+  ),
+);
 
 /** Opens the picker for `kind` next to `anchor`. */
 function openPicker(kind: PickerKind, anchor: HTMLElement): void {

@@ -8,6 +8,7 @@ import {
   dayLabel,
   defaultMonthText,
   createDateFields,
+  dateChips,
   durationChoicesFor,
   DURATION_CHOICES,
   otherDatesOf,
@@ -15,6 +16,7 @@ import {
   pickerHasDuration,
   pickerText,
   pickerValuesOf,
+  samePickerValue,
   pickerValueOf,
   plainDateOfCalendar,
   quickChoices,
@@ -495,5 +497,70 @@ describe('pickerValuesOf', () => {
     expect(values.schedule.duration?.toString()).toBe('PT2H');
     expect(values.deadline).toEqual(pickerValueOf('2026-11-20', null, 'Europe/London'));
     expect(values.prioritize).toEqual({ date: null, time: null, duration: null });
+  });
+});
+
+describe('dateChips', () => {
+  const o: DateTextOptions = {
+    locale: 'en-GB',
+    timeZone: 'Europe/London',
+    hour12: false,
+    today: date('2026-11-16'),
+  };
+  const none = pickerValueOf(null, null, 'Europe/London');
+  // Keys and parameters, readable.
+  const t = (key: string, params: Record<string, string> = {}): string =>
+    `${key}${Object.values(params).length > 0 ? `(${Object.values(params).join(',')})` : ''}`;
+  const empty = { schedule: none, deadline: none, prioritize: none };
+
+  test('Date and Deadline are always there, named, with no prioritize chip', () => {
+    expect(dateChips(empty, o, t).map((c) => [c.kind, c.label, c.ariaLabel])).toEqual([
+      ['schedule', 'create.date', 'task.dateRow(create.date,task.dateNotSet)'],
+      ['deadline', 'create.deadline', 'task.dateRow(create.deadline,task.dateNotSet)'],
+    ]);
+  });
+
+  test('a set date shows as itself, a set deadline says what it is for', () => {
+    const chips = dateChips(
+      {
+        ...empty,
+        schedule: withDate(none, date('2026-11-17')),
+        deadline: withDate(none, date('2026-11-18')),
+      },
+      o,
+      t,
+    );
+
+    expect(chips[0]).toMatchObject({ label: 'dates.tomorrow', text: 'dates.tomorrow' });
+    expect(chips[1]).toMatchObject({
+      label: 'create.chipSet(create.deadline,Wednesday)',
+      ariaLabel: 'task.dateRow(create.deadline,Wednesday)',
+    });
+  });
+
+  test('a prioritize date adds its own chip', () => {
+    const chips = dateChips({ ...empty, prioritize: withDate(none, date('2026-11-16')) }, o, t);
+
+    expect(chips.map((c) => c.kind)).toEqual(['schedule', 'deadline', 'prioritize']);
+    expect(chips[2]?.label).toBe('create.chipSet(task.prioritize,dates.today)');
+  });
+});
+
+describe('samePickerValue', () => {
+  const none = pickerValueOf(null, null, 'UTC');
+
+  test('equal parts are the same, whatever object holds them', () => {
+    const a = withTime(withDate(none, date('2026-11-19')), time('17:00'));
+    const b = pickerValueOf('2026-11-19T17:00+00:00[UTC]', null, 'UTC');
+
+    expect(samePickerValue(a, b)).toBe(true);
+  });
+
+  test('a different date, time or duration is different', () => {
+    const a = withDate(none, date('2026-11-19'));
+
+    expect(samePickerValue(a, withDate(none, date('2026-11-20')))).toBe(false);
+    expect(samePickerValue(a, withTime(a, time('09:00')))).toBe(false);
+    expect(samePickerValue(a, withDuration(a, Temporal.Duration.from('PT1H')))).toBe(false);
   });
 });

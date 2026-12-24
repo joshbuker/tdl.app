@@ -311,3 +311,57 @@ export function pickerValuesOf(
     prioritize: pickerValueOf(dates.prioritizeDate, null, zone),
   };
 }
+
+export interface DateChip {
+  kind: PickerKind;
+  icon: string;
+  /** Its text when set, else null. */
+  text: string | null;
+  label: string;
+  ariaLabel: string;
+}
+
+/** Translates an i18n key, with its parameters. */
+export type Translate = (key: string, params?: Record<string, string>) => string;
+
+/**
+ * The create dialog's date chips: Date and Deadline always, Prioritize once it is set. A set chip
+ * says what its date is for, except the date itself; the aria label always does.
+ */
+export function dateChips(
+  values: Record<PickerKind, PickerValue>,
+  o: DateTextOptions,
+  t: Translate,
+): DateChip[] {
+  const render = (text: Text | null): string | null =>
+    text === null ? null : 'key' in text ? t(text.key, text.params ?? {}) : text.text;
+  const chip = (kind: PickerKind, icon: string, name: string): DateChip => {
+    const text = render(pickerText(values[kind], o));
+    return {
+      kind,
+      icon,
+      text,
+      label:
+        text === null || kind === 'schedule'
+          ? (text ?? name)
+          : t('create.chipSet', { name, when: text }),
+      ariaLabel: t('task.dateRow', { field: name, value: text ?? t('task.dateNotSet') }),
+    };
+  };
+  const chips = [
+    chip('schedule', 'event', t('create.date')),
+    chip('deadline', 'flag', t('create.deadline')),
+  ];
+  const prioritize = chip('prioritize', 'notification_important', t('task.prioritize'));
+  return prioritize.text === null ? chips : [...chips, prioritize];
+}
+
+/** Whether two picker values hold the same date, time and duration. */
+export function samePickerValue(a: PickerValue, b: PickerValue): boolean {
+  const text = (v: PickerValue): string[] => [
+    v.date?.toString() ?? '',
+    v.time?.toString() ?? '',
+    v.duration?.toString() ?? '',
+  ];
+  return text(a).join('|') === text(b).join('|');
+}

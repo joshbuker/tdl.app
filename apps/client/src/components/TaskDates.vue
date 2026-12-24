@@ -113,13 +113,13 @@
     :kind="active"
     :model-value="values[active]"
     :other-dates="otherDatesOf(values, active)"
-    @update:model-value="(value: PickerValue) => emit('change', active, value)"
+    @update:model-value="change"
   />
 </template>
 
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 import DatePicker from '@/components/DatePicker.vue';
@@ -130,6 +130,7 @@ import { detailDateLines, type DetailDates } from '@/display/task-detail-display
 import {
   otherDatesOf,
   pickerValuesOf,
+  samePickerValue,
   type PickerKind,
   type PickerValue,
 } from '@/forms/date-picker.ts';
@@ -155,7 +156,29 @@ const { t, locale } = useI18n();
 const settings = useSettings();
 const { today, timeZone } = useClock();
 
-const values = computed(() => pickerValuesOf(props.dates, timeZone.value));
+// What the picker was last set to, until the task shows it: clicks made faster than the edit
+// reaches the task (a date, then a time) build on each other instead of on the old value.
+const typed = ref<Partial<Record<PickerKind, PickerValue>>>({});
+// An entry goes once the task shows it, not before: an earlier edit arriving must not undo a later click.
+watch(
+  () => props.dates,
+  () => {
+    const shown = pickerValuesOf(props.dates, timeZone.value);
+    typed.value = Object.fromEntries(
+      Object.entries(typed.value).filter(
+        ([kind, value]) => !samePickerValue(value, shown[kind as PickerKind]),
+      ),
+    );
+  },
+);
+const values = computed(() => ({
+  ...pickerValuesOf(props.dates, timeZone.value),
+  ...typed.value,
+}));
+function change(value: PickerValue): void {
+  typed.value = { ...typed.value, [active.value]: value };
+  emit('change', active.value, value);
+}
 const lines = computed(() =>
   detailDateLines(props.dates, {
     locale: locale.value,
@@ -232,6 +255,7 @@ const active = ref<PickerKind>('schedule');
 async function openPicker(kind: PickerKind): Promise<void> {
   if (!props.editable) return;
   active.value = kind;
+  typed.value = {};
   await nextTick();
   picker.value?.open(anchors.get(kind) ?? document.body);
 }

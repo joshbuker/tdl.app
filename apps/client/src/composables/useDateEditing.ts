@@ -1,7 +1,6 @@
-import type { DateField } from '@tdl/domain';
-import type { Validated } from '@tdl/domain';
 import type { ComputedRef, Ref } from 'vue';
 import type { TaskDetailView } from '../display/task-detail-display.ts';
+import { setDateFields } from '../forms/date-edit.ts';
 import { failureKey } from '../forms/account-forms.ts';
 import {
   pickerChange,
@@ -9,7 +8,6 @@ import {
   type PickerKind,
   type PickerValue,
 } from '../forms/date-picker.ts';
-import { notices } from '../shell/notices.ts';
 import { useApp } from './useApp.ts';
 import { useClock } from './useClock.ts';
 
@@ -32,19 +30,9 @@ export function useDateEditing(
     const change = pickerChange(kind, pickerValuesOf(task.dates, zone)[kind], after, zone);
     // A time without a date: the picker says so itself.
     if (!change.ok) return;
-    const fields = Object.entries(change.fields) as [DateField, string | null][];
-    if (fields.length === 0) return;
+    if (Object.keys(change.fields).length === 0) return;
     error.value = failureKey(
-      await current.undo.edit(
-        notices.dateChanged(kind, task.title),
-        async (options): Promise<Validated<void>> => {
-          for (const [field, value] of fields) {
-            const set = await current.replica.setTaskField(task.id, field, value, options);
-            if (!set.ok) return set;
-          }
-          return { ok: true, value: undefined };
-        },
-      ),
+      await setDateFields(current.undo, current.replica, task, kind, change.fields),
     );
   }
 
