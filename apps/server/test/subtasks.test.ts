@@ -136,6 +136,28 @@ describe('subtasks', () => {
     });
   });
 
+  test("a removed subtask's ID can't be created again, on the same task or another", async () => {
+    const alice = await server.signUp('alice');
+    const alicePhone = await server.device(alice);
+    const pack = ok(await alicePhone.createTask(alice.defaultListId, 'Pack for trip'));
+    const other = ok(await alicePhone.createTask(alice.defaultListId, 'Book hotel'));
+    const charger = await addSubtask(alicePhone, pack, 'Charger');
+    ok(await alicePhone.removeSubtask(charger));
+    await settle(alicePhone);
+
+    const record = { type: 'subtask', id: charger } as const;
+    for (const taskId of [pack, other]) {
+      expect(await server.push(alice, record, { meta: { kind: 'createSubtask', taskId }, content: null })).toMatchObject({
+        status: 'rejected',
+        code: 'forbidden',
+      });
+    }
+    expect(await server.push(alice, record, { meta: null, content: { field: 'title', value: 'Back again' } })).toMatchObject({
+      status: 'rejected',
+      code: 'not-found',
+    });
+  });
+
   test('a subtask operation with the wrong record type is invalid', async () => {
     const alice = await server.signUp('alice');
     const alicePhone = await server.device(alice);

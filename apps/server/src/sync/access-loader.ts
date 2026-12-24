@@ -1,7 +1,7 @@
 import type { AccessData, Grant, Id, Link, List } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, eq, inArray, or } from 'drizzle-orm';
-import { grants, links, lists, subtasks, tasks } from '../db/schema.ts';
+import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
 import type { Tx } from './apply.ts';
 
 export type LinkEnds = Pick<Link, 'id' | 'prerequisiteId' | 'postrequisiteId'>;
@@ -58,8 +58,14 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
   if (type === 'subtask') {
     const [subtask] = await tx.select({ taskId: subtasks.taskId }).from(subtasks).where(eq(subtasks.id, id));
     if (op.meta?.kind === 'createSubtask') {
+      // A removed subtask has no row but keeps its operations: its ID counts as taken, so it can't be created again.
+      const [earlier] = await tx
+        .select({ seq: operations.seq })
+        .from(operations)
+        .where(and(eq(operations.recordType, 'subtask'), eq(operations.recordId, id)))
+        .limit(1);
       const access = await collect(tx, { taskIds: [op.meta.taskId] });
-      return { access, links: [], exists: subtask !== undefined };
+      return { access, links: [], exists: subtask !== undefined || earlier !== undefined };
     }
     if (subtask === undefined) return { access: empty(), links: [], exists: false };
     const access = await collect(tx, { taskIds: [subtask.taskId] });
