@@ -1,15 +1,36 @@
 import type { Me } from '@tdl/app-core';
-import { contrastText, DEFAULT_LIST_ICON, listColor, type Id, type Person } from '@tdl/domain';
+import {
+  contrastText,
+  DEFAULT_LIST_ICON,
+  listColor,
+  parseDateValue,
+  type DateContext,
+  type DateValue,
+  type Id,
+  type Person,
+  type Task,
+} from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { listIcon } from '../shell/list-icons.ts';
-import { taskDetailView } from './task-detail-display.ts';
+import type { DateTextOptions } from './date-text.ts';
+import {
+  detailDateLines,
+  overdueOn,
+  taskDetailView,
+  type TaskDetailView,
+} from './task-detail-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
 
 const me: Me = { userId: 'me', username: 'alice', defaultListId: 'inbox' };
 const bob: Person = { id: 'bob', username: 'bob', givenName: 'Bob', familyName: 'Builder' };
 const noPeople = new Map<Id, Person>();
+// Monday 2026-11-16, in London.
+const ctx: DateContext = {
+  timeZone: 'Europe/London',
+  now: Temporal.Instant.from('2026-11-16T12:00:00Z'),
+};
 
 function syncedState(): DeviceState {
   const state: DeviceState = {
@@ -42,6 +63,10 @@ function addTask(state: DeviceState, id: Id, title: string, listId = 'inbox', do
     title,
     notes: '',
     completedAt: done ? at(100) : null,
+    schedule: null,
+    duration: null,
+    deadline: null,
+    prioritizeDate: null,
     createdAt: at(state.tasks.size),
   });
 }
@@ -80,7 +105,7 @@ describe('taskDetailView', () => {
     if (fence !== undefined) state.tasks.set('fence', { ...fence, notes: 'Two coats' });
     const color = listColor({ id: 'inbox', color: '' });
 
-    const view = taskDetailView(state, me, 'fence', noPeople);
+    const view = taskDetailView(state, me, 'fence', noPeople, ctx);
 
     expect(view).toMatchObject({
       id: 'fence',
@@ -110,7 +135,7 @@ describe('taskDetailView', () => {
     link(state, 'l2', 'colour', 'fence');
     link(state, 'l3', 'fence', 'brushes');
 
-    const view = taskDetailView(state, me, 'fence', noPeople);
+    const view = taskDetailView(state, me, 'fence', noPeople, ctx);
 
     expect(view?.prerequisites).toEqual([
       {
@@ -166,12 +191,12 @@ describe('taskDetailView', () => {
     link(state, 'l3', 'measure', 'order');
     link(state, 'l4', 'tiles', 'remodel', { kind: 'soft' });
 
-    const view = taskDetailView(state, me, 'remodel', noPeople);
+    const view = taskDetailView(state, me, 'remodel', noPeople, ctx);
 
     expect(view?.progress).toEqual({ total: 4, done: 2, nextUp: 2 });
     // Only "Fit cabinets": the soft link doesn't block.
     expect(view?.openPrerequisites).toBe(1);
-    expect(taskDetailView(state, me, 'measure', noPeople)).toMatchObject({
+    expect(taskDetailView(state, me, 'measure', noPeople, ctx)).toMatchObject({
       progress: null,
       openPrerequisites: 0,
     });
@@ -186,7 +211,7 @@ describe('taskDetailView', () => {
     addTask(state, 'paid', 'Get paid', 'bobs');
     link(state, 'l1', 'paid', 'fence');
 
-    expect(taskDetailView(state, me, 'fence', noPeople)).toMatchObject({
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)).toMatchObject({
       progress: null,
       openPrerequisites: 0,
     });
@@ -204,7 +229,7 @@ describe('taskDetailView', () => {
     link(state, 'bc', 'b', 'c');
     link(state, 'ac', 'a', 'c');
 
-    expect(taskDetailView(state, me, 'a', noPeople)?.postrequisites).toMatchObject([
+    expect(taskDetailView(state, me, 'a', noPeople, ctx)?.postrequisites).toMatchObject([
       { linkId: 'ab', redundant: false },
       { linkId: 'ac', redundant: true },
     ]);
@@ -217,7 +242,7 @@ describe('taskDetailView', () => {
     link(state, 'ab', 'a', 'b');
     link(state, 'ba', 'b', 'a');
 
-    const view = taskDetailView(state, me, 'a', noPeople);
+    const view = taskDetailView(state, me, 'a', noPeople, ctx);
 
     expect(view?.prerequisites).toMatchObject([{ linkId: 'ba', inLoop: true }]);
     expect(view?.postrequisites).toMatchObject([{ linkId: 'ab', inLoop: true }]);
@@ -240,13 +265,13 @@ describe('taskDetailView', () => {
     link(state, 'l1', 'paint', 'fence');
     link(state, 'l2', 'ladder', 'fence');
 
-    const links = taskDetailView(state, me, 'fence', noPeople)?.prerequisites;
+    const links = taskDetailView(state, me, 'fence', noPeople, ctx)?.prerequisites;
     expect(links?.map((l) => [l.title, l.editable])).toEqual([
       ['Buy paint', true],
       ['Fetch ladder', false],
     ]);
     // Nothing is editable from a task the user can only view.
-    const fromLadder = taskDetailView(state, me, 'ladder', noPeople)?.postrequisites;
+    const fromLadder = taskDetailView(state, me, 'ladder', noPeople, ctx)?.postrequisites;
     expect(fromLadder?.map((l) => l.editable)).toEqual([false]);
   });
 
@@ -259,7 +284,7 @@ describe('taskDetailView', () => {
     addTask(state, 'paid', 'Get paid', 'bobs');
     link(state, 'l1', 'paid', 'fence');
 
-    expect(taskDetailView(state, me, 'fence', noPeople)?.prerequisites).toEqual([]);
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.prerequisites).toEqual([]);
   });
 
   test("null for a task the user can't see, or that isn't on the device", () => {
@@ -267,8 +292,8 @@ describe('taskDetailView', () => {
     addList(state, 'bobs', "Bob's", 'bob');
     addTask(state, 'paid', 'Get paid', 'bobs');
 
-    expect(taskDetailView(state, me, 'paid', noPeople)).toBeNull();
-    expect(taskDetailView(state, me, 'missing', noPeople)).toBeNull();
+    expect(taskDetailView(state, me, 'paid', noPeople, ctx)).toBeNull();
+    expect(taskDetailView(state, me, 'missing', noPeople, ctx)).toBeNull();
   });
 
   test("a viewer can't edit, move or share it", () => {
@@ -277,7 +302,7 @@ describe('taskDetailView', () => {
     shareList(state, 'house', 'viewer');
     addTask(state, 'fence', 'Paint fence', 'house');
 
-    const view = taskDetailView(state, me, 'fence', new Map([['bob', bob]]));
+    const view = taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx);
 
     expect(view).toMatchObject({ editable: false, canShare: false, moveTo: [] });
     expect(view?.list?.owner).toEqual({ id: 'bob', person: bob });
@@ -293,7 +318,7 @@ describe('taskDetailView', () => {
     shareList(state, 'viewed', 'viewer');
     addTask(state, 'fence', 'Paint fence');
 
-    const view = taskDetailView(state, me, 'fence', new Map([['bob', bob]]));
+    const view = taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx);
 
     expect(view?.moveTo.map((list) => [list.id, list.owner])).toEqual([
       ['groceries', null],
@@ -308,7 +333,7 @@ describe('taskDetailView', () => {
     shareList(state, 'house', 'editor');
     addTask(state, 'fence', 'Paint fence', 'house');
 
-    expect(taskDetailView(state, me, 'fence', noPeople)?.list?.owner).toEqual({
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.list?.owner).toEqual({
       id: 'bob',
       person: null,
     });
@@ -324,8 +349,248 @@ describe('taskDetailView', () => {
       role: 'editor',
     });
 
-    const view = taskDetailView(state, me, 'fence', noPeople);
+    const view = taskDetailView(state, me, 'fence', noPeople, ctx);
 
     expect(view).toMatchObject({ title: 'Paint fence', editable: true, list: null, moveTo: [] });
+  });
+});
+
+describe('taskDetailView dates', () => {
+  function setDates(
+    state: DeviceState,
+    id: Id,
+    dates: Partial<Pick<Task, 'schedule' | 'duration' | 'deadline' | 'prioritizeDate'>>,
+  ): void {
+    const task = state.tasks.get(id);
+    if (task !== undefined) state.tasks.set(id, { ...task, ...dates });
+  }
+
+  test("the task's own dates and none implied", () => {
+    const state = syncedState();
+    addTask(state, 'dentist', 'Dentist');
+    setDates(state, 'dentist', {
+      schedule: '2026-11-19T15:00+00:00[Europe/London]',
+      duration: 'PT1H',
+      deadline: '2026-11-20',
+      prioritizeDate: '2026-11-18',
+    });
+
+    expect(taskDetailView(state, me, 'dentist', noPeople, ctx)?.dates).toEqual({
+      schedule: '2026-11-19T15:00+00:00[Europe/London]',
+      duration: 'PT1H',
+      deadline: '2026-11-20',
+      prioritizeDate: '2026-11-18',
+      impliedDeadline: null,
+      impliedPrioritizeDate: null,
+      overdue: false,
+      overdueOn: null,
+      highPriority: false,
+      scheduledAfter: [],
+    });
+  });
+
+  test('an implied deadline and prioritize date name the task they come from', () => {
+    const state = syncedState();
+    addTask(state, 'a', 'A');
+    addTask(state, 'b', 'Paint fence');
+    link(state, 'l1', 'a', 'b');
+    setDates(state, 'b', { deadline: '2026-11-20', prioritizeDate: '2026-11-18' });
+
+    const { dates } = taskDetailView(state, me, 'a', noPeople, ctx) ?? {};
+
+    expect(dates).toMatchObject({
+      deadline: null,
+      impliedDeadline: {
+        value: { kind: 'date', date: Temporal.PlainDate.from('2026-11-20') },
+        fromTaskId: 'b',
+        fromTitle: 'Paint fence',
+      },
+      impliedPrioritizeDate: {
+        value: { kind: 'date', date: Temporal.PlainDate.from('2026-11-18') },
+        fromTaskId: 'b',
+        fromTitle: 'Paint fence',
+      },
+    });
+  });
+
+  test('a prerequisite scheduled after the task is listed by title', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    addTask(state, 'paint', 'Buy paint');
+    link(state, 'l1', 'paint', 'fence');
+    setDates(state, 'fence', { schedule: '2026-11-16' });
+    setDates(state, 'paint', { schedule: '2026-11-18' });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.dates.scheduledAfter).toEqual([
+      { taskId: 'paint', title: 'Buy paint' },
+    ]);
+  });
+
+  test('a completed task is not overdue, whatever its deadlines', () => {
+    const state = syncedState();
+    addTask(state, 'a', 'A', 'inbox', true);
+    addTask(state, 'b', 'B');
+    link(state, 'l1', 'a', 'b');
+    setDates(state, 'b', { deadline: '2026-11-10' });
+    expect(taskDetailView(state, me, 'a', noPeople, ctx)?.dates.overdueOn).toBeNull();
+  });
+
+  test('task detail names the implied deadline for an incomplete task past it', () => {
+    const state = syncedState();
+    addTask(state, 'a', 'A');
+    addTask(state, 'b', 'B');
+    link(state, 'l1', 'a', 'b');
+    setDates(state, 'a', { deadline: '2026-11-20' });
+    setDates(state, 'b', { deadline: '2026-11-10' });
+    expect(taskDetailView(state, me, 'a', noPeople, ctx)?.dates).toMatchObject({
+      overdue: true,
+      overdueOn: 'implied',
+    });
+  });
+
+  test('overdue and high priority are flagged', () => {
+    const state = syncedState();
+    addTask(state, 'late', 'Late');
+    setDates(state, 'late', { deadline: '2026-11-10', prioritizeDate: '2026-11-12' });
+
+    expect(taskDetailView(state, me, 'late', noPeople, ctx)?.dates).toMatchObject({
+      overdue: true,
+      highPriority: true,
+    });
+  });
+});
+
+describe('overdueOn: which deadline is the overdue one', () => {
+  const v = (text: string) => parseDateValue(text);
+  const own = (date: string) => ({ deadline: date, impliedDeadline: null });
+  const implied = (date: string) => ({
+    value: v(date) as DateValue,
+    fromTaskId: 'b',
+    fromTitle: 'B',
+  });
+
+  test('the own deadline, when it is the effective one and past', () => {
+    expect(
+      overdueOn({ overdue: true, ...own('2026-11-10'), effectiveDeadline: v('2026-11-10') }),
+    ).toBe('deadline');
+  });
+
+  test('the implied deadline, when the task has no deadline of its own', () => {
+    expect(
+      overdueOn({
+        overdue: true,
+        deadline: null,
+        impliedDeadline: implied('2026-11-10'),
+        effectiveDeadline: v('2026-11-10'),
+      }),
+    ).toBe('implied');
+  });
+
+  test('the implied deadline when it is earlier than a later own one: not the own chip', () => {
+    expect(
+      overdueOn({
+        overdue: true,
+        deadline: '2026-11-20',
+        impliedDeadline: implied('2026-11-10'),
+        effectiveDeadline: v('2026-11-10'),
+      }),
+    ).toBe('implied');
+  });
+
+  test('the own deadline when it is the earlier one', () => {
+    expect(
+      overdueOn({
+        overdue: true,
+        deadline: '2026-11-10',
+        impliedDeadline: implied('2026-11-12'),
+        effectiveDeadline: v('2026-11-10'),
+      }),
+    ).toBe('deadline');
+  });
+
+  test('nothing overdue', () => {
+    expect(
+      overdueOn({ overdue: false, ...own('2026-11-20'), effectiveDeadline: v('2026-11-20') }),
+    ).toBeNull();
+  });
+});
+
+describe('detailDateLines', () => {
+  const o: DateTextOptions = {
+    locale: 'en-GB',
+    timeZone: 'Europe/London',
+    hour12: false,
+    today: Temporal.PlainDate.from('2026-11-16'),
+  };
+  const none: TaskDetailView['dates'] = {
+    schedule: null,
+    duration: null,
+    deadline: null,
+    prioritizeDate: null,
+    impliedDeadline: null,
+    impliedPrioritizeDate: null,
+    overdue: false,
+    overdueOn: null,
+    highPriority: false,
+    scheduledAfter: [],
+  };
+
+  test('nothing set says nothing', () => {
+    expect(detailDateLines(none, o)).toEqual({
+      schedule: [],
+      deadline: null,
+      prioritizeDate: null,
+      impliedDeadline: null,
+      impliedPrioritizeDate: null,
+      full: { schedule: null, deadline: null, prioritizeDate: null },
+    });
+  });
+
+  test('a date and time with a duration read as one range', () => {
+    const lines = detailDateLines(
+      { ...none, schedule: '2026-11-19T15:00+00:00[Europe/London]', duration: 'PT1H' },
+      o,
+    );
+
+    expect(lines.schedule).toEqual([
+      { key: 'dates.dayAtTo', params: { day: 'Thursday', start: '15:00', end: '16:00' } },
+    ]);
+    expect(lines.full.schedule).toBe('Thursday, 19 November 2026, 15:00');
+  });
+
+  test('a date alone shows the weekday, and its duration beside it', () => {
+    const lines = detailDateLines({ ...none, schedule: '2026-11-19', duration: 'P2D' }, o);
+
+    expect(lines.schedule).toEqual([
+      { text: 'Thursday' },
+      { key: 'dates.days', params: { count: '2' } },
+    ]);
+  });
+
+  test('a duration with no date shows alone', () => {
+    expect(detailDateLines({ ...none, duration: 'PT2H' }, o).schedule).toEqual([
+      { key: 'dates.hours', params: { count: '2' } },
+    ]);
+  });
+
+  test('deadline, prioritize date and implied values', () => {
+    const friday = { kind: 'date', date: Temporal.PlainDate.from('2026-11-20') } as const;
+    const lines = detailDateLines(
+      {
+        ...none,
+        deadline: '2026-11-17',
+        prioritizeDate: '2026-11-16',
+        impliedDeadline: { value: friday, fromTaskId: 'b', fromTitle: 'Paint fence' },
+      },
+      o,
+    );
+
+    expect(lines.deadline).toEqual({ key: 'dates.tomorrow' });
+    expect(lines.prioritizeDate).toEqual({ key: 'dates.today' });
+    expect(lines.impliedDeadline).toEqual({
+      when: { text: 'Friday' },
+      fromTaskId: 'b',
+      fromTitle: 'Paint fence',
+    });
   });
 });

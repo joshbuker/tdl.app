@@ -5,8 +5,6 @@ import { listIdOfPreset, type Id, type PresetId } from '@tdl/domain';
 // a disabled row, in Settings), which says which plan builds it.
 
 export type PlaceholderKey =
-  | 'today'
-  | 'upcoming'
   | 'calendar'
   | 'tree'
   | 'graph'
@@ -26,7 +24,6 @@ export type PlaceholderKey =
   | 'settings.account.twoStep'
   | 'settings.account.delete'
   | 'settings.language'
-  | 'settings.timeZone'
   | 'settings.notifications'
   | 'settings.shortcuts'
   | 'settings.integrations'
@@ -42,8 +39,6 @@ export interface Placeholder {
 }
 
 export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
-  today: { labelKey: 'presets.today', plan: '2' },
-  upcoming: { labelKey: 'presets.upcoming', plan: '2' },
   calendar: { labelKey: 'pages.calendar', plan: '5' },
   tree: { labelKey: 'pages.tree', plan: '5' },
   graph: { labelKey: 'pages.graph', plan: '5' },
@@ -63,7 +58,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   'settings.account.twoStep': { labelKey: 'placeholders.settings.account.twoStep', plan: '8' },
   'settings.account.delete': { labelKey: 'placeholders.settings.account.delete', plan: '9' },
   'settings.language': { labelKey: 'placeholders.settings.language', plan: '8' },
-  'settings.timeZone': { labelKey: 'placeholders.settings.timeZone', plan: '2' },
   'settings.notifications': { labelKey: 'placeholders.settings.notifications', plan: '6' },
   'settings.shortcuts': { labelKey: 'placeholders.settings.shortcuts', plan: '9' },
   'settings.integrations': { labelKey: 'placeholders.settings.integrations', plan: '9' },
@@ -91,17 +85,8 @@ export function placeholderPath(key: PlaceholderKey): string {
   return `/placeholder/${key}`;
 }
 
-/** The presets that are placeholders until plan 2 gives them date filters. */
-export function isPlaceholderPreset(preset: PresetId): preset is 'today' | 'upcoming' {
-  return preset === 'today' || preset === 'upcoming';
-}
-
-/**
- * Whether the app can open on a preset: not a placeholder, and for a list, the list is on the
- * device (not deleted or unshared).
- */
+/** Whether the app can open on a preset: for a list, the list is on the device (not deleted or unshared). */
 export function isAvailablePreset(preset: PresetId, lists: ReadonlyMap<Id, unknown>): boolean {
-  if (isPlaceholderPreset(preset)) return false;
   const listId = listIdOfPreset(preset);
   return listId === null || lists.has(listId);
 }

@@ -52,8 +52,12 @@
       "self": "Can't link a task to itself"
     },
     "cantLinkLabel": "{title}, can't be linked: {reason}",
+    "chipSet": "{name} {when}",
+    "date": "Date",
+    "deadline": "Deadline",
     "dialog": "New task",
     "done": "Done",
+    "duration": "Duration…",
     "keepOpen": "Keep open for the next task",
     "link": "Link",
     "linkMatches": "Link an existing task",
@@ -67,8 +71,63 @@
     "pickList": "Add to a list",
     "postrequisiteOf": "Postrequisite of “{title}”",
     "prerequisiteOf": "Prerequisite of “{title}”",
+    "prioritize": "Prioritize date…",
     "save": "Save task",
     "title": "Task name"
+  },
+  "datePicker": {
+    "amount": "Amount",
+    "clearTime": "Clear time",
+    "close": "Close",
+    "duration": "Duration",
+    "durationInvalid": "Enter a whole number, at most 366 days in all.",
+    "month": "Month",
+    "none": {
+      "schedule": "No date",
+      "deadline": "No deadline",
+      "prioritize": "No date"
+    },
+    "other": "Other…",
+    "quick": {
+      "endOfNextWeek": "End of next week",
+      "nextWeek": "Next week",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "weekend": "This weekend"
+    },
+    "set": "Set",
+    "time": "Time",
+    "timeNeedsDate": "Pick a date first: a time needs one.",
+    "title": {
+      "schedule": "Schedule",
+      "deadline": "Deadline",
+      "prioritize": "Prioritize date"
+    },
+    "unit": {
+      "label": "Unit",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days"
+    }
+  },
+  "dates": {
+    "day": "{count} day",
+    "dayAt": "{day} {start}",
+    "dayAtTo": "{day} {start} to {end}",
+    "days": "{count} days",
+    "hour": "{count} hour",
+    "hours": "{count} hours",
+    "minutes": "{count} min",
+    "rangeAcrossDays": "{startDay} {start} to {endDay} {end}",
+    "today": "Today",
+    "todayAt": "Today {start}",
+    "todayAtTo": "Today {start} to {end}",
+    "tomorrow": "Tomorrow",
+    "tomorrowAt": "Tomorrow {start}",
+    "tomorrowAtTo": "Tomorrow {start} to {end}",
+    "yesterday": "Yesterday",
+    "yesterdayAt": "Yesterday {start}",
+    "yesterdayAtTo": "Yesterday {start} to {end}"
   },
   "devices": {
     "current": "This device",
@@ -92,7 +151,9 @@
     "inbox": "Your Inbox is empty. New tasks land here until you sort them into lists.",
     "list": "This list has no tasks yet.",
     "reset": "Reset",
-    "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here."
+    "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here.",
+    "today": "Nothing is planned or due today. Tasks scheduled for today, overdue or high priority show up here.",
+    "upcoming": "Nothing is coming up. Tasks scheduled or due after today show up here."
   },
   "errors": {
     "already-shared": "This is already shared with them.",
@@ -131,11 +192,19 @@
     "completed": "Completed it",
     "createLink": "Added a link",
     "createTask": "Created the task",
+    "deadline": "Changed the deadline",
+    "deadlineCleared": "Cleared the deadline",
+    "duration": "Changed the duration",
+    "durationCleared": "Cleared the duration",
     "linkChanged": "Changed a link",
     "madeBy": "{who} · {when}",
     "moveTask": "Moved it to another list",
     "notes": "Edited the notes",
     "other": "Changed it",
+    "prioritizeDate": "Changed the prioritize date",
+    "prioritizeDateCleared": "Cleared the prioritize date",
+    "schedule": "Changed the schedule",
+    "scheduleCleared": "Cleared the schedule",
     "removeLink": "Removed a link",
     "title": "Renamed it to “{title}”",
     "uncompleted": "Marked it incomplete"
@@ -162,13 +231,20 @@
     "showAs": "Show {preset} as",
     "showBlocked": "Show blocked tasks",
     "showCompleted": "Show completed tasks",
+    "showLater": "Tasks scheduled later",
     "sidebar": "Sidebar",
     "tabs": "Tabs"
   },
   "list": {
     "complete": "Complete {title}",
     "completedAt": "Completed {when}",
+    "deadline": "Deadline {when}",
+    "deadlineImplied": "Deadline {when} (implied)",
+    "highPriority": "High priority",
+    "lasts": "Lasts {duration}",
     "nextUp": "Next up",
+    "overdue": "Overdue: {when}",
+    "overdueImplied": "Overdue: {when} (implied deadline)",
     "share": "Share",
     "sharedBy": "Shared by {who}"
   },
@@ -265,8 +341,7 @@
       "language": "Language",
       "notifications": "Notification settings",
       "server": "Server",
-      "shortcuts": "Keyboard shortcuts",
-      "timeZone": "Time zone"
+      "shortcuts": "Keyboard shortcuts"
     },
     "showInGraph": "Show in graph",
     "subtasks": "Subtasks",
@@ -353,11 +428,20 @@
     "deviceBannerAccount": "Account settings are the same on every device: changes here apply to your whole account.",
     "deviceBannerNote": "Changes here apply only to this device. Everything else follows your account.",
     "language": {
+      "noZones": "No time zone matches",
       "timeFormat": "Time format",
       "timeFormats": {
         "region": "From language and region",
         "twelveHour": "12-hour (3:00 PM)",
         "twentyFourHour": "24-hour (15:00)"
+      },
+      "timeZone": "Time zone",
+      "timeZoneNote": "Your account's time zone: it can't differ per device.",
+      "utcOffset": "UTC{offset}",
+      "weekStart": "First day of the week",
+      "weekStarts": {
+        "day": "{day}",
+        "region": "Region default ({day})"
       }
     },
     "mode": {
@@ -455,11 +539,16 @@
     "comments": "Comments",
     "completed": "Completed",
     "copyLink": "Copy link",
+    "dateNotSet": "not set",
+    "dateRow": "{field}: {value}",
+    "dates": "Dates",
+    "deadline": "Deadline",
     "delete": "Delete",
     "dialog": "Task",
     "done": "Done",
     "editNotes": "Edit notes",
     "editReason": "Edit reason",
+    "impliedFrom": "Implied: {when}, from",
     "inLoop": "In a loop",
     "linkCopied": "Link copied",
     "linkMenu": "More for {title}",
@@ -472,10 +561,14 @@
     "open": "Open",
     "openPrerequisites": "1 open prerequisite | {count} open prerequisites",
     "organize": "Organize",
+    "overdue": "Overdue",
     "postrequisites": "Postrequisites",
     "prerequisites": "Prerequisites",
+    "prioritize": "Prioritize",
     "progress": "{done} of {total} done · {nextUp} next up",
     "redundant": "Redundant",
+    "schedule": "Schedule",
+    "scheduledAfter": "Prerequisite “{title}” is scheduled after this task",
     "share": "Share",
     "showAll": "Show all",
     "showInGraph": "Show in graph",
@@ -483,12 +576,19 @@
     "title": "Title",
     "unlink": "Unlink"
   },
+  "timeZone": {
+    "dismiss": "Dismiss",
+    "keep": "Keep {account}",
+    "offer": "Your device is in {device} time. Switch from {account}?",
+    "switch": "Switch"
+  },
   "undo": {
     "completed": "Completed “{title}”",
     "completedUnlinking": "Completed “{title}” and unlinked 1 prerequisite | Completed “{title}” and unlinked {count} prerequisites",
     "completedWith": "Completed “{title}” and 1 prerequisite | Completed “{title}” and {count} prerequisites",
     "createdPostrequisite": "Added “{title}” as a postrequisite",
     "createdPrerequisite": "Added “{title}” as a prerequisite",
+    "deadlineChanged": "Changed the deadline of “{title}”",
     "invited": "Invited {username}",
     "left": "Left",
     "linked": "Linked the tasks",
@@ -496,9 +596,11 @@
     "listMoved": "Moved “{title}”",
     "listRenamed": "Renamed the list to “{title}”",
     "listStyled": "Changed how “{title}” looks",
+    "prioritizeChanged": "Changed the prioritize date of “{title}”",
     "reasonEdited": "Changed the link’s reason",
     "removed": "Removed their access",
     "renamed": "Renamed to “{title}”",
+    "scheduleChanged": "Changed the schedule of “{title}”",
     "taskCreated": "Added “{title}”",
     "taskMoved": "Moved “{title}” to {list}",
     "uncompleted": "Marked “{title}” incomplete",
@@ -543,13 +645,17 @@
     "hideCompleted": "Hide completed tasks",
     "showBlocked": "Show blocked tasks",
     "hideBlocked": "Hide blocked tasks",
+    "showLater": "Show tasks scheduled later",
+    "hideLater": "Hide tasks scheduled later",
     "task": {
       "complete": "Complete task",
       "incomplete": "Mark task incomplete",
       "moveTo": "Move task to list",
       "addPrerequisite": "Add prerequisite",
       "addPostrequisite": "Add postrequisite",
-      "copyLink": "Copy link to task"
+      "copyLink": "Copy link to task",
+      "schedule": "Schedule…",
+      "deadline": "Set deadline…"
     },
     "searchTasks": "Search tasks",
     "switchTheme": "Switch theme",

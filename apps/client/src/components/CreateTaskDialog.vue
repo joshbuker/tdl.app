@@ -61,10 +61,12 @@
           />
         </div>
 
-        <!-- The chips: in 1b only the list. Phones: ⋯ on the left and ↑ on the right. -->
+        <!-- The chips: the list, the date and the deadline (and the prioritize date once set), with
+        ⋯ for the rest. Phones: ⋯ on the left and ↑ on the right. -->
         <div v-if="phone || entry.title !== ''" class="row items-center no-wrap q-gutter-x-xs">
           <q-btn
             v-if="phone"
+            ref="optionsButton"
             flat
             round
             dense
@@ -85,10 +87,26 @@
                     <q-icon :name="keepOpen ? 'check_box' : 'check_box_outline_blank'" />
                   </q-item-section>
                 </q-item>
+                <q-item
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="openPicker('prioritize', optionsAnchor)"
+                >
+                  <q-item-section>{{ $t('create.prioritize') }}</q-item-section>
+                </q-item>
+                <q-item
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="openPicker('schedule', optionsAnchor)"
+                >
+                  <q-item-section>{{ $t('create.duration') }}</q-item-section>
+                </q-item>
               </q-list>
             </q-menu>
           </q-btn>
-          <div class="col row no-wrap scroll-x">
+          <div class="col row no-wrap q-gutter-x-xs scroll-x">
             <q-btn
               v-if="list !== null"
               outline
@@ -107,7 +125,52 @@
                 </q-list>
               </q-menu>
             </q-btn>
+            <q-btn
+              v-for="chip in dateChipList"
+              :key="chip.kind"
+              outline
+              rounded
+              dense
+              no-caps
+              padding="2px 10px"
+              :aria-label="chip.ariaLabel"
+              @click="openPicker(chip.kind, $event.currentTarget as HTMLElement)"
+            >
+              <q-icon :name="chip.icon" size="18px" aria-hidden="true" />
+              <span class="q-ml-xs ellipsis">{{ chip.label }}</span>
+            </q-btn>
           </div>
+          <q-btn
+            v-if="!phone"
+            ref="optionsButton"
+            flat
+            round
+            dense
+            icon="more_horiz"
+            :aria-label="$t('create.options')"
+            aria-haspopup="menu"
+          >
+            <q-menu>
+              <q-list dense style="min-width: 200px">
+                <q-item
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="openPicker('prioritize', optionsAnchor)"
+                >
+                  <q-item-section>{{ $t('create.prioritize') }}</q-item-section>
+                </q-item>
+                <q-item
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="openPicker('schedule', optionsAnchor)"
+                >
+                  <q-item-section>{{ $t('create.duration') }}</q-item-section>
+                </q-item>
+              </q-list>
+            </q-menu>
+          </q-btn>
           <q-btn
             v-if="phone"
             round
@@ -152,6 +215,14 @@
       </q-card>
     </div>
 
+    <DatePicker
+      ref="picker"
+      :kind="pickerKind"
+      :model-value="dateValues[pickerKind]"
+      :other-dates="otherDatesOf(dateValues, pickerKind)"
+      @update:model-value="(value: PickerValue) => (dateValues[pickerKind] = value)"
+    />
+
     <!-- Phones: the list picker in a sheet from the bottom. -->
     <q-dialog v-model="picking" position="bottom" :aria-label="$t('create.pickList')">
       <q-card class="full-width">
@@ -166,13 +237,15 @@
 
 <script setup lang="ts">
 import type { Id, LinkRejection, Person } from '@tdl/domain';
-import { useQuasar, type QInput } from 'quasar';
+import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import CreateMatches from '@/components/CreateMatches.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
+import { useClock } from '@/composables/useClock.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
 import {
   createDefaults,
@@ -187,6 +260,15 @@ import {
 import type { DetailList } from '@/display/task-detail-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { CreateEntry, createTask, linkTask, type CreateTarget } from '@/forms/create-task.ts';
+import {
+  createDateFields,
+  otherDatesOf,
+  dateChips,
+  pickerValueOf,
+  type PickerKind,
+  type PickerValue,
+} from '@/forms/date-picker.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
@@ -194,7 +276,6 @@ import { returnFocus } from '@/shell/focus-return.ts';
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
 // notice naming it; the dialog then stays open for the next, or closes, as the setting says.
 const { state, controller } = useApp();
-const { t } = useI18n();
 const device = useDevice();
 const settings = useSettings();
 const route = useRoute();
@@ -221,6 +302,44 @@ const entry = reactive(
 
 const settingError = ref<string | null>(null);
 
+// The dates for the next task, from the pickers: the date (schedule), the deadline and, from ⋯,
+// the prioritize date and duration. They clear once the task is added, like the box.
+const { today, timeZone } = useClock();
+const emptyDates = (): Record<PickerKind, PickerValue> => ({
+  schedule: pickerValueOf(null, null, timeZone.value),
+  deadline: pickerValueOf(null, null, timeZone.value),
+  prioritize: pickerValueOf(null, null, timeZone.value),
+});
+const dateValues = ref<Record<PickerKind, PickerValue>>(emptyDates());
+const pickerKind = ref<PickerKind>('schedule');
+const picker = ref<InstanceType<typeof DatePicker> | null>(null);
+const optionsButton = ref<QBtn | null>(null);
+const optionsAnchor = computed(
+  () => (optionsButton.value?.$el as HTMLElement | undefined) ?? document.body,
+);
+
+const { t, locale } = useI18n();
+
+/** The date and deadline chips, and the prioritize date's once it is set. */
+const dateChipList = computed(() =>
+  dateChips(
+    dateValues.value,
+    {
+      locale: locale.value,
+      timeZone: timeZone.value,
+      hour12: hour12Of(settings.value.timeFormat),
+      today: today.value,
+    },
+    t,
+  ),
+);
+
+/** Opens the picker for `kind` next to `anchor`. */
+function openPicker(kind: PickerKind, anchor: HTMLElement): void {
+  pickerKind.value = kind;
+  void nextTick(() => picker.value?.open(anchor));
+}
+
 // The list the next task goes to: the defaults each time the dialog opens, then as picked.
 const listId = ref<Id | null>(null);
 // What had focus when the dialog opened, to go back to when it closes.
@@ -236,6 +355,7 @@ watch(context, (opened) => {
   }
   if (opened === null || ready.value === null || device.value === null) return;
   entry.reset();
+  dateValues.value = emptyDates();
   entry.type(initialTitle(opened));
   settingError.value = null;
   listId.value = createDefaults(opened, device.value, ready.value.me, settings.value).listId;
@@ -339,7 +459,17 @@ async function submit(): Promise<void> {
   if (listId.value === null) return;
   // Focus stays in the box (the phone's ↑ and Add would take it), ready for the next task.
   focusTitle();
-  const result = await entry.submit({ listId: listId.value, link: link.value });
+  const added = dateValues.value;
+  const dates = createDateFields(added, timeZone.value);
+  dateValues.value = emptyDates();
+  const result = await entry.submit({ listId: listId.value, link: link.value, dates });
+  // Not added: the dates come back with the title, unless new ones were set meanwhile.
+  if (
+    result !== 'created' &&
+    Object.keys(createDateFields(dateValues.value, timeZone.value)).length === 0
+  ) {
+    dateValues.value = added;
+  }
   if (result === 'created' && !keepOpen.value) close();
 }
 

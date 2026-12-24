@@ -8,7 +8,12 @@
           {{
             $t('history.madeBy', {
               who: authorLabel(row),
-              when: row.at.toLocaleString(locale),
+              when: dateTime(
+                row.at.toISOString(),
+                locale,
+                settings.timeZone,
+                hour12Of(settings.timeFormat),
+              ),
             })
           }}
         </q-item-label>
@@ -21,7 +26,9 @@
 import type { HistoryEntry } from '@tdl/sync';
 import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useApp, usePeople } from '@/composables/useApp.ts';
+import { useApp, usePeople, useSettings } from '@/composables/useApp.ts';
+import { dateTime } from '@/display/date-display.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { HISTORY_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import type { HistoryRow } from '@/display/task-display.ts';
 
@@ -29,6 +36,7 @@ const props = defineProps<{ rows: HistoryRow[] }>();
 const { t, locale } = useI18n();
 const { controller } = useApp();
 const person = usePeople();
+const settings = useSettings();
 
 // Authors aren't in the replica's state, so their names are asked for here.
 watch(
@@ -75,6 +83,16 @@ function describe({ change, recordType }: HistoryEntry): string {
       return t('history.notes');
     case 'completedAt':
       return change.value === null ? t('history.uncompleted') : t('history.completed');
+    case 'schedule':
+      return change.value === null ? t('history.scheduleCleared') : t('history.schedule');
+    case 'duration':
+      return change.value === null ? t('history.durationCleared') : t('history.duration');
+    case 'deadline':
+      return change.value === null ? t('history.deadlineCleared') : t('history.deadline');
+    case 'prioritizeDate':
+      return change.value === null
+        ? t('history.prioritizeDateCleared')
+        : t('history.prioritizeDate');
     default:
       return t('history.other');
   }

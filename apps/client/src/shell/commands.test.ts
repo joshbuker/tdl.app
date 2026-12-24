@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
+import { DEFAULT_PRESET_VIEW, DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import { commandRun, commandsFor, type Command, type CommandContext } from './commands.ts';
@@ -63,6 +63,7 @@ describe('commandsFor', () => {
       'page:showCompleted',
       // Blocked tasks show by default.
       'page:hideBlocked',
+      'page:hideLater',
       // App.
       'app:search',
       'app:theme',
@@ -79,7 +80,9 @@ describe('commandsFor', () => {
   test('every label is translated, and a list is named', () => {
     const shown: Settings = {
       ...DEFAULT_SETTINGS,
-      presets: { inbox: { page: 'tree', showCompleted: true, showBlocked: false } },
+      presets: {
+        inbox: { page: 'tree', showCompleted: true, showBlocked: false, showLater: true },
+      },
     };
     // Between them, these give every command: both sides of each toggle, every page to switch
     // to (List from Tree), Inbox (from elsewhere), and Complete and Mark incomplete.
@@ -115,8 +118,6 @@ describe('commandsFor', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
     expect(placeholders).toEqual([
-      'go:today',
-      'go:upcoming',
       'go:trash',
       'create:savedFilter',
       'page:calendar',
@@ -150,7 +151,9 @@ describe('commandsFor', () => {
     ).not.toContain('page:tree');
     const settings: Settings = {
       ...DEFAULT_SETTINGS,
-      presets: { inbox: { page: 'list', showCompleted: true, showBlocked: false } },
+      presets: {
+        inbox: { page: 'list', showCompleted: true, showBlocked: false, showLater: true },
+      },
     };
     const commands = ids(commandsFor({ ...base, settings }));
     expect(commands).toContain('page:hideCompleted');
@@ -162,12 +165,33 @@ describe('commandsFor', () => {
     });
   });
 
-  test("a placeholder preset has no show or hide, and hidden pages aren't offered", () => {
-    const today = commandsFor({ ...base, route: '/presets/today/list', presetId: 'today' });
-    expect(ids(today)).not.toContain('page:showCompleted');
+  test('the toggles include Tasks scheduled later, except on Upcoming', () => {
+    const on = (presetId: 'today' | 'upcoming'): string[] =>
+      ids(commandsFor({ ...base, route: `/presets/${presetId}/list`, presetId })).filter((id) =>
+        id.endsWith('Later'),
+      );
+    expect(on('today')).toEqual(['page:hideLater']);
+    expect(on('upcoming')).toEqual([]);
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { inbox: { ...DEFAULT_PRESET_VIEW, showLater: false } },
+    };
+    expect(commandRun('page:showLater', { ...base, settings })).toEqual({
+      kind: 'setting',
+      field: 'preset.inbox.showLater',
+      value: true,
+    });
+  });
+
+  test("hidden pages aren't offered", () => {
     const settings: Settings = { ...DEFAULT_SETTINGS, pagesShown: ['list', 'tree'] };
     const pages = ids(commandsFor({ ...base, settings })).filter((id) => id.startsWith('page:'));
-    expect(pages).toEqual(['page:tree', 'page:showCompleted', 'page:hideBlocked']);
+    expect(pages).toEqual([
+      'page:tree',
+      'page:showCompleted',
+      'page:hideBlocked',
+      'page:hideLater',
+    ]);
   });
 
   test('task commands only with a task open', () => {
@@ -175,6 +199,8 @@ describe('commandsFor', () => {
     expect(open.filter((id) => id.startsWith('task:'))).toEqual([
       'task:complete',
       'task:moveTo',
+      'task:schedule',
+      'task:deadline',
       'task:addPrerequisite',
       'task:addPostrequisite',
       'task:copyLink',
@@ -190,6 +216,8 @@ describe('commandsFor', () => {
     };
     expect(ids(commandsFor(done)).filter((id) => id.startsWith('task:'))).toEqual([
       'task:incomplete',
+      'task:schedule',
+      'task:deadline',
       'task:addPrerequisite',
       'task:addPostrequisite',
       'task:copyLink',
@@ -234,6 +262,20 @@ describe('commandsFor', () => {
     };
     expect(commandRun('create:task', onHouse)).toEqual({ kind: 'addTask', presetListId: HOUSE });
     expect(commandRun('create:task', base)).toEqual({ kind: 'addTask', presetListId: null });
+  });
+
+  test('Schedule and Set deadline open their pickers on the open task', () => {
+    const open = { ...base, openTaskId: TASK };
+    expect(commandRun('task:schedule', open)).toEqual({
+      kind: 'task',
+      action: 'schedule',
+      taskId: TASK,
+    });
+    expect(commandRun('task:deadline', open)).toEqual({
+      kind: 'task',
+      action: 'deadline',
+      taskId: TASK,
+    });
   });
 
   test("a command that isn't listed in the context does nothing", () => {

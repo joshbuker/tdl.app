@@ -14,6 +14,7 @@ import {
 } from '../shell/commands.ts';
 import { parsePresetRoute } from '../shell/navigation.ts';
 import { useApp, useDevice, useNavigationLists, useSettings } from './useApp.ts';
+import { useClock } from './useClock.ts';
 import { useCreateDialog } from './useCreateDialog.ts';
 import { useLogOut } from './useLogOut.ts';
 import { useNotices } from './useNotices.ts';
@@ -44,6 +45,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
   const createDialog = useCreateDialog();
   const logOut = useLogOut();
   const notices = useNotices();
+  const { now, timeZone } = useClock();
 
   const context = computed((): CommandContext => {
     const { presetId, page } = route.params;
@@ -55,7 +57,10 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
     const view =
       taskId === null || state.value.kind !== 'ready' || device.value === null
         ? null
-        : taskDetailView(device.value, state.value.me, taskId, new Map());
+        : taskDetailView(device.value, state.value.me, taskId, new Map(), {
+            timeZone: timeZone.value,
+            now: now.value,
+          });
     return {
       route: route.path,
       presetId: preset?.preset ?? null,

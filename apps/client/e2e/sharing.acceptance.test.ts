@@ -2,7 +2,7 @@ import {
   acceptInvitation,
   addTask,
   createList,
-  defaultListUrl,
+  homeUrl,
   expect,
   invite,
   notesView,
@@ -55,6 +55,8 @@ test.describe('Sharing', () => {
   });
 
   test('Remove a collaborator', async ({ browser, page, signUp }) => {
+    // Two users in two browsers, and two Undo notices to wait out: close to the default 30 s in a full run.
+    test.slow();
     // Given "bob" is an editor of "House"
     const bobContext = await browser.newContext();
     const bob = await bobContext.newPage();
@@ -84,8 +86,8 @@ test.describe('Sharing', () => {
     );
     await expect(bob.getByRole('link', { name: 'House' })).toHaveCount(0);
     await bob.goto('/');
-    await expect(bob).toHaveURL(defaultListUrl);
-    await expect(bob.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(bob).toHaveURL(homeUrl);
+    await expect(bob.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'Paint fence', exact: true })).toHaveCount(0);
 
     // And edits he makes to its tasks afterwards are refused: there is nothing left to edit

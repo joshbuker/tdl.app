@@ -61,7 +61,7 @@ describe('Lists', () => {
   function shownInList(replica: Replica, user: User, listId: Id): string[] {
     const state = replica.state();
     const result = presetTasks(
-      { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId },
+      { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone: 'UTC', now: Temporal.Now.instant() },
       listPresetId(listId) as `list-${string}`,
       DEFAULT_PRESET_VIEW,
     );

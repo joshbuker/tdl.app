@@ -1,4 +1,4 @@
-import { resolveSettings, validateSetting, type Settings, type Validated } from '@tdl/domain';
+import { ACCOUNT_ONLY_SETTINGS, resolveSettings, validateSetting, type Settings, type Validated } from '@tdl/domain';
 import type { JsonValue } from '@tdl/sync';
 import type { KeyValue } from './platform.ts';
 
@@ -50,6 +50,7 @@ export class SettingsStore {
   }
 
   async set(field: string, value: unknown): Promise<Validated<void>> {
+    if (ACCOUNT_ONLY_SETTINGS.includes(field)) return { ok: false, errors: [{ field, code: 'forbidden' }] };
     const valid = validateSetting(field, value);
     if (!valid.ok) return valid;
     await this.change((overrides) => overrides.set(field, valid.value));

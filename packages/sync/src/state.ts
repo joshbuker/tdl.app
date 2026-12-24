@@ -40,7 +40,7 @@ function applyMeta(state: DeviceState, removed: Set<Id>, op: AuthoredOperation, 
       break;
     case 'createTask':
       if (!state.tasks.has(id)) {
-        state.tasks.set(id, { id, listId: meta.listId, title: '', notes: '', completedAt: null, createdAt });
+        state.tasks.set(id, { id, listId: meta.listId, title: '', notes: '', completedAt: null, schedule: null, duration: null, deadline: null, prioritizeDate: null, createdAt });
       }
       break;
     case 'moveTask': {
@@ -84,6 +84,7 @@ function applyContent(state: DeviceState, op: Operation, { field, value }: Conte
     if (field === 'title' && typeof value === 'string') task.title = value;
     else if (field === 'notes' && typeof value === 'string') task.notes = value;
     else if (field === 'completedAt' && (typeof value === 'string' || value === null)) task.completedAt = value;
+    else if ((field === 'schedule' || field === 'duration' || field === 'deadline' || field === 'prioritizeDate') && (typeof value === 'string' || value === null)) task[field] = value;
   } else if (type === 'list') {
     const list = state.lists.get(id);
     if (list === undefined) return;

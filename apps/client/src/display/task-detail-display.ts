@@ -2,21 +2,35 @@ import type { Me } from '@tdl/app-core';
 import {
   can,
   canMoveTask,
+  dateValueText,
   findLoops,
   nextUpTaskIds,
   openHardPrerequisites,
+  parseDateValue,
+  parseDuration,
   prerequisiteProgress,
   redundantLinkIds,
+  taskDates,
   userGraph,
+  type DateContext,
+  type DateValue,
   type Graph,
   type Id,
   type Link,
   type List,
   type Person,
   type Progress,
+  type Task,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
 import { listChip } from './preset-display.ts';
+import {
+  durationText,
+  fullDateText,
+  scheduleText,
+  type DateTextOptions,
+  type Text,
+} from './date-text.ts';
 import { hasShareActions, shareView } from './sharing-display.ts';
 import type { ListChip } from './task-display.ts';
 
@@ -49,6 +63,29 @@ export interface LinkedTask {
   editable: boolean;
 }
 
+/** A date passed down from a postrequisite, and the task it comes from. */
+export interface ImpliedView {
+  value: DateValue;
+  fromTaskId: Id;
+  fromTitle: string;
+}
+
+/** A task's dates, as stored (the pickers' form) and as worked out from the graph. */
+export interface DetailDates {
+  schedule: string | null;
+  duration: string | null;
+  deadline: string | null;
+  prioritizeDate: string | null;
+  impliedDeadline: ImpliedView | null;
+  impliedPrioritizeDate: ImpliedView | null;
+  overdue: boolean;
+  /** Which deadline is the overdue one: the task's own, or the implied one when that is the earlier. */
+  overdueOn: 'deadline' | 'implied' | null;
+  highPriority: boolean;
+  /** Prerequisites scheduled after the task, by title. */
+  scheduledAfter: { taskId: Id; title: string }[];
+}
+
 export interface TaskDetailView {
   id: Id;
   title: string;
@@ -70,6 +107,7 @@ export interface TaskDetailView {
   prerequisites: LinkedTask[];
   /** By title. */
   postrequisites: LinkedTask[];
+  dates: DetailDates;
 }
 
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -94,6 +132,7 @@ export function taskDetailView(
   me: Me,
   taskId: Id,
   people: ReadonlyMap<Id, Person>,
+  ctx: DateContext,
 ): TaskDetailView | null {
   const access = accessData(state);
   const task = state.tasks.get(taskId);
@@ -125,6 +164,96 @@ export function taskDetailView(
     openPrerequisites: openHardPrerequisites(graph, taskId).length,
     prerequisites: linked(graph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
     postrequisites: linked(graph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
+    dates: detailDates(graph, task, ctx),
+  };
+}
+
+function detailDates(graph: Graph, task: Task, ctx: DateContext): DetailDates {
+  const computed = taskDates(graph, ctx).get(task.id);
+  const title = (id: Id): string => graph.tasks.get(id)?.title ?? '';
+  const implied = (
+    from: { value: DateValue; fromTaskId: Id } | null | undefined,
+  ): ImpliedView | null => (from == null ? null : { ...from, fromTitle: title(from.fromTaskId) });
+  return {
+    schedule: task.schedule,
+    duration: task.duration,
+    deadline: task.deadline,
+    prioritizeDate: task.prioritizeDate,
+    impliedDeadline: implied(computed?.impliedDeadline),
+    impliedPrioritizeDate: implied(computed?.impliedPrioritizeDate),
+    overdue: computed?.overdue ?? false,
+    overdueOn: overdueOn({
+      overdue: computed?.overdue ?? false,
+      deadline: task.deadline,
+      impliedDeadline: implied(computed?.impliedDeadline),
+      effectiveDeadline: computed?.effectiveDeadline ?? null,
+    }),
+    highPriority: computed?.highPriority ?? false,
+    scheduledAfter: (computed?.scheduledAfter ?? [])
+      .map((id) => ({ taskId: id, title: title(id) }))
+      .sort((a, b) => a.title.localeCompare(b.title) || byText(a.taskId, b.taskId)),
+  };
+}
+
+/**
+ * Which deadline carries the "Overdue" flag: a task is overdue against its effective deadline,
+ * the earlier of its own and the implied one (Deadlines spec). The own one wins a tie.
+ */
+export function overdueOn(d: {
+  overdue: boolean;
+  deadline: string | null;
+  impliedDeadline: ImpliedView | null;
+  effectiveDeadline: DateValue | null;
+}): 'deadline' | 'implied' | null {
+  if (!d.overdue || d.effectiveDeadline === null) return null;
+  if (d.impliedDeadline === null) return 'deadline';
+  const effective = dateValueText(d.effectiveDeadline);
+  if (d.deadline !== null && effective === d.deadline) return 'deadline';
+  return effective === dateValueText(d.impliedDeadline.value) ? 'implied' : 'deadline';
+}
+
+/** What task detail says about each date, as i18n keys and `Intl` text, with the full dates for hovering. */
+export interface DetailDateLines {
+  /** The schedule's parts, joined by " · ": its date and time (with range), and a duration that has no end time to show it by. */
+  schedule: Text[];
+  deadline: Text | null;
+  prioritizeDate: Text | null;
+  impliedDeadline: { when: Text; fromTaskId: Id; fromTitle: string } | null;
+  impliedPrioritizeDate: { when: Text; fromTaskId: Id; fromTitle: string } | null;
+  full: { schedule: string | null; deadline: string | null; prioritizeDate: string | null };
+}
+
+export function detailDateLines(dates: DetailDates, o: DateTextOptions): DetailDateLines {
+  const read = (text: string | null): DateValue | null =>
+    text === null ? null : parseDateValue(text);
+  const schedule = read(dates.schedule);
+  const duration = dates.duration === null ? null : parseDuration(dates.duration);
+  const deadline = read(dates.deadline);
+  const prioritize = read(dates.prioritizeDate);
+  const whenOf = (value: DateValue | null): Text | null =>
+    value === null ? null : scheduleText(value, null, o);
+  const impliedOf = (from: ImpliedView | null): DetailDateLines['impliedDeadline'] =>
+    from === null
+      ? null
+      : {
+          when: scheduleText(from.value, null, o) as Text,
+          fromTaskId: from.fromTaskId,
+          fromTitle: from.fromTitle,
+        };
+  const parts: Text[] = [];
+  const scheduled = scheduleText(schedule, duration, o);
+  if (scheduled !== null) parts.push(scheduled);
+  // A date has no end time to show a duration by; a duration with no date stands alone.
+  if (duration !== null && schedule?.kind !== 'dateTime') parts.push(durationText(duration));
+  const full = (value: DateValue | null): string | null =>
+    value === null ? null : fullDateText(value, o);
+  return {
+    schedule: parts,
+    deadline: whenOf(deadline),
+    prioritizeDate: whenOf(prioritize),
+    impliedDeadline: impliedOf(dates.impliedDeadline),
+    impliedPrioritizeDate: impliedOf(dates.impliedPrioritizeDate),
+    full: { schedule: full(schedule), deadline: full(deadline), prioritizeDate: full(prioritize) },
   };
 }
 

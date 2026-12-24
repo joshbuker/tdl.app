@@ -223,12 +223,12 @@ test("a task's link opens it over the page the app starts on", async ({ page, si
 
   await page.goto(`/tasks/${taskId}`);
 
-  await expect(page).toHaveURL(`/presets/inbox/list?task=${taskId}`);
+  await expect(page).toHaveURL(`/presets/today/list?task=${taskId}`);
   await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
   expect(openTaskId(page)).toBe(taskId);
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();
   await expect(taskDialog(page)).toBeHidden();
-  await expect(page).toHaveURL('/presets/inbox/list');
+  await expect(page).toHaveURL('/presets/today/list');
 });
 
 test("Copy link copies the task's link", async ({ context, page, signUp }) => {
@@ -239,7 +239,7 @@ test("Copy link copies the task's link", async ({ context, page, signUp }) => {
   await expect(page.getByText('Link copied')).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(copied).pathname + new URL(copied).search).toBe(
-    `/presets/inbox/list?task=${taskId}`,
+    `/presets/today/list?task=${taskId}`,
   );
 });
 

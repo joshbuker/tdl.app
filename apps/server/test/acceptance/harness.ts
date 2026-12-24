@@ -1,6 +1,23 @@
 // Drives the slice headlessly, the way a device does: through the HTTP API, a Replica, and the domain.
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { buildGraph, newId, nextUpTaskIds, type Id, type Role, type Task } from '@tdl/domain';
+import {
+  buildGraph,
+  defaultPresetView,
+  newId,
+  nextUpTaskIds,
+  presetTasks,
+  taskDates,
+  upcomingTasks,
+  userGraph,
+  type Id,
+  type PresetId,
+  type PresetResult,
+  type PresetView,
+  type Role,
+  type Task,
+  type TaskDates,
+  type UpcomingResult,
+} from '@tdl/domain';
 import {
   createClock,
   createHttpTransport,
@@ -8,6 +25,7 @@ import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
   Replica,
+  accessData,
   type FetchLike,
   type Operation,
   type PushResult,
@@ -101,6 +119,8 @@ class Api {
 /** A running server on its own database, and the requests a test makes of it. */
 export class TestServer {
   readonly url: string;
+  /** The Origin a browser would send to this server. */
+  readonly origin: string;
   readonly close: () => Promise<void>;
   /** The server's database, for checks the API doesn't offer. */
   readonly db: Db;
@@ -110,6 +130,7 @@ export class TestServer {
 
   constructor(url: string, origin: string, close: () => Promise<void>, db: Db, protocolVersion: string) {
     this.url = url;
+    this.origin = origin;
     this.close = close;
     this.db = db;
     this.api = new Api(url, origin, protocolVersion);
@@ -231,6 +252,43 @@ export function nextUp(replica: Replica): string[] {
   const { tasks, links } = replica.state();
   const ids = nextUpTaskIds(buildGraph(tasks.values(), links.values()));
   return [...ids].map((id) => tasks.get(id)?.title ?? id).sort();
+}
+
+/**
+ * The dates of every task the user sees on this device, by title: "now" is the given instant, in
+ * the given zone (London by default).
+ */
+export function datesByTitle(replica: Replica, user: User, now: string, timeZone = 'Europe/London'): Map<string, TaskDates> {
+  const state = replica.state();
+  const g = userGraph(accessData(state), state.tasks.values(), state.links.values(), user.userId);
+  const dates = taskDates(g, { timeZone, now: Temporal.Instant.from(now) });
+  return new Map([...dates].map(([id, d]) => [g.tasks.get(id)?.title ?? id, d]));
+}
+
+/** What a preset shows the user on this device at `now`, from the preset's default view with `view` applied (London by default). */
+export function presetShown(
+  replica: Replica,
+  user: User,
+  preset: Exclude<PresetId, 'upcoming'>,
+  now: string,
+  view: Partial<PresetView> = {},
+  timeZone = 'Europe/London',
+): PresetResult {
+  const state = replica.state();
+  return presetTasks(
+    { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone, now: Temporal.Instant.from(now) },
+    preset,
+    { ...defaultPresetView(preset), ...view },
+  );
+}
+
+/** What Upcoming shows the user on this device at `now`. */
+export function upcomingShown(replica: Replica, user: User, now: string, view: Partial<PresetView> = {}, timeZone = 'Europe/London'): UpcomingResult {
+  const state = replica.state();
+  return upcomingTasks(
+    { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone, now: Temporal.Instant.from(now) },
+    { ...defaultPresetView('upcoming'), ...view },
+  );
 }
 
 /** The replica's task with this title; fails the test if there is not exactly one. */

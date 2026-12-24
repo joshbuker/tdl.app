@@ -1,9 +1,12 @@
-import { presetTasks, DEFAULT_PRESET_VIEW, type Id, type PresetId, type PresetView } from '@tdl/domain';
-import { accessData, type Replica } from '@tdl/sync';
+import { type Id, type PresetId, type PresetView } from '@tdl/domain';
+import type { Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ok, settle, startServer, type TestServer, type User } from './harness.ts';
+import { ok, presetShown, settle, startServer, upcomingShown, type TestServer, type User } from './harness.ts';
 
 const now = () => new Date().toISOString();
+
+// "Today" is Wednesday 2026-11-18 in the user's zone (Europe/London); next Monday is 2026-11-23 and next Friday 2026-11-27.
+const NOW = '2026-11-18T12:00:00Z';
 
 describe('Filtering and sorting', () => {
   let server: TestServer;
@@ -14,15 +17,19 @@ describe('Filtering and sorting', () => {
     await server.close();
   });
 
-  /** The titles the preset shows on the user's device. */
-  function shown(replica: Replica, user: User, preset: Exclude<PresetId, 'today' | 'upcoming'>, view: Partial<PresetView> = {}): string[] {
-    const state = replica.state();
-    const result = presetTasks(
-      { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId },
-      preset,
-      { ...DEFAULT_PRESET_VIEW, ...view },
-    );
-    return result.tasks.map((t) => t.title);
+  /** The titles the preset shows on the user's device, from the preset's default view with `view` applied. */
+  function shown(replica: Replica, user: User, preset: Exclude<PresetId, 'upcoming'>, view: Partial<PresetView> = {}, at = NOW): string[] {
+    return presetShown(replica, user, preset, at, view).tasks.map((t) => t.title);
+  }
+
+  /** Each day Upcoming shows, with its entries' titles (deadlines marked). */
+  function upcomingDays(replica: Replica, user: User): [string, string[]][] {
+    return upcomingShown(replica, user, NOW).days.map((d) => [d.date.toString(), d.entries.map((e) => (e.asDeadline ? `${e.task.title} (deadline)` : e.task.title))]);
+  }
+
+  async function setup(name = 'alice') {
+    const alice = await server.signUp(name);
+    return { alice, phone: await server.device(alice) };
   }
 
   test('Inbox shows the default list', async () => {
@@ -84,5 +91,131 @@ describe('Filtering and sorting', () => {
     // When the user selects All Tasks and hides blocked tasks
     // Then "Paint fence" is not shown, and "Buy paint" is
     expect(shown(phone, alice, 'all', { showBlocked: false })).toEqual(['Buy paint']);
+  });
+
+  test('Today shows missed plans', async () => {
+    // Given "Call plumber" was scheduled for yesterday and is incomplete, and "Buy milk" has no schedule
+    const { alice, phone } = await setup();
+    const plumber = ok(await phone.createTask(alice.defaultListId, 'Call plumber'));
+    ok(await phone.createTask(alice.defaultListId, 'Buy milk'));
+    ok(await phone.setTaskField(plumber, 'schedule', '2026-11-17'));
+    await settle(phone);
+
+    // When the user selects Today
+    // Then "Call plumber" is shown, noting yesterday's date, and "Buy milk" is not
+    const result = presetShown(phone, alice, 'today', NOW);
+    expect(result.tasks.map((t) => t.title)).toEqual(['Call plumber']);
+    expect(result.tasks[0]?.schedule).toBe('2026-11-17');
+  });
+
+  test('Today hides blocked tasks', async () => {
+    // Given "Paint fence" is scheduled for today and its prerequisite "Buy paint" is incomplete
+    const { alice, phone } = await setup();
+    const buyPaint = ok(await phone.createTask(alice.defaultListId, 'Buy paint'));
+    const paintFence = ok(await phone.createTask(alice.defaultListId, 'Paint fence'));
+    expect((await phone.addLink(buyPaint, paintFence)).ok).toBe(true);
+    ok(await phone.setTaskField(paintFence, 'schedule', '2026-11-18'));
+    await settle(phone);
+
+    // When the user selects Today
+    // Then "Paint fence" is not shown
+    expect(shown(phone, alice, 'today')).toEqual([]);
+
+    // And once "Buy paint" is completed, "Paint fence" is shown in Today
+    ok(await phone.setTaskField(buyPaint, 'completedAt', now()));
+    await settle(phone);
+    expect(shown(phone, alice, 'today')).toEqual(['Paint fence']);
+  });
+
+  test('Today shows tasks due today or overdue', async () => {
+    // Given three tasks with no schedule, due today, yesterday and next week
+    const { alice, phone } = await setup();
+    const due = async (title: string, deadline: string) => {
+      const id = ok(await phone.createTask(alice.defaultListId, title));
+      ok(await phone.setTaskField(id, 'deadline', deadline));
+    };
+    await due('Renew insurance', '2026-11-18');
+    await due('File taxes', '2026-11-17');
+    await due('Book flights', '2026-11-25');
+    await settle(phone);
+
+    // When the user selects Today
+    // Then "Renew insurance" and "File taxes" are shown, and "File taxes" is marked overdue
+    const result = presetShown(phone, alice, 'today', NOW);
+    expect(result.tasks.map((t) => t.title)).toEqual(['Renew insurance', 'File taxes']);
+    const overdue = result.tasks.filter((t) => result.dates.get(t.id)?.overdue).map((t) => t.title);
+    expect(overdue).toEqual(['File taxes']);
+    // And "Book flights" is not shown
+  });
+
+  test('Today shows prerequisites of a task due today', async () => {
+    // Given "Buy paint" is a prerequisite of "Paint fence", due today
+    const { alice, phone } = await setup();
+    const buyPaint = ok(await phone.createTask(alice.defaultListId, 'Buy paint'));
+    const paintFence = ok(await phone.createTask(alice.defaultListId, 'Paint fence'));
+    expect((await phone.addLink(buyPaint, paintFence)).ok).toBe(true);
+    ok(await phone.setTaskField(paintFence, 'deadline', '2026-11-18'));
+    await settle(phone);
+
+    // When the user selects Today
+    // Then "Buy paint" is shown, with an implied deadline of today
+    const result = presetShown(phone, alice, 'today', NOW);
+    expect(result.tasks.map((t) => t.title)).toEqual(['Buy paint']);
+    expect(result.dates.get(buyPaint)?.impliedDeadline?.value).toEqual({ kind: 'date', date: Temporal.PlainDate.from('2026-11-18') });
+    // And "Paint fence" is not shown, since it is blocked
+  });
+
+  test('Upcoming shows later tasks in date order', async () => {
+    // Given "Pay rent" is scheduled for today, "Call plumber" for next Friday, and "Buy milk" for tomorrow
+    const { alice, phone } = await setup();
+    const schedule = async (title: string, date: string) => {
+      const id = ok(await phone.createTask(alice.defaultListId, title));
+      ok(await phone.setTaskField(id, 'schedule', date));
+    };
+    await schedule('Pay rent', '2026-11-18');
+    await schedule('Call plumber', '2026-11-27');
+    await schedule('Buy milk', '2026-11-19');
+    await settle(phone);
+
+    // When the user selects Upcoming
+    // Then "Buy milk" is shown, then "Call plumber", and "Pay rent" is not
+    expect(upcomingDays(phone, alice)).toEqual([
+      ['2026-11-19', ['Buy milk']],
+      ['2026-11-27', ['Call plumber']],
+    ]);
+  });
+
+  test('Upcoming shows deadlines', async () => {
+    // Given "Book flights" has no schedule and a deadline of next Friday, and "Call plumber" is scheduled for next Friday
+    const { alice, phone } = await setup();
+    const flights = ok(await phone.createTask(alice.defaultListId, 'Book flights'));
+    const plumber = ok(await phone.createTask(alice.defaultListId, 'Call plumber'));
+    ok(await phone.setTaskField(flights, 'deadline', '2026-11-27'));
+    ok(await phone.setTaskField(plumber, 'schedule', '2026-11-27'));
+    await settle(phone);
+
+    // When the user selects Upcoming
+    // Then both are shown under next Friday, and "Book flights" is marked as a deadline
+    expect(upcomingDays(phone, alice)).toEqual([['2026-11-27', ['Book flights (deadline)', 'Call plumber']]]);
+  });
+
+  test('Hide tasks scheduled later', async () => {
+    // Given "Renew passport" in "Admin" is scheduled for next Monday, and "File receipts" in "Admin" has no schedule
+    const { alice, phone } = await setup();
+    const admin = ok(await phone.createList('Admin'));
+    const passport = ok(await phone.createTask(admin, 'Renew passport'));
+    ok(await phone.createTask(admin, 'File receipts'));
+    ok(await phone.setTaskField(passport, 'schedule', '2026-11-23'));
+    await settle(phone);
+    const adminPreset = `list-${admin}` as const;
+
+    // When the user selects "Admin" and hides tasks scheduled later
+    // Then only "File receipts" is shown
+    expect(shown(phone, alice, adminPreset, { showLater: false })).toEqual(['File receipts']);
+
+    // And on next Monday, "Renew passport" is shown in "Admin" and in Today
+    const monday = '2026-11-23T08:00:00Z';
+    expect(shown(phone, alice, adminPreset, { showLater: false }, monday)).toEqual(['Renew passport', 'File receipts']);
+    expect(shown(phone, alice, 'today', {}, monday)).toEqual(['Renew passport']);
   });
 });

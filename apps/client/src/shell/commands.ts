@@ -11,7 +11,7 @@ import {
 } from '@tdl/domain';
 import { SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import { pageChange, presetPath, rememberedPath, type ListName } from './navigation.ts';
-import { isPlaceholderPreset, placeholderPath } from './placeholders.ts';
+import { placeholderPath } from './placeholders.ts';
 
 // The command palette's commands (Keyboard shortcuts spec; the set agreed for plan 1b in the
 // plan's design): which apply where the user is, and what each does. Search and the palette are
@@ -41,7 +41,14 @@ export interface Command {
 }
 
 export type TaskAction =
-  'complete' | 'incomplete' | 'moveTo' | 'addPrerequisite' | 'addPostrequisite' | 'copyLink';
+  | 'complete'
+  | 'incomplete'
+  | 'moveTo'
+  | 'schedule'
+  | 'deadline'
+  | 'addPrerequisite'
+  | 'addPostrequisite'
+  | 'copyLink';
 
 /** What running a command does. */
 export type CommandRun =
@@ -87,9 +94,7 @@ function goTo(context: CommandContext): Entry[] {
   const { settings } = context;
   const entries = [
     ...BUILT_IN.map((preset) =>
-      entry('go', `go:${preset}`, `commands.go.${preset}`, go(rememberedPath(preset, settings)), {
-        placeholder: isPlaceholderPreset(preset),
-      }),
+      entry('go', `go:${preset}`, `commands.go.${preset}`, go(rememberedPath(preset, settings))),
     ),
     ...context.lists.map((list) => {
       const preset = listPresetId(list.id);
@@ -166,11 +171,10 @@ function currentPage(context: CommandContext): Entry[] {
         { placeholder: PLACEHOLDER_PAGES.has(page) },
       ),
     );
-  if (isPlaceholderPreset(preset)) return pages;
   const view = presetView(settings, preset);
   const toggle = (
-    property: 'showCompleted' | 'showBlocked',
-    name: 'Completed' | 'Blocked',
+    property: 'showCompleted' | 'showBlocked' | 'showLater',
+    name: 'Completed' | 'Blocked' | 'Later',
   ): Entry => {
     const shown = view[property];
     const id = `page:${shown ? 'hide' : 'show'}${name}`;
@@ -180,7 +184,10 @@ function currentPage(context: CommandContext): Entry[] {
       value: !shown,
     });
   };
-  return [...pages, toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
+  const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
+  // Upcoming is the tasks scheduled later: there is nothing to defer.
+  if (preset !== 'upcoming') toggles.push(toggle('showLater', 'Later'));
+  return [...pages, ...toggles];
 }
 
 function openTask(context: CommandContext): Entry[] {
@@ -191,6 +198,7 @@ function openTask(context: CommandContext): Entry[] {
     entry('task', `task:${name}`, `commands.task.${name}`, { kind: 'task', action: name, taskId });
   const changes: TaskAction[] = [task.done ? 'incomplete' : 'complete'];
   if (task.canMove) changes.push('moveTo');
+  changes.push('schedule', 'deadline');
   changes.push('addPrerequisite', 'addPostrequisite');
   return [...(task.editable ? changes.map(action) : []), action('copyLink')];
 }

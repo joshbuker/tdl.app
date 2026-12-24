@@ -71,7 +71,11 @@ test.describe('Login', () => {
     await first.app.close();
     const { page } = await launch();
 
-    // Then she sees "Paint fence"
+    // Then she sees "Paint fence" (the app opens on Today, which shows only tasks with dates: it's in Inbox)
+    await page
+      .getByRole('navigation', { name: 'Navigation' })
+      .getByRole('link', { name: 'Inbox' })
+      .click();
     await expect(page.getByRole('link', { name: 'Paint fence', exact: true })).toBeVisible();
 
     // And she is asked to log in again

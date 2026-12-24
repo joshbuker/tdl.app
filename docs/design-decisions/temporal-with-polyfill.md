@@ -24,4 +24,5 @@ Dates are calendar dates, and date-times are RFC 9557 strings with an IANA time 
 - Up-to-date devices download nothing extra; old ones fetch about 20 kB once.
 - temporal-polyfill has a single maintainer. It's widely used (about 10 million downloads a week) and only a stand-in, so the risk is bounded.
 - Time zone rules come from each device's own data, so an old phone with stale rules may show a time an hour off near a rule change. Trusting the stored offset keeps the moment right; only the zone's local reading can be off.
+- The web build has no offline cache yet, so the polyfill's chunk loads at boot there; the native (Electron and Android) bundles carry it.
 - Revisit when the oldest supported Android and iOS ship `Temporal`: then delete the boot step and the polyfill.

@@ -22,8 +22,6 @@ describe('PLACEHOLDERS', () => {
   test('lists every feature not built yet', () => {
     expect(Object.keys(PLACEHOLDERS)).toMatchInlineSnapshot(`
       [
-        "today",
-        "upcoming",
         "calendar",
         "tree",
         "graph",
@@ -43,7 +41,6 @@ describe('PLACEHOLDERS', () => {
         "settings.account.twoStep",
         "settings.account.delete",
         "settings.language",
-        "settings.timeZone",
         "settings.notifications",
         "settings.shortcuts",
         "settings.integrations",
@@ -61,12 +58,9 @@ describe('PLACEHOLDERS', () => {
 });
 
 describe('isAvailablePreset', () => {
-  test('Today and Upcoming are placeholders, so not available', () => {
-    expect(isAvailablePreset('today', lists)).toBe(false);
-    expect(isAvailablePreset('upcoming', lists)).toBe(false);
-  });
-
-  test('Inbox, Shared with me and All tasks are', () => {
+  test('Inbox, Today, Upcoming, Shared with me and All tasks are', () => {
+    expect(isAvailablePreset('today', lists)).toBe(true);
+    expect(isAvailablePreset('upcoming', lists)).toBe(true);
     expect(isAvailablePreset('inbox', lists)).toBe(true);
     expect(isAvailablePreset('shared', lists)).toBe(true);
     expect(isAvailablePreset('all', lists)).toBe(true);

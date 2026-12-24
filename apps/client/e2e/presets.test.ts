@@ -10,8 +10,11 @@ test.describe('preset pages', () => {
       .click();
     await expect(page).toHaveURL('/presets/inbox/calendar');
 
-    // The app opens on Inbox (Today is a placeholder), on the page Inbox last used.
-    await page.goto('/');
+    // A preset opens on the page it last used.
+    await page
+      .getByRole('navigation', { name: 'Navigation' })
+      .getByRole('link', { name: 'Inbox' })
+      .click();
     await expect(page).toHaveURL('/presets/inbox/calendar');
     await expect(page.getByText("Calendar isn't built yet. Plan 5 builds it.")).toBeVisible();
   });

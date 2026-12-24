@@ -8,10 +8,10 @@ test.describe('Platforms', () => {
     const second = await context.newPage();
     await second.goto('/');
     await expect(second.getByText('TDL App is open in another tab.')).toBeVisible();
-    await expect(second.getByRole('heading', { name: 'Inbox' })).toBeHidden();
+    await expect(second.getByRole('heading', { name: 'Today' })).toBeHidden();
 
     await page.close();
-    await expect(second.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(second.getByRole('heading', { name: 'Today' })).toBeVisible();
   });
 
   test("Storage can't be opened", async ({ page }) => {

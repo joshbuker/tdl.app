@@ -104,7 +104,7 @@
             }}</span>
           </div>
 
-          <!-- Phones: the attributes as chips under the title. In 1b only the list is one. -->
+          <!-- Phones: the attributes as chips under the title. The list, and the dates that are set; "+ Add" offers the unset dates. -->
           <div v-if="phone" class="row q-gutter-xs">
             <q-chip
               v-if="view.list !== null"
@@ -115,7 +115,14 @@
               :aria-label="`${$t('task.list')}: ${view.list.title}`"
               @click="view.moveTo.length > 0 && (picking = true)"
             />
-            <q-chip outline disable icon="add" :label="$t('task.addAttribute')" />
+            <TaskDates
+              ref="datesSection"
+              :dates="view.dates"
+              :editable="view.editable"
+              phone
+              :link-to="linkTo"
+              :save="changeDate"
+            />
           </div>
 
           <!-- Notes: markdown shown formatted, edited as text (useNotesEditing). -->
@@ -215,7 +222,7 @@
           </section>
         </div>
 
-        <!-- Wide screens: the attributes on the right. In 1b only the list. -->
+        <!-- Wide screens: the attributes on the right. The list, and the Dates. -->
         <div v-if="!phone" class="task-detail-side">
           <h2 class="text-overline text-grey q-my-none">{{ $t('task.organize') }}</h2>
           <div class="row items-center no-wrap attribute">
@@ -236,6 +243,16 @@
                 </q-list>
               </q-menu>
             </q-btn>
+          </div>
+          <div class="q-mt-md">
+            <TaskDates
+              ref="datesSection"
+              :dates="view.dates"
+              :editable="view.editable"
+              :phone="false"
+              :link-to="linkTo"
+              :save="changeDate"
+            />
           </div>
         </div>
       </div>
@@ -292,12 +309,15 @@ import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import NoteText from '@/components/NoteText.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
+import TaskDates from '@/components/TaskDates.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TitleField from '@/components/TitleField.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
+import { useClock } from '@/composables/useClock.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useDateEditing } from '@/composables/useDateEditing.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { taskDetailRequest } from '@/composables/useShellRequests.ts';
@@ -375,10 +395,14 @@ const people = computed(() => {
 });
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
+const { now, timeZone } = useClock();
 const view = computed(() =>
   ready.value === null || device.value === null || shownTaskId.value === null
     ? null
-    : taskDetailView(device.value, ready.value.me, shownTaskId.value, people.value),
+    : taskDetailView(device.value, ready.value.me, shownTaskId.value, people.value, {
+        timeZone: timeZone.value,
+        now: now.value,
+      }),
 );
 const content = computed(() =>
   ready.value !== null && device.value !== null
@@ -501,6 +525,8 @@ async function moveTo(list: DetailList): Promise<void> {
 }
 
 const picking = ref(false);
+const datesSection = ref<InstanceType<typeof TaskDates> | null>(null);
+const { changeDate } = useDateEditing(view, error);
 const sharing = ref(false);
 const {
   openAddLink,
@@ -538,6 +564,10 @@ watch(taskDetailRequest, (request) => {
       return;
     case 'moveTo':
       if (task.moveTo.length > 0) picking.value = true;
+      return;
+    case 'schedule':
+    case 'deadline':
+      void datesSection.value?.open(request.action);
       return;
     case 'addPrerequisite':
     case 'addPostrequisite':

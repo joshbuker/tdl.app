@@ -25,8 +25,43 @@
           </router-link>
           <q-badge v-if="task.nextUp" outline color="primary" :label="$t('list.nextUp')" />
         </q-item-label>
+        <q-item-label
+          v-if="lines(task).schedule !== null || lines(task).deadline !== null || task.highPriority"
+          caption
+          class="row items-center q-gutter-x-sm row-dates"
+        >
+          <span v-if="lines(task).schedule !== null" class="row items-center no-wrap">
+            <q-icon name="event" size="16px" class="q-mr-xs" aria-hidden="true" />
+            <span>{{ render(lines(task).schedule) }}</span>
+            <span v-if="lines(task).duration !== null" class="q-ml-sm">
+              {{ $t('list.lasts', { duration: render(lines(task).duration) }) }}
+            </span>
+          </span>
+          <span
+            v-if="lines(task).deadline !== null"
+            class="row items-center no-wrap"
+            :class="{ overdue: lines(task).deadline?.overdue }"
+            data-deadline
+          >
+            <q-icon name="flag" size="16px" class="q-mr-xs" aria-hidden="true" />
+            <span>{{ deadlineText(task) }}</span>
+          </span>
+          <span v-if="task.highPriority" class="row items-center no-wrap text-weight-medium">
+            <q-icon name="priority_high" size="16px" class="q-mr-xs" aria-hidden="true" />
+            <span>{{ $t('list.highPriority') }}</span>
+          </span>
+        </q-item-label>
         <q-item-label v-if="task.completedAt !== null" caption>
-          {{ $t('list.completedAt', { when: dateTime(task.completedAt, locale) }) }}
+          {{
+            $t('list.completedAt', {
+              when: dateTime(
+                task.completedAt,
+                locale,
+                settings.timeZone,
+                hour12Of(settings.timeFormat),
+              ),
+            })
+          }}
         </q-item-label>
       </q-item-section>
       <q-item-section v-if="task.list !== null" side>
@@ -59,9 +94,11 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
-import { useApp, useDevice } from '@/composables/useApp.ts';
+import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { dateTime } from '@/display/date-display.ts';
+import { hour12Of, renderText, type Text } from '@/display/date-text.ts';
+import { rowDateLines } from '@/display/row-dates.ts';
 import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
@@ -69,9 +106,10 @@ import { openedState, withDialog } from '@/shell/dialogs.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
 // the tasks span several, whether it is next up, and when it was completed.
-const props = defineProps<{ rows: TaskRow[] }>();
+const props = defineProps<{ rows: TaskRow[]; today: Temporal.PlainDate }>();
 const { state } = useApp();
-const { locale } = useI18n();
+const { locale, t } = useI18n();
+const settings = useSettings();
 const device = useDevice();
 
 const editable = computed(() => {
@@ -82,6 +120,25 @@ const editable = computed(() => {
     props.rows.filter((task) => canEditTask(current, userId, task.id)).map((t) => t.id),
   );
 });
+
+/** The date lines of a row, in the account's zone. */
+function lines(task: TaskRow): ReturnType<typeof rowDateLines> {
+  return rowDateLines(task, {
+    locale: locale.value,
+    timeZone: settings.value.timeZone,
+    hour12: hour12Of(settings.value.timeFormat),
+    today: props.today,
+  });
+}
+
+function render(text: Text | null): string {
+  return renderText(t, text);
+}
+
+function deadlineText(task: TaskRow): string {
+  const { deadline } = lines(task);
+  return deadline === null ? '' : t(deadline.labelKey, { when: render(deadline.when) });
+}
 
 const error = ref<string | null>(null);
 const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
@@ -144,6 +201,20 @@ function taskLink(taskId: string): RouteLocationRaw {
 </script>
 
 <style scoped>
+.row-dates {
+  row-gap: 0;
+}
+
+/* Red, with the word "Overdue" beside it; chosen per theme to keep 4.5:1 on the page. */
+.overdue {
+  color: #b00020;
+  font-weight: 500;
+}
+
+.body--dark .overdue {
+  color: #ff8a80;
+}
+
 .task-title {
   color: inherit;
   text-decoration: none;

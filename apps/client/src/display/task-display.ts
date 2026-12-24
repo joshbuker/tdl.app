@@ -1,4 +1,4 @@
-import type { Id } from '@tdl/domain';
+import type { DateValue, Id } from '@tdl/domain';
 import { HLC_PATTERN, type DeviceState, type HistoryEntry } from '@tdl/sync';
 
 // What the list pages and task detail show, worked out from the replica's state. The rules come
@@ -16,6 +16,11 @@ export interface TaskRow {
   /** When it was completed (ISO 8601), shown under its title; null while incomplete. */
   completedAt: string | null;
   nextUp: boolean;
+  /** When it is planned for; `missed` when that day has passed and it isn't done (shown as its date, never as overdue). */
+  schedule: { value: DateValue; duration: Temporal.Duration | null; missed: boolean } | null;
+  /** Its effective deadline: its own, or the earlier one a task it blocks implies. */
+  deadline: { value: DateValue; implied: boolean; overdue: boolean; asDeadline: boolean } | null;
+  highPriority: boolean;
   /** The task's list, shown as a chip when a page's tasks span several lists; otherwise null. */
   list: ListChip | null;
 }

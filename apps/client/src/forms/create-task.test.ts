@@ -224,6 +224,45 @@ describe('createTask', () => {
     });
   });
 
+  test('with dates, sets them in the same action, and one Undo reverts both', async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: null, dates: { deadline: '2026-11-20', duration: 'PT2H' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(titled(replica, 'Buy paint')[0]).toMatchObject({
+      deadline: '2026-11-20',
+      duration: 'PT2H',
+      schedule: null,
+    });
+    expect(undo.held()).toMatchObject({ kind: 'edit' });
+
+    await undo.undo();
+
+    expect(titled(replica, 'Buy paint')).toHaveLength(0);
+  });
+
+  test('a date that is refused cancels the new task too', async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: null, dates: { deadline: 'next week' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(result.ok).toBe(false);
+    expect(titled(replica, 'Buy paint')).toHaveLength(0);
+  });
+
   test('linked: creates the task and links it as one held action, and Undo removes both', async () => {
     const { replica, undo, listId, fence } = await withFence();
     const link = { taskId: fence, side: 'prerequisite' as const };

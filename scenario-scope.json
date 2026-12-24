@@ -43,7 +43,8 @@
     "Navigate to a linked task",
     "Go back along the chain",
     "Closing returns to the page",
-    "Done linked tasks stay visible"
+    "Done linked tasks stay visible",
+    "Implied deadline is shown"
   ],
   "tasks/complete-task.md": [
     "Complete a task",
@@ -119,11 +120,13 @@
     "Theme follows the device",
     "Turn off sounds",
     "Notification duration",
-    "Errors stay until dismissed"
+    "Errors stay until dismissed",
+    "First day of the week"
   ],
   "app/offline.md": [
     "Create offline",
     "Link offline",
+    "Edits to different fields merge",
     "Conflicting edits keep the most recent",
     "Links that together form a cycle",
     "Live updates",
@@ -142,5 +145,5 @@
     "Loop only another user can see",
     "Remove a collaborator"
   ],
-  "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists"]
+  "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later"]
 }

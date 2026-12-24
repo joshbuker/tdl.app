@@ -1224,4 +1224,73 @@ describe('AppController firstSync', () => {
     expect(await settling(first)).toBe('resolved');
     await loggingIn;
   });
+
+  describe('time zone', () => {
+    const account = { username: 'carol', email: 'carol@example.com', password: 'secret-secret', givenName: 'Carol', familyName: '', acceptTerms: true };
+
+    async function signedUp(deviceTimeZone: () => string) {
+      const carol = meOf('carol');
+      const platform = new TestPlatform();
+      platform.mode = 'ok';
+      const server = new FakeFetch()
+        .on('POST /api/auth/sign-up/email', { status: 200, body: {}, headers: { 'set-auth-token': 'tok' } })
+        .on('GET /api/me', { status: 200, body: carol });
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch, deviceTimeZone });
+      await controller.start();
+      await controller.signUp(account);
+      return { controller, platform };
+    }
+
+    test("signUp writes the device's zone", async () => {
+      const { controller, platform } = await signedUp(() => 'Europe/Paris');
+      expect(controller.settings().timeZone).toBe('Europe/Paris');
+      const stored = await platform.store.load();
+      const ops = [...(stored?.pending ?? []), ...(stored?.confirmed ?? [])];
+      expect(ops.some((op) => op.record.type === 'settings' && op.content?.field === 'timeZone' && op.content.value === 'Europe/Paris')).toBe(true);
+    });
+
+    test('logging in writes no time zone', async () => {
+      const bob = meOf('bob');
+      const platform = new TestPlatform();
+      const server = new FakeFetch()
+        .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'tok' } })
+        .on('GET /api/me', { status: 200, body: bob });
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch, deviceTimeZone: () => 'Europe/Paris' });
+      await controller.start();
+      await controller.logIn('bob', 'secret');
+      expect(controller.settings().timeZone).toBe('UTC');
+      expect((await platform.store.load())?.pending).toEqual([]);
+    });
+
+    test('the time zone cannot be overridden on a device', async () => {
+      const { controller } = await signedUp(() => 'Europe/Paris');
+      const result = await controller.setDeviceOverride('timeZone', 'Asia/Tokyo');
+      expect(result).toEqual({ ok: false, errors: [{ field: 'timeZone', code: 'forbidden' }] });
+      expect(controller.deviceOverride('timeZone')).toBeUndefined();
+      expect(controller.settings().timeZone).toBe('Europe/Paris');
+    });
+
+    test('deviceZone reports the device, and the offer follows it until dismissed', async () => {
+      let zone = 'Europe/Paris';
+      const { controller } = await signedUp(() => zone);
+      expect(controller.deviceZone()).toBe('Europe/Paris');
+      expect(controller.timeZoneOffer()).toBeNull();
+      zone = 'Asia/Tokyo';
+      expect(controller.timeZoneOffer()).toBe('Asia/Tokyo');
+      let changes = 0;
+      controller.onChange(() => (changes += 1));
+      await controller.dismissTimeZoneOffer();
+      expect(controller.timeZoneOffer()).toBeNull();
+      expect(changes).toBeGreaterThan(0);
+    });
+
+    test('the offer follows the account: a change that sets it to the device zone clears it', async () => {
+      const { controller } = await signedUp(() => 'Europe/Paris');
+      await controller.setAccountSetting('timeZone', 'Asia/Tokyo');
+      expect(controller.timeZoneOffer()).toBe('Europe/Paris');
+      // As a synced change from another device would.
+      await controller.setAccountSetting('timeZone', 'Europe/Paris');
+      expect(controller.timeZoneOffer()).toBeNull();
+    });
+  });
 });

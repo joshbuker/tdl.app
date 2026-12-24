@@ -4,6 +4,7 @@ import {
   canMoveTask,
   checkNewLink,
   listRole,
+  type DateField,
   newId as domainNewId,
   roleAllows,
   validateField,
@@ -234,7 +235,7 @@ export class Replica {
     return { ok: true, value: id };
   }
 
-  async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt', value: unknown, options?: EditOptions): Promise<Validated<void>> {
+  async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt' | DateField, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;

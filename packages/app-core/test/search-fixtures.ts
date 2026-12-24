@@ -8,6 +8,10 @@ export const task = (title: string, extra: { notes?: string; done?: boolean } = 
   title,
   notes: extra.notes ?? '',
   completedAt: extra.done === true ? '2026-12-20T10:00:00.000Z' : null,
+  schedule: null,
+  duration: null,
+  deadline: null,
+  prioritizeDate: null,
 });
 
 export const tasksOf = (...tasks: Task[]): Map<Id, Task> => new Map(tasks.map((t) => [t.id, t]));

@@ -231,7 +231,7 @@ import { presetHeaderView, type PresetHeaderView } from '@/display/preset-displa
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 import { pageChange, parsePresetRoute, presetLabel, presetPath } from '@/shell/navigation.ts';
-import { isPlaceholderPreset, placeholderPath } from '@/shell/placeholders.ts';
+import { placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (and who shares it, for a
 // list), the page switcher (List, Calendar, Tree, Graph, as shown in the settings), Share for a
@@ -304,17 +304,22 @@ async function savePage(page: Page): Promise<void> {
   if (changed !== null) await change([changed]);
 }
 
-/** Show completed and blocked tasks, for presets with tasks to show. */
+type Toggle = 'showCompleted' | 'showBlocked' | 'showLater';
+
+/** Show completed, blocked and scheduled-later tasks; Upcoming has no later to hide. */
 const toggles = computed(() => {
-  if (current.value === null || isPlaceholderPreset(current.value.preset)) return null;
-  const view = presetView(settings.value, current.value.preset);
-  return [
+  if (current.value === null) return null;
+  const { preset } = current.value;
+  const view = presetView(settings.value, preset);
+  const all: { property: Toggle; label: string; checked: boolean }[] = [
     { property: 'showCompleted', label: t('layout.showCompleted'), checked: view.showCompleted },
     { property: 'showBlocked', label: t('layout.showBlocked'), checked: view.showBlocked },
-  ] as const;
+    { property: 'showLater', label: t('layout.showLater'), checked: view.showLater },
+  ];
+  return all.filter((toggle) => preset !== 'upcoming' || toggle.property !== 'showLater');
 });
 
-async function setToggle(property: 'showCompleted' | 'showBlocked', value: boolean): Promise<void> {
+async function setToggle(property: Toggle, value: boolean): Promise<void> {
   if (current.value === null) return;
   await change([{ field: presetField(current.value.preset, property), value }]);
 }

@@ -1,5 +1,5 @@
 import {
-  defaultListUrl,
+  homeUrl,
   expect,
   logIn,
   notesText,
@@ -22,15 +22,14 @@ test.describe('Login', () => {
   test('Already logged in', async ({ page, signUp }) => {
     // Given "alice" is logged in
     await signUp(page, 'already-logged-in');
-    const tasks = page.url();
 
     // When she opens the login page or the sign-up page, then she is taken to her tasks
     await page.goto('/login');
-    await expect(page).toHaveURL(tasks);
-    await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(page).toHaveURL(homeUrl);
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
     await page.goto('/signup');
-    await expect(page).toHaveURL(tasks);
-    await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(page).toHaveURL(homeUrl);
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   });
 
   test('Revoke a lost device', async ({ browser, page, signUp }) => {
@@ -59,7 +58,7 @@ test.describe('Login', () => {
     await phone.route('**/api/**', (route) => route.abort());
     await phone.goto('/');
     await expect(phone).toHaveURL('/login');
-    await expect(phone).not.toHaveURL(defaultListUrl);
+    await expect(phone).not.toHaveURL(homeUrl);
     await phoneContext.close();
   });
 

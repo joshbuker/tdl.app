@@ -69,7 +69,7 @@ test.describe('on a phone', () => {
     await tabs.nth(0).click();
     await expect(page).toHaveURL('/presets/today/list');
     await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
-    await expect(page.getByText("Today isn't built yet. Plan 2 builds it.")).toBeVisible();
+    await expect(page.getByText('Nothing is planned or due today.')).toBeVisible();
 
     // The page switcher is a sheet from the bottom.
     await page.getByRole('button', { name: 'List' }).click();
@@ -150,6 +150,8 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
   page,
   signUp,
 }) => {
+  // Eleven widths, each loading several pages: long by design, and slower still in a full run.
+  test.slow();
   await signUp(page, 'shell-widths');
   await createList(page, 'A list with a name far too long to fit in the header');
   const long = page.url();

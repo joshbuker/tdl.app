@@ -1,5 +1,11 @@
 import type { UndoController } from '@tdl/app-core';
-import { validateTaskInput, type Id, type LinkRejection, type Validated } from '@tdl/domain';
+import {
+  validateTaskInput,
+  type DateField,
+  type Id,
+  type LinkRejection,
+  type Validated,
+} from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
 import { linkEnds, type LinkSide } from '../display/create-display.ts';
 import { notices } from '../shell/notices.ts';
@@ -79,11 +85,14 @@ export class CreateEntry<T = void> {
 export interface CreateTarget {
   listId: Id;
   link: { taskId: Id; side: LinkSide } | null;
+  /** Dates to set on the new task, in the same action. */
+  dates?: Partial<Record<DateField, string>>;
 }
 
 /**
  * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
- * and linked as one action, so Undo removes both; if the link can't be made, neither is.
+ * and linked as one action, so Undo removes both; if the link can't be made, neither is. Its dates
+ * are set in the same action, and likewise all or nothing.
  */
 export async function createTask(
   undo: UndoController,
@@ -101,7 +110,12 @@ export async function createTask(
   const result = await undo.edit(notice, async (options): Promise<Validated<Id>> => {
     action = options;
     const created = await replica.createTask(target.listId, title, notes, options);
-    if (!created.ok || link === null) return created;
+    if (!created.ok) return created;
+    for (const [field, value] of Object.entries(target.dates ?? {})) {
+      const set = await replica.setTaskField(created.value, field as DateField, value, options);
+      if (!set.ok) return set;
+    }
+    if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
     const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
     return linked.ok ? created : { ok: false, errors: [{ field: 'link', code: 'forbidden' }] };

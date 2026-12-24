@@ -23,6 +23,24 @@ describe('validateField', () => {
     expect(validateField('task', 'completedAt', '2026-02-31T10:00:00Z').ok).toBe(false);
   });
 
+  test('schedule, deadline and prioritizeDate take a date, a date-time or null', () => {
+    for (const field of ['schedule', 'deadline', 'prioritizeDate']) {
+      expect(validateField('task', field, '2026-11-17')).toEqual({ ok: true, value: '2026-11-17' });
+      expect(validateField('task', field, '2026-11-19T15:00+09:00[Asia/Tokyo]')).toEqual({ ok: true, value: '2026-11-19T15:00+09:00[Asia/Tokyo]' });
+      expect(validateField('task', field, null)).toEqual({ ok: true, value: null });
+      expect(validateField('task', field, '09:00')).toEqual({ ok: false, errors: [{ field, code: 'invalid' }] });
+      expect(validateField('task', field, 'tomorrow')).toEqual({ ok: false, errors: [{ field, code: 'invalid' }] });
+      expect(validateField('task', field, 5)).toEqual({ ok: false, errors: [{ field, code: 'invalid' }] });
+    }
+  });
+
+  test('duration is a single-unit ISO 8601 duration or null', () => {
+    for (const good of ['PT15M', 'PT2H', 'P2D']) expect(validateField('task', 'duration', good)).toEqual({ ok: true, value: good });
+    expect(validateField('task', 'duration', null)).toEqual({ ok: true, value: null });
+    expect(validateField('task', 'duration', 'P1DT2H')).toEqual({ ok: false, errors: [{ field: 'duration', code: 'invalid' }] });
+    expect(validateField('task', 'duration', 15)).toEqual({ ok: false, errors: [{ field: 'duration', code: 'invalid' }] });
+  });
+
   test('notes and reason are strings', () => {
     expect(validateField('task', 'notes', 'x')).toEqual({ ok: true, value: 'x' });
     expect(validateField('link', 'reason', 3)).toEqual({ ok: false, errors: [{ field: 'reason', code: 'invalid' }] });

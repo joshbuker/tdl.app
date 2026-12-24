@@ -2,7 +2,7 @@ import {
   acceptInvitation,
   addTask,
   createList,
-  defaultListUrl,
+  homeUrl,
   expect,
   invite,
   test,
@@ -28,8 +28,8 @@ test.describe('sharing pages', () => {
     await bob.getByRole('button', { name: 'Share' }).click();
     await bob.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Leave' }).click();
 
-    await expect(bob).toHaveURL(defaultListUrl);
-    await expect(bob.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    await expect(bob).toHaveURL(homeUrl);
+    await expect(bob.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'House' })).toHaveCount(0);
     await expect(bob.getByRole('link', { name: 'Paint fence', exact: true })).toHaveCount(0);
     // Leaving is made on the server once its Undo notice has gone.

@@ -7,7 +7,17 @@ export interface Task {
   notes: string;
   /** When the task was completed, as an ISO instant, or null if incomplete. */
   completedAt: string | null;
+  /** The day or moment the task is planned for: a calendar date or an RFC 9557 date-time; null when unset. */
+  schedule: string | null;
+  /** How long the task takes, as an ISO 8601 duration in the unit entered; null when unset. */
+  duration: string | null;
+  /** When the task is due, as a calendar date or date-time; null when unset. */
+  deadline: string | null;
+  /** From when the task should be prioritized, as a calendar date or date-time; null when unset. */
+  prioritizeDate: string | null;
 }
+
+export type DateField = 'schedule' | 'duration' | 'deadline' | 'prioritizeDate';
 
 export interface List {
   id: Id;

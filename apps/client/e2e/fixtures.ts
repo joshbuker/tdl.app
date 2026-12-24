@@ -1,10 +1,21 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { PROTOCOL_VERSION } from '@tdl/sync';
 import { contentChangesOf, createDb, expireSessions, type Db } from '@tdl/server/testing';
 
 export { expect };
 
-/** Where the home page `/` takes a logged-in user: by default, Inbox on the List page. */
+/** Where the home page `/` takes a logged-in user: by default, Today on the List page. */
+export const homeUrl = /\/presets\/today\/list$/;
+
+/** The default list's page: Inbox on the List page. */
 export const defaultListUrl = /\/presets\/inbox\/list$/;
+
+/** Goes to Inbox, where the tests add their tasks (Today shows only tasks with dates). */
+async function openInbox(page: Page): Promise<void> {
+  await page.goto('/presets/inbox/list');
+  await expect(page).toHaveURL(defaultListUrl);
+  await expect(page.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
+}
 
 /** The password `signUp` gives every user. */
 export const PASSWORD = 'correct horse battery staple';
@@ -15,7 +26,8 @@ export async function logIn(page: Page, username: string): Promise<void> {
   await page.getByRole('textbox', { name: 'Username or email' }).fill(username);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(defaultListUrl);
+  await expect(page).toHaveURL(homeUrl);
+  await openInbox(page);
 }
 
 /** The Undo notice: it shows while a change is held, before it's applied (Undo spec). */
@@ -132,6 +144,35 @@ export async function openNewTask(page: Page, title: string): Promise<string> {
   await createThroughDialog(page, title);
   await openTask(page, title);
   return openTaskId(page);
+}
+
+/**
+ * Sets fields of a task straight on the server, as another device would, for tests that need dates
+ * before the pages for entering them exist in the test's path (`{ schedule: '2026-11-16' }`). The
+ * open page gets them through the live feed.
+ */
+export async function setTaskFields(
+  page: Page,
+  taskId: string,
+  fields: Record<string, string>,
+): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  // Ahead of the task's own operations, which the app made a moment ago.
+  const ms = Date.now() + 60_000;
+  const ops = Object.entries(fields).map(([field, value], index) => ({
+    id: crypto.randomUUID(),
+    hlc: `${String(ms).padStart(15, '0')}:${String(index).padStart(6, '0')}:e2e-device`,
+    record: { type: 'task', id: taskId },
+    meta: null,
+    content: { field, value },
+  }));
+  const reply = await page.request.post('/api/sync/push', {
+    data: { ops },
+    headers: { origin, 'tdl-protocol': PROTOCOL_VERSION },
+  });
+  expect(reply.ok()).toBe(true);
+  const { results } = (await reply.json()) as { results: { status: string }[] };
+  expect(results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
 }
 
 /** Closes task detail, and waits for it to go. */
@@ -260,7 +301,7 @@ interface PersonName {
 
 interface Fixtures {
   /**
-   * Signs up `username` through the sign-up page, ending logged in on their default list. Their
+   * Signs up `username` through the sign-up page, ending logged in on Inbox, their default list. Their
    * name is `name`, or by default their username and "Tester".
    */
   signUp: (page: Page, username: string, name?: PersonName) => Promise<void>;
@@ -292,7 +333,8 @@ export const test = base.extend<Fixtures, { db: Db }>({
       await page.getByLabel('Family name').fill(name.familyName);
       await page.getByRole('checkbox', { name: 'I accept the terms of service' }).click();
       await page.getByRole('button', { name: 'Sign up' }).click();
-      await expect(page).toHaveURL(defaultListUrl);
+      await expect(page).toHaveURL(homeUrl);
+      await openInbox(page);
     });
   },
   expireSession: async ({ db }, use) => {

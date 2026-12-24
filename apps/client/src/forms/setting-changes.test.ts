@@ -17,6 +17,7 @@ describe('changeSettings', () => {
     expect(changeSetting.mock.calls).toEqual([
       ['preset.inbox.showCompleted', true],
       ['preset.inbox.showBlocked', true],
+      ['preset.inbox.showLater', true],
     ]);
   });
 

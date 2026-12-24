@@ -33,6 +33,25 @@ describe('materialize', () => {
     expect(state.tasks.get('t1')).toMatchObject({ id: 't1', listId: 'l1', title: 'Paint', notes: '', completedAt: null });
   });
 
+  test('date fields start null and each is set by a content operation; a value of the wrong type is ignored', () => {
+    const fields = ['schedule', 'duration', 'deadline', 'prioritizeDate'] as const;
+    const values = { schedule: '2026-11-17', duration: 'PT15M', deadline: '2026-11-20', prioritizeDate: '2026-11-18' };
+    const created = materialize([createTask('t1', 'l1', at(1), alice)]);
+    expect(created.tasks.get('t1')).toMatchObject({ schedule: null, duration: null, deadline: null, prioritizeDate: null });
+    for (const field of fields) {
+      const set = materialize([createTask('t1', 'l1', at(1), alice), setField('task', 't1', field, values[field], at(2), alice)]);
+      expect(set.tasks.get('t1')?.[field]).toBe(values[field]);
+      const cleared = materialize([
+        createTask('t1', 'l1', at(1), alice),
+        setField('task', 't1', field, values[field], at(2), alice),
+        setField('task', 't1', field, null, at(3), alice),
+      ]);
+      expect(cleared.tasks.get('t1')?.[field]).toBeNull();
+      const wrong = materialize([createTask('t1', 'l1', at(1), alice), setField('task', 't1', field, 5, at(2), alice)]);
+      expect(wrong.tasks.get('t1')?.[field]).toBeNull();
+    }
+  });
+
   test('createdAt is the wall-clock part of the create HLC', () => {
     const state = materialize([createTask('t1', 'l1', at(1_700_000_000_000), alice)]);
     expect(state.tasks.get('t1')?.createdAt).toBe('2023-11-14T22:13:20.000Z');

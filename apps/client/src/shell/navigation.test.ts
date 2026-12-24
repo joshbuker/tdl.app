@@ -74,18 +74,24 @@ describe('presetContent', () => {
     }
   });
 
-  test('other pages, Today and Upcoming are placeholders', () => {
+  test('Today and Upcoming show their tasks on List', () => {
+    for (const preset of ['today', 'upcoming'] as const) {
+      expect(presetContent(preset, 'list')).toEqual({ kind: 'preset', preset });
+    }
+  });
+
+  test('other pages are placeholders, for every preset', () => {
     expect(presetContent('inbox', 'graph')).toEqual({
       kind: 'placeholder',
       placeholder: { labelKey: 'pages.graph', plan: '5' },
     });
-    expect(presetContent('today', 'list')).toEqual({
+    expect(presetContent('today', 'tree')).toEqual({
       kind: 'placeholder',
-      placeholder: { labelKey: 'presets.today', plan: '2' },
+      placeholder: { labelKey: 'pages.tree', plan: '5' },
     });
     expect(presetContent('upcoming', 'calendar')).toEqual({
       kind: 'placeholder',
-      placeholder: { labelKey: 'presets.upcoming', plan: '2' },
+      placeholder: { labelKey: 'pages.calendar', plan: '5' },
     });
   });
 
@@ -105,7 +111,9 @@ describe('pageChange', () => {
   test('switching to the page the preset remembers writes nothing', () => {
     expect(pageChange(settingsWith({}), 'inbox', 'list')).toBeNull();
     const settings = settingsWith({
-      presets: { 'list-house': { page: 'tree', showCompleted: true, showBlocked: true } },
+      presets: {
+        'list-house': { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+      },
     });
     expect(pageChange(settings, 'list-house', 'tree')).toBeNull();
   });
@@ -114,7 +122,9 @@ describe('pageChange', () => {
 describe('rememberedPath', () => {
   test("opens a preset on the page it remembers, if it's shown", () => {
     const settings = settingsWith({
-      presets: { inbox: { page: 'graph', showCompleted: true, showBlocked: true } },
+      presets: {
+        inbox: { page: 'graph', showCompleted: true, showBlocked: true, showLater: true },
+      },
     });
     expect(rememberedPath('inbox', settings)).toBe('/presets/inbox/graph');
     expect(rememberedPath('inbox', { ...settings, pagesShown: ['list'] })).toBe(
@@ -124,8 +134,8 @@ describe('rememberedPath', () => {
 });
 
 describe('startPath', () => {
-  test('by default opens Inbox, since Today is a placeholder', () => {
-    expect(startPath(DEFAULT_SETTINGS, lists)).toBe('/presets/inbox/list');
+  test('by default opens Today', () => {
+    expect(startPath(DEFAULT_SETTINGS, lists)).toBe('/presets/today/list');
   });
 
   test('opens a list that is on the device', () => {
@@ -145,7 +155,7 @@ describe('startPath', () => {
 });
 
 describe('tabPath', () => {
-  test('the default Today tab opens its placeholder preset', () => {
+  test('the default Today tab opens its List page', () => {
     expect(tabPath(DEFAULT_SETTINGS.tabs[0] as Tab, DEFAULT_SETTINGS, lists)).toBe(
       '/presets/today/list',
     );
@@ -262,12 +272,9 @@ describe('movedListOrder', () => {
 describe('sidebarSections', () => {
   const sections = sidebarSections(DEFAULT_SETTINGS, [work, house]);
 
-  test('lists the built-in presets in order, Today and Upcoming as placeholders', () => {
+  test('lists the built-in presets in order, none a placeholder', () => {
     expect(keys(sections.presets)).toEqual(['inbox', 'today', 'upcoming', 'shared', 'all']);
-    expect(sections.presets.filter((e) => e.placeholder).map((e) => e.key)).toEqual([
-      'today',
-      'upcoming',
-    ]);
+    expect(sections.presets.filter((e) => e.placeholder)).toEqual([]);
     expect(sections.presets[0]).toEqual({
       key: 'inbox',
       labelKey: 'presets.inbox',
@@ -298,7 +305,9 @@ describe('sidebarSections', () => {
 
   test('lists in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
-      presets: { [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true } },
+      presets: {
+        [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+      },
     });
     expect(sidebarSections(settings, [work, house]).lists).toEqual([
       {
@@ -339,9 +348,9 @@ describe('tabEntries', () => {
   test('the default tabs, then Browse', () => {
     const entries = tabEntries(DEFAULT_SETTINGS, lists);
     expect(entries.map((e) => [e.labelKey, e.path, e.placeholder, e.icon])).toEqual([
-      ['presets.today', '/presets/today/list', true, 'today'],
+      ['presets.today', '/presets/today/list', false, 'today'],
       ['presets.inbox', '/presets/inbox/list', false, 'inbox'],
-      ['presets.upcoming', '/presets/upcoming/list', true, 'date_range'],
+      ['presets.upcoming', '/presets/upcoming/list', false, 'date_range'],
       ['nav.search', '?search=', false, 'search'],
       ['nav.browse', '/browse', false, 'menu'],
     ]);

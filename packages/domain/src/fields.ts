@@ -1,3 +1,4 @@
+import { dateValueText, parseDateValue, parseDuration } from './dates.ts';
 import { LIST_ICONS } from './lists.ts';
 import type { LinkKind } from './model.ts';
 import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, exceedsLength, normalizeTitle, type FieldError, type Validated } from './validation.ts';
@@ -36,6 +37,17 @@ function text(field: string, value: unknown): Validated<unknown> {
   return exceedsLength(value, MAX_TEXT_LENGTH) ? fail(field, 'too-long') : ok(value);
 }
 
+function dateField(field: string, value: unknown): Validated<unknown> {
+  if (value === null) return ok(null);
+  const parsed = typeof value === 'string' ? parseDateValue(value) : null;
+  return parsed === null ? fail(field, 'invalid') : ok(dateValueText(parsed));
+}
+
+function durationField(field: string, value: unknown): Validated<unknown> {
+  if (value === null) return ok(null);
+  return typeof value === 'string' && parseDuration(value) !== null ? ok(value) : fail(field, 'invalid');
+}
+
 /** Validates and normalizes one field value for a record type. Returns the normalized value or field errors. */
 export function validateField(type: 'list' | 'task' | 'link', field: string, value: unknown): Validated<unknown> {
   const key = `${type}.${field}`;
@@ -49,6 +61,12 @@ export function validateField(type: 'list' | 'task' | 'link', field: string, val
     case 'task.completedAt':
       if (value === null) return ok(null);
       return typeof value === 'string' && isIsoUtcInstant(value) ? ok(value) : fail(field, 'invalid');
+    case 'task.schedule':
+    case 'task.deadline':
+    case 'task.prioritizeDate':
+      return dateField(field, value);
+    case 'task.duration':
+      return durationField(field, value);
     case 'list.color':
       return typeof value === 'string' && HEX_COLOR.test(value) ? ok(value.toLowerCase()) : fail(field, 'invalid');
     case 'list.icon':

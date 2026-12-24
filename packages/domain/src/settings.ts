@@ -1,4 +1,5 @@
 import type { Id } from './model.ts';
+import { canonicalTimeZone, isTimeZone } from './dates.ts';
 import { isId } from './ids.ts';
 import type { FieldError, Validated } from './validation.ts';
 
@@ -11,6 +12,8 @@ export interface PresetView {
   page: Page;
   showCompleted: boolean;
   showBlocked: boolean;
+  /** Whether tasks scheduled later than the page's range show (Filtering and sorting). */
+  showLater: boolean;
 }
 
 export interface Settings {
@@ -29,7 +32,11 @@ export interface Settings {
   listOrder: Id[];
   /** Whether the create dialog stays open after a task is added. */
   keepCreateOpen: boolean;
-  /** Keyed by PresetId; stored as the fields `preset.<PresetId>.page`, `.showCompleted` and `.showBlocked`. */
+  /** The account's time zone, which decides what "today" is. Never overridden on a device. */
+  timeZone: string;
+  /** The first day of the week: 'region' follows the device's region, or an ISO weekday (1 = Monday). */
+  weekStart: 'region' | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  /** Keyed by PresetId; stored as the fields `preset.<PresetId>.page`, `.showCompleted`, `.showBlocked` and `.showLater`. */
   presets: Record<string, PresetView>;
 }
 
@@ -45,7 +52,15 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: false, showBlocked: true });
+export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
+
+/** A preset's view before the user changes it: Today hides blocked tasks, the others show them. */
+export function defaultPresetView(preset: PresetId): PresetView {
+  return preset === 'today' ? { ...DEFAULT_PRESET_VIEW, showBlocked: false } : DEFAULT_PRESET_VIEW;
+}
+
+/** Settings that are always the account's: a device can't override them. */
+export const ACCOUNT_ONLY_SETTINGS: readonly string[] = ['timeZone'];
 
 export const DEFAULT_SETTINGS: Settings = deepFreeze({
   pagesShown: [...PAGES],
@@ -64,6 +79,8 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   sounds: true,
   listOrder: [],
   keepCreateOpen: true,
+  timeZone: 'UTC',
+  weekStart: 'region',
   presets: {},
 });
 
@@ -85,6 +102,7 @@ const oneOf = (options: readonly (string | number)[]) => (v: unknown): Parsed =>
   options.includes(v as string | number) ? good(v as string | number) : bad;
 
 const parseBoolean = (v: unknown): Parsed => (typeof v === 'boolean' ? good(v) : bad);
+const parseTimeZone = (v: unknown): Parsed => (isTimeZone(v) ? good(canonicalTimeZone(v)) : bad);
 const parsePage = (v: unknown): Parsed => (isPage(v) ? good(v) : bad);
 
 function parsePagesShown(v: unknown): Parsed {
@@ -134,12 +152,15 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => 
   sounds: parseBoolean,
   listOrder: parseListOrder,
   keepCreateOpen: parseBoolean,
+  timeZone: parseTimeZone,
+  weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),
 };
 
 const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
   page: parsePage,
   showCompleted: parseBoolean,
   showBlocked: parseBoolean,
+  showLater: parseBoolean,
 };
 
 function isSimpleField(field: string): field is keyof typeof SIMPLE_FIELDS {
@@ -188,7 +209,7 @@ function firstValid(field: string, ...sources: ReadonlyMap<string, unknown>[]): 
 export function resolveSettings(account: ReadonlyMap<string, unknown>, overrides: ReadonlyMap<string, unknown>): Settings {
   const resolved: Record<string, unknown> = { ...DEFAULT_SETTINGS };
   for (const field of Object.keys(SIMPLE_FIELDS)) {
-    const found = firstValid(field, overrides, account);
+    const found = ACCOUNT_ONLY_SETTINGS.includes(field) ? firstValid(field, account) : firstValid(field, overrides, account);
     if (found.found) resolved[field] = found.value;
   }
   const presets: Record<string, PresetView> = {};
@@ -197,13 +218,13 @@ export function resolveSettings(account: ReadonlyMap<string, unknown>, overrides
     const found = firstValid(field, overrides, account);
     const parsed = parsePresetField(field);
     if (!found.found || !parsed) continue;
-    presets[parsed.preset] = { ...(presets[parsed.preset] ?? DEFAULT_PRESET_VIEW), [parsed.property]: found.value };
+    presets[parsed.preset] = { ...(presets[parsed.preset] ?? defaultPresetView(parsed.preset)), [parsed.property]: found.value };
   }
   return { ...(resolved as unknown as Settings), presets };
 }
 
 export function presetView(settings: Settings, preset: PresetId): PresetView {
-  return settings.presets[preset] ?? DEFAULT_PRESET_VIEW;
+  return settings.presets[preset] ?? defaultPresetView(preset);
 }
 
 const NOTICE_DURATION_MS = { slow: 4500, medium: 3000, fast: 1500 } as const;

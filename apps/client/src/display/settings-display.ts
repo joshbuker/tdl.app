@@ -14,6 +14,7 @@ import {
 } from '@tdl/domain';
 import type { AppMode } from '../platform/select.ts';
 import type { PlaceholderKey } from '../shell/placeholders.ts';
+import { regionWeekStart } from './week-start.ts';
 
 // What the Settings page shows: its categories, and for each setting row, the value its control
 // shows and the notes beside it, in Account or This device mode.
@@ -74,7 +75,7 @@ export const CATEGORY_PLACEHOLDERS: Record<SettingsCategoryKey, readonly Placeho
     'settings.account.twoStep',
     'settings.account.delete',
   ],
-  language: ['settings.language', 'settings.timeZone'],
+  language: ['settings.language'],
   appearance: [],
   navigation: [],
   notifications: ['settings.notifications'],
@@ -87,7 +88,8 @@ export const CATEGORY_PLACEHOLDERS: Record<SettingsCategoryKey, readonly Placeho
 };
 
 /** The settings Settings offers as a choice of a few values. */
-export type ChoiceField = 'theme' | 'textScale' | 'timeFormat' | 'background' | 'noticeDuration';
+export type ChoiceField =
+  'theme' | 'textScale' | 'timeFormat' | 'weekStart' | 'background' | 'noticeDuration';
 
 export interface SettingChoice<F extends ChoiceField> {
   value: Settings[F];
@@ -114,6 +116,16 @@ export const SETTING_CHOICES: { readonly [F in ChoiceField]: readonly SettingCho
     { value: '12h', labelKey: 'settings.language.timeFormats.twelveHour' },
     { value: '24h', labelKey: 'settings.language.timeFormats.twentyFourHour' },
   ],
+  weekStart: [
+    { value: 'region', labelKey: 'settings.language.weekStarts.region' },
+    { value: 1, labelKey: 'settings.language.weekStarts.day' },
+    { value: 2, labelKey: 'settings.language.weekStarts.day' },
+    { value: 3, labelKey: 'settings.language.weekStarts.day' },
+    { value: 4, labelKey: 'settings.language.weekStarts.day' },
+    { value: 5, labelKey: 'settings.language.weekStarts.day' },
+    { value: 6, labelKey: 'settings.language.weekStarts.day' },
+    { value: 7, labelKey: 'settings.language.weekStarts.day' },
+  ],
   background: [
     { value: 'default', labelKey: 'settings.appearance.backgrounds.default' },
     { value: 'black', labelKey: 'settings.appearance.backgrounds.black' },
@@ -133,6 +145,42 @@ export function choiceLabelKey<F extends ChoiceField>(field: F, value: Settings[
   const choice = choices.find((c) => c.value === value);
   if (choice === undefined) throw new Error(`unknown-choice: ${field}`);
   return choice.labelKey;
+}
+
+/** Fills in a choice's name: its i18n key with the parameters given. */
+type Translate = (key: string, params: Record<string, string>) => string;
+
+/** The weekday ISO 1 (Monday) to 7 (Sunday), named in the locale. */
+function weekdayName(day: number, locale: string): string {
+  return Temporal.PlainDate.from({ year: 2024, month: 1, day }) // 2024-01-01 was a Monday
+    .toLocaleString(locale, { weekday: 'long' });
+}
+
+/** The parameters of a choice's name: the first-day choices name a weekday, from Intl. */
+function choiceParams(field: ChoiceField, value: unknown, locale: string): Record<string, string> {
+  if (field !== 'weekStart') return {};
+  const day = value === 'region' ? regionWeekStart(locale) : (value as number);
+  return { day: weekdayName(day, locale) };
+}
+
+/** A choice setting's value as named in the locale. */
+export function choiceText<F extends ChoiceField>(
+  field: F,
+  value: Settings[F],
+  locale: string,
+  t: Translate,
+): string {
+  return t(choiceLabelKey(field, value), choiceParams(field, value, locale));
+}
+
+/** A choice setting's values with their names, for a select. */
+export function choiceItems<F extends ChoiceField>(
+  field: F,
+  locale: string,
+  t: Translate,
+): { value: Settings[F]; label: string }[] {
+  const choices: readonly SettingChoice<F>[] = SETTING_CHOICES[field];
+  return choices.map((c) => ({ value: c.value, label: choiceText(field, c.value, locale, t) }));
 }
 
 export interface SettingRowView {
