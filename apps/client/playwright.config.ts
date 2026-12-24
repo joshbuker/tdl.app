@@ -7,6 +7,10 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.test.ts',
   globalSetup: './e2e/global-setup.ts',
+  // Four workers: each runs a headless Chromium against the one server, and the default (half the
+  // cores, 7 here) oversubscribed this machine: 10 s per test and renderer crashes, for the same
+  // 4.4 min as four workers (6 s per test), which fit the 30 s test timeout. Two take 6.1 min.
+  workers: 4,
   forbidOnly: process.env.CI !== undefined,
   reporter: [
     ['list'],
