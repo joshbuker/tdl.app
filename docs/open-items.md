@@ -48,7 +48,7 @@ The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: al
 
 - **On or after 2026-12-30, remove markdown-it from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 15.2.1 was let through the release-age gate by name for GHSA-fr4w-pm8g-6jv6; see [Markdown rendering](design-decisions/markdown-rendering.md).
 - **On or after 2026-12-29, remove minisearch from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 7.3.0 was let through the release-age gate by name for its fix to the index's clean-up after removals; see [Client search](design-decisions/client-search.md).
-- **`@capacitor/cli@8.7.1`** is let through the 7-day release-age gate in `apps/client/src-capacitor/pnpm-workspace.yaml` (added 2026-12-14): it's the first Capacitor 8 CLI on tar 8, which fixes high-severity tar advisories. Remove the `minimumReleaseAgeExclude` entry after 2026-12-18 (overdue).
+- **`@capacitor/cli@8.7.1`** is let through the 7-day release-age gate in `apps/client/src-capacitor/pnpm-workspace.yaml` (added 2026-12-14): it's the first Capacitor 8 CLI on tar 8, which fixes high-severity tar advisories. Remove the `minimumReleaseAgeExclude` entry after 2026-12-18 (overdue). Tried on 2026-12-23 and put back: changing the settings makes pnpm check the whole lockfile against the registry again, and offline that check fails (it can't find `glob@14.0.6` and `minimatch@11.0.9` in its cache). Remove it where pnpm can reach the registry, then run `pnpm install:apps`.
 
 ### Screen map and core flows: in progress
 
@@ -255,7 +255,6 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 
 ### Undo and held changes
 
-- If releasing a held group fails but the edit that released it is stored, the edit stays stored though it was reported as failed. Remove its operations in the error path. **(for the final review)**
 - After a wipe (logout or revocation), applying or undoing a held group would fail with "store not initialised".
 - The device store's interface says every write happens in call order, but forgetting, wiping and opening don't. Name the exceptions.
 - The in-memory outbox can briefly list operations in a different order from the stored one, when an edit is still being stored while a held group is released. Harmless, since the newest edit wins either way.
@@ -282,6 +281,7 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 - Every reported error now shows as a notice that stays until dismissed, including a stuck sync and exceptions in listeners. No spec says so. **(for the final review)**
 - On phones, the previous notice can still be fading below a new one, because releasing a held change clears it before the new notice replaces it. **(for the final review)**
 - A notice can flash when a later write fails and the held part of the action is undone, both when completing and when a link is refused after creating a task.
+- Error notices pile up: each reported error adds a notice that stays, with no check for an identical one, so a store that keeps failing adds the same notice on every background sync. Show identical messages once.
 - The desktop app's "leave while a change is held" question is in English only: the main process reads `en-US.json` directly.
 
 ### Lists
@@ -292,11 +292,12 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 - The style dialog goes blank if the list disappears while it's open.
 - The drop line flickers as the pointer crosses rows, and pressing ⋮ then moving starts a drag.
 - A palette test's name promises a contrast check that it doesn't make.
+- Two long lines to tidy: a comment in `NewListInput.vue`, and the `byTitle` line in `lists.ts`.
 
 ### Task detail
 
-- Loop and redundant-link flags now come from the user's own graph, so tasks they can't see no longer raise them. A change in behaviour that nothing records. **(for the final review)**
 - `TaskDetailDialog.vue` is 624 lines. The owner and people logic could move to a display module, and the watcher for palette requests to a composable.
+- Someone logged out who opens a `/tasks/:id` link lands on Home after logging in, not on the task. Remember where they were going.
 - On desktop the dialog is centred vertically, so its top jumps when moving between tasks of different heights.
 - On phones, "+ Add" shows disabled with no explanation when nothing can be added.
 - The open task's own "Next up" tag isn't shown (the phone wireframe's second frame shows it).
@@ -325,7 +326,7 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 ### Search and the command palette
 
 - Choosing a task in the palette over task X, then closing it, returns to X. No spec says so. The palette over task detail is written into the address as `?task=X&search=`, recorded in [Dialogs in the address](design-decisions/dialogs-in-the-address.md), and [Keyboard shortcuts](features/app/keyboard-shortcuts.md) now says the palette opens over task detail; confirm both with the author. **(for the final review)**
-- `/` and Ctrl+K now open the palette over task detail's own dialogs (share, link reason, list picker); untested. **(for the final review)**
+- The shortcuts open their dialog over dialogs no shortcut opened: `q` opens the create dialog, and `/` and Ctrl+K open search, over share, list style, log out, and task detail's own dialogs (share, link reason, list picker). The layout's check only knows about search and the create dialog. Fix: act only when no dialog is open or the top one is task detail, reusing the back button's check of the top layer. Untested.
 - "Include done" isn't kept on reload. **(for the final review)**
 - There's no Administration command, and the new-list request isn't cleared when it's used (no administrators until plan 8). **(for the final review)**
 - Escape is swallowed when search hands over to the create dialog, so it takes a second Escape.
