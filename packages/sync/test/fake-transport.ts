@@ -19,6 +19,8 @@ export interface FakeServer {
   /** Adds operations straight to the feed, as if another device had pushed them. */
   seed(...ops: AuthoredOperation[]): void;
   forget(record: RecordRef): void;
+  /** Adds a `purge` entry, as permanent deletion sends. */
+  purge(record: RecordRef): void;
   /** Adds an entry as a newer server might send, which this version's schemas don't know. `raw.id` is set to the next feed ID. */
   seedUnknown(raw: { [key: string]: JsonValue }): void;
   transport(userId: Id): Transport;
@@ -50,6 +52,10 @@ export function createFakeServer(): FakeServer {
     },
     forget(record) {
       entries.push({ id: lastId() + 1, kind: 'forget', record });
+      notify();
+    },
+    purge(record) {
+      entries.push({ id: lastId() + 1, kind: 'purge', record });
       notify();
     },
     seedUnknown(raw) {

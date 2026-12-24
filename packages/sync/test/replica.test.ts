@@ -84,6 +84,7 @@ function crashingStore(): {
     init: write('init', (u: string, d: string) => inner.init(u, d)),
     appendConfirmed: write('appendConfirmed', (ops: Parameters<ReplicaStore['appendConfirmed']>[0], c: number) => inner.appendConfirmed(ops, c)),
     forget: write('forget', (r: Parameters<ReplicaStore['forget']>[0], c: number) => inner.forget(r, c)),
+    purge: write('purge', (r: Parameters<ReplicaStore['purge']>[0], c: number) => inner.purge(r, c)),
     putPending: write('putPending', (ops: Parameters<ReplicaStore['putPending']>[0]) => inner.putPending(ops)),
     removePending: write('removePending', (id: string) => inner.removePending(id)),
     putUnknown: write('putUnknown', (e: Parameters<ReplicaStore['putUnknown']>[0], c: number) => inner.putUnknown(e, c)),
@@ -1021,6 +1022,75 @@ describe('Replica', () => {
       expect(replica.history('fence')).toHaveLength(2);
       const stored = await store.load();
       expect(stored?.confirmed.some((op) => op.record.id === 'paint' || op.record.type === 'link')).toBe(false);
+    });
+  });
+
+  describe('purge', () => {
+    test("drops the task and its subtasks with their operations, keeps its link's operations in the other end's history, and keeps rejected edits", async () => {
+      const server = world();
+      const { replica, store } = await device(server);
+      const link = await replica.addLink('paint', 'fence');
+      if (!link.ok) throw new Error('expected ok');
+      expect((await replica.addSubtask('paint', 'Brush')).ok).toBe(true);
+      await replica.sync();
+      server.reject = (op) => (op.record.id === 'paint' ? { code: 'not-found' } : undefined);
+      await replica.setTaskField('paint', 'notes', 'Blue');
+      await replica.sync();
+      server.reject = undefined;
+
+      server.purge({ type: 'task', id: 'paint' });
+      await replica.sync();
+
+      const state = replica.state();
+      expect(state.tasks.has('paint') || state.trash.tasks.has('paint')).toBe(false);
+      expect(state.links.size + state.trash.links.size).toBe(0);
+      expect(state.subtasks.size + state.trash.subtasks.size).toBe(0);
+      expect(replica.history('fence').filter((e) => e.recordType === 'link').map((e) => e.change)).toEqual([
+        { kind: 'createLink', prerequisiteId: 'paint', postrequisiteId: 'fence' },
+      ]);
+      const stored = await store.load();
+      expect(stored?.confirmed.some((op) => op.record.id === 'paint' || op.record.type === 'subtask')).toBe(false);
+      expect(stored?.confirmed.some((op) => op.record.id === link.id)).toBe(true);
+      expect(replica.rejected().map((r) => [r.op.record.id, r.code])).toEqual([['paint', 'not-found']]);
+
+      // As stored: reopened, the device shows the same.
+      const reopened = await Replica.open({ store, transport: offline(), userId: alice, deviceId: 'phone' });
+      expect(reopened.state().links.size).toBe(0);
+      expect(reopened.history('fence').some((e) => e.recordType === 'link')).toBe(true);
+    });
+
+    test('a pending deletePermanently hides the item from the Trash at once, with its links and subtasks', async () => {
+      const server = world();
+      const { replica, net } = await device(server);
+      await replica.addLink('paint', 'fence');
+      expect((await replica.addSubtask('paint', 'Brush')).ok).toBe(true);
+      await replica.trashTask('paint');
+      await replica.sync();
+      net.use(offline());
+
+      expect(await replica.deletePermanently({ type: 'task', id: 'paint' })).toEqual({ ok: true, value: undefined });
+      const state = replica.state();
+      expect(state.trash.tasks.has('paint')).toBe(false);
+      expect(state.trash.links.size + state.links.size).toBe(0);
+      expect(state.trash.subtasks.size + state.subtasks.size).toBe(0);
+      expect(state.tasks.has('fence')).toBe(true);
+
+      await replica.trashList('inbox');
+      expect(await replica.deletePermanently({ type: 'list', id: 'inbox' })).toEqual({ ok: true, value: undefined });
+      expect(replica.state().trash.lists.size).toBe(0);
+      expect(replica.state().trash.tasks.size).toBe(0);
+    });
+
+    test("a deletePermanently answered not-found (already deleted elsewhere) is dropped, not listed under couldn't sync", async () => {
+      const server = world();
+      const { replica } = await device(server);
+      await replica.trashTask('paint');
+      await replica.sync();
+      server.reject = (op) => (op.meta?.kind === 'deletePermanently' ? { code: 'not-found' } : undefined);
+      await replica.deletePermanently({ type: 'task', id: 'paint' });
+      await replica.sync();
+      expect(replica.pending()).toEqual([]);
+      expect(replica.rejected()).toEqual([]);
     });
   });
 

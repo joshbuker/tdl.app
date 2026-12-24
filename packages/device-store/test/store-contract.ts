@@ -110,6 +110,33 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect((await store.load())?.confirmed).toEqual([task, sibling]);
     });
 
+    test("purge of a task drops its operations and its subtasks', and keeps its links'", async () => {
+      const store = await initialized();
+      const list = confirmed(ops.createList('l'), 1);
+      const task = confirmed(ops.createTask('t', 'l'), 2);
+      const other = confirmed(ops.createTask('u', 'l'), 3);
+      const link = confirmed(ops.createLink('k', 't', 'u'), 4);
+      const linkTitle = confirmed(ops.setTitle('link', 'k', 'because'), 5);
+      const subtask = confirmed(ops.createSubtask('s', 't'), 6);
+      const subtaskTitle = confirmed(ops.setTitle('subtask', 's', 'Toothbrush'), 7);
+      const title = confirmed(ops.setTitle('task', 't', 'Paint'), 8);
+      await store.appendConfirmed([list, task, other, link, linkTitle, subtask, subtaskTitle, title], 8);
+      await store.purge({ type: 'task', id: 't' }, 9);
+      const loaded = await store.load();
+      expect(loaded?.confirmed).toEqual([list, other, link, linkTitle]);
+      expect(loaded?.cursor).toBe(9);
+    });
+
+    test("purge of a list drops only the list's own operations", async () => {
+      const store = await initialized();
+      const list = confirmed(ops.createList('l'), 1);
+      const listTitle = confirmed(ops.setTitle('list', 'l', 'House'), 2);
+      const task = confirmed(ops.createTask('t', 'l'), 3);
+      await store.appendConfirmed([list, listTitle, task], 3);
+      await store.purge({ type: 'list', id: 'l' }, 4);
+      expect((await store.load())?.confirmed).toEqual([task]);
+    });
+
     test('pending operations come back in the order they were made', async () => {
       const store = await initialized();
       const made = [ops.createList('c'), ops.createList('a'), ops.createList('b')];
@@ -257,6 +284,7 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       const calls: (() => Promise<void>)[] = [
         () => store.appendConfirmed([confirmed(op, 1)], 1),
         () => store.forget({ type: 'list', id: 'a' }, 1),
+        () => store.purge({ type: 'list', id: 'a' }, 1),
         () => store.putUnknown([{ id: 1, kind: 'new' }], 1),
         () => store.removeUnknown([1]),
         () => store.putPending([op]),

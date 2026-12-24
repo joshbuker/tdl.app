@@ -27,7 +27,7 @@ import {
 import { createClock, type Clock } from './hlc.ts';
 import { parseFeedEntry, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
 import { accessData, historyOf, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
-import { forgetOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
+import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
 
@@ -567,6 +567,10 @@ export class Replica {
       await this.dropPending([op.id]);
     } else if (result.code === 'duplicate-link' && result.existingLinkId !== undefined && op.meta?.kind === 'createLink') {
       await this.foldLink(op.record.id, result.existingLinkId);
+    } else if (result.code === 'not-found' && op.meta?.kind === 'deletePermanently') {
+      // Already gone (deleted from another device, or by the 30-day purge), or no longer visible:
+      // either way it's gone from here, as the user asked, so there's nothing to show under "couldn't sync".
+      await this.dropPending([op.id]);
     } else {
       const rejected: RejectedOp = { op, code: result.code, at: new Date(this.now()).toISOString() };
       if (result.errors !== undefined) rejected.errors = result.errors;
@@ -645,15 +649,17 @@ export class Replica {
           fresh.push(entry.op);
         }
       } else {
-        // Store the operations before the forget first, so the store applies them in feed order.
+        // Store the operations before the forget or purge first, so the store applies them in feed order.
         if (freshUnknown.length > 0) await this.store.putUnknown(freshUnknown, stored);
         freshUnknown = [];
         if (fresh.length > 0) await this.store.appendConfirmed(fresh, cursor);
         fresh = [];
-        const kept = forgetOps([...this.confirmed.values()], entry.record);
+        const drop = entry.kind === 'forget' ? forgetOps : purgeOps;
+        const kept = drop([...this.confirmed.values()], entry.record);
         this.confirmed = new Map(kept.map((op) => [op.id, op]));
         stored = Math.max(cursor, entry.id);
-        await this.store.forget(entry.record, stored);
+        if (entry.kind === 'forget') await this.store.forget(entry.record, stored);
+        else await this.store.purge(entry.record, stored);
       }
       cursor = Math.max(cursor, entry.id);
     }

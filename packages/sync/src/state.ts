@@ -49,7 +49,7 @@ function byHlc(a: Operation, b: Operation): number {
 
 const createdAtOf = (hlc: string): string => new Date(Number(hlc.slice(0, 15))).toISOString();
 
-function applyMeta(state: DeviceState, removed: Set<Id>, marks: TrashMarks, op: AuthoredOperation, meta: MetaChange): void {
+function applyMeta(state: DeviceState, removed: Set<Id>, marks: TrashMarks, deleted: Set<string>, op: AuthoredOperation, meta: MetaChange): void {
   const { id } = op.record;
   const createdAt = createdAtOf(op.hlc);
   switch (meta.kind) {
@@ -108,8 +108,9 @@ function applyMeta(state: DeviceState, removed: Set<Id>, marks: TrashMarks, op: 
     case 'restore':
       marks.set(`${op.record.type}:${id}`, { kind: meta.kind, mark: { at: createdAt, by: op.authorId } });
       break;
-    // Refused by the server for now; permanent deletion reaches devices as its own feed entry.
+    // Until the server's `purge` entries arrive, a permanently deleted item is hidden at once.
     case 'deletePermanently':
+      deleted.add(`${op.record.type}:${id}`);
       break;
   }
 }
@@ -156,8 +157,9 @@ export function materialize(ops: Iterable<AuthoredOperation>): DeviceState {
   const state: DeviceState = { lists: new Map(), tasks: new Map(), links: new Map(), subtasks: new Map(), grants: new Map(), settings: new Map(), trash: emptyTrash() };
   const removed = new Set<Id>();
   const marks: TrashMarks = new Map();
+  const deleted = new Set<string>();
   for (const op of sorted) {
-    if (op.meta !== null) applyMeta(state, removed, marks, op, op.meta);
+    if (op.meta !== null) applyMeta(state, removed, marks, deleted, op, op.meta);
   }
   // Content in ascending order, so the last write to a field is the highest HLC. A trashed record
   // takes its edits like any other, so they're kept if it's restored.
@@ -165,7 +167,37 @@ export function materialize(ops: Iterable<AuthoredOperation>): DeviceState {
     if (op.content !== null) applyContent(state, op, op.content);
   }
   partitionTrash(state, marks);
+  dropDeleted(state, deleted);
   return state;
+}
+
+/**
+ * Drops permanently deleted lists and tasks (`type:id`; a list's tasks go with it) and their
+ * subtasks, then every link with an end the device doesn't have: a permanently deleted task's
+ * links keep their operations, for the other end's history, but leave current state.
+ */
+function dropDeleted(state: DeviceState, deleted: Set<string>): void {
+  const { trash } = state;
+  if (deleted.size > 0) {
+    for (const lists of [state.lists, trash.lists]) {
+      for (const id of lists.keys()) if (deleted.has(`list:${id}`)) lists.delete(id);
+    }
+    const goneTasks = new Set<Id>();
+    for (const tasks of [state.tasks, trash.tasks]) {
+      for (const [id, task] of tasks) {
+        if (!deleted.has(`task:${id}`) && !deleted.has(`list:${task.listId}`)) continue;
+        tasks.delete(id);
+        goneTasks.add(id);
+      }
+    }
+    for (const subtasks of [state.subtasks, trash.subtasks]) {
+      for (const [id, subtask] of subtasks) if (goneTasks.has(subtask.taskId)) subtasks.delete(id);
+    }
+  }
+  const known = (taskId: Id): boolean => state.tasks.has(taskId) || trash.tasks.has(taskId);
+  for (const links of [state.links, trash.links]) {
+    for (const [id, link] of links) if (!known(link.prerequisiteId) || !known(link.postrequisiteId)) links.delete(id);
+  }
 }
 
 /**

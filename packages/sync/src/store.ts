@@ -52,6 +52,8 @@ export interface ReplicaStore {
   appendConfirmed(ops: FeedOp[], cursor: number): Promise<void>;
   /** Drops the record's confirmed operations (see `forgetOps`), and sets the cursor. */
   forget(record: RecordRef, cursor: number): Promise<void>;
+  /** Drops the record's confirmed operations as permanent deletion does (see `purgeOps`), and sets the cursor. */
+  purge(record: RecordRef, cursor: number): Promise<void>;
   /** Adds feed entries not already stored (by their `id`), and sets the cursor. */
   putUnknown(entries: JsonValue[], cursor: number): Promise<void>;
   /** Removes stored unknown entries by feed entry ID. */
@@ -104,6 +106,22 @@ export function forgetOps<T extends Operation>(ops: readonly T[], record: Record
   );
 }
 
+/**
+ * The operations left after permanently deleting a record: its own operations go, and for a task,
+ * so do the operations of every subtask whose createSubtask names it. Unlike `forgetOps`, its links'
+ * operations stay: the task at a link's other end keeps them in its history. (The server sends one
+ * `purge` per task of a purged list, so a list's own purge drops only the list's operations.)
+ */
+export function purgeOps<T extends Operation>(ops: readonly T[], record: RecordRef): T[] {
+  const subtasks = new Set<Id>();
+  if (record.type === 'task') {
+    for (const op of ops) {
+      if (op.meta?.kind === 'createSubtask' && op.meta.taskId === record.id) subtasks.add(op.record.id);
+    }
+  }
+  return ops.filter((op) => !(op.record.type === record.type && op.record.id === record.id) && !(op.record.type === 'subtask' && subtasks.has(op.record.id)));
+}
+
 const entryId = (entry: JsonValue): JsonValue | undefined => (typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? entry.id : undefined);
 
 const copy = (data: StoredReplica): StoredReplica => ({
@@ -149,6 +167,13 @@ export class MemoryStore implements ReplicaStore {
   forget(record: RecordRef, cursor: number): Promise<void> {
     const data = this.stored;
     data.confirmed = forgetOps(data.confirmed, record);
+    data.cursor = cursor;
+    return Promise.resolve();
+  }
+
+  purge(record: RecordRef, cursor: number): Promise<void> {
+    const data = this.stored;
+    data.confirmed = purgeOps(data.confirmed, record);
     data.cursor = cursor;
     return Promise.resolve();
   }

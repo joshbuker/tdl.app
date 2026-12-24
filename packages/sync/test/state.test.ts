@@ -101,12 +101,37 @@ describe('materialize', () => {
 
   test('a link takes defaults and content fields', () => {
     const state = materialize([
+      ...['t1', 't2', 't3'].map((id) => createTask(id, 'l1', at(0), alice)),
       createLink('k1', 't1', 't2', at(1), alice),
       createLink('k2', 't1', 't3', at(1), alice),
       setField('link', 'k2', 'kind', 'soft', at(2), alice),
     ]);
     expect(state.links.get('k1')).toMatchObject({ kind: 'hard', reason: '', prerequisiteId: 't1', postrequisiteId: 't2' });
     expect(state.links.get('k2')?.kind).toBe('soft');
+  });
+
+  test("a link with an end the device doesn't have (e.g. permanently deleted) is not in current state", () => {
+    const state = materialize([createTask('t1', 'l1', at(0), alice), createLink('k1', 't1', 't2', at(1), alice)]);
+    expect(state.links.size).toBe(0);
+    expect(state.trash.links.size).toBe(0);
+  });
+
+  test('a deletePermanently hides the item, its subtasks and its links; a list takes its tasks', () => {
+    const del = (type: 'task' | 'list', id: string, n: number) =>
+      ({ id: `del-${id}`, hlc: at(n), record: { type, id }, authorId: alice, meta: { kind: 'deletePermanently' }, content: null }) as const;
+    const base = [
+      createTask('t1', 'l1', at(1), alice),
+      createTask('t2', 'l1', at(2), alice),
+      createLink('k1', 't1', 't2', at(3), alice),
+      createSubtask('s1', 't1', at(4), alice),
+      trash('task', 't1', at(5), alice),
+    ];
+    const one = materialize([...base, del('task', 't1', 6)]);
+    expect([one.trash.tasks.size, one.trash.links.size, one.trash.subtasks.size, one.links.size]).toEqual([0, 0, 0, 0]);
+    expect(one.tasks.has('t2')).toBe(true);
+
+    const list = materialize([createList('l1', at(0), alice), ...base, trash('list', 'l1', at(6), alice), del('list', 'l1', 7)]);
+    expect([list.trash.lists.size, list.trash.tasks.size, list.lists.size, list.tasks.size]).toEqual([0, 0, 0, 0]);
   });
 
   test('revokeGrant drops the grant', () => {

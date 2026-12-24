@@ -100,6 +100,8 @@ export const feedEntrySchema = z.discriminatedUnion('kind', [
     op: operationShape.extend({ seq: z.number().int(), authorId: uuidSchema }).refine(exactlyOne, exactlyOneMessage),
   }),
   z.object({ id: z.number().int(), kind: z.literal('forget'), record: recordRefSchema }),
+  // Permanent deletion: drops the record and its subtasks, as `forget` does, but keeps its links' operations.
+  z.object({ id: z.number().int(), kind: z.literal('purge'), record: recordRefSchema }),
 ]);
 export type FeedEntry = z.infer<typeof feedEntrySchema>;
 
@@ -133,7 +135,7 @@ const isObject = (value: unknown): value is { [key: string]: unknown } =>
 /** Whether a refused entry is refused for something a newer version adds: an entry kind, record type or kind of change. */
 function mentionsNewerThing(entry: { [key: string]: unknown }): boolean {
   const refType = (record: unknown): boolean => isObject(record) && typeof record.type === 'string' && !KNOWN_RECORD_TYPES.includes(record.type);
-  if (entry.kind === 'forget') return refType(entry.record);
+  if (entry.kind === 'forget' || entry.kind === 'purge') return refType(entry.record);
   if (entry.kind !== 'op') return true;
   const op = entry.op;
   if (!isObject(op)) return false;

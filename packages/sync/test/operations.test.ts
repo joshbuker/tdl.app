@@ -119,6 +119,8 @@ describe('parseFeedEntry', () => {
     expect(parseFeedEntry(known)).toEqual(known);
     const forget = { id: 2, kind: 'forget', record: { type: 'list', id } };
     expect(parseFeedEntry(forget)).toEqual(forget);
+    const purge = { id: 3, kind: 'purge', record: { type: 'task', id } };
+    expect(parseFeedEntry(purge)).toEqual(purge);
   });
 
   test('an operation on a settings record is a known entry', () => {
