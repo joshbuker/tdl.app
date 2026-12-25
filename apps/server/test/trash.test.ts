@@ -238,6 +238,28 @@ describe('the Trash on the server', () => {
       expect(await listOps(daves.store, list)).toEqual([]);
     });
 
+    test("revoking one of two task grants in the list keeps the list's mark for the other task", async () => {
+      const { alice, phone, list, fence } = await house();
+      const shed = ok(await phone.createTask(list, 'Fix shed'));
+      await settle(phone);
+      const erin = await server.signUp('erin');
+      await server.share(alice, { kind: 'task', id: fence }, erin, 'viewer');
+      await server.share(alice, { kind: 'task', id: shed }, erin, 'viewer');
+      const erins = await deviceWithStore(erin);
+      ok(await phone.trashList(list));
+      await settle(phone, erins.replica);
+
+      const grantId = grantOf(phone, erin.userId, fence);
+      if (grantId === undefined) expect.fail('no grant');
+      expect((await server.request('DELETE', `/api/grants/${grantId}`, { token: alice.token })).status).toBe(204);
+      await settle(erins.replica);
+      const state = erins.replica.state();
+      expect(state.tasks.has(shed)).toBe(false);
+      expect([...state.trash.tasks.keys()]).toEqual([shed]);
+      expect(state.trash.listMarks.get(list)?.by).toBe(alice.userId);
+      expect(await listOps(erins.store, list)).toEqual(['trash']);
+    });
+
     test("losing the list grant but keeping the task grant keeps the list's mark, and nothing else of the list", async () => {
       const { alice, phone, list, fence } = await house();
       const bob = await server.signUp('bob');

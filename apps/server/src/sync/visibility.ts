@@ -6,8 +6,8 @@ import type { LinkEnds, SubtaskRef } from './access-loader.ts';
 import type { Tx } from './apply.ts';
 
 /**
- * The records a visibility-changing operation can affect: the target list's or task's tasks,
- * every link touching them (removed ones too, found through `createLink` metadata), the tasks at
+ * The records a visibility-changing operation can affect: the moved task, or the granted list's
+ * tasks (for a task grant, every task of its list), every link touching them (removed ones too, found through `createLink` metadata), the tasks at
  * the links' other ends, every subtask of those tasks (removed ones too, found through
  * `createSubtask` metadata), and through `collect`, their lists and every grant on them.
  */
@@ -33,7 +33,11 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
       const listTasks = await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.listId, grantTarget.id));
       target = { listIds: [grantTarget.id], taskIds: listTasks.map((t) => t.id) };
     } else {
-      target = { listIds: [], taskIds: [grantTarget.id] };
+      // The list's other tasks too: the grantee may see another of them, which keeps the list's
+      // trash marks on their device (see `trashMarkChange`).
+      const [task] = await tx.select({ listId: tasks.listId }).from(tasks).where(eq(tasks.id, grantTarget.id));
+      const listTasks = task === undefined ? [] : await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.listId, task.listId));
+      target = { listIds: [], taskIds: [...new Set([grantTarget.id, ...listTasks.map((t) => t.id)])] };
     }
   } else {
     return null;
