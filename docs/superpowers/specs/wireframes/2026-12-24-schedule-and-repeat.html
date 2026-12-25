@@ -48,51 +48,81 @@
   .notes{font-size:13px;color:#c8c8cc;margin:10px 0 0;padding-left:18px}
   .notes li{margin:3px 0}
   h3{margin:18px 0 6px}
+  .type{border:1px solid #0a84ff;border-radius:4px;padding:4px 6px;background:#1c1c1e;font-size:13px;margin:2px 0}
+  .caret::after{content:"|";color:#0a84ff;margin-left:1px}
+  .parsed{font-size:12px;color:#409cff;padding:2px 2px 4px}
+  .mrow{display:flex;justify-content:space-between;color:#c8c8cc;font-size:12px;margin-top:2px}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12px;margin-top:4px}
+  .cal .h{color:#8e8e93;font-size:10px}
+  .cal span{padding:3px 0;border-radius:4px}
+  .cal .t{outline:1px solid #8e8e93}
+  .cal .s{background:#0a84ff;color:#fff}
+  .cal .r{outline:1px dashed #0a84ff}
+  .fld{display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:4px 6px;border:1px solid #55555a;border-radius:4px;font-size:12px}
+  .fld.on{border-color:#0a84ff}
+  .submenu{margin:4px 0 0 10px;border-left:2px solid #0a84ff;padding-left:6px;font-size:12px}
 </style>
 
-<h2>Repeat picker, Skip and Complete forever</h2>
+<h2>Schedule with Repeat, Skip and Complete forever</h2>
 <p class="subtitle">Plan 5, Recurring tasks. Today is Thursday 24 December 2026. Dark, desktop and phone side by side.</p>
 
-<h3>1 · The Repeat picker: quick choices first, Custom below</h3>
+<h3>1 · The Schedule picker: type a date or a repeat, or pick one</h3>
 <div class="pair">
   <div class="wf" style="width:600px">
     <div class="bar">Task detail<span class="sp"></span>Share · Copy link · ⋯ · ✕</div>
-    <div class="cols">
+    <div class="cols" style="min-height:600px">
       <div class="main"><div class="title">○ Do laundry</div>Notes…<br>☐ Wash<br>☐ Fold</div>
       <div class="side">
         <div class="attr"><span class="k">List</span><span class="v">House</span></div>
-        <div class="attr"><span class="k">Schedule</span><span class="v">Sat 26 Dec</span></div>
+        <div class="attr open"><span class="k">Schedule</span><span class="v">Every Sat ↻</span></div>
         <div class="attr"><span class="k">Deadline</span><span class="v muted">+ Add</span></div>
         <div class="attr"><span class="k">Prioritize</span><span class="v muted">+ Add</span></div>
-        <div class="attr open"><span class="k">Repeat</span><span class="v">↻ Every Saturday</span></div>
-        <div class="pop" style="right:8px;top:150px">
-          <div class="q"><span>Every day</span><span></span></div>
-          <div class="q"><span>Every weekday</span><span class="d">Mon–Fri</span></div>
-          <div class="q on"><span>Every week</span><span class="d">on Saturday</span></div>
-          <div class="q"><span>Every month</span><span class="d">on the 26th</span></div>
-          <div class="q"><span>Every year</span><span class="d">on 26 Dec</span></div>
-          <div class="q"><span>Custom…</span><span class="d">▾</span></div>
-          <div class="q"><span>⊘ Don't repeat</span><span></span></div>
+        <div class="pop" style="right:8px;top:44px">
+          <div class="type"><span class="caret">every saturday</span></div>
+          <div class="parsed">↻ Every Saturday · first Sat 26 Dec</div>
           <hr>
-          <div class="summary">Next after completing: <b>Sat 2 Jan</b></div>
+          <div class="q"><span>☀ Today</span><span class="d">Thu</span></div>
+          <div class="q"><span>→ Tomorrow</span><span class="d">Fri</span></div>
+          <div class="q"><span>⇥ Next week</span><span class="d">Mon 28</span></div>
+          <div class="q"><span>⊘ No date</span><span></span></div>
+          <hr>
+          <div class="mrow"><span>December 2026</span><span>‹ ›</span></div>
+          <div class="cal"><span class="h">M</span><span class="h">T</span><span class="h">W</span><span class="h">T</span><span class="h">F</span><span class="h">S</span><span class="h">S</span>
+            <span>21</span><span>22</span><span>23</span><span class="t">24</span><span>25</span><span class="s">26</span><span>27</span>
+            <span>28</span><span>29</span><span>30</span><span>31</span><span>1</span><span class="r">2</span><span>3</span></div>
+          <div class="fld"><span>🕒 Time</span><span class="muted">+ Add</span></div>
+          <div class="fld"><span>⏱ Duration</span><span class="muted">+ Add</span></div>
+          <div class="fld on"><span>↻ Repeat</span><b>Every Saturday ▾</b></div>
+          <div class="submenu">
+            <div class="q"><span>Every day</span></div>
+            <div class="q"><span>Every weekday</span><span class="d">Mon–Fri</span></div>
+            <div class="q on"><span>Every week</span><span class="d">on Saturday</span></div>
+            <div class="q"><span>Every month</span><span class="d">on the 26th</span></div>
+            <div class="q"><span>Every year</span><span class="d">on 26 Dec</span></div>
+            <div class="q"><span>Custom…</span></div>
+            <div class="q"><span>⊘ Don't repeat</span></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="phone">
-    <div class="page">Do laundry<br>House · Sat 26 Dec<br><br>☐ Wash<br>☐ Fold</div>
+  <div class="phone" style="height:640px">
+    <div class="page">Do laundry<br>House · Every Sat ↻<br><br>☐ Wash<br>☐ Fold</div>
     <div class="sheet">
       <div class="grab"></div>
-      <b>Repeat</b>
-      <div class="q"><span>Every day</span></div>
-      <div class="q"><span>Every weekday</span></div>
-      <div class="q on"><span>Every week on Saturday</span></div>
-      <div class="q"><span>Every month on the 26th</span></div>
-      <div class="q"><span>Every year on 26 Dec</span></div>
-      <div class="q"><span>Custom…</span></div>
-      <div class="summary">Next after completing: <b>Sat 2 Jan</b></div>
-      <div class="chips" style="margin-top:8px"><span class="chip">Don't repeat</span><span class="sp"></span><span class="chip on">Done</span></div>
+      <b>Schedule</b>
+      <div class="type"><span class="caret">monday 3pm</span></div>
+      <div class="parsed">Mon 28 Dec 15:00</div>
+      <div class="q"><span>☀ Today</span></div>
+      <div class="q"><span>→ Tomorrow</span></div>
+      <div class="mrow" style="margin-top:6px"><span>December 2026</span><span>‹ ›</span></div>
+      <div class="cal"><span class="h">M</span><span class="h">T</span><span class="h">W</span><span class="h">T</span><span class="h">F</span><span class="h">S</span><span class="h">S</span>
+        <span>21</span><span>22</span><span>23</span><span class="t">24</span><span>25</span><span>26</span><span>27</span>
+        <span class="s">28</span><span>29</span><span>30</span><span>31</span><span>1</span><span>2</span><span>3</span></div>
+      <div class="fld"><span>🕒 Time</span><b>15:00 ✕</b></div>
+      <div class="fld"><span>↻ Repeat</span><span class="muted">Don't repeat ▾</span></div>
+      <div class="chips"><span class="chip">No date</span><span class="sp"></span><span class="chip on">Done</span></div>
     </div>
   </div>
 </div>
@@ -104,8 +134,7 @@
     <div class="cols">
       <div class="main"><div class="title">○ Water plants</div>Notes…</div>
       <div class="side">
-        <div class="attr"><span class="k">Schedule</span><span class="v">Mon 28 Dec 9:00</span></div>
-        <div class="attr open"><span class="k">Repeat</span><span class="v">↻ Custom</span></div>
+        <div class="attr open"><span class="k">Schedule</span><span class="v">Mon 28 Dec 9:00</span></div>
         <div class="pop" style="right:8px;top:70px">
           <div class="seg"><span class="on">On a schedule</span><span>After I finish it</span></div>
           <div class="line">Every <span class="box">2</span> <span class="box">weeks ▾</span></div>
@@ -166,8 +195,9 @@
 </div>
 
 <ul class="notes">
-  <li>The Repeat row joins Schedule, Deadline and Prioritize in task detail's Dates group; on phones it's a chip, under "+ Add" until set.</li>
-  <li>Quick choices are worded from the schedule's date (Saturday, the 26th, 26 Dec), or from today when there's no schedule yet. Picking one saves straight away, as the date pickers do; Custom has Save.</li>
+  <li>One Schedule field, as in Todoist: the picker opens with the text box focused. Type "monday" for a one-off or "every monday" for a repeat; the line under it shows what was understood, and Enter saves it. Deadline and Prioritize get the same text box, one-offs only.</li>
+  <li>The Repeat row inside the picker is the way to repeat without typing: quick choices worded from the schedule's date (Saturday, the 26th, 26 Dec), Custom, and Don't repeat. A repeating schedule shows "Every Sat ↻" in task detail, and the calendar outlines the next occurrence (dashed).</li>
+  <li>Custom (part 2) opens in place of the picker, with Save; on phones it's the next sheet, with Back.</li>
   <li>The summary always says what completing it would do, so "first after both today and the occurrence" never surprises.</li>
   <li>Rows show ↻ after the date. The Undo notice names the next occurrence. Skip and Complete forever appear only on recurring tasks.</li>
   <li>Linking a recurring task: in the link search it's shown disabled, "Repeats, so it can't be linked", as Link tasks already says.</li>
