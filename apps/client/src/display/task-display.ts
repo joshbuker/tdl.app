@@ -1,6 +1,6 @@
 import type { DateValue, Id } from '@tdl/domain';
 import { HLC_PATTERN, type DeviceState, type HistoryEntry } from '@tdl/sync';
-import { subtaskHistoryLabels, type HistoryLabel } from './subtasks-display.ts';
+import { subtaskHistoryLabels, wallOf, type HistoryLabel } from './subtasks-display.ts';
 
 // What the list pages and task detail show, worked out from the replica's state. The rules come
 // from @tdl/domain; this module only picks and orders.
@@ -65,8 +65,6 @@ export function hlcTime(hlc: string): Date {
 
 const OUTCOME_COMPANIONS = new Set(['completedAt', 'schedule', 'occurrence']);
 const RULE_COMPANIONS = new Set(['schedule', 'occurrence']);
-/** Operations of one change are made within this long of each other. */
-const SAME_CHANGE_MS = 1000;
 
 const taskField = (entry: HistoryEntry): string | null =>
   entry.recordType === 'task' && 'field' in entry.change ? entry.change.field : null;
@@ -78,10 +76,11 @@ const taskField = (entry: HistoryEntry): string | null =>
  */
 function foldedIntoOutcome(entries: readonly HistoryEntry[]): Set<Id> {
   const folded = new Set<Id>();
+  // The operations of one change are ticked together, so they share the wall-clock millisecond.
+  const sameWall = (a: HistoryEntry, b: HistoryEntry): boolean =>
+    a.authorId === b.authorId && wallOf(a.hlc) === wallOf(b.hlc);
   const near = (a: HistoryEntry, b: HistoryEntry): boolean =>
-    a.recordId === b.recordId &&
-    a.authorId === b.authorId &&
-    Math.abs(hlcTime(a.hlc).getTime() - hlcTime(b.hlc).getTime()) <= SAME_CHANGE_MS;
+    a.recordId === b.recordId && sameWall(a, b);
   entries.forEach((entry, i) => {
     const field = taskField(entry);
     if (field === 'outcome') {
@@ -90,6 +89,17 @@ function foldedIntoOutcome(entries: readonly HistoryEntry[]): Set<Id> {
         const name = taskField(before);
         if (name === null || !OUTCOME_COMPANIONS.has(name) || !near(before, entry)) break;
         folded.add(before.opId);
+      }
+      // Completing or skipping also unchecks the subtasks, after the outcome.
+      for (let j = i + 1; j < entries.length; j++) {
+        const after = entries[j] as HistoryEntry;
+        const unchecked =
+          after.recordType === 'subtask' &&
+          'field' in after.change &&
+          after.change.field === 'checked' &&
+          after.change.value === false;
+        if (!unchecked || !sameWall(after, entry)) break;
+        folded.add(after.opId);
       }
     } else if (field === 'recurrence' && 'value' in entry.change && entry.change.value !== null) {
       for (let j = i + 1; j < entries.length; j++) {
