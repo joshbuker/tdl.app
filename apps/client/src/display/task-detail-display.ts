@@ -122,6 +122,8 @@ export interface TaskDetailView {
   done: boolean;
   /** The user may change the task: its title, notes, completion and links. */
   editable: boolean;
+  /** "+ Add prerequisite/postrequisite" is offered: editable, and it doesn't repeat (a recurring task can't be linked). */
+  canAddLinks: boolean;
   /** In the Trash: read-only, even when there's no notice to show (`trash` null). */
   inTrash: boolean;
   /** The sharing dialog has something for the user to do. */
@@ -148,8 +150,6 @@ export interface TaskDetailView {
   /** By title. */
   postrequisites: LinkedTask[];
   dates: DetailDates;
-  /** How it repeats, as stored. */
-  recurrence: Recurrence | null;
   /** It repeats now: it has a rule and a schedule (`isRecurring`). */
   recurring: boolean;
   /**
@@ -239,6 +239,7 @@ export function taskDetailView(
     notes: task.notes,
     done: task.completedAt !== null,
     editable,
+    canAddLinks: editable && !isRecurring(task),
     inTrash,
     canShare:
       !inTrash && hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
@@ -266,7 +267,6 @@ export function taskDetailView(
     prerequisites: linked(rowGraph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
     postrequisites: linked(rowGraph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
     dates: detailDates(graph, task, ctx),
-    recurrence: task.recurrence,
     recurring: isRecurring(task),
     trash: inTrash ? detailTrash(state, me, trashed, people, ctx.now) : null,
   };

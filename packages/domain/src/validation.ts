@@ -13,6 +13,8 @@ export interface FieldError {
     | 'forbidden'
     /** A recurrence for a task with live links: recurring tasks stay outside the dependency graph. */
     | 'linked'
+    /** A link to or from a recurring task: recurring tasks stay outside the dependency graph. */
+    | 'recurring'
     /** A recurrence typed into a date field other than the schedule (typed-dates.ts). */
     | 'recurrence-not-allowed';
 }

@@ -225,6 +225,7 @@
       :model-value="dateValues[pickerKind]"
       :other-dates="otherDatesOf(dateValues, pickerKind)"
       :repeat="pickerKind === 'schedule' ? (repeat?.rule ?? null) : null"
+      :repeatable="link === null && converted === null"
       @pick="pick"
     />
 

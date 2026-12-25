@@ -38,6 +38,7 @@ const fieldErrorCodes = Object.keys({
   'already-shared': true,
   forbidden: true,
   linked: true,
+  recurring: true,
   'recurrence-not-allowed': true,
 } satisfies Record<FieldError['code'], true>);
 

@@ -47,7 +47,7 @@ export const TYPED_REPEAT_KEY = 'datePicker.typed.repeat';
 export type TypedDate =
   | { kind: 'empty' }
   | { kind: 'none' }
-  | { kind: 'rejected'; code: 'recurrence-not-allowed' }
+  | { kind: 'rejected'; code: 'recurrence-not-allowed' | 'recurring' }
   | { kind: 'understood'; result: PickerResult; line: Text };
 
 export type TypedContext = OccurrenceContext & {
@@ -55,7 +55,17 @@ export type TypedContext = OccurrenceContext & {
   weekStart: number;
   /** The task repeats now, so a typed one-off schedule replaces its repeat. */
   recurring: boolean;
+  /** False for a task that is or will be linked: it can't repeat (see `showsRepeat`). Default true. */
+  repeatable?: boolean;
 };
+
+/**
+ * Whether the picker for `kind` has the Repeat row: only the schedule repeats, and not for a task
+ * that will be linked (a create dialog opened to link a task), as a linked task can't repeat.
+ */
+export function showsRepeat(kind: PickerKind, repeatable: boolean): boolean {
+  return kind === 'schedule' && repeatable;
+}
 
 /**
  * Typed text in the picker for `kind`, read against the picker's current value: a one-off keeps the
@@ -81,6 +91,7 @@ export function typedDate(
     case 'rejected':
       return parsed;
     case 'recurrence': {
+      if (ctx.repeatable === false) return { kind: 'rejected', code: 'recurring' };
       const start = parseDateValue(parsed.schedule);
       const rule = recurrenceText(parsed.rule, o);
       return {

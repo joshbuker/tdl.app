@@ -127,4 +127,17 @@ describe('userGraph and checkNewLinkFor', () => {
     // Without the trash, nothing connects them.
     expect(checkNewLinkFor(data, live, [], 'alice', 'C', 'A')).toEqual({ ok: true });
   });
+
+  test("a recurring task's links count for cycles in the user's check", () => {
+    const tasks = [
+      task('A', { listId: 'House' }),
+      task('R', { listId: 'House', schedule: '2026-12-24', recurrence: { kind: 'afterCompletion', unit: 'day', every: 1 } }),
+      task('B', { listId: 'House' }),
+    ];
+    const links = [link('A', 'R'), link('R', 'B')];
+    const data = world(tasks, [house], []);
+
+    expect(checkNewLinkFor(data, tasks, links, 'alice', 'B', 'A')).toMatchObject({ ok: false, rejection: { code: 'cycle' } });
+    expect(checkNewLinkFor(data, tasks, links, 'alice', 'A', 'B')).toEqual({ ok: true });
+  });
 });

@@ -1,6 +1,7 @@
 import type { Recurrence } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import {
+  showsRepeat,
   calendarDay,
   calendarMarks,
   calendarLocale,
@@ -661,6 +662,19 @@ describe('typedDate', () => {
     });
   });
 
+  test('"every saturday" for a task that will be linked is refused: a linked task can\'t repeat', () => {
+    expect(
+      typedDate('every saturday', 'schedule', empty, { ...typedCtx, repeatable: false }, o),
+    ).toEqual({
+      kind: 'rejected',
+      code: 'recurring',
+    });
+    // A one-off date is still fine.
+    expect(
+      typedDate('saturday', 'schedule', empty, { ...typedCtx, repeatable: false }, o).kind,
+    ).toBe('understood');
+  });
+
   test('"every monday" in the prioritize date is refused too', () => {
     expect(typedDate('every monday', 'prioritize', empty, typedCtx, o)).toEqual({
       kind: 'rejected',
@@ -695,5 +709,14 @@ describe('typedDate', () => {
     expect(typed).toMatchObject({ result: { kind: 'dates' } });
     if (typed.kind !== 'understood' || typed.result.kind !== 'dates') return;
     expect(typed.result.value).toEqual({ date: date('2026-12-30'), time: null, duration: null });
+  });
+});
+
+describe('showsRepeat', () => {
+  test("only the schedule's picker has the Repeat row, and not for a task that will be linked", () => {
+    expect(showsRepeat('schedule', true)).toBe(true);
+    expect(showsRepeat('schedule', false)).toBe(false);
+    expect(showsRepeat('deadline', true)).toBe(false);
+    expect(showsRepeat('prioritize', true)).toBe(false);
   });
 });

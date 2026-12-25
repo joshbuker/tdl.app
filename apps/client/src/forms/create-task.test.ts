@@ -353,6 +353,25 @@ describe('createTask', () => {
     expect(undo.held()).toBeNull();
     expect(replica.heldAction()).toBeNull();
   });
+
+  test('a link refused because a task repeats says so, and cancels the new task', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const daily: Recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
+    const repeating = await replica.setRecurrence(fence, daily, ctx);
+    if (!repeating.ok) expect.fail('no repeat');
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'link', code: 'recurring' }] });
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+  });
 });
 
 describe('createTask from a subtask', () => {

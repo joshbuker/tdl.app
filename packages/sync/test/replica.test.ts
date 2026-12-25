@@ -1174,6 +1174,28 @@ describe('Replica', () => {
       expect(await replica.setRecurrence('paint', null, ctx)).toEqual({ ok: true, value: undefined });
     });
 
+    test('a link to a task the user cannot see does not count against a repeat', async () => {
+      const server = world();
+      server.seed(createList('private', at(9, 'b'), bob), createTask('secret', 'private', at(10, 'b'), bob), createLink('l1', 'secret', 'paint', at(11, 'b'), bob));
+      const { replica } = await device(server);
+      expect(await replica.setRecurrence('paint', everyMonday, ctx)).toEqual({ ok: true, value: undefined });
+    });
+
+    test("a recurring task's merged links count for cycles, so Stop repeating can't close a loop", async () => {
+      const server = world();
+      // fence → paint → shelf, linked while "paint" repeated (merged changes).
+      server.seed(
+        createTask('shelf', 'inbox', at(9), alice),
+        createLink('l1', 'fence', 'paint', at(10), alice),
+        createLink('l2', 'paint', 'shelf', at(11), alice),
+        setField('task', 'paint', 'schedule', '2026-12-21', at(12), alice),
+        setField('task', 'paint', 'recurrence', everyMondayJson, at(13), alice),
+      );
+      const { replica } = await device(server);
+      expect(replica.state().tasks.get('paint')?.recurrence).toEqual(everyMonday);
+      expect(await replica.addLink('shelf', 'fence')).toEqual({ ok: false, rejection: { code: 'cycle', prerequisiteId: 'shelf', postrequisiteId: 'fence' } });
+    });
+
     test('a link with a recurring end is refused, before a cycle', async () => {
       const { replica } = await recurring();
       expect(await replica.addLink('fence', 'paint')).toEqual({ ok: false, rejection: { code: 'recurring', taskId: 'paint' } });

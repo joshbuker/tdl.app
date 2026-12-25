@@ -938,12 +938,37 @@ describe('a repeating task', () => {
 
     state.tasks.set('water', { ...task, recurrence: rule });
     const unscheduled = taskDetailView(state, me, 'water', noPeople, ctx);
-    expect([unscheduled?.recurring, unscheduled?.recurrence]).toEqual([false, rule]);
+    expect([unscheduled?.recurring, unscheduled?.dates.recurrence]).toEqual([false, rule]);
     expect(unscheduled?.dates.recurring).toBe(false);
+    expect(unscheduled).not.toHaveProperty('recurrence');
 
     state.tasks.set('water', { ...task, recurrence: rule, schedule: '2026-11-17' });
     const repeating = taskDetailView(state, me, 'water', noPeople, ctx);
-    expect([repeating?.recurring, repeating?.recurrence]).toEqual([true, rule]);
+    expect([repeating?.recurring, repeating?.dates.recurrence]).toEqual([true, rule]);
     expect(repeating?.dates.recurring).toBe(true);
+  });
+
+  test("can't be linked: no adding prerequisites or postrequisites while it repeats", () => {
+    const state = syncedState();
+    addTask(state, 'water', 'Water plants');
+    const task = state.tasks.get('water');
+    if (task === undefined) throw new Error('no task');
+    expect(taskDetailView(state, me, 'water', noPeople, ctx)?.canAddLinks).toBe(true);
+
+    state.tasks.set('water', { ...task, recurrence: rule, schedule: '2026-11-17' });
+    const repeating = taskDetailView(state, me, 'water', noPeople, ctx);
+    expect(repeating).toMatchObject({ editable: true, canAddLinks: false });
+
+    // A rule without a schedule doesn't repeat, so it can be linked again.
+    state.tasks.set('water', { ...task, recurrence: rule });
+    expect(taskDetailView(state, me, 'water', noPeople, ctx)?.canAddLinks).toBe(true);
+  });
+
+  test('a task the user can only view offers no adding links', () => {
+    const state = syncedState();
+    addList(state, 'shed', 'Shed', 'bob');
+    shareList(state, 'shed', 'viewer');
+    addTask(state, 'oil', 'Oil hinges', 'shed');
+    expect(taskDetailView(state, me, 'oil', noPeople, ctx)?.canAddLinks).toBe(false);
   });
 });

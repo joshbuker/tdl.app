@@ -299,4 +299,46 @@ test.describe('the create dialog', () => {
         .getByRole('link', { name: 'Buy paint' }),
     ).toBeVisible();
   });
+
+  test("a task that will be linked can't repeat, and a recurring task offers no + Add", async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-link-repeat');
+    await openNewTask(page, 'Take out trash');
+
+    // The create dialog opened to link a new task has no Repeat, and refuses a typed one.
+    await taskDialog(page).getByRole('button', { name: 'Add prerequisite' }).click();
+    const dialog = linkDialog(page, 'prerequisite');
+    // The chips show once a title is typed.
+    await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy bags');
+    await dialog.getByRole('button', { name: /^Date/ }).click();
+    let picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('button', { name: /^Repeat/ })).toHaveCount(0);
+    await picker.getByRole('textbox', { name: 'Type a date' }).fill('every monday');
+    await expect(picker.getByText("Repeats, so it can't be linked.")).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    // Once the task repeats, task detail offers no + Add prerequisite or postrequisite.
+    await taskDialog(page)
+      .getByRole('button', { name: /^Schedule/ })
+      .click();
+    picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await expect(picker.getByRole('button', { name: /^Repeat/ })).toBeVisible();
+    await picker.getByRole('textbox', { name: 'Type a date' }).fill('every monday');
+    await expect(picker.getByText(/Every Mon/)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    await expect(
+      taskDialog(page).getByRole('button', { name: /^Schedule: .*Every Mon/ }),
+    ).toBeVisible();
+    await expect(taskDialog(page).getByRole('button', { name: 'Add prerequisite' })).toHaveCount(0);
+    await expect(taskDialog(page).getByRole('button', { name: 'Add postrequisite' })).toHaveCount(
+      0,
+    );
+  });
 });

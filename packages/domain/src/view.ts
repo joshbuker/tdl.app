@@ -60,7 +60,9 @@ export function linkCheckerFor(
   userId: Id,
   trashed: TrashedGraph = noTrash,
 ): (prerequisiteId: Id, postrequisiteId: Id) => ReturnType<typeof checkNewLink> {
-  const g = userGraph(data, withTrashedAsCompleted(tasks, trashed.tasks), [...links, ...trashed.links], userId);
+  const g = userGraph(data, withTrashedAsCompleted(tasks, trashed.tasks), [...links, ...trashed.links], userId, {
+    keepRecurringLinks: true,
+  });
   return (prerequisiteId, postrequisiteId) =>
     checkNewLink(g, prerequisiteId, postrequisiteId, (id) => can(data, userId, 'edit', id));
 }

@@ -150,7 +150,10 @@ describe('historyLine', () => {
     expect(
       render(
         historyLine(
-          { field: 'outcome', value: { result: 'completed', occurrence: '2027-01-04', at: 'x' } },
+          {
+            field: 'outcome',
+            value: { result: 'completed', occurrence: '2027-01-04', at: '2026-12-24T10:00:00Z' },
+          },
           us,
         ),
       ),
@@ -163,7 +166,7 @@ describe('historyLine', () => {
             value: {
               result: 'completed',
               occurrence: '2026-12-28T23:30+00:00[Europe/London]',
-              at: 'x',
+              at: '2026-12-24T10:00:00Z',
             },
           },
           us,
@@ -176,7 +179,10 @@ describe('historyLine', () => {
     expect(
       render(
         historyLine(
-          { field: 'outcome', value: { result: 'skipped', occurrence: null, at: 'x' } },
+          {
+            field: 'outcome',
+            value: { result: 'skipped', occurrence: null, at: '2026-12-24T10:00:00Z' },
+          },
           us,
         ),
       ),
@@ -186,7 +192,11 @@ describe('historyLine', () => {
         historyLine(
           {
             field: 'outcome',
-            value: { result: 'completedForever', occurrence: '2026-12-24', at: 'x' },
+            value: {
+              result: 'completedForever',
+              occurrence: '2026-12-24',
+              at: '2026-12-24T10:00:00Z',
+            },
           },
           us,
         ),
@@ -207,6 +217,21 @@ describe('historyLine', () => {
     expect(historyLine({ field: 'outcome', value: 'nonsense' }, us)).toBeNull();
     expect(historyLine({ field: 'outcome', value: null }, us)).toBeNull();
     expect(historyLine({ field: 'recurrence', value: 5 }, us)).toBeNull();
+  });
+
+  test('a malformed rule or outcome from the feed has no line, and never throws', () => {
+    const noWeekdays = { kind: 'fixed', unit: 'week', every: 1, anchor };
+    expect(historyLine({ field: 'recurrence', value: noWeekdays }, us)).toBeNull();
+    expect(
+      historyLine(
+        { field: 'recurrence', value: { kind: 'fixed', unit: 'month', every: 1, anchor, on: {} } },
+        us,
+      ),
+    ).toBeNull();
+    const badOccurrence = { result: 'completed', occurrence: 5, at: '2026-12-24T10:00:00Z' };
+    expect(historyLine({ field: 'outcome', value: badOccurrence }, us)).toBeNull();
+    const badResult = { result: 'eaten', occurrence: '2026-12-28', at: '2026-12-24T10:00:00Z' };
+    expect(historyLine({ field: 'outcome', value: badResult }, us)).toBeNull();
   });
 });
 

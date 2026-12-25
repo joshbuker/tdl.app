@@ -34,7 +34,7 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Only the schedule moves to the next occurrence. The deadline and prioritize date stay as they are.
 - "Complete forever" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. History records it as completed forever. Removing the recurrence makes it an ordinary task.
 - Views show a recurring task once, at its current occurrence. Later occurrences aren't projected into Upcoming or the calendar.
-- Recurring tasks stay outside the dependency graph: a recurring task can't have prerequisites or postrequisites (see [Link tasks](../dependencies/link-tasks.md)). Adding a recurrence to a linked task is rejected, with an explanation, until its links are removed.
+- Recurring tasks stay outside the dependency graph: a recurring task can't have prerequisites or postrequisites (see [Link tasks](../dependencies/link-tasks.md)). Adding a recurrence to a linked task is rejected, with an explanation, until its links are removed. Links to tasks the user can't see don't count.
 - Skip and Complete forever are in task detail's ⋯ menu, and join the task row menu when rows get one. Both offer Undo.
 - A recurring task can be skipped: it moves to its next occurrence like completing it, with its subtasks unchecked, but isn't counted as completed. History records it as skipped. Deferring one occurrence is just rescheduling it.
 - Relative reminders move to each new occurrence (see [Reminders](reminders.md)). This comes with Reminders, not with the first build of recurring tasks.

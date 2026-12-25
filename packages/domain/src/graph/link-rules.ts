@@ -1,7 +1,7 @@
 import type { Id } from '../model.ts';
 import { isRecurring } from '../recurrence.ts';
 import type { Graph } from './graph.ts';
-import { hasPath } from './paths.ts';
+import { hasPath, searchPath } from './paths.ts';
 
 export type LinkRejection =
   | { code: 'self' }
@@ -13,7 +13,9 @@ export type LinkRejection =
 
 /**
  * Whether a new link prerequisite → postrequisite may be added to the graph the user sees.
- * Hard and soft links count the same. The first rule that fails wins.
+ * Hard and soft links count the same. The first rule that fails wins. Build `g` with
+ * `keepRecurringLinks`: links with a recurring end (merged in while it repeated) count for cycles,
+ * so stopping the repeat can never close a loop, but not for redundancy, as they order nothing.
  */
 export function checkNewLink(
   g: Graph,
@@ -44,7 +46,11 @@ export function checkNewLink(
   }
 
   // A path through finished work no longer orders anything, so it doesn't make a link redundant.
-  if (hasPath(g, prerequisiteId, postrequisiteId, { intermediates: 'incomplete', minLinks: 1 })) {
+  const ordering = (id: Id) => {
+    const task = g.tasks.get(id);
+    return task === undefined || !isRecurring(task);
+  };
+  if (searchPath(g, prerequisiteId, postrequisiteId, { intermediates: 'incomplete', minLinks: 1 }, ordering)) {
     return { ok: false, rejection: { code: 'redundant', prerequisiteId, postrequisiteId } };
   }
 

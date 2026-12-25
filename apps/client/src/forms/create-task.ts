@@ -156,7 +156,10 @@ export async function createTask(
     if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
     const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
-    if (!linked.ok) return { ok: false, errors: [{ field: 'link', code: 'forbidden' }] };
+    if (!linked.ok) {
+      const code = linked.rejection.code === 'recurring' ? 'recurring' : 'forbidden';
+      return { ok: false, errors: [{ field: 'link', code }] };
+    }
     if (target.fromSubtask === undefined) return created;
     const removed = await replica.removeSubtask(target.fromSubtask, options);
     return removed.ok ? created : removed;

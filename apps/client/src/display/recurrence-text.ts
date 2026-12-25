@@ -2,7 +2,9 @@ import {
   parseDateValue,
   dayOf,
   WEEKDAYS,
+  validateField,
   type MonthlyOn,
+  type Outcome,
   type Recurrence,
   type Weekday,
 } from '@tdl/domain';
@@ -173,19 +175,20 @@ export function historyLine(
   change: { field: string; value: unknown },
   o: DateTextOptions,
 ): Text | null {
+  if (change.field !== 'recurrence' && change.field !== 'outcome') return null;
+  // Values come from the feed: only valid ones have a line (a malformed one is ignored, as in state).
+  const valid = validateField('task', change.field, change.value);
+  if (!valid.ok) return null;
   if (change.field === 'recurrence') {
-    if (change.value === null) return { key: 'history.repeatStopped' };
-    if (!isRule(change.value)) return null;
-    return {
-      key: 'history.repeatSet',
-      params: { rule: recurrenceText(change.value, o, 'inline') },
-    };
+    const rule = valid.value as Recurrence | null;
+    if (rule === null) return { key: 'history.repeatStopped' };
+    return { key: 'history.repeatSet', params: { rule: recurrenceText(rule, o, 'inline') } };
   }
-  if (change.field !== 'outcome' || !isOutcome(change.value)) return null;
-  const { result, occurrence } = change.value;
+  const outcome = valid.value as Outcome | null;
+  if (outcome === null) return null;
+  const { result, occurrence } = outcome;
   if (result === 'completedForever') return { key: 'history.completedForever' };
   if (result === 'skipped') return { key: 'history.skipped' };
-  if (result !== 'completed') return null;
   const slot = occurrence === null ? null : parseDateValue(occurrence);
   if (slot === null) return { key: 'history.completed' };
   const day = dayText(dayOf(slot, o.timeZone), o);
@@ -213,12 +216,4 @@ function dayText(day: Temporal.PlainDate, o: DateTextOptions): string {
     month: 'short',
     ...(day.year === o.today.year ? {} : { year: 'numeric' }),
   });
-}
-
-function isRule(value: unknown): value is Recurrence {
-  return typeof value === 'object' && value !== null && 'kind' in value && 'unit' in value;
-}
-
-function isOutcome(value: unknown): value is { result: string; occurrence: string | null } {
-  return typeof value === 'object' && value !== null && 'result' in value && 'occurrence' in value;
 }

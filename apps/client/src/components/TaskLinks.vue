@@ -4,7 +4,7 @@
     <div class="row items-center no-wrap">
       <h2 class="text-overline text-grey col q-my-none">{{ heading }}</h2>
       <q-btn
-        v-if="editable"
+        v-if="canAdd"
         flat
         dense
         no-caps
@@ -33,15 +33,15 @@ import LinkedTaskRow from '@/components/LinkedTaskRow.vue';
 import type { LinkedTask } from '@/display/task-detail-display.ts';
 
 /**
- * A task's prerequisites or postrequisites in task detail. `editable`: the user may change the
- * task's links, so there is "+ Add"; each link's ⋮ has Edit reason and Unlink when that link can
+ * A task's prerequisites or postrequisites in task detail. `canAdd`: the user may link the task
+ * (it's editable and doesn't repeat), so there is "+ Add"; each link's ⋮ has Edit reason and Unlink when that link can
  * be changed. `linkTo` is where choosing a linked task goes.
  */
 defineProps<{
   heading: string;
   addLabel: string;
   links: LinkedTask[];
-  editable: boolean;
+  canAdd: boolean;
   linkTo: (taskId: string) => RouteLocationRaw;
 }>();
 const emit = defineEmits<{ unlink: [linkId: string]; editReason: [link: LinkedTask]; add: [] }>();

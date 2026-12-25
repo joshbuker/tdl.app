@@ -214,7 +214,7 @@
           </template>
 
           <!-- The schedule's Repeat: quick repeats worded from its date, Custom, Don't repeat. -->
-          <template v-if="kind === 'schedule'">
+          <template v-if="showsRepeat(kind, repeatable)">
             <q-btn
               flat
               dense
@@ -295,6 +295,7 @@ import {
   timeOfText,
   timeChoiceText,
   typedDate,
+  showsRepeat,
   storedDate,
   uses24Hour,
   withDate,
@@ -322,8 +323,10 @@ const props = withDefaults(
     otherDates: { date: Temporal.PlainDate; kind: PickerKind }[];
     /** How the schedule repeats now, or null; only the schedule's picker shows it. */
     repeat?: Recurrence | null;
+    /** False for a task that will be linked: no Repeat row, and a typed repeat is refused. */
+    repeatable?: boolean;
   }>(),
-  { repeat: null },
+  { repeat: null, repeatable: true },
 );
 const emit = defineEmits<{
   /** A change to save: dates, or a repeat (see `PickerResult`). */
@@ -427,7 +430,12 @@ const typedState = computed(() => {
     typed.value,
     props.kind,
     props.modelValue,
-    { ...occurrenceContext(), weekStart: weekStart.value, recurring: props.repeat !== null },
+    {
+      ...occurrenceContext(),
+      weekStart: weekStart.value,
+      recurring: props.repeat !== null,
+      repeatable: props.repeatable,
+    },
     textOptions.value,
   );
 });

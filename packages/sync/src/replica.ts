@@ -21,6 +21,7 @@ import {
   validateListInput,
   validateSetting,
   validateTaskInput,
+  visibleTaskIds,
   withTrashedAsCompleted,
   type FieldError,
   type Id,
@@ -314,7 +315,10 @@ export class Replica {
     }
     const valid = validateField('task', 'recurrence', rule);
     if (!valid.ok) return valid;
+    // Only links the user sees count: they can remove those (visibility-scoped-graph.md).
+    const visible = visibleTaskIds(accessData(this.latest), this.userId);
     for (const link of this.latest.links.values()) {
+      if (!visible.has(link.prerequisiteId) || !visible.has(link.postrequisiteId)) continue;
       if (link.prerequisiteId === taskId || link.postrequisiteId === taskId) return { ok: false, errors: [{ field: 'recurrence', code: 'linked' }] };
     }
     const checked = valid.value as Recurrence;
@@ -400,7 +404,8 @@ export class Replica {
     // Trashed tasks' links count for cycles, so restoring a task never closes one; the tasks count
     // as completed, so paths through them don't make a link redundant.
     const { tasks, links, trash } = this.latest;
-    const graph = buildGraph(withTrashedAsCompleted(tasks.values(), trash.tasks.values()), [...links.values(), ...trash.links.values()]);
+    // Links with a recurring end count for cycles too, so "Stop repeating" never closes one.
+    const graph = buildGraph(withTrashedAsCompleted(tasks.values(), trash.tasks.values()), [...links.values(), ...trash.links.values()], { keepRecurringLinks: true });
     const check = checkNewLink(graph, prerequisiteId, postrequisiteId, (id) => can(access, this.userId, 'edit', id));
     if (!check.ok) return check;
     const id = this.newId();
