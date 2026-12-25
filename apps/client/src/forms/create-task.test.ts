@@ -453,17 +453,25 @@ describe('pickCreate', () => {
     expect(typed.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
   });
 
-  test('another occurrence picked: it is saved as the start', () => {
-    const next = pickCreate(typed, 'schedule', pickedDates(day('2027-01-02')), ctx);
-    expect(next.values.schedule.date?.toString()).toBe('2027-01-02');
-    expect(next.repeat).toEqual({ rule: everySaturday, start: '2027-01-02' });
+  test('a day picked after the repeat moves only this occurrence: the start stays', () => {
+    // Monday the 28th, as task detail would: the repeat still starts on Saturday the 26th.
+    const next = pickCreate(typed, 'schedule', pickedDates(day('2026-12-28')), ctx);
+    expect(next.values.schedule.date?.toString()).toBe('2026-12-28');
+    expect(next.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
   });
 
-  test('a day that is not an occurrence: the chip shows the first one not passed, as saved', () => {
-    // Monday the 28th isn't a Saturday: the repeat starts on the first Saturday from today.
-    const next = pickCreate(typed, 'schedule', pickedDates(day('2026-12-28')), ctx);
-    expect(next.values.schedule.date?.toString()).toBe('2026-12-26');
+  test('a time picked after the repeat moves only this occurrence too', () => {
+    const atTen = {
+      ...typed.values.schedule,
+      time: Temporal.PlainTime.from('10:00'),
+    };
+    const next = pickCreate(typed, 'schedule', pickedDates(atTen), ctx);
+    expect(next.values.schedule.time?.toString()).toBe('10:00:00');
     expect(next.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
+  });
+
+  test('a repeat result for another picker changes nothing', () => {
+    expect(pickCreate(typed, 'deadline', { kind: 'repeat', rule: null }, ctx)).toEqual(typed);
   });
 
   test('No date drops the repeat; a typed one-off replaces it', () => {
@@ -498,5 +506,41 @@ describe('pickCreate', () => {
     const next = pickCreate(typed, 'deadline', pickedDates(day('2026-12-30')), ctx);
     expect(next.repeat).toEqual(typed.repeat);
     expect(next.values.deadline.date?.toString()).toBe('2026-12-30');
+  });
+});
+
+describe('createTask with a repeat and a moved occurrence', () => {
+  test('the occurrence is the repeat start and the schedule the day picked, in one action', async () => {
+    const { replica, undo, listId } = await withFence();
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const everySaturday: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-12-26',
+    };
+
+    const result = await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: null,
+        dates: { schedule: '2026-12-28' },
+        repeat: { rule: everySaturday, start: '2026-12-26', ctx },
+      },
+      'Do laundry',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(titled(replica, 'Do laundry')[0]).toMatchObject({
+      recurrence: everySaturday,
+      occurrence: '2026-12-26',
+      schedule: '2026-12-28',
+    });
+    await undo.undo();
+    expect(titled(replica, 'Do laundry')).toHaveLength(0);
   });
 });

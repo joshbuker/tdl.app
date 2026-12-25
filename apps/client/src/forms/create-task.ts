@@ -98,8 +98,9 @@ export interface CreateTarget {
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
   /**
-   * A repeat to set once the dates are, in the same action: from the schedule, or from `start`
-   * when it was typed with one (see `Replica.setRecurrence`).
+   * A repeat to set once the dates are, in the same action: from `start`, its first occurrence (see
+   * `Replica.setRecurrence`), else from the schedule. A schedule other than `start` then moves this
+   * occurrence to it, keeping the occurrence on `start`.
    */
   repeat?: { rule: Recurrence; start?: string; ctx: OccurrenceContext };
   /**
@@ -145,6 +146,12 @@ export async function createTask(
         ...start,
       });
       if (!set.ok) return set;
+      // This occurrence moved off its slot (a day or time picked after the repeat): only it moves.
+      const schedule = target.dates?.schedule;
+      if (schedule !== undefined && repeat.start !== undefined && schedule !== repeat.start) {
+        const moved = await replica.setTaskField(created.value, 'schedule', schedule, options);
+        if (!moved.ok) return moved;
+      }
     }
     if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
@@ -180,9 +187,10 @@ export interface CreateDates {
 }
 
 /**
- * A picker's change in the create dialog. The date chip always shows what will be saved: with a
- * repeat, the schedule is its first occurrence from the date picked (the date itself when it is
- * one), and that is the repeat's `start`. No date, or a typed one-off, drops the repeat.
+ * A picker's change in the create dialog. Choosing a repeat puts the date chip on its first
+ * occurrence (`start`: typed, or the rule's own from the date picked). A day or time picked after
+ * that moves only this occurrence, as in task detail: `start` stays, and the chip shows the day
+ * picked, which is what is saved. No date, or a typed one-off, drops the repeat.
  */
 export function pickCreate(
   state: CreateDates,
@@ -195,8 +203,10 @@ export function pickCreate(
     const next = { ...values, [kind]: result.value };
     if (kind !== 'schedule' || state.repeat === null) return { values: next, repeat: state.repeat };
     if (result.replacesRepeat || result.value.date === null) return { values: next, repeat: null };
-    return withRepeat(next, state.repeat.rule, null, ctx);
+    return { values: next, repeat: state.repeat };
   }
+  // Only the schedule repeats.
+  if (kind !== 'schedule') return state;
   if (result.rule === null) return { values, repeat: null };
   return withRepeat(values, result.rule, result.start ?? null, ctx);
 }

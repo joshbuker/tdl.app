@@ -93,6 +93,7 @@
           minimal
           flat
           no-unset
+          color="secondary"
           :locale="calendarNames"
           :first-day-of-week="weekStart % 7"
           :events="marks.events"
