@@ -92,7 +92,9 @@ export default defineConfigWithVueTs(
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
       // history.byOther, named by sharing-display.ts, by keys.test.ts; history.subtask*, named by
-      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
+      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; the rule texts' repeat.* keys
+      // (listed one by one, so the picker's own are still checked) and the outcome and recurrence
+      // history lines, named by display/recurrence-text.ts (RECURRENCE_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
       // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
@@ -100,7 +102,9 @@ export default defineConfigWithVueTs(
       // test; list.deadline, .deadlineImplied, .overdue and .overdueImplied, named by
       // display/row-dates.ts, by its test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
       // by display/date-text.ts, by its test; datePicker.title, .quick, .none and .unit, named by
-      // template strings in DatePicker.vue; task.schedule and .deadline, named by the date
+      // template strings in DatePicker.vue; datePicker.repeat.quick.*, .range, .on and .onThe, named
+      // by forms/repeat-picker.ts (REPEAT_MENU_KEYS), and datePicker.typed.repeat, named by
+      // forms/date-picker.ts (TYPED_REPEAT_KEY), by keys.test.ts; task.schedule and .deadline, named by the date
       // kinds in TaskDates.vue; notices.restored, .restoredCount and .restoredWithList, by NOTICE_KEYS; trash.you,
       // .someone and .cantRestore*, named by display/trash-display.ts, and trash.groups.*, named
       // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
@@ -113,6 +117,8 @@ export default defineConfigWithVueTs(
             '/^errors\\./',
             '/^dates\\./',
             '/^datePicker\\.(title|quick|none|unit)\\./',
+            '/^datePicker\\.repeat\\.(quick\\..+|range|on|onThe)$/',
+            '/^datePicker\\.typed\\.repeat$/',
             '/^task\\.(schedule|deadline)$/',
             '/^(share\\.(you|someone)|history\\.(byYou|byOther))$/',
             '/^status\\./',
@@ -130,6 +136,8 @@ export default defineConfigWithVueTs(
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',
             '/^history\\.subtask/',
+            '/^repeat\\.(every|everyInline|count|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
+            '/^history\\.(completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped)$/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|restored|restoredCount|restoredWithList)$/',

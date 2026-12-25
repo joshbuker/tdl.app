@@ -1,15 +1,25 @@
 import type { UndoController } from '@tdl/app-core';
 import {
+  firstOccurrence,
   validateTaskInput,
   type DateField,
   type Id,
   type LinkRejection,
+  type OccurrenceContext,
+  type Recurrence,
   type Validated,
 } from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
 import { linkEnds, type LinkSide } from '../display/create-display.ts';
 import { notices } from '../shell/notices.ts';
 import { errorKey } from './account-forms.ts';
+import {
+  pickerValueOf,
+  storedDate,
+  type PickerKind,
+  type PickerResult,
+  type PickerValue,
+} from './date-picker.ts';
 
 /** How a submit ended: the task was created, the box was refused as typed, or creating failed. */
 export type SubmitResult = 'created' | 'invalid' | 'failed';
@@ -88,6 +98,12 @@ export interface CreateTarget {
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
   /**
+   * A repeat to set once the dates are, in the same action: from `start`, its first occurrence (see
+   * `Replica.setRecurrence`), else from the schedule. A schedule other than `start` then moves this
+   * occurrence to it, keeping the occurrence on `start`.
+   */
+  repeat?: { rule: Recurrence; start?: string; ctx: OccurrenceContext };
+  /**
    * Converting this subtask: it's removed in the same action, once the task is made and linked
    * (`link` names the original, with the new task as its prerequisite).
    */
@@ -97,7 +113,7 @@ export interface CreateTarget {
 /**
  * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
  * and linked as one action, so Undo removes both; if the link can't be made, neither is. Its dates
- * are set in the same action, and likewise all or nothing.
+ * and its repeat are set in the same action, and likewise all or nothing.
  */
 export async function createTask(
   undo: UndoController,
@@ -122,10 +138,28 @@ export async function createTask(
       const set = await replica.setTaskField(created.value, field as DateField, value, options);
       if (!set.ok) return set;
     }
+    const repeat = target.repeat;
+    if (repeat !== undefined) {
+      const start = repeat.start === undefined ? {} : { start: repeat.start };
+      const set = await replica.setRecurrence(created.value, repeat.rule, repeat.ctx, {
+        ...options,
+        ...start,
+      });
+      if (!set.ok) return set;
+      // This occurrence moved off its slot (a day or time picked after the repeat): only it moves.
+      const schedule = target.dates?.schedule;
+      if (schedule !== undefined && repeat.start !== undefined && schedule !== repeat.start) {
+        const moved = await replica.setTaskField(created.value, 'schedule', schedule, options);
+        if (!moved.ok) return moved;
+      }
+    }
     if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
     const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
-    if (!linked.ok) return { ok: false, errors: [{ field: 'link', code: 'forbidden' }] };
+    if (!linked.ok) {
+      const code = linked.rejection.code === 'recurring' ? 'recurring' : 'forbidden';
+      return { ok: false, errors: [{ field: 'link', code }] };
+    }
     if (target.fromSubtask === undefined) return created;
     const removed = await replica.removeSubtask(target.fromSubtask, options);
     return removed.ok ? created : removed;
@@ -147,4 +181,51 @@ export function linkTask(
   return undo.edit(notices.linked(), (options) =>
     replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
   );
+}
+
+/** The create dialog's dates and the repeat set with the new task (`start`: its first occurrence). */
+export interface CreateDates {
+  values: Record<PickerKind, PickerValue>;
+  repeat: { rule: Recurrence; start: string } | null;
+}
+
+/**
+ * A picker's change in the create dialog. Choosing a repeat puts the date chip on its first
+ * occurrence (`start`: typed, or the rule's own from the date picked). A day or time picked after
+ * that moves only this occurrence, as in task detail: `start` stays, and the chip shows the day
+ * picked, which is what is saved. No date, or a typed one-off, drops the repeat.
+ */
+export function pickCreate(
+  state: CreateDates,
+  kind: PickerKind,
+  result: PickerResult,
+  ctx: OccurrenceContext,
+): CreateDates {
+  const values = state.values;
+  if (result.kind === 'dates') {
+    const next = { ...values, [kind]: result.value };
+    if (kind !== 'schedule' || state.repeat === null) return { values: next, repeat: state.repeat };
+    if (result.replacesRepeat || result.value.date === null) return { values: next, repeat: null };
+    return { values: next, repeat: state.repeat };
+  }
+  // Only the schedule repeats.
+  if (kind !== 'schedule') return state;
+  if (result.rule === null) return { values, repeat: null };
+  return withRepeat(values, result.rule, result.start ?? null, ctx);
+}
+
+/** The repeat starting on `start`, else on its first occurrence from the schedule; the chip shows it. */
+function withRepeat(
+  values: Record<PickerKind, PickerValue>,
+  rule: Recurrence,
+  start: string | null,
+  ctx: OccurrenceContext,
+): CreateDates {
+  const stored = storedDate(values.schedule, ctx.timeZone);
+  const first = start ?? firstOccurrence(rule, stored.ok ? stored.value : null, ctx);
+  const duration = values.schedule.duration?.toString() ?? null;
+  return {
+    values: { ...values, schedule: pickerValueOf(first, duration, ctx.timeZone) },
+    repeat: { rule, start: first },
+  };
 }

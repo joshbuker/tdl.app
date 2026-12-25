@@ -53,9 +53,9 @@
             :aria-label="$t('task.showInGraph')"
             :to="placeholderPath('showInGraph')"
           />
-          <!-- Not when it would be empty: wide screens with nothing to delete (a viewer, the Trash). -->
+          <!-- Not when it would be empty: wide screens with nothing to delete or repeat (a viewer, the Trash). -->
           <q-btn
-            v-if="phone || view.canDelete"
+            v-if="phone || view.canDelete || repeatingActions"
             flat
             dense
             icon="more_horiz"
@@ -67,6 +67,27 @@
                 <q-item v-if="phone" v-close-popup clickable role="menuitem" @click="copyLink">
                   <q-item-section side><q-icon name="link" /></q-item-section>
                   <q-item-section>{{ $t('task.copyLink') }}</q-item-section>
+                </q-item>
+                <!-- A repeating task: its current occurrence goes by, or it is done for good. -->
+                <q-item
+                  v-if="repeatingActions"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="skip(view.id)"
+                >
+                  <q-item-section side><q-icon name="skip_next" /></q-item-section>
+                  <q-item-section>{{ $t('task.skipOccurrence') }}</q-item-section>
+                </q-item>
+                <q-item
+                  v-if="repeatingActions"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="completeForever(view.id)"
+                >
+                  <q-item-section side><q-icon name="done_all" /></q-item-section>
+                  <q-item-section>{{ $t('task.completeForever') }}</q-item-section>
                 </q-item>
                 <!-- To the Trash, without asking: the notice offers Undo. -->
                 <q-item
@@ -208,11 +229,36 @@
 
           <!-- The order of the wireframes: notes, subtasks, prerequisites, postrequisites. -->
           <TaskSubtasks :key="view.id" :task-id="view.id" :editable="view.editable" />
+          <q-banner
+            v-if="view.repeatsWithLinks && view.editable"
+            dense
+            rounded
+            class="bg-warning text-dark repeats-with-links"
+            role="status"
+          >
+            <q-icon name="repeat" size="20px" class="q-mr-xs" aria-hidden="true" />
+            {{ $t('task.repeatsWithLinks') }}
+            <template #action>
+              <q-btn
+                v-if="view.canRemoveLinks"
+                flat
+                no-caps
+                :label="$t('task.removeLinks')"
+                @click="removeAllLinks"
+              />
+              <q-btn
+                flat
+                no-caps
+                :label="$t('task.stopRepeating')"
+                @click="stopRepeating(view.title)"
+              />
+            </template>
+          </q-banner>
           <TaskLinks
             :heading="$t('task.prerequisites')"
             :add-label="$t('task.addPrerequisite')"
             :links="view.prerequisites"
-            :editable="view.editable"
+            :can-add="view.canAddLinks"
             :link-to="linkTo"
             @add="openAddLink('prerequisite')"
             @unlink="removeLink"
@@ -222,7 +268,7 @@
             :heading="$t('task.postrequisites')"
             :add-label="$t('task.addPostrequisite')"
             :links="view.postrequisites"
-            :editable="view.editable"
+            :can-add="view.canAddLinks"
             :link-to="linkTo"
             @add="openAddLink('postrequisite')"
             @unlink="removeLink"
@@ -549,8 +595,20 @@ onBeforeUnmount(() => {
   });
 });
 
-const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
-  useCompleteTask(error);
+const {
+  setCompleted,
+  skip,
+  completeForever,
+  warning,
+  warningOpen,
+  warningError,
+  choosing,
+  choose,
+} = useCompleteTask(error);
+/** Skip this occurrence and Complete forever: for an editor of a task that repeats and isn't done. */
+const repeatingActions = computed(
+  () => view.value !== null && view.value.recurring && view.value.editable && !view.value.done,
+);
 
 /** Moves the task to another list, held with an Undo notice. */
 async function moveTo(list: DetailList): Promise<void> {
@@ -617,6 +675,8 @@ const sharing = ref(false);
 const {
   openAddLink,
   removeLink,
+  removeAllLinks,
+  stopRepeating,
   editingReason,
   reasonLink,
   reasonError,
@@ -669,6 +729,11 @@ watch(taskDetailRequest, (request) => {
 </script>
 
 <style scoped>
+/* Its own height in the scrolling column: shrunk, its actions fell out of it, unseen. */
+.repeats-with-links {
+  flex: none;
+}
+
 .task-detail:not(.phone) {
   width: 860px;
   max-width: 90vw;

@@ -63,6 +63,9 @@ function addTask(state: DeviceState, id: Id, title: string, listId = 'inbox', do
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: at(state.tasks.size),
   });
 }
@@ -389,6 +392,26 @@ describe('linkCandidates', () => {
       { taskId: 'D', disabled: null },
     ]);
   });
+  test('a recurring task is disabled, whichever side it would be on', () => {
+    const state = chain();
+    addTask(state, 'R', 'R');
+    const r = state.tasks.get('R');
+    if (r === undefined) throw new Error('no R');
+    state.tasks.set('R', {
+      ...r,
+      schedule: '2026-12-21',
+      recurrence: { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-21' },
+    });
+
+    expect(linkCandidates(hits('R', 'D'), prerequisiteOf('A'), state, me)).toEqual([
+      { taskId: 'R', disabled: 'recurring' },
+      { taskId: 'D', disabled: null },
+    ]);
+    expect(linkCandidates(hits('R'), postrequisiteOf('D'), state, me)).toEqual([
+      { taskId: 'R', disabled: 'recurring' },
+    ]);
+  });
+
   test("a trashed task's links still count for loops, and it counts as done for redundancy", () => {
     const state = chain();
     // "B" goes to the Trash, with both its links.

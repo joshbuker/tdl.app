@@ -68,7 +68,7 @@ export const SUBTASK_HISTORY_KEYS = [
 ] as const;
 
 /** The wall-clock part of an HLC, which the operations of one change share. */
-const wallOf = (hlc: string): string => hlc.slice(0, 15);
+export const wallOf = (hlc: string): string => hlc.slice(0, 15);
 
 /**
  * How task history shows its subtasks' operations (entries in HLC order, as `Replica.history`

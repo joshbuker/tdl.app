@@ -12,6 +12,9 @@ import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
+import { RECURRENCE_KEYS } from '../display/recurrence-text.ts';
+import { TYPED_REPEAT_KEY } from '../forms/date-picker.ts';
+import { REPEAT_MENU_KEYS } from '../forms/repeat-picker.ts';
 import { SUBTASK_HISTORY_KEYS } from '../display/subtasks-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
 import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
@@ -34,11 +37,15 @@ const fieldErrorCodes = Object.keys({
   taken: true,
   'already-shared': true,
   forbidden: true,
+  linked: true,
+  recurring: true,
+  'recurrence-not-allowed': true,
 } satisfies Record<FieldError['code'], true>);
 
 const linkRejectionCodes = Object.keys({
   self: true,
   'not-editable': true,
+  recurring: true,
   exists: true,
   cycle: true,
   redundant: true,
@@ -173,6 +180,14 @@ describe('translation keys', () => {
   });
 
   test.each(SUBTASK_HISTORY_KEYS)('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(RECURRENCE_KEYS)('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each([...REPEAT_MENU_KEYS, TYPED_REPEAT_KEY])('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

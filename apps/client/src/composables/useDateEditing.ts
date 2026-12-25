@@ -1,38 +1,68 @@
 import type { ComputedRef, Ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { hour12Of, renderText } from '../display/date-text.ts';
+import { recurrenceText } from '../display/recurrence-text.ts';
 import type { TaskDetailView } from '../display/task-detail-display.ts';
-import { setDateFields } from '../forms/date-edit.ts';
+import { setDateFields, setRecurrenceHeld } from '../forms/date-edit.ts';
 import { failureKey } from '../forms/account-forms.ts';
 import {
   pickerChange,
   pickerValuesOf,
   type PickerKind,
-  type PickerValue,
+  type PickerResult,
 } from '../forms/date-picker.ts';
-import { useApp } from './useApp.ts';
+import { useApp, useSettings } from './useApp.ts';
 import { useClock } from './useClock.ts';
 
 /**
  * Changing a task's schedule, deadline or prioritize date from its pickers: each change sets only
- * the fields that differ, as one edit held with an Undo notice (the Undo spec).
+ * the fields that differ, as one edit held with an Undo notice (the Undo spec). The schedule's
+ * repeat is set or stopped the same way; a typed one-off on a recurring task replaces its repeat.
  */
 export function useDateEditing(
   view: ComputedRef<TaskDetailView | null>,
   error: Ref<string | null>,
-): { changeDate: (kind: PickerKind, after: PickerValue) => Promise<boolean> } {
+): { changeDate: (kind: PickerKind, result: PickerResult) => Promise<boolean> } {
   const { state } = useApp();
-  const { timeZone } = useClock();
+  const settings = useSettings();
+  const { timeZone, today } = useClock();
+  const { t, locale } = useI18n();
 
-  async function changeDate(kind: PickerKind, after: PickerValue): Promise<boolean> {
+  async function changeDate(kind: PickerKind, result: PickerResult): Promise<boolean> {
     const current = state.value.kind === 'ready' ? state.value : null;
     const task = view.value;
     if (current === null || task === null) return false;
     const zone = timeZone.value;
-    const change = pickerChange(kind, pickerValuesOf(task.dates, zone)[kind], after, zone);
+    const ctx = { now: Temporal.Now.instant(), timeZone: zone };
+    if (result.kind === 'repeat') {
+      const o = {
+        locale: locale.value,
+        timeZone: zone,
+        hour12: hour12Of(settings.value.timeFormat),
+        today: today.value,
+      };
+      error.value = failureKey(
+        await setRecurrenceHeld(current.undo, current.replica, task, result.rule, ctx, {
+          ruleText: (rule) => renderText(t, recurrenceText(rule, o, 'inline')),
+          ...(result.start === undefined ? {} : { start: result.start }),
+        }),
+      );
+      return error.value === null;
+    }
+    const change = pickerChange(kind, pickerValuesOf(task.dates, zone)[kind], result.value, zone);
     // A time without a date: the picker says so itself.
     if (!change.ok) return false;
-    if (Object.keys(change.fields).length === 0) return true;
+    const replaceRepeat = result.replacesRepeat && task.dates.recurring;
+    if (Object.keys(change.fields).length === 0 && !replaceRepeat) return true;
     error.value = failureKey(
-      await setDateFields(current.undo, current.replica, task, kind, change.fields),
+      await setDateFields(
+        current.undo,
+        current.replica,
+        task,
+        kind,
+        change.fields,
+        replaceRepeat ? { replaceRepeat: ctx } : {},
+      ),
     );
     return error.value === null;
   }

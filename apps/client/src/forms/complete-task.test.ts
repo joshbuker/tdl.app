@@ -1,11 +1,22 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { buildGraph, newId, type Id } from '@tdl/domain';
+import { buildGraph, newId, type Id, type Recurrence } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, type DeviceState, type Transport } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { beforeCompleting, blockedWarning, completeTask } from './complete-task.ts';
+import {
+  beforeCompleting,
+  blockedWarning,
+  completeForever,
+  completeTask,
+  skipOccurrence,
+} from './complete-task.ts';
 
 const NOW = '2026-12-23T10:00:00.000Z';
 const now = (): string => NOW;
+/** For tasks that don't repeat, which never read it. */
+const plain = {
+  ctx: { now: Temporal.Instant.from(NOW), timeZone: 'UTC' },
+  dateText: (value: string): string => value,
+};
 
 /** A device that never reaches the server: everything stays on it. */
 const offline: Transport = {
@@ -88,7 +99,7 @@ describe('completeTask', () => {
     const [a, b] = ids as [Id, Id];
     await link(replica, a, b);
 
-    expect(await completeTask(undo, replica, b, { kind: 'alone' }, now)).toEqual({
+    expect(await completeTask(undo, replica, b, { kind: 'alone' }, now, plain)).toEqual({
       ok: true,
       value: undefined,
     });
@@ -106,7 +117,7 @@ describe('completeTask', () => {
     await link(replica, a, b);
     const pending = replica.pending().length;
 
-    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [a] }, now);
+    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [a] }, now, plain);
 
     expect(completedAt(replica, a)).toBe(NOW);
     expect(completedAt(replica, b)).toBe(NOW);
@@ -128,7 +139,7 @@ describe('completeTask', () => {
     const aToB = await link(replica, a, b);
     const cToB = await link(replica, c, b);
 
-    await completeTask(undo, replica, b, { kind: 'unlink', ids: [a] }, now);
+    await completeTask(undo, replica, b, { kind: 'unlink', ids: [a] }, now, plain);
 
     expect(replica.state().links.has(aToB)).toBe(false);
     expect(replica.state().links.has(cToB)).toBe(true);
@@ -148,7 +159,7 @@ describe('completeTask', () => {
     const [a, b] = ids as [Id, Id];
     await link(replica, a, b);
 
-    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [] }, now);
+    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [] }, now, plain);
 
     expect(completedAt(replica, a)).toBeNull();
     expect(undo.held()).toMatchObject({ notice: { key: 'undo.completed' } });
@@ -165,6 +176,7 @@ describe('completeTask', () => {
       b,
       { kind: 'completeToo', ids: [a, 'missing'] },
       now,
+      plain,
     );
 
     expect(result).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
@@ -226,6 +238,9 @@ describe('blockedWarning', () => {
         duration: null,
         deadline: null,
         prioritizeDate: null,
+        recurrence: null,
+        occurrence: null,
+        outcome: null,
         createdAt: at(0),
       });
     };
@@ -264,5 +279,90 @@ describe('blockedWarning', () => {
     const s = state();
     s.links.clear();
     expect(blockedWarning(s, 'me', 'b')).toBeNull();
+  });
+});
+
+describe('a recurring task', () => {
+  const ctx = { now: Temporal.Instant.from('2026-12-24T10:00:00Z'), timeZone: 'Europe/London' };
+  const weekly: Recurrence = {
+    kind: 'fixed',
+    unit: 'week',
+    every: 1,
+    weekdays: ['mon'],
+    anchor: '2026-12-21',
+  };
+  const dateText = (value: string): string => `<${value}>`;
+
+  async function repeating() {
+    const made = await setup('Water plants');
+    const [id] = made.ids as [Id];
+    await made.replica.setTaskField(id, 'schedule', '2026-12-21');
+    const set = await made.replica.setRecurrence(id, weekly, ctx);
+    if (!set.ok) throw new Error('not recurring');
+    return { ...made, id };
+  }
+
+  test('completing it moves it to the next occurrence, holds one action, and leaves it incomplete', async () => {
+    const { replica, undo, id } = await repeating();
+
+    const result = await completeTask(undo, replica, id, { kind: 'alone' }, now, { ctx, dateText });
+
+    expect(result.ok).toBe(true);
+    const task = replica.state().tasks.get(id);
+    expect(task?.completedAt).toBeNull();
+    expect(task?.schedule).toBe('2026-12-28');
+    expect(task?.outcome?.result).toBe('completed');
+    const held = undo.held();
+    expect(held?.kind === 'edit' && held.notice).toEqual({
+      key: 'undo.nextOccurrence',
+      params: { title: 'Water plants', date: '<2026-12-28>' },
+    });
+    await undo.undo();
+    const back = replica.state().tasks.get(id);
+    expect(back?.schedule).toBe('2026-12-21');
+    expect(back?.outcome).toBeNull();
+  });
+
+  test('skipping it moves it on with its own notice', async () => {
+    const { replica, undo, id } = await repeating();
+
+    const result = await skipOccurrence(undo, replica, id, ctx, dateText);
+
+    expect(result.ok).toBe(true);
+    expect(replica.state().tasks.get(id)?.schedule).toBe('2026-12-28');
+    expect(replica.state().tasks.get(id)?.outcome?.result).toBe('skipped');
+    const held = undo.held();
+    expect(held?.kind === 'edit' && held.notice).toEqual({
+      key: 'undo.skipped',
+      params: { title: 'Water plants', date: '<2026-12-28>' },
+    });
+  });
+
+  test('completing it forever completes the task, and Undo reopens it', async () => {
+    const { replica, undo, id } = await repeating();
+
+    const result = await completeForever(undo, replica, id, ctx);
+
+    expect(result.ok).toBe(true);
+    expect(replica.state().tasks.get(id)?.completedAt).toBe(ctx.now.toString());
+    const held = undo.held();
+    expect(held?.kind === 'edit' && held.notice).toEqual({
+      key: 'undo.completedForever',
+      params: { title: 'Water plants' },
+    });
+    await undo.undo();
+    expect(replica.state().tasks.get(id)?.completedAt).toBeNull();
+  });
+
+  test('a task that does not repeat, or is completed forever, can be neither skipped nor completed forever', async () => {
+    const { replica, undo, ids } = await setup('Plain');
+    const [plain] = ids as [Id];
+    expect((await skipOccurrence(undo, replica, plain, ctx, dateText)).ok).toBe(false);
+    expect((await completeForever(undo, replica, plain, ctx)).ok).toBe(false);
+    expect(undo.held()).toBeNull();
+
+    const { replica: r2, undo: u2, id } = await repeating();
+    await completeForever(u2, r2, id, ctx);
+    expect((await skipOccurrence(u2, r2, id, ctx, dateText)).ok).toBe(false);
   });
 });

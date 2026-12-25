@@ -219,6 +219,23 @@ describe('Link tasks', () => {
     expect(result).toEqual({ ok: false, rejection: { code: 'self' } });
   });
 
+  test("Recurring tasks can't be linked", async () => {
+    // Given "Water plants" repeats every week
+    const { phone, laptop, ids } = await setUp('Water plants', 'Repot plants');
+    const [waterPlants, repotPlants] = ids as [Id, Id];
+    const ctx = { now: Temporal.Instant.from('2026-12-24T14:00:00Z'), timeZone: 'Europe/Paris' };
+    ok(await phone.setRecurrence(waterPlants, { kind: 'fixed', unit: 'week', every: 1, weekdays: ['thu'], anchor: '2026-12-24' }, ctx));
+    await settle(phone, laptop);
+
+    // When the user tries to make "Water plants" a prerequisite of "Repot plants"
+    const result = await laptop.addLink(waterPlants, repotPlants);
+    await settle(phone, laptop);
+
+    // Then the link is rejected with a message explaining recurring tasks can't be linked
+    expect(result).toEqual({ ok: false, rejection: { code: 'recurring', taskId: waterPlants } });
+    expect(graphOf(phone).links.size).toBe(0);
+  });
+
   test('Link already exists', async () => {
     // Given "A" is a prerequisite of "B"
     const { phone, laptop, ids } = await setUp('A', 'B');

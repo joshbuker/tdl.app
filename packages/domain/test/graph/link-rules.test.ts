@@ -90,6 +90,18 @@ describe('checkNewLink', () => {
     });
   });
 
+  test("a recurring task's links count for cycles, as Stop repeating would bring them back", () => {
+    // A → R → B, with R repeating: links that merged in while R repeated.
+    const repeating = task('R', { schedule: '2026-12-24', recurrence: { kind: 'afterCompletion', unit: 'day', every: 1 } });
+    const g = buildGraph([task('A'), repeating, task('B')], [link('A', 'R'), link('R', 'B')], { keepRecurringLinks: true });
+    expect(checkNewLink(g, 'B', 'A', anyone)).toEqual({
+      ok: false,
+      rejection: { code: 'cycle', prerequisiteId: 'B', postrequisiteId: 'A' },
+    });
+    // A path through ignored links orders nothing, so it doesn't make a link redundant.
+    expect(checkNewLink(g, 'A', 'B', anyone)).toEqual({ ok: true });
+  });
+
   test('unbounded depth: a 1,000-task chain', () => {
     const { tasks, links } = chain(1000);
     const g = buildGraph(tasks, links);

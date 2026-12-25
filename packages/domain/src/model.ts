@@ -1,3 +1,5 @@
+import type { Recurrence } from './recurrence.ts';
+
 export type Id = string;
 
 export interface Task {
@@ -15,6 +17,19 @@ export interface Task {
   deadline: string | null;
   /** From when the task should be prioritized, as a calendar date or date-time; null when unset. */
   prioritizeDate: string | null;
+  /** How the schedule repeats; it only takes effect while the task has a schedule (see isRecurring). */
+  recurrence: Recurrence | null;
+  /** The slot of the rule the task is on, so a rescheduled occurrence still counts from it; null when not recurring. */
+  occurrence: string | null;
+  /** The last completion or skip of a recurring task, so its history shows each one; null if none. */
+  outcome: Outcome | null;
+}
+
+/** What happened to a recurring task's occurrence: `occurrence` is the slot it was on, `at` the ISO instant. */
+export interface Outcome {
+  result: 'completed' | 'skipped' | 'completedForever';
+  occurrence: string | null;
+  at: string;
 }
 
 export type DateField = 'schedule' | 'duration' | 'deadline' | 'prioritizeDate';

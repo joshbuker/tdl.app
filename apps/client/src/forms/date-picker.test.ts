@@ -1,5 +1,7 @@
+import type { Recurrence } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import {
+  showsRepeat,
   calendarDay,
   calendarMarks,
   calendarLocale,
@@ -14,6 +16,7 @@ import {
   otherDatesOf,
   pickerChange,
   pickerHasDuration,
+  pickedDates,
   pickerText,
   pickerValuesOf,
   dropHeld,
@@ -26,6 +29,7 @@ import {
   TIME_CHOICES,
   timeOfText,
   timeChoiceText,
+  typedDate,
   uses24Hour,
   withDate,
   withDuration,
@@ -540,6 +544,25 @@ describe('dateChips', () => {
     });
   });
 
+  test('a repeat shows after the date, and stands alone without one', () => {
+    const rule: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-11-21',
+    };
+    const dated = dateChips({ ...empty, schedule: withDate(none, date('2026-11-17')) }, o, t, rule);
+    expect(dated[0]).toMatchObject({
+      label: 'dates.tomorrow · repeat.weekly(repeat.every,Sat)',
+      repeats: true,
+    });
+    expect(dateChips(empty, o, t, rule)[0]).toMatchObject({
+      label: 'repeat.weekly(repeat.every,Sat)',
+    });
+    expect(dateChips(empty, o, t)[0]).toMatchObject({ repeats: false });
+  });
+
   test('a prioritize date adds its own chip', () => {
     const chips = dateChips({ ...empty, prioritize: withDate(none, date('2026-11-16')) }, o, t);
 
@@ -588,5 +611,112 @@ describe('held picker values', () => {
 
   test('with nothing in flight, nothing is held: a change made elsewhere shows', () => {
     expect(settleHeld({ schedule: thursday }, { ...shown, schedule: friday }, false)).toEqual({});
+  });
+});
+
+describe('typedDate', () => {
+  // Thursday 24 December 2026, 12:00 in London; weeks start on Monday.
+  const typedCtx = {
+    now: Temporal.Instant.from('2026-12-24T12:00:00Z'),
+    timeZone: 'Europe/London',
+    weekStart: 1,
+    recurring: false,
+  };
+  const o: DateTextOptions = {
+    locale: 'en-US',
+    timeZone: 'Europe/London',
+    hour12: false,
+    today: date('2026-12-24'),
+  };
+  const empty = { date: null, time: null, duration: null };
+
+  test('"monday 3pm" is a picker value with a date and a time, keeping the duration', () => {
+    const current = { ...empty, duration: Temporal.Duration.from('PT1H') };
+    const typed = typedDate('monday 3pm', 'schedule', current, typedCtx, o);
+    expect(typed.kind).toBe('understood');
+    if (typed.kind !== 'understood') return;
+    expect(typed.result).toMatchObject({ kind: 'dates', replacesRepeat: false });
+    if (typed.result.kind !== 'dates') return;
+    expect(typed.result.value.date?.toString()).toBe('2026-12-28');
+    expect(typed.result.value.time?.toString()).toBe('15:00:00');
+    expect(typed.result.value.duration?.toString()).toBe('PT1H');
+  });
+
+  test('"every saturday" is a repeat, with its first occurrence as the start', () => {
+    const typed = typedDate('every saturday', 'schedule', empty, typedCtx, o);
+    expect(typed).toMatchObject({
+      kind: 'understood',
+      result: {
+        kind: 'repeat',
+        rule: { kind: 'fixed', unit: 'week', weekdays: ['sat'] },
+        start: '2026-12-26',
+      },
+      line: { key: 'datePicker.typed.repeat' },
+    });
+  });
+
+  test('"every monday" in the deadline is refused: only the schedule can repeat', () => {
+    expect(typedDate('every monday', 'deadline', empty, typedCtx, o)).toEqual({
+      kind: 'rejected',
+      code: 'recurrence-not-allowed',
+    });
+  });
+
+  test('"every saturday" for a task that will be linked is refused: a linked task can\'t repeat', () => {
+    expect(
+      typedDate('every saturday', 'schedule', empty, { ...typedCtx, repeatable: false }, o),
+    ).toEqual({
+      kind: 'rejected',
+      code: 'recurring',
+    });
+    // A one-off date is still fine.
+    expect(
+      typedDate('saturday', 'schedule', empty, { ...typedCtx, repeatable: false }, o).kind,
+    ).toBe('understood');
+  });
+
+  test('"every monday" in the prioritize date is refused too', () => {
+    expect(typedDate('every monday', 'prioritize', empty, typedCtx, o)).toEqual({
+      kind: 'rejected',
+      code: 'recurrence-not-allowed',
+    });
+  });
+
+  test('"monday" on a recurring task replaces the repeat; not on one that does not repeat', () => {
+    const recurring = typedDate('monday', 'schedule', empty, { ...typedCtx, recurring: true }, o);
+    expect(recurring).toMatchObject({ result: { kind: 'dates', replacesRepeat: true } });
+    // A deadline is not the repeat's.
+    const deadline = typedDate('monday', 'deadline', empty, { ...typedCtx, recurring: true }, o);
+    expect(deadline).toMatchObject({ result: { kind: 'dates', replacesRepeat: false } });
+  });
+
+  test('a picked calendar day only moves this occurrence', () => {
+    expect(pickedDates(withDate(empty, date('2026-12-28')))).toEqual({
+      kind: 'dates',
+      value: { date: date('2026-12-28'), time: null, duration: null },
+      replacesRepeat: false,
+    });
+  });
+
+  test('nothing typed is empty; text that is not a date is not understood', () => {
+    expect(typedDate('  ', 'schedule', empty, typedCtx, o)).toEqual({ kind: 'empty' });
+    expect(typedDate('sat down', 'schedule', empty, typedCtx, o)).toEqual({ kind: 'none' });
+  });
+
+  test("a date-only typed date keeps the picker's time out", () => {
+    const current = { date: date('2026-12-24'), time: time('09:00'), duration: null };
+    const typed = typedDate('dec 30', 'schedule', current, typedCtx, o);
+    expect(typed).toMatchObject({ result: { kind: 'dates' } });
+    if (typed.kind !== 'understood' || typed.result.kind !== 'dates') return;
+    expect(typed.result.value).toEqual({ date: date('2026-12-30'), time: null, duration: null });
+  });
+});
+
+describe('showsRepeat', () => {
+  test("only the schedule's picker has the Repeat row, and not for a task that will be linked", () => {
+    expect(showsRepeat('schedule', true)).toBe(true);
+    expect(showsRepeat('schedule', false)).toBe(false);
+    expect(showsRepeat('deadline', true)).toBe(false);
+    expect(showsRepeat('prioritize', true)).toBe(false);
   });
 });

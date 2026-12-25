@@ -8,6 +8,7 @@ import {
   type DateValue,
   type Id,
   type Person,
+  type Recurrence,
   type Task,
 } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
@@ -75,6 +76,9 @@ function addTask(state: DeviceState, id: Id, title: string, listId = 'inbox', do
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: at(state.tasks.size),
   });
 }
@@ -104,6 +108,81 @@ function shareList(state: DeviceState, listId: Id, role: 'editor' | 'viewer'): v
     role,
   });
 }
+
+describe('taskDetailView with a recurring task', () => {
+  function repeatingState(): DeviceState {
+    const state = syncedState();
+    addTask(state, 'trash', 'Take out trash');
+    addTask(state, 'bin', 'Buy bin bags');
+    addTask(state, 'plain', 'Plain');
+    const t = state.tasks.get('trash');
+    if (t === undefined) throw new Error('no task');
+    state.tasks.set('trash', {
+      ...t,
+      schedule: '2026-11-16',
+      recurrence: {
+        kind: 'fixed',
+        unit: 'week',
+        every: 1,
+        weekdays: ['mon'],
+        anchor: '2026-11-16',
+      },
+    });
+    link(state, 'l1', 'bin', 'trash');
+    return state;
+  }
+
+  test('lists its links, marked ignored, and flags that it repeats with links', () => {
+    const view = taskDetailView(repeatingState(), me, 'trash', noPeople, ctx);
+
+    expect(view?.repeatsWithLinks).toBe(true);
+    expect(view?.prerequisites).toMatchObject([{ linkId: 'l1', taskId: 'bin', ignored: true }]);
+    // The link blocks nothing.
+    expect(view?.openPrerequisites).toBe(0);
+  });
+
+  test('the task at the other end still lists the link, marked ignored, and is not blocked', () => {
+    const view = taskDetailView(repeatingState(), me, 'bin', noPeople, ctx);
+
+    expect(view?.repeatsWithLinks).toBe(false);
+    expect(view?.postrequisites).toMatchObject([{ linkId: 'l1', taskId: 'trash', ignored: true }]);
+  });
+
+  test('Remove links is offered only when the user may remove one of the links', () => {
+    const state = repeatingState();
+    expect(taskDetailView(state, me, 'trash', noPeople, ctx)?.canRemoveLinks).toBe(true);
+    // Their only link now goes to a task they can only view.
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'viewer');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    state.links.clear();
+    link(state, 'l3', 'fence', 'trash');
+
+    const view = taskDetailView(state, me, 'trash', noPeople, ctx);
+
+    expect(view).toMatchObject({ repeatsWithLinks: true, canRemoveLinks: false });
+  });
+
+  test('a recurring task with no links, and a task with links but no rule, are not flagged', () => {
+    const state = repeatingState();
+    state.links.delete('l1');
+    expect(taskDetailView(state, me, 'trash', noPeople, ctx)?.repeatsWithLinks).toBe(false);
+    link(state, 'l2', 'bin', 'plain');
+    const view = taskDetailView(state, me, 'plain', noPeople, ctx);
+    expect(view?.repeatsWithLinks).toBe(false);
+    expect(view?.prerequisites).toMatchObject([{ linkId: 'l2', ignored: false }]);
+  });
+
+  test('a link in the Trash does not count', () => {
+    const state = repeatingState();
+    const l = state.links.get('l1');
+    if (l === undefined) throw new Error('no link');
+    state.links.delete('l1');
+    state.trash.links.set('l1', l);
+
+    expect(taskDetailView(state, me, 'trash', noPeople, ctx)?.repeatsWithLinks).toBe(false);
+  });
+});
 
 describe('taskDetailView', () => {
   test("the task's title, notes, completion and list", () => {
@@ -158,6 +237,7 @@ describe('taskDetailView', () => {
         inLoop: false,
         redundant: false,
         editable: true,
+        ignored: false,
       },
       {
         linkId: 'l2',
@@ -170,6 +250,7 @@ describe('taskDetailView', () => {
         inLoop: false,
         redundant: false,
         editable: true,
+        ignored: false,
       },
     ]);
     expect(view?.postrequisites).toEqual([
@@ -184,6 +265,7 @@ describe('taskDetailView', () => {
         inLoop: false,
         redundant: false,
         editable: true,
+        ignored: false,
       },
     ]);
   });
@@ -605,6 +687,8 @@ describe('taskDetailView dates', () => {
 
     expect(taskDetailView(state, me, 'dentist', noPeople, ctx)?.dates).toEqual({
       schedule: '2026-11-19T15:00+00:00[Europe/London]',
+      recurrence: null,
+      recurring: false,
       duration: 'PT1H',
       deadline: '2026-11-20',
       prioritizeDate: '2026-11-18',
@@ -752,6 +836,8 @@ describe('detailDateLines', () => {
   };
   const none: TaskDetailView['dates'] = {
     schedule: null,
+    recurrence: null,
+    recurring: false,
     duration: null,
     deadline: null,
     prioritizeDate: null,
@@ -771,7 +857,25 @@ describe('detailDateLines', () => {
       impliedDeadline: null,
       impliedPrioritizeDate: null,
       full: { schedule: null, deadline: null, prioritizeDate: null },
+      repeat: null,
     });
+  });
+
+  test('a repeating schedule says how it repeats; a rule without a schedule says nothing', () => {
+    const rule: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-11-21',
+    };
+    const lines = detailDateLines(
+      { ...none, schedule: '2026-11-21', recurrence: rule, recurring: true },
+      o,
+    );
+    expect(lines.schedule).toEqual([{ text: 'Saturday' }]);
+    expect(lines.repeat).toMatchObject({ key: 'repeat.weekly', params: { weekdays: 'Sat' } });
+    expect(detailDateLines({ ...none, recurrence: rule }, o).repeat).toBeNull();
   });
 
   test('a date and time with a duration read as one range', () => {
@@ -820,5 +924,51 @@ describe('detailDateLines', () => {
       fromTaskId: 'b',
       fromTitle: 'Paint fence',
     });
+  });
+});
+
+describe('a repeating task', () => {
+  const rule = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-11-16' } as const;
+
+  test('is recurring only with a rule and a schedule, and shows its rule either way', () => {
+    const state = syncedState();
+    addTask(state, 'water', 'Water plants');
+    const task = state.tasks.get('water');
+    if (task === undefined) throw new Error('no task');
+
+    state.tasks.set('water', { ...task, recurrence: rule });
+    const unscheduled = taskDetailView(state, me, 'water', noPeople, ctx);
+    expect([unscheduled?.recurring, unscheduled?.dates.recurrence]).toEqual([false, rule]);
+    expect(unscheduled?.dates.recurring).toBe(false);
+    expect(unscheduled).not.toHaveProperty('recurrence');
+
+    state.tasks.set('water', { ...task, recurrence: rule, schedule: '2026-11-17' });
+    const repeating = taskDetailView(state, me, 'water', noPeople, ctx);
+    expect([repeating?.recurring, repeating?.dates.recurrence]).toEqual([true, rule]);
+    expect(repeating?.dates.recurring).toBe(true);
+  });
+
+  test("can't be linked: no adding prerequisites or postrequisites while it repeats", () => {
+    const state = syncedState();
+    addTask(state, 'water', 'Water plants');
+    const task = state.tasks.get('water');
+    if (task === undefined) throw new Error('no task');
+    expect(taskDetailView(state, me, 'water', noPeople, ctx)?.canAddLinks).toBe(true);
+
+    state.tasks.set('water', { ...task, recurrence: rule, schedule: '2026-11-17' });
+    const repeating = taskDetailView(state, me, 'water', noPeople, ctx);
+    expect(repeating).toMatchObject({ editable: true, canAddLinks: false });
+
+    // A rule without a schedule doesn't repeat, so it can be linked again.
+    state.tasks.set('water', { ...task, recurrence: rule });
+    expect(taskDetailView(state, me, 'water', noPeople, ctx)?.canAddLinks).toBe(true);
+  });
+
+  test('a task the user can only view offers no adding links', () => {
+    const state = syncedState();
+    addList(state, 'shed', 'Shed', 'bob');
+    shareList(state, 'shed', 'viewer');
+    addTask(state, 'oil', 'Oil hinges', 'shed');
+    expect(taskDetailView(state, me, 'oil', noPeople, ctx)?.canAddLinks).toBe(false);
   });
 });

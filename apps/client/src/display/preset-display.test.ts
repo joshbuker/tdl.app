@@ -63,6 +63,9 @@ function addTask(state: DeviceState, id: Id, title: string, listId: Id, complete
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: at(state.tasks.size),
   });
 }
@@ -153,6 +156,7 @@ describe('presetPageView', () => {
         deadline: null,
         highPriority: false,
         subtasks: null,
+        repeats: false,
         list: {
           id: 'groceries',
           title: 'Groceries',
@@ -171,6 +175,7 @@ describe('presetPageView', () => {
         deadline: null,
         highPriority: false,
         subtasks: null,
+        repeats: false,
         list: {
           id: 'house',
           title: 'House',
@@ -205,6 +210,27 @@ describe('presetPageView', () => {
       { id: 'trip', subtasks: { done: 1, total: 3 } },
       { id: 'milk', subtasks: null },
     ]);
+  });
+
+  test('a row repeats when its task has a rule and a schedule', () => {
+    const state = syncedState();
+    addTask(state, 'water', 'Water plants', 'inbox');
+    addTask(state, 'milk', 'Buy milk', 'inbox');
+    addTask(state, 'ruled', 'Rule only', 'inbox');
+    const rule = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-11-16' } as const;
+    for (const [id, extra] of [
+      ['water', { recurrence: rule, schedule: '2026-11-17' }],
+      ['ruled', { recurrence: rule }],
+    ] as const) {
+      const task = state.tasks.get(id);
+      if (task !== undefined) state.tasks.set(id, { ...task, ...extra });
+    }
+    const rows = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx).rows;
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.repeats]))).toEqual({
+      water: true,
+      milk: false,
+      ruled: false,
+    });
   });
 
   test("rows don't carry their list when the tasks are all in one", () => {

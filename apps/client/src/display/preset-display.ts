@@ -3,6 +3,7 @@ import {
   contrastText,
   listColor,
   dayOf,
+  isRecurring,
   listIdOfPreset,
   parseDateValue,
   parseDuration,
@@ -150,6 +151,7 @@ export function presetPageView(
     nextUp: nextUp.has(task.id),
     ...dateFields(task, dates.get(task.id), today, ctx.timeZone, asDeadline),
     subtasks: counts.get(task.id) ?? null,
+    repeats: isRecurring(task),
     // A task shared on its own may be in a list that isn't on the device: no name to show.
     list: showList ? listName(state, task.listId) : null,
   });

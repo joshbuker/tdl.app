@@ -18,7 +18,10 @@
         :title="row.full ?? undefined"
         @click="openPicker(row.kind)"
       >
-        <span v-if="row.text !== ''" class="text-weight-medium">{{ row.text }}</span>
+        <span v-if="row.text !== ''" class="text-weight-medium">
+          {{ row.text }}
+          <q-icon v-if="row.repeat !== null" name="repeat" size="16px" aria-hidden="true" />
+        </span>
         <!-- Read-only (a viewer, or in the Trash): nothing to add. -->
         <span v-else-if="!editable" class="text-grey-5">{{ $t('task.dateNotSet') }}</span>
         <span v-else class="text-grey-5">
@@ -53,6 +56,7 @@
       :ref="(el) => anchor(row.kind, el)"
       :clickable="editable"
       :icon="ICONS[row.kind]"
+      :icon-right="row.repeat !== null ? 'repeat' : undefined"
       :color="row.kind === 'deadline' && dates.overdueOn === 'deadline' ? 'negative' : undefined"
       :text-color="row.kind === 'deadline' && dates.overdueOn === 'deadline' ? 'white' : undefined"
       :label="
@@ -123,7 +127,8 @@
     :kind="active"
     :model-value="values[active]"
     :other-dates="otherDatesOf(values, active)"
-    @update:model-value="change"
+    :repeat="active === 'schedule' && dates.recurring ? dates.recurrence : null"
+    @pick="change"
   />
 </template>
 
@@ -144,6 +149,7 @@ import {
   type HeldValues,
   pickerValuesOf,
   type PickerKind,
+  type PickerResult,
   type PickerValue,
 } from '@/forms/date-picker.ts';
 
@@ -155,8 +161,8 @@ const props = defineProps<{
   phone: boolean;
   /** Where choosing the task an implied date comes from goes. */
   linkTo: (taskId: string) => RouteLocationRaw;
-  /** Makes the edit; false when it was refused. */
-  save: (kind: PickerKind, value: PickerValue) => Promise<boolean>;
+  /** Makes the edit (dates, or the schedule's repeat); false when it was refused. */
+  save: (kind: PickerKind, result: PickerResult) => Promise<boolean>;
 }>();
 
 const ICONS: Record<PickerKind, string> = {
@@ -182,11 +188,16 @@ watch(
   },
 );
 const values = computed(() => ({ ...pickerValuesOf(props.dates, timeZone.value), ...typed.value }));
-async function change(value: PickerValue): Promise<void> {
+async function change(result: PickerResult): Promise<void> {
   const kind = active.value;
-  typed.value = { ...typed.value, [kind]: value };
+  // A repeat moves the schedule to its first occurrence: nothing to hold, the task shows it.
+  if (result.kind === 'repeat') {
+    await props.save(kind, result);
+    return;
+  }
+  typed.value = { ...typed.value, [kind]: result.value };
   inFlight += 1;
-  const saved = await props.save(kind, value);
+  const saved = await props.save(kind, result);
   inFlight -= 1;
   typed.value = saved
     ? settleHeld(typed.value, shown(), inFlight > 0)
@@ -211,6 +222,8 @@ interface Row {
   text: string;
   /** The full date, for hovering. */
   full: string | null;
+  /** How the schedule repeats, already in `text`; null when it doesn't. */
+  repeat: string | null;
   implied: { when: Text; fromTaskId: string; fromTitle: string } | null;
 }
 
@@ -219,20 +232,23 @@ const rows = computed((): Row[] => {
   return [
     {
       kind: 'schedule',
-      text: l.schedule.map(render).join(' · '),
+      text: [...l.schedule, ...(l.repeat === null ? [] : [l.repeat])].map(render).join(' · '),
       full: l.full.schedule,
+      repeat: l.repeat === null ? null : render(l.repeat),
       implied: null,
     },
     {
       kind: 'deadline',
       text: render(l.deadline),
       full: l.full.deadline,
+      repeat: null,
       implied: l.impliedDeadline,
     },
     {
       kind: 'prioritize',
       text: render(l.prioritizeDate),
       full: l.full.prioritizeDate,
+      repeat: null,
       implied: l.impliedPrioritizeDate,
     },
   ];

@@ -14,6 +14,20 @@ export const notices = {
     params: { title },
   }),
   completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
+  /** Completing a recurring task's occurrence: `date` is its next one, as text. */
+  nextOccurrence: (title: string, date: string): NoticeText => ({
+    key: 'undo.nextOccurrence',
+    params: { title, date },
+  }),
+  /** Skipping a recurring task's occurrence. */
+  skipped: (title: string, date: string): NoticeText => ({
+    key: 'undo.skipped',
+    params: { title, date },
+  }),
+  completedForever: (title: string): NoticeText => ({
+    key: 'undo.completedForever',
+    params: { title },
+  }),
   /** Completing a task with `count` of its prerequisites. */
   completedWith: (title: string, count: number): NoticeText => ({
     key: 'undo.completedWith',
@@ -41,6 +55,26 @@ export const notices = {
   listMoved: (title: string): NoticeText => ({ key: 'undo.listMoved', params: { title } }),
   linked: (): NoticeText => ({ key: 'undo.linked' }),
   unlinked: (): NoticeText => ({ key: 'undo.unlinked' }),
+  /** Removing all the links of a recurring task. */
+  linksRemoved: (count: number): NoticeText => ({
+    key: 'undo.linksRemoved',
+    params: { count: String(count) },
+  }),
+  /** Setting a task's recurrence: `rule` is how it repeats, in words ("every Sat"). */
+  repeatSet: (title: string, rule: string): NoticeText => ({
+    key: 'undo.repeatSet',
+    params: { title, rule },
+  }),
+  /** A typed one-off date replacing a task's recurrence: rescheduled, and no longer repeating. */
+  repeatReplaced: (title: string): NoticeText => ({
+    key: 'undo.repeatReplaced',
+    params: { title },
+  }),
+  /** Clearing a task's recurrence. */
+  repeatStopped: (title: string): NoticeText => ({
+    key: 'undo.repeatStopped',
+    params: { title },
+  }),
   reasonEdited: (): NoticeText => ({ key: 'undo.reasonEdited' }),
   invited: (username: string): NoticeText => ({ key: 'undo.invited', params: { username } }),
   removed: (): NoticeText => ({ key: 'undo.removed' }),
@@ -98,6 +132,9 @@ export const NOTICE_KEYS = [
   'undo.createdPostrequisite',
   'undo.completed',
   'undo.completedWith',
+  'undo.nextOccurrence',
+  'undo.skipped',
+  'undo.completedForever',
   'undo.completedUnlinking',
   'undo.uncompleted',
   'undo.renamed',
@@ -111,6 +148,10 @@ export const NOTICE_KEYS = [
   'undo.listMoved',
   'undo.linked',
   'undo.unlinked',
+  'undo.linksRemoved',
+  'undo.repeatSet',
+  'undo.repeatReplaced',
+  'undo.repeatStopped',
   'undo.reasonEdited',
   'undo.invited',
   'undo.removed',

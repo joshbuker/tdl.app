@@ -35,6 +35,9 @@ function stateOf(
       duration: null,
       deadline: null,
       prioritizeDate: null,
+      recurrence: null,
+      occurrence: null,
+      outcome: null,
       createdAt: t.createdAt ?? at(i),
     });
   }
@@ -102,6 +105,67 @@ describe('historyRows', () => {
     expect(rows.map((row) => [row.entry.opId, row.at.getTime(), row.mine])).toEqual([
       ['second', 2000, false],
       ['first', 1000, true],
+    ]);
+  });
+
+  test("a recurring task's occurrence moves with its schedule, so it has no row of its own", () => {
+    const field = (opId: string, ms: number, name: string): HistoryEntry => ({
+      ...entry(opId, ms, 'me'),
+      change: { field: name, value: '2026-12-28' },
+    });
+    const rows = historyRows(
+      [field('schedule', 1000, 'schedule'), field('occurrence', 1000, 'occurrence')],
+      'me',
+    );
+    expect(rows.map((row) => row.entry.opId)).toEqual(['schedule']);
+  });
+
+  test('an outcome has one line: what is written with it, in the same millisecond, is folded in', () => {
+    const field = (opId: string, ms: number, name: string, value: unknown): HistoryEntry => ({
+      ...entry(opId, ms, 'me'),
+      change: { field: name, value } as HistoryEntry['change'],
+    });
+    const unchecked = (opId: string, ms: number, value = false): HistoryEntry => ({
+      ...field(opId, ms, 'checked', value),
+      recordType: 'subtask',
+      recordId: opId,
+    });
+    const outcome = { result: 'completed', occurrence: '2026-12-28', at: 'x' };
+    const rows = historyRows(
+      [
+        field('title', 500, 'title', 'x'),
+        // Completing an occurrence: schedule, occurrence, outcome, then the subtasks unchecked.
+        field('schedule', 1000, 'schedule', '2026-12-28'),
+        field('occurrence', 1000, 'occurrence', '2026-12-28'),
+        field('completed', 1000, 'outcome', outcome),
+        unchecked('sub1', 1000),
+        unchecked('sub2', 1000),
+        // Complete forever: completedAt, outcome.
+        field('doneAt', 5000, 'completedAt', 'now'),
+        field('forever', 5000, 'outcome', { ...outcome, result: 'completedForever' }),
+        // A schedule change by hand a millisecond before an outcome is its own line.
+        field('manual', 8999, 'schedule', '2026-12-30'),
+        field('after-manual', 9000, 'outcome', outcome),
+        // Setting a rule: recurrence, schedule, occurrence.
+        field('rule', 20000, 'recurrence', { kind: 'fixed' }),
+        field('first', 20000, 'schedule', '2026-12-29'),
+        field('firstSlot', 20000, 'occurrence', '2026-12-29'),
+        // A schedule change right after, in another millisecond, is its own line.
+        field('later', 20001, 'schedule', '2026-12-30'),
+        // A subtask checked by hand isn't an uncheck that came with an outcome.
+        unchecked('sub3', 30000, true),
+      ],
+      'me',
+    );
+    expect(rows.map((row) => row.entry.opId)).toEqual([
+      'sub3',
+      'later',
+      'rule',
+      'after-manual',
+      'manual',
+      'forever',
+      'completed',
+      'title',
     ]);
   });
 

@@ -32,6 +32,9 @@ function task(id: Id, listId: Id, title = id) {
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: '',
   };
 }

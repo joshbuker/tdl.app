@@ -1,8 +1,9 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { newId, type Id, type Validated } from '@tdl/domain';
+import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
-import { CreateEntry, createTask, linkTask } from './create-task.ts';
+import { CreateEntry, createTask, linkTask, pickCreate } from './create-task.ts';
+import { pickedDates } from './date-picker.ts';
 
 type Created = { title: string; notes: string };
 
@@ -248,6 +249,43 @@ describe('createTask', () => {
     expect(titled(replica, 'Buy paint')).toHaveLength(0);
   });
 
+  test('with a repeat, creates the task then sets its repeat, as one held action', async () => {
+    const { replica, undo, listId } = await withFence();
+    // Thursday 24 December 2026, 12:00 in London.
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const everySaturday: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-12-26',
+    };
+    const setRecurrence = vi.spyOn(replica, 'setRecurrence');
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: null, repeat: { rule: everySaturday, start: '2027-01-02', ctx } },
+      'Do laundry',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    const [laundry] = titled(replica, 'Do laundry');
+    expect(laundry).toMatchObject({ recurrence: everySaturday, schedule: '2027-01-02' });
+    const held = undo.held();
+    expect(held).toMatchObject({ kind: 'edit', notice: { key: 'undo.taskCreated' } });
+    // In the same action as the create.
+    expect(setRecurrence).toHaveBeenCalledWith(laundry?.id, everySaturday, ctx, {
+      action: held?.kind === 'edit' ? held.action : undefined,
+      start: '2027-01-02',
+    });
+
+    await undo.undo();
+
+    expect(titled(replica, 'Do laundry')).toHaveLength(0);
+  });
+
   test('a date that is refused cancels the new task too', async () => {
     const { replica, undo, listId } = await withFence();
 
@@ -314,6 +352,25 @@ describe('createTask', () => {
     expect(titled(replica, 'Buy paint')).toEqual([]);
     expect(undo.held()).toBeNull();
     expect(replica.heldAction()).toBeNull();
+  });
+
+  test('a link refused because a task repeats says so, and cancels the new task', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const daily: Recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
+    const repeating = await replica.setRecurrence(fence, daily, ctx);
+    if (!repeating.ok) expect.fail('no repeat');
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'link', code: 'recurring' }] });
+    expect(titled(replica, 'Buy paint')).toEqual([]);
   });
 });
 
@@ -382,5 +439,127 @@ describe('linkTask', () => {
 
     expect(result).toEqual({ ok: false, rejection: { code: 'self' } });
     expect(undo.held()).toBeNull();
+  });
+});
+
+describe('pickCreate', () => {
+  // Thursday 24 December 2026, 12:00 in London.
+  const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+  const everySaturday: Recurrence = {
+    kind: 'fixed',
+    unit: 'week',
+    every: 1,
+    weekdays: ['sat'],
+    anchor: '2026-12-26',
+  };
+  const none = { date: null, time: null, duration: null };
+  const day = (text: string) => ({ ...none, date: Temporal.PlainDate.from(text) });
+  const empty = { values: { schedule: none, deadline: none, prioritize: none }, repeat: null };
+  /** After typing "every saturday": the repeat, and the date chip on its first occurrence. */
+  const typed = pickCreate(
+    empty,
+    'schedule',
+    {
+      kind: 'repeat',
+      rule: everySaturday,
+      start: '2026-12-26',
+    },
+    ctx,
+  );
+
+  test('a typed repeat shows its first occurrence on the date chip', () => {
+    expect(typed.values.schedule.date?.toString()).toBe('2026-12-26');
+    expect(typed.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
+  });
+
+  test('a day picked after the repeat moves only this occurrence: the start stays', () => {
+    // Monday the 28th, as task detail would: the repeat still starts on Saturday the 26th.
+    const next = pickCreate(typed, 'schedule', pickedDates(day('2026-12-28')), ctx);
+    expect(next.values.schedule.date?.toString()).toBe('2026-12-28');
+    expect(next.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
+  });
+
+  test('a time picked after the repeat moves only this occurrence too', () => {
+    const atTen = {
+      ...typed.values.schedule,
+      time: Temporal.PlainTime.from('10:00'),
+    };
+    const next = pickCreate(typed, 'schedule', pickedDates(atTen), ctx);
+    expect(next.values.schedule.time?.toString()).toBe('10:00:00');
+    expect(next.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
+  });
+
+  test('a repeat result for another picker changes nothing', () => {
+    expect(pickCreate(typed, 'deadline', { kind: 'repeat', rule: null }, ctx)).toEqual(typed);
+  });
+
+  test('No date drops the repeat; a typed one-off replaces it', () => {
+    expect(pickCreate(typed, 'schedule', pickedDates(none), ctx).repeat).toBeNull();
+    const oneOff = pickCreate(
+      typed,
+      'schedule',
+      { kind: 'dates', value: day('2026-12-28'), replacesRepeat: true },
+      ctx,
+    );
+    expect(oneOff.repeat).toBeNull();
+    expect(oneOff.values.schedule.date?.toString()).toBe('2026-12-28');
+  });
+
+  test('a quick repeat moves the chip to the first occurrence it will be saved on', () => {
+    // Every weekday, from Saturday the 26th: today, Thursday the 24th, is the first not passed.
+    const saturday = { ...empty, values: { ...empty.values, schedule: day('2026-12-26') } };
+    const weekdays: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
+      anchor: '2026-12-26',
+    };
+    const next = pickCreate(saturday, 'schedule', { kind: 'repeat', rule: weekdays }, ctx);
+    expect(next.values.schedule.date?.toString()).toBe('2026-12-24');
+    expect(next.repeat).toEqual({ rule: weekdays, start: '2026-12-24' });
+    expect(pickCreate(next, 'schedule', { kind: 'repeat', rule: null }, ctx).repeat).toBeNull();
+  });
+
+  test('a deadline leaves the repeat alone', () => {
+    const next = pickCreate(typed, 'deadline', pickedDates(day('2026-12-30')), ctx);
+    expect(next.repeat).toEqual(typed.repeat);
+    expect(next.values.deadline.date?.toString()).toBe('2026-12-30');
+  });
+});
+
+describe('createTask with a repeat and a moved occurrence', () => {
+  test('the occurrence is the repeat start and the schedule the day picked, in one action', async () => {
+    const { replica, undo, listId } = await withFence();
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const everySaturday: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-12-26',
+    };
+
+    const result = await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: null,
+        dates: { schedule: '2026-12-28' },
+        repeat: { rule: everySaturday, start: '2026-12-26', ctx },
+      },
+      'Do laundry',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(titled(replica, 'Do laundry')[0]).toMatchObject({
+      recurrence: everySaturday,
+      occurrence: '2026-12-26',
+      schedule: '2026-12-28',
+    });
+    await undo.undo();
+    expect(titled(replica, 'Do laundry')).toHaveLength(0);
   });
 });

@@ -283,7 +283,7 @@ describe('TaskSearch build time', () => {
     const tasks = new Map<Id, Task>();
     for (let i = 0; i < 5000; i += 1) {
       const id = newId();
-      tasks.set(id, { id, listId: id, title: take(4), notes: take(110), completedAt: null, schedule: null, duration: null, deadline: null, prioritizeDate: null });
+      tasks.set(id, { id, listId: id, title: take(4), notes: take(110), completedAt: null, schedule: null, duration: null, deadline: null, prioritizeDate: null, recurrence: null, occurrence: null, outcome: null });
     }
     const idle = new ManualIdle();
     const search = new TaskSearch({ idle: idle.idle });

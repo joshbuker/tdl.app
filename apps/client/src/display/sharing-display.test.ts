@@ -36,6 +36,9 @@ function stateWith(grants: Grant[], editorsCanShare = false): DeviceState {
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: '',
   });
   for (const grant of grants) state.grants.set(grant.id, grant);
