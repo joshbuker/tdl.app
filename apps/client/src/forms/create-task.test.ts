@@ -1,5 +1,5 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { newId, type Id, type Validated } from '@tdl/domain';
+import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { CreateEntry, createTask, linkTask } from './create-task.ts';
@@ -246,6 +246,43 @@ describe('createTask', () => {
     await undo.undo();
 
     expect(titled(replica, 'Buy paint')).toHaveLength(0);
+  });
+
+  test('with a repeat, creates the task then sets its repeat, as one held action', async () => {
+    const { replica, undo, listId } = await withFence();
+    // Thursday 24 December 2026, 12:00 in London.
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const everySaturday: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-12-26',
+    };
+    const setRecurrence = vi.spyOn(replica, 'setRecurrence');
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: null, repeat: { rule: everySaturday, start: '2027-01-02', ctx } },
+      'Do laundry',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    const [laundry] = titled(replica, 'Do laundry');
+    expect(laundry).toMatchObject({ recurrence: everySaturday, schedule: '2027-01-02' });
+    const held = undo.held();
+    expect(held).toMatchObject({ kind: 'edit', notice: { key: 'undo.taskCreated' } });
+    // In the same action as the create.
+    expect(setRecurrence).toHaveBeenCalledWith(laundry?.id, everySaturday, ctx, {
+      action: held?.kind === 'edit' ? held.action : undefined,
+      start: '2027-01-02',
+    });
+
+    await undo.undo();
+
+    expect(titled(replica, 'Do laundry')).toHaveLength(0);
   });
 
   test('a date that is refused cancels the new task too', async () => {

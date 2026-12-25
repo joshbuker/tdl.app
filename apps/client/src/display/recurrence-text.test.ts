@@ -62,8 +62,28 @@ describe('recurrenceText', () => {
 
   test('months', () => {
     expect(say({ kind: 'fixed', unit: 'month', every: 1, on: { day: 15 }, anchor })).toBe(
-      'Every month on day 15',
+      'Every month on the 15th',
     );
+    // The ordinal as the Repeat menu says it: 1st, 2nd, 3rd, 11th to 13th, 21st, 22nd, 23rd, 31st.
+    const ordinal = (day: number): string =>
+      say({ kind: 'fixed', unit: 'month', every: 1, on: { day }, anchor }).replace(
+        'Every month on the ',
+        '',
+      );
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 26, 31].map(ordinal)).toEqual([
+      '1st',
+      '2nd',
+      '3rd',
+      '4th',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '22nd',
+      '23rd',
+      '26th',
+      '31st',
+    ]);
     expect(say({ kind: 'fixed', unit: 'month', every: 2, on: { last: true }, anchor })).toBe(
       'Every 2 months on the last day',
     );

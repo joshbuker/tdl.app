@@ -141,6 +141,7 @@
             >
               <q-icon :name="chip.icon" size="18px" aria-hidden="true" />
               <span class="q-ml-xs ellipsis">{{ chip.label }}</span>
+              <q-icon v-if="chip.repeats" name="repeat" size="16px" aria-hidden="true" />
             </q-btn>
           </div>
           <q-btn
@@ -223,7 +224,8 @@
       :kind="pickerKind"
       :model-value="dateValues[pickerKind]"
       :other-dates="otherDatesOf(dateValues, pickerKind)"
-      @update:model-value="(value: PickerValue) => (dateValues[pickerKind] = value)"
+      :repeat="pickerKind === 'schedule' ? (repeat?.rule ?? null) : null"
+      @pick="pick"
     />
 
     <!-- Phones: the list picker in a sheet from the bottom. -->
@@ -239,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Id, LinkRejection, Person } from '@tdl/domain';
+import type { Id, LinkRejection, Person, Recurrence } from '@tdl/domain';
 import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -271,6 +273,7 @@ import {
   pickerValueOf,
   pickerValuesOf,
   type PickerKind,
+  type PickerResult,
   type PickerValue,
 } from '@/forms/date-picker.ts';
 import { hour12Of } from '@/display/date-text.ts';
@@ -316,6 +319,30 @@ const emptyDates = (): Record<PickerKind, PickerValue> => ({
   prioritize: pickerValueOf(null, null, timeZone.value),
 });
 const dateValues = ref<Record<PickerKind, PickerValue>>(emptyDates());
+// The schedule's repeat for the next task, set with the task in the same action; `start` when it
+// was typed with its first occurrence.
+const repeat = ref<{ rule: Recurrence; start?: string } | null>(null);
+
+/** A picker's change: a date (a typed one-off replaces the repeat), or the repeat itself. */
+function pick(result: PickerResult): void {
+  const kind = pickerKind.value;
+  if (result.kind === 'dates') {
+    dateValues.value[kind] = result.value;
+    if (result.replacesRepeat) repeat.value = null;
+    return;
+  }
+  if (result.rule === null) {
+    repeat.value = null;
+    return;
+  }
+  repeat.value =
+    result.start === undefined ? { rule: result.rule } : { rule: result.rule, start: result.start };
+  // The typed first occurrence shows on the date chip.
+  if (result.start !== undefined) {
+    const duration = dateValues.value.schedule.duration?.toString() ?? null;
+    dateValues.value.schedule = pickerValueOf(result.start, duration, timeZone.value);
+  }
+}
 const pickerKind = ref<PickerKind>('schedule');
 const picker = ref<InstanceType<typeof DatePicker> | null>(null);
 const optionsButton = ref<QBtn | null>(null);
@@ -336,6 +363,7 @@ const dateChipList = computed(() =>
       today: today.value,
     },
     t,
+    repeat.value?.rule ?? null,
   ),
 );
 
@@ -361,6 +389,7 @@ watch(context, (opened) => {
   if (opened === null || ready.value === null || device.value === null) return;
   entry.reset();
   dateValues.value = emptyDates();
+  repeat.value = null;
   entry.type(initialTitle(opened));
   // Converting a subtask: its title and the original's dates, all still editable.
   const prefill = subtaskPrefill(opened, device.value);
@@ -486,22 +515,34 @@ async function submit(): Promise<void> {
   // Focus stays in the box (the phone's ↑ and Add would take it), ready for the next task.
   focusTitle();
   const added = dateValues.value;
+  const addedRepeat = repeat.value;
   const dates = createDateFields(added, timeZone.value);
   dateValues.value = emptyDates();
+  repeat.value = null;
   const from = converted.value;
   const result = await entry.submit({
     listId: listId.value,
     // The new task is a prerequisite of the original.
     link: from === null ? link.value : { taskId: from.taskId, side: 'prerequisite' },
     dates,
+    ...(addedRepeat === null
+      ? {}
+      : {
+          repeat: {
+            ...addedRepeat,
+            ctx: { now: Temporal.Now.instant(), timeZone: timeZone.value },
+          },
+        }),
     ...(from === null ? {} : { fromSubtask: from.subtaskId }),
   });
   // Not added: the dates come back with the title, unless new ones were set meanwhile.
   if (
     result !== 'created' &&
-    Object.keys(createDateFields(dateValues.value, timeZone.value)).length === 0
+    Object.keys(createDateFields(dateValues.value, timeZone.value)).length === 0 &&
+    repeat.value === null
   ) {
     dateValues.value = added;
+    repeat.value = addedRepeat;
   }
   // Converting is one task: the dialog closes, whatever the keep-open setting says.
   if (result === 'created' && (!keepOpen.value || from !== null)) close();

@@ -36,6 +36,10 @@ export const RECURRENCE_KEYS = [
   'repeat.nth.third',
   'repeat.nth.fourth',
   'repeat.nth.last',
+  'repeat.ordinal.one',
+  'repeat.ordinal.two',
+  'repeat.ordinal.few',
+  'repeat.ordinal.other',
   'repeat.yearly',
   'repeat.after',
   'repeat.atTime',
@@ -77,9 +81,21 @@ function interval(unit: Recurrence['unit'], every: number): Text {
 
 const NTH_KEYS = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [-1]: 'last' } as const;
 
+const ORDINAL_FORMS = ['one', 'two', 'few', 'other'] as const;
+
+/** "26th": a day of the month as an ordinal, in the locale's plural rules ("1st", "2nd", "3rd"). */
+export function ordinalText(day: number, o: Pick<DateTextOptions, 'locale'>): Text {
+  const form = new Intl.PluralRules(o.locale, { type: 'ordinal' }).select(day);
+  const known = (ORDINAL_FORMS as readonly string[]).includes(form) ? form : 'other';
+  return { key: `repeat.ordinal.${known}`, params: { day: String(day) } };
+}
+
 function monthlyText(on: MonthlyOn, every: Text, span: Text, o: DateTextOptions): Text {
   if ('day' in on) {
-    return { key: 'repeat.monthDay', params: { every, interval: span, day: String(on.day) } };
+    return {
+      key: 'repeat.monthDay',
+      params: { every, interval: span, day: ordinalText(on.day, o) },
+    };
   }
   if ('last' in on) return { key: 'repeat.monthLast', params: { every, interval: span } };
   return {

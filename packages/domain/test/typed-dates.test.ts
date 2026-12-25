@@ -224,6 +224,14 @@ describe('parseDateInput, text that only looks like a date', () => {
     },
   );
 
+  // Words that are an object's own properties elsewhere (`Object.prototype`) are not weekdays or months.
+  test.each(['next constructor', 'every constructor', 'every tostring', 'every first constructor', 'every year on 2 constructor', 'every __proto__'])(
+    '%j is not understood',
+    (text) => {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    },
+  );
+
   test('nonsense in the deadline is not understood rather than rejected', () => {
     expect(parse('every blah', { field: 'deadline' })).toEqual({ kind: 'none' });
   });

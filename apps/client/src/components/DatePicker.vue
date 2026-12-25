@@ -5,6 +5,7 @@
     :is="phone ? QDialog : QMenu"
     class="date-picker-popup"
     v-model="shown"
+    @show="focusTyped"
     v-bind="
       phone
         ? { position: 'bottom', 'aria-label': title }
@@ -23,10 +24,52 @@
     would nest. -->
     <q-card class="date-picker">
       <q-card-section class="q-pb-none">
-        <div class="text-subtitle1 text-weight-bold">{{ $t(`datePicker.title.${kind}`) }}</div>
+        <div class="text-subtitle1 text-weight-bold">
+          {{ view === 'custom' ? $t('datePicker.custom.title') : $t(`datePicker.title.${kind}`) }}
+        </div>
       </q-card-section>
 
-      <div class="date-picker-body scroll">
+      <div v-if="view === 'custom' && custom !== null" class="date-picker-body scroll">
+        <RepeatCustom
+          :model-value="custom"
+          :summary="customLines"
+          :week-start="weekStart"
+          :phone="phone"
+          @update:model-value="(value: CustomRepeat) => (custom = value)"
+          @save="saveCustom"
+          @cancel="view = 'main'"
+        />
+      </div>
+
+      <div v-else class="date-picker-body scroll">
+        <!-- Type a date ("monday 3pm") or, in the schedule, a repeat ("every saturday"); the line
+        under it says what was understood, and Enter saves that. -->
+        <div class="q-px-md q-pt-sm">
+          <q-input
+            ref="typedInput"
+            v-model="typed"
+            dense
+            outlined
+            autocomplete="off"
+            :aria-label="$t('datePicker.typed.label')"
+            :aria-describedby="typedLineId"
+            :placeholder="
+              kind === 'schedule'
+                ? $t('datePicker.typed.placeholder')
+                : $t('datePicker.typed.placeholderOneOff')
+            "
+            @keydown.enter.prevent="saveTyped"
+          />
+          <div
+            :id="typedLineId"
+            class="typed-line"
+            :class="typedState.kind === 'understood' ? 'text-primary' : 'text-negative'"
+            aria-live="polite"
+          >
+            {{ typedLine }}
+          </div>
+        </div>
+        <q-separator />
         <q-list dense role="group" :aria-label="$t(`datePicker.title.${kind}`)">
           <q-item
             v-for="choice in choices"
@@ -168,10 +211,57 @@
               <q-btn dense no-caps color="primary" type="submit" :label="$t('datePicker.set')" />
             </form>
           </template>
+
+          <!-- The schedule's Repeat: quick repeats worded from its date, Custom, Don't repeat. -->
+          <template v-if="kind === 'schedule'">
+            <q-btn
+              flat
+              dense
+              no-caps
+              align="between"
+              class="full-width q-mt-sm repeat-row"
+              icon="repeat"
+              icon-right="arrow_drop_down"
+              :aria-expanded="repeatOpen"
+              :aria-label="`${$t('datePicker.repeat.label')}: ${repeatLabel}`"
+              @click="repeatOpen = !repeatOpen"
+            >
+              <span class="col text-left q-ml-sm">{{ $t('datePicker.repeat.label') }}</span>
+              <span class="text-weight-bold">{{ repeatLabel }}</span>
+            </q-btn>
+            <q-list
+              v-if="repeatOpen"
+              dense
+              class="repeat-menu"
+              role="group"
+              :aria-label="$t('datePicker.repeat.label')"
+            >
+              <q-item
+                v-for="choice in repeatChoices"
+                :key="choice.id"
+                clickable
+                class="quick"
+                :active="choice.on"
+                :aria-label="choice.text"
+                @click="pickRepeat(choice.rule)"
+              >
+                <q-item-section>{{ choice.label }}</q-item-section>
+                <q-item-section v-if="choice.detail !== ''" side class="text-grey-5">
+                  {{ choice.detail }}
+                </q-item-section>
+              </q-item>
+              <q-item clickable class="quick" @click="openCustom">
+                <q-item-section>{{ $t('datePicker.repeat.custom') }}</q-item-section>
+              </q-item>
+              <q-item v-if="repeat !== null" clickable class="quick" @click="pickRepeat(null)">
+                <q-item-section>{{ $t('datePicker.repeat.none') }}</q-item-section>
+              </q-item>
+            </q-list>
+          </template>
         </div>
       </div>
 
-      <q-card-actions v-if="phone" align="right">
+      <q-card-actions v-if="phone && view === 'main'" align="right">
         <q-btn v-close-popup flat no-caps :label="$t('datePicker.close')" />
       </q-card-actions>
     </q-card>
@@ -179,9 +269,12 @@
 </template>
 
 <script setup lang="ts">
-import { durationText, hour12Of } from '../display/date-text.ts';
-import { QDialog, QMenu, useQuasar } from 'quasar';
-import { computed, ref } from 'vue';
+import { parseDateValue, type Recurrence } from '@tdl/domain';
+import { durationText, hour12Of, renderText, scheduleText } from '../display/date-text.ts';
+import { recurrenceText } from '../display/recurrence-text.ts';
+import { QDialog, QInput, QMenu, useQuasar } from 'quasar';
+import { computed, ref, useId } from 'vue';
+import RepeatCustom from './RepeatCustom.vue';
 import { useI18n } from 'vue-i18n';
 import { useSettings } from '../composables/useApp.ts';
 import { useClock } from '../composables/useClock.ts';
@@ -193,29 +286,47 @@ import {
   dayLabel,
   defaultMonthText,
   durationChoicesFor,
+  pickedDates,
   pickerHasDuration,
   plainDateOfCalendar,
   quickChoices,
   TIME_CHOICES,
   timeOfText,
   timeChoiceText,
+  typedDate,
+  storedDate,
   uses24Hour,
   withDate,
   withDuration,
   withTime,
   type PickerKind,
+  type PickerResult,
   type QuickChoice,
   type PickerValue,
 } from '../forms/date-picker.ts';
+import {
+  customRepeatOf,
+  customSummary,
+  repeatFrom,
+  repeatMenu,
+  ruleOf,
+  type CustomRepeat,
+} from '../forms/repeat-picker.ts';
 import { weekStartOf } from '../display/week-start.ts';
 
-const props = defineProps<{
-  kind: PickerKind;
-  modelValue: PickerValue;
-  otherDates: { date: Temporal.PlainDate; kind: PickerKind }[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    kind: PickerKind;
+    modelValue: PickerValue;
+    otherDates: { date: Temporal.PlainDate; kind: PickerKind }[];
+    /** How the schedule repeats now, or null; only the schedule's picker shows it. */
+    repeat?: Recurrence | null;
+  }>(),
+  { repeat: null },
+);
 const emit = defineEmits<{
-  'update:modelValue': [value: PickerValue];
+  /** A change to save: dates, or a repeat (see `PickerResult`). */
+  pick: [result: PickerResult];
   error: ['time-needs-date'];
 }>();
 
@@ -223,7 +334,7 @@ const $q = useQuasar();
 const { t, locale: localeRef } = useI18n();
 const locale = computed(() => localeRef.value);
 const settings = useSettings();
-const { today } = useClock();
+const { today, now, timeZone } = useClock();
 
 const phone = computed(() => $q.screen.lt.sm);
 const shown = ref(false);
@@ -238,12 +349,27 @@ const amount = ref<number | ''>('');
 const unit = ref<'minutes' | 'hours' | 'days'>('minutes');
 const durationError = ref(false);
 
+// The text box, the Repeat menu and the Custom form.
+const typed = ref('');
+const typedInput = ref<QInput | null>(null);
+const typedLineId = `typed-line-${useId()}`;
+const repeatOpen = ref(false);
+const view = ref<'main' | 'custom'>('main');
+const custom = ref<CustomRepeat | null>(null);
+
 /** Shows the picker next to `anchor` (a popover), or as a bottom sheet on phones. */
 function open(anchor: HTMLElement): void {
   target.value = anchor;
   offset.value = [0, anchor.getBoundingClientRect().top - 8];
   timeError.value = false;
+  typed.value = '';
+  repeatOpen.value = false;
+  view.value = 'main';
   shown.value = true;
+}
+/** The text box has focus once the picker shows, ready for typing. */
+function focusTyped(): void {
+  typedInput.value?.focus();
 }
 function close(): void {
   shown.value = false;
@@ -283,9 +409,107 @@ const unitOptions = computed(() =>
   })),
 );
 
+const textOptions = computed(() => ({
+  locale: locale.value,
+  timeZone: timeZone.value,
+  hour12: hour12.value,
+  today: today.value,
+}));
+const occurrenceContext = () => ({ now: Temporal.Now.instant(), timeZone: timeZone.value });
+function render(text: Parameters<typeof renderText>[1]): string {
+  return renderText(t, text);
+}
+
+const typedState = computed(() => {
+  void now.value;
+  return typedDate(
+    typed.value,
+    props.kind,
+    props.modelValue,
+    { ...occurrenceContext(), weekStart: weekStart.value, recurring: props.repeat !== null },
+    textOptions.value,
+  );
+});
+const typedLine = computed(() => {
+  const state = typedState.value;
+  switch (state.kind) {
+    case 'empty':
+      return '';
+    case 'none':
+      return t('datePicker.typed.notUnderstood');
+    case 'rejected':
+      return t(`errors.${state.code}`);
+    case 'understood':
+      return render(state.line);
+  }
+});
+/** Enter saves what the line shows; nothing when it isn't understood. */
+function saveTyped(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  const state = typedState.value;
+  if (state.kind !== 'understood') return;
+  emit('pick', state.result);
+  close();
+}
+
+/** Where the Repeat menu's choices start from: the schedule's date and time, else today. */
+const from = computed(() => {
+  const stored = storedDate(props.modelValue, timeZone.value);
+  return repeatFrom(stored.ok ? stored.value : null, occurrenceContext());
+});
+const repeatLabel = computed(() =>
+  props.repeat === null
+    ? t('datePicker.repeat.none')
+    : render(recurrenceText(props.repeat, textOptions.value)),
+);
+const repeatChoices = computed(() =>
+  repeatMenu(from.value, props.repeat, textOptions.value).map((choice) => {
+    const label = render(choice.label);
+    const detail = render(choice.detail);
+    return { ...choice, label, detail, text: detail === '' ? label : `${label} ${detail}` };
+  }),
+);
+/** A quick repeat or Don't repeat: saved at once. */
+function pickRepeat(rule: Recurrence | null): void {
+  emit('pick', { kind: 'repeat', rule });
+  close();
+}
+function openCustom(): void {
+  custom.value = customRepeatOf(props.repeat, from.value);
+  view.value = 'custom';
+}
+const customLines = computed(() => {
+  if (custom.value === null) return { rule: null, next: null };
+  const stored = storedDate(props.modelValue, timeZone.value);
+  const summary = customSummary(
+    custom.value,
+    { schedule: stored.ok ? stored.value : null },
+    occurrenceContext(),
+    textOptions.value,
+  );
+  const next = summary.next === null ? null : parseDateValue(summary.next);
+  const when = next === null ? null : render(scheduleText(next, null, textOptions.value));
+  return {
+    rule: summary.rule === null ? null : render(summary.rule),
+    next:
+      when === null
+        ? null
+        : custom.value.mode === 'afterCompletion'
+          ? t('datePicker.custom.nextAfter', { date: when })
+          : t('datePicker.custom.next', { date: when }),
+  };
+});
+function saveCustom(): void {
+  if (custom.value === null) return;
+  const rule = ruleOf(custom.value, from.value);
+  if (rule === null) return;
+  emit('pick', { kind: 'repeat', rule });
+  close();
+}
+
 function update(value: PickerValue): void {
   timeError.value = false;
-  emit('update:modelValue', value);
+  emit('pick', pickedDates(value));
 }
 function pickQuick(date: Temporal.PlainDate | null): void {
   update(withDate(props.modelValue, date));

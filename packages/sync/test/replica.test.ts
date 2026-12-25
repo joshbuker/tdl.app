@@ -1033,6 +1033,26 @@ describe('Replica', () => {
       expect(replica.state().tasks.get('paint')).toMatchObject({ recurrence: null, schedule: '2026-12-21' });
     });
 
+    test('setRecurrence with a start writes that occurrence as the schedule', async () => {
+      const { replica } = await device(world());
+      unwrap(await replica.setTaskField('paint', 'schedule', '2026-12-21'));
+      // "every monday starting jan 11": the typed start, not the current schedule.
+      expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: '2027-01-11' })).toEqual({ ok: true, value: undefined });
+      expect(replica.state().tasks.get('paint')).toMatchObject({ recurrence: everyMonday, schedule: '2027-01-11', occurrence: '2027-01-11' });
+    });
+
+    test('setRecurrence refuses a start that is not one of the rule occurrences', async () => {
+      const { replica } = await device(world());
+      const pending = replica.pending().length;
+      const refused = { ok: false, errors: [{ field: 'schedule', code: 'invalid' }] };
+      // A Tuesday, for a rule on Mondays.
+      expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: '2027-01-12' })).toEqual(refused);
+      // A time, for a date-only rule.
+      expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: '2027-01-11T09:00:00+01:00[Europe/Paris]' })).toEqual(refused);
+      expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: 'soon' })).toEqual(refused);
+      expect(replica.pending()).toHaveLength(pending);
+    });
+
     test('setRecurrence validates the rule', async () => {
       const { replica } = await device(world());
       expect(await replica.setRecurrence('paint', { ...everyMonday, every: 0 }, ctx)).toEqual({ ok: false, errors: [{ field: 'recurrence', code: 'invalid' }] });

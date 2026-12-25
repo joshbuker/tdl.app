@@ -4,6 +4,8 @@ import {
   type DateField,
   type Id,
   type LinkRejection,
+  type OccurrenceContext,
+  type Recurrence,
   type Validated,
 } from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
@@ -88,6 +90,11 @@ export interface CreateTarget {
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
   /**
+   * A repeat to set once the dates are, in the same action: from the schedule, or from `start`
+   * when it was typed with one (see `Replica.setRecurrence`).
+   */
+  repeat?: { rule: Recurrence; start?: string; ctx: OccurrenceContext };
+  /**
    * Converting this subtask: it's removed in the same action, once the task is made and linked
    * (`link` names the original, with the new task as its prerequisite).
    */
@@ -97,7 +104,7 @@ export interface CreateTarget {
 /**
  * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
  * and linked as one action, so Undo removes both; if the link can't be made, neither is. Its dates
- * are set in the same action, and likewise all or nothing.
+ * and its repeat are set in the same action, and likewise all or nothing.
  */
 export async function createTask(
   undo: UndoController,
@@ -120,6 +127,15 @@ export async function createTask(
     if (!created.ok) return created;
     for (const [field, value] of Object.entries(target.dates ?? {})) {
       const set = await replica.setTaskField(created.value, field as DateField, value, options);
+      if (!set.ok) return set;
+    }
+    const repeat = target.repeat;
+    if (repeat !== undefined) {
+      const start = repeat.start === undefined ? {} : { start: repeat.start };
+      const set = await replica.setRecurrence(created.value, repeat.rule, repeat.ctx, {
+        ...options,
+        ...start,
+      });
       if (!set.ok) return set;
     }
     if (link === null) return created;

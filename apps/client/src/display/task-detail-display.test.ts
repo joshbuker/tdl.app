@@ -8,6 +8,7 @@ import {
   type DateValue,
   type Id,
   type Person,
+  type Recurrence,
   type Task,
 } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
@@ -856,7 +857,25 @@ describe('detailDateLines', () => {
       impliedDeadline: null,
       impliedPrioritizeDate: null,
       full: { schedule: null, deadline: null, prioritizeDate: null },
+      repeat: null,
     });
+  });
+
+  test('a repeating schedule says how it repeats; a rule without a schedule says nothing', () => {
+    const rule: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-11-21',
+    };
+    const lines = detailDateLines(
+      { ...none, schedule: '2026-11-21', recurrence: rule, recurring: true },
+      o,
+    );
+    expect(lines.schedule).toEqual([{ text: 'Saturday' }]);
+    expect(lines.repeat).toMatchObject({ key: 'repeat.weekly', params: { weekdays: 'Sat' } });
+    expect(detailDateLines({ ...none, recurrence: rule }, o).repeat).toBeNull();
   });
 
   test('a date and time with a duration read as one range', () => {

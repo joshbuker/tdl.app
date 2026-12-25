@@ -1,5 +1,13 @@
 // What the date picker holds and how it turns into the stored text. No `Temporal` at module load.
-import { dateValueText, parseDateValue, parseDuration, type DateField } from '@tdl/domain';
+import {
+  dateValueText,
+  parseDateInput,
+  parseDateValue,
+  parseDuration,
+  type DateField,
+  type OccurrenceContext,
+  type Recurrence,
+} from '@tdl/domain';
 import {
   durationText,
   renderText,
@@ -7,6 +15,7 @@ import {
   type DateTextOptions,
   type Text,
 } from '../display/date-text.ts';
+import { recurrenceText } from '../display/recurrence-text.ts';
 
 export type PickerKind = 'schedule' | 'deadline' | 'prioritize';
 
@@ -14,6 +23,85 @@ export interface PickerValue {
   date: Temporal.PlainDate | null;
   time: Temporal.PlainTime | null;
   duration: Temporal.Duration | null;
+}
+
+/**
+ * What a picker saves: dates (`replacesRepeat` when a typed one-off replaces the schedule's repeat,
+ * as in Todoist; a picked day, quick date or time moves only the current occurrence), or a repeat
+ * rule (null stops it). A typed repeat names its first occurrence, `start`, so what the result line
+ * showed is what is saved.
+ */
+export type PickerResult =
+  | { kind: 'dates'; value: PickerValue; replacesRepeat: boolean }
+  | { kind: 'repeat'; rule: Recurrence | null; start?: string };
+
+/** A value picked with the calendar, quick dates, time or duration: only this occurrence moves. */
+export function pickedDates(value: PickerValue): PickerResult {
+  return { kind: 'dates', value, replacesRepeat: false };
+}
+
+/** The key a typed repeat's line names (checked by keys.test.ts). */
+export const TYPED_REPEAT_KEY = 'datePicker.typed.repeat';
+
+/** What the picker's text box holds: nothing, not understood, refused, or a result and its line. */
+export type TypedDate =
+  | { kind: 'empty' }
+  | { kind: 'none' }
+  | { kind: 'rejected'; code: 'recurrence-not-allowed' }
+  | { kind: 'understood'; result: PickerResult; line: Text };
+
+export type TypedContext = OccurrenceContext & {
+  /** ISO day 1–7 the week starts on. */
+  weekStart: number;
+  /** The task repeats now, so a typed one-off schedule replaces its repeat. */
+  recurring: boolean;
+};
+
+/**
+ * Typed text in the picker for `kind`, read against the picker's current value: a one-off keeps the
+ * current duration unless it gives one; a repeat (schedule only) starts on its first occurrence.
+ */
+export function typedDate(
+  text: string,
+  kind: PickerKind,
+  current: PickerValue,
+  ctx: TypedContext,
+  o: DateTextOptions,
+): TypedDate {
+  if (text.trim() === '') return { kind: 'empty' };
+  const stored = storedDate(current, ctx.timeZone);
+  const parsed = parseDateInput(text, kind, {
+    now: ctx.now,
+    timeZone: ctx.timeZone,
+    weekStart: ctx.weekStart,
+    schedule: stored.ok ? stored.value : null,
+  });
+  switch (parsed.kind) {
+    case 'none':
+    case 'rejected':
+      return parsed;
+    case 'recurrence': {
+      const start = parseDateValue(parsed.schedule);
+      const rule = recurrenceText(parsed.rule, o);
+      return {
+        kind: 'understood',
+        result: { kind: 'repeat', rule: parsed.rule, start: parsed.schedule },
+        line: {
+          key: TYPED_REPEAT_KEY,
+          params: { rule, date: scheduleText(start, null, o) ?? { text: parsed.schedule } },
+        },
+      };
+    }
+    case 'date': {
+      const fresh = pickerValueOf(parsed.value, parsed.duration, ctx.timeZone);
+      const value = { ...fresh, duration: fresh.duration ?? current.duration };
+      return {
+        kind: 'understood',
+        result: { kind: 'dates', value, replacesRepeat: kind === 'schedule' && ctx.recurring },
+        line: pickerText(value, o) ?? { text: parsed.value },
+      };
+    }
+  }
 }
 
 /** Only a scheduled time has a length; a deadline or prioritize date has none. */
@@ -320,6 +408,8 @@ export interface DateChip {
   text: string | null;
   label: string;
   ariaLabel: string;
+  /** The schedule repeats: its chip shows ↻. */
+  repeats: boolean;
 }
 
 /** Translates an i18n key, with its parameters. */
@@ -327,17 +417,25 @@ export type Translate = (key: string, params?: Record<string, string>) => string
 
 /**
  * The create dialog's date chips: Date and Deadline always, Prioritize once it is set. A set chip
- * says what its date is for, except the date itself; the aria label always does.
+ * says what its date is for, except the date itself; the aria label always does. A repeat chosen
+ * for the new task follows the date ("Tomorrow · Every Sat").
  */
 export function dateChips(
   values: Record<PickerKind, PickerValue>,
   o: DateTextOptions,
   t: Translate,
+  repeat: Recurrence | null = null,
 ): DateChip[] {
   const render = (text: Text | null): string | null => (text === null ? null : renderText(t, text));
   const chip = (kind: PickerKind, icon: string, name: string): DateChip => {
-    const text = render(pickerText(values[kind], o));
+    const repeats = kind === 'schedule' && repeat !== null;
+    const parts = [
+      render(pickerText(values[kind], o)),
+      repeats ? render(recurrenceText(repeat, o)) : null,
+    ].filter((part) => part !== null);
+    const text = parts.length === 0 ? null : parts.join(' · ');
     return {
+      repeats,
       kind,
       icon,
       text,

@@ -90,6 +90,32 @@
       "prioritize": "No date"
     },
     "other": "Other…",
+    "custom": {
+      "after": "after I complete it",
+      "back": "Back",
+      "cancel": "Cancel",
+      "day": "Day",
+      "every": "Every",
+      "incomplete": "Choose at least one day, and a whole number from 1 to 999.",
+      "mode": {
+        "label": "Repeats",
+        "schedule": "On a schedule",
+        "afterCompletion": "After I finish it"
+      },
+      "month": "Month",
+      "monthDay": "On day",
+      "monthDayHint": "(the last day in shorter months)",
+      "monthLast": "On the last day",
+      "monthNth": "On the",
+      "next": "Next after completing: {date}",
+      "nextAfter": "Complete it today: next is {date}",
+      "on": "On",
+      "save": "Save",
+      "time": "Time",
+      "title": "Repeat · Custom",
+      "unit": "Unit",
+      "weekday": "Weekday"
+    },
     "quick": {
       "endOfNextWeek": "End of next week",
       "nextWeek": "Next week",
@@ -97,9 +123,31 @@
       "tomorrow": "Tomorrow",
       "weekend": "This weekend"
     },
+    "repeat": {
+      "custom": "Custom…",
+      "label": "Repeat",
+      "none": "Don't repeat",
+      "on": "on {when}",
+      "onThe": "on the {day}",
+      "quick": {
+        "daily": "Every day",
+        "weekdays": "Every weekday",
+        "weekly": "Every week",
+        "monthly": "Every month",
+        "yearly": "Every year"
+      },
+      "range": "{from}–{to}"
+    },
     "set": "Set",
     "time": "Time",
     "timeNeedsDate": "Pick a date first: a time needs one.",
+    "typed": {
+      "label": "Type a date",
+      "notUnderstood": "Not understood",
+      "placeholder": "Type a date, or “every monday”",
+      "placeholderOneOff": "Type a date, like “monday 3pm”",
+      "repeat": "↻ {rule} · first {date}"
+    },
     "title": {
       "schedule": "Schedule",
       "deadline": "Deadline",
@@ -176,6 +224,7 @@
     "not-found": "This doesn't exist, or you can't see it.",
     "protocol-mismatch": "This app doesn't match the server's version.",
     "rate-limited": "Too many attempts. Wait a moment and try again.",
+    "recurrence-not-allowed": "Only the schedule can repeat",
     "recurring": "Repeats, so it can't be linked.",
     "redundant": "These tasks are already linked through other tasks.",
     "required": "This is required.",
@@ -390,7 +439,7 @@
     "every": "Every",
     "everyInline": "every",
     "interval": "{every} {interval}",
-    "monthDay": "{every} {interval} on day {day}",
+    "monthDay": "{every} {interval} on the {day}",
     "monthLast": "{every} {interval} on the last day",
     "monthNth": "{every} {interval} on the {nth} {weekday}",
     "nth": {
@@ -399,6 +448,12 @@
       "third": "third",
       "fourth": "fourth",
       "last": "last"
+    },
+    "ordinal": {
+      "one": "{day}st",
+      "two": "{day}nd",
+      "few": "{day}rd",
+      "other": "{day}th"
     },
     "unit": {
       "day": "day",
@@ -716,6 +771,7 @@
     "reasonEdited": "Changed the link’s reason",
     "removed": "Removed their access",
     "renamed": "Renamed to “{title}”",
+    "repeatSet": "“{title}” repeats {rule}",
     "repeatStopped": "“{title}” stopped repeating",
     "scheduleChanged": "Changed the schedule of “{title}”",
     "skipped": "Skipped “{title}”: next is {date}",

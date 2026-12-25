@@ -6,12 +6,14 @@ import {
   canTrashList,
   checkNewLink,
   firstOccurrence,
+  isOccurrence,
   isRecurring,
   listRole,
   type DateField,
   newId as domainNewId,
   nextOccurrence,
   orderSubtasks,
+  parseDateValue,
   positionAtEnd,
   positionsForMove,
   roleAllows,
@@ -85,6 +87,13 @@ const done: Validated<void> = { ok: true, value: undefined };
 /** What happened to the task's current slot: its occurrence, or its schedule if it has none. */
 function outcomeOf(task: Task, result: Outcome['result'], ctx: OccurrenceContext): Outcome {
   return { result, occurrence: task.occurrence ?? task.schedule, at: ctx.now.toString() };
+}
+
+/** Whether `start` (a stored date value) can be the rule's first occurrence: one of its days, timed exactly when the rule is. */
+function startsRule(rule: Recurrence, start: string): boolean {
+  const value = parseDateValue(start);
+  if (value === null || (value.kind === 'dateTime') !== (rule.time !== undefined)) return false;
+  return isOccurrence(rule, value.kind === 'date' ? value.date : value.at.toPlainDate());
 }
 
 /** A domain value as the JSON an operation carries. */
@@ -275,9 +284,16 @@ export class Replica {
   /**
    * Sets or clears the task's recurrence. Setting it also sets the schedule and the occurrence to
    * the rule's first occurrence (keeping a schedule that is one), and is refused `linked` while a
-   * live link touches the task. Clearing it writes the rule only.
+   * live link touches the task. Clearing it writes the rule only. `start` names the first
+   * occurrence instead ("every monday starting jan 11", typed): it must be one of the rule's days,
+   * with a time exactly when the rule has one, else `invalid` on the schedule.
    */
-  async setRecurrence(taskId: Id, rule: Recurrence | null, ctx: OccurrenceContext, options?: EditOptions): Promise<Validated<void>> {
+  async setRecurrence(
+    taskId: Id,
+    rule: Recurrence | null,
+    ctx: OccurrenceContext,
+    options?: EditOptions & { start?: string },
+  ): Promise<Validated<void>> {
     const task = this.taskOf(taskId);
     if (task === undefined || !can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
     const record: RecordRef = { type: 'task', id: taskId };
@@ -291,7 +307,9 @@ export class Replica {
       if (link.prerequisiteId === taskId || link.postrequisiteId === taskId) return { ok: false, errors: [{ field: 'recurrence', code: 'linked' }] };
     }
     const checked = valid.value as Recurrence;
-    const first = firstOccurrence(checked, task.schedule, ctx);
+    const start = options?.start;
+    if (start !== undefined && !startsRule(checked, start)) return invalid('schedule');
+    const first = start ?? firstOccurrence(checked, task.schedule, ctx);
     await this.emit([
       this.content(record, { field: 'recurrence', value: toJson(checked) }),
       this.content(record, { field: 'schedule', value: first }),

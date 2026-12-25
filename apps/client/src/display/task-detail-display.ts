@@ -37,6 +37,7 @@ import {
   type DateTextOptions,
   type Text,
 } from './date-text.ts';
+import { recurrenceText } from './recurrence-text.ts';
 import { hasShareActions, peopleLabel, shareView } from './sharing-display.ts';
 import { TRASH_PEOPLE_KEYS } from './trash-display.ts';
 import type { ListChip } from './task-display.ts';
@@ -357,6 +358,8 @@ export interface DetailDateLines {
   impliedDeadline: { when: Text; fromTaskId: Id; fromTitle: string } | null;
   impliedPrioritizeDate: { when: Text; fromTaskId: Id; fromTitle: string } | null;
   full: { schedule: string | null; deadline: string | null; prioritizeDate: string | null };
+  /** How the schedule repeats ("Every Sat"), shown with ↻; null when it doesn't. */
+  repeat: Text | null;
 }
 
 export function detailDateLines(dates: DetailDates, o: DateTextOptions): DetailDateLines {
@@ -390,6 +393,8 @@ export function detailDateLines(dates: DetailDates, o: DateTextOptions): DetailD
     impliedDeadline: impliedOf(dates.impliedDeadline),
     impliedPrioritizeDate: impliedOf(dates.impliedPrioritizeDate),
     full: { schedule: full(schedule), deadline: full(deadline), prioritizeDate: full(prioritize) },
+    repeat:
+      dates.recurring && dates.recurrence !== null ? recurrenceText(dates.recurrence, o) : null,
   };
 }
 

@@ -729,6 +729,11 @@ watch(taskDetailRequest, (request) => {
 </script>
 
 <style scoped>
+/* Its own height in the scrolling column: shrunk, its actions fell out of it, unseen. */
+.repeats-with-links {
+  flex: none;
+}
+
 .task-detail:not(.phone) {
   width: 860px;
   max-width: 90vw;

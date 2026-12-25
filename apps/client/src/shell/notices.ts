@@ -60,6 +60,11 @@ export const notices = {
     key: 'undo.linksRemoved',
     params: { count: String(count) },
   }),
+  /** Setting a task's recurrence: `rule` is how it repeats, in words ("every Sat"). */
+  repeatSet: (title: string, rule: string): NoticeText => ({
+    key: 'undo.repeatSet',
+    params: { title, rule },
+  }),
   /** Clearing a task's recurrence. */
   repeatStopped: (title: string): NoticeText => ({
     key: 'undo.repeatStopped',
@@ -139,6 +144,7 @@ export const NOTICE_KEYS = [
   'undo.linked',
   'undo.unlinked',
   'undo.linksRemoved',
+  'undo.repeatSet',
   'undo.repeatStopped',
   'undo.reasonEdited',
   'undo.invited',

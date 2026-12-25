@@ -106,6 +106,11 @@ const NTH_WORDS: Record<string, 1 | 2 | 3 | 4 | -1> = {
   last: -1,
 };
 
+/** A word table's entry, only its own: "constructor" or "__proto__" isn't a word in it. */
+function lookup<T>(table: Record<string, T>, word: string): T | undefined {
+  return Object.hasOwn(table, word) ? table[word] : undefined;
+}
+
 const UNIT = '(day|week|month|year)s?';
 const COUNT = '(\\d{1,3}|other)';
 const AFTER_COMPLETION = / after (?:i finish it|i complete it|completion|completing it)$/;
@@ -113,7 +118,7 @@ const OF_MONTH = '(?: of (?:the|every|each) month)?';
 
 /** A weekday name, full names also as plurals ("mondays"). */
 function weekday(word: string): Weekday | null {
-  return WEEKDAY_WORDS[word] ?? (word.endsWith('days') ? (WEEKDAY_WORDS[word.slice(0, -1)] ?? null) : null);
+  return lookup(WEEKDAY_WORDS, word) ?? (word.endsWith('days') ? (lookup(WEEKDAY_WORDS, word.slice(0, -1)) ?? null) : null);
 }
 
 /** "mon and thu", "monday, thursday and friday": the weekdays in ISO order, or null. */
@@ -279,8 +284,8 @@ function monthlyOn(text: string): MonthlyOn | null {
   if (new RegExp(`^(?:the )?last day${OF_MONTH}$`).test(text)) return { last: true };
   const nth = new RegExp(`^(?:the )?(\\w+) (\\w+)${OF_MONTH}$`).exec(text);
   if (nth) {
-    const n = NTH_WORDS[nth[1] as string];
-    const day = WEEKDAY_WORDS[nth[2] as string];
+    const n = lookup(NTH_WORDS, nth[1] as string);
+    const day = lookup(WEEKDAY_WORDS, nth[2] as string);
     if (n !== undefined && day !== undefined) return { nth: n, weekday: day };
   }
   const number = new RegExp(`^(?:the )?(\\d{1,2})(?:st|nd|rd|th)${OF_MONTH}$`).exec(text);
@@ -297,7 +302,7 @@ function monthDay(text: string): { month: number; day: number } | null {
   const dayFirst = /^(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]+)$/.exec(text);
   const [monthWord, dayText] = monthFirst ? [monthFirst[1], monthFirst[2]] : dayFirst ? [dayFirst[2], dayFirst[1]] : [];
   if (monthWord === undefined) return null;
-  const month = MONTH_WORDS[monthWord];
+  const month = lookup(MONTH_WORDS, monthWord);
   const day = Number(dayText);
   // A leap year, so February 29 counts; the rule falls on the 28th in other years.
   if (month === undefined || day < 1 || day > Temporal.PlainDate.from({ year: 2024, month, day: 1 }).daysInMonth) return null;
@@ -371,7 +376,7 @@ function next(text: string, ctx: DateInputContext): Found | typeof REFUSED | nul
   const m = NEXT.exec(text);
   if (!m) return null;
   const word = m[1] as string;
-  const day = word === 'week' ? null : WEEKDAY_WORDS[word];
+  const day = word === 'week' ? null : lookup(WEEKDAY_WORDS, word);
   if (day === undefined) return null; // "next month" and the like are chrono's
 
   const today = todayIn(ctx.timeZone, ctx.now);

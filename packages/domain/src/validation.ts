@@ -12,7 +12,9 @@ export interface FieldError {
     | 'already-shared'
     | 'forbidden'
     /** A recurrence for a task with live links: recurring tasks stay outside the dependency graph. */
-    | 'linked';
+    | 'linked'
+    /** A recurrence typed into a date field other than the schedule (typed-dates.ts). */
+    | 'recurrence-not-allowed';
 }
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; errors: FieldError[] };
