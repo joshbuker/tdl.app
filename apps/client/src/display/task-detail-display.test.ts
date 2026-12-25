@@ -40,7 +40,13 @@ function syncedState(): DeviceState {
     subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
-    trash: { tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map() },
+    trash: {
+      tasks: new Map(),
+      lists: new Map(),
+      links: new Map(),
+      subtasks: new Map(),
+      listMarks: new Map(),
+    },
   };
   addList(state, 'inbox', 'Inbox');
   return state;
@@ -453,6 +459,33 @@ describe('taskDetailView for a trashed task', () => {
       trash: null,
       editable: false,
       canDelete: false,
+    });
+  });
+
+  test("in the Trash with a list known only by its mark: the list's deleter and days left, without Restore", () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence', 'bobs');
+    state.grants.set('g-fence', {
+      id: 'g-fence',
+      userId: me.userId,
+      target: { kind: 'task', id: 'fence' },
+      role: 'editor',
+    });
+    trashTask(state, 'fence', null);
+    state.trash.listMarks.set('bobs', { at: threeDaysAgo, by: 'bob' });
+
+    expect(taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx)).toMatchObject({
+      inTrash: true,
+      editable: false,
+      list: null,
+      trash: {
+        at: threeDaysAgo,
+        trashedBy: { text: 'Bob Builder' },
+        daysLeft: 27,
+        restorable: false,
+        deletable: false,
+        listTitle: null,
+      },
     });
   });
 

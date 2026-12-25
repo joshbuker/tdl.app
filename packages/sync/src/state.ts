@@ -14,6 +14,11 @@ export interface Trash {
   /** Links with a trashed end. */
   links: Map<Id, Link & { createdAt: string }>;
   subtasks: Map<Id, Subtask & { createdAt: string }>;
+  /**
+   * Trashed lists that aren't on the device, by ID: someone who sees a task only through a task
+   * grant gets its list's `trash` and `restore`, and nothing else of the list.
+   */
+  listMarks: Map<Id, TrashMark>;
 }
 
 /** `lists`, `tasks`, `links` and `subtasks` are live records only; what's trashed is in `trash`. */
@@ -28,7 +33,7 @@ export interface DeviceState {
   trash: Trash;
 }
 
-export const emptyTrash = (): Trash => ({ tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map() });
+export const emptyTrash = (): Trash => ({ tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map(), listMarks: new Map() });
 
 /** The latest `trash` or `restore` of each task and list, by `type:id`. */
 type TrashMarks = Map<string, { kind: 'trash' | 'restore'; mark: TrashMark }>;
@@ -179,7 +184,7 @@ export function materialize(ops: Iterable<AuthoredOperation>): DeviceState {
 function dropDeleted(state: DeviceState, deleted: Set<string>): void {
   const { trash } = state;
   if (deleted.size > 0) {
-    for (const lists of [state.lists, trash.lists]) {
+    for (const lists of [state.lists, trash.lists, trash.listMarks]) {
       for (const id of lists.keys()) if (deleted.has(`list:${id}`)) lists.delete(id);
     }
     const goneTasks = new Set<Id>();
@@ -202,8 +207,8 @@ function dropDeleted(state: DeviceState, deleted: Set<string>): void {
 
 /**
  * Moves what's trashed out of the live maps into `state.trash`: lists whose latest mark is `trash`;
- * tasks whose own latest mark is, or whose list is trashed; links with a trashed end; and the
- * subtasks of trashed tasks.
+ * tasks whose own latest mark is, or whose list is trashed (on the device, or known only by its
+ * mark, kept in `listMarks`); links with a trashed end; and the subtasks of trashed tasks.
  */
 function partitionTrash(state: DeviceState, marks: TrashMarks): void {
   const trashedMark = (type: 'task' | 'list', id: Id): TrashMark | null => {
@@ -217,9 +222,13 @@ function partitionTrash(state: DeviceState, marks: TrashMarks): void {
     trash.lists.set(id, { ...list, trashed });
     state.lists.delete(id);
   }
+  for (const [key, latest] of marks) {
+    const [type, id] = key.split(':') as [string, Id];
+    if (type === 'list' && latest.kind === 'trash' && !trash.lists.has(id)) trash.listMarks.set(id, latest.mark);
+  }
   for (const [id, task] of state.tasks) {
     const trashed = trashedMark('task', id);
-    if (trashed === null && !trash.lists.has(task.listId)) continue;
+    if (trashed === null && !trash.lists.has(task.listId) && !trash.listMarks.has(task.listId)) continue;
     trash.tasks.set(id, { ...task, trashed });
     state.tasks.delete(id);
   }
@@ -249,8 +258,13 @@ export function accessData(state: DeviceState): AccessData {
     tasks: withTrash<Pick<Task, 'id' | 'listId'>>(state.tasks, trash.tasks),
     grants: [...state.grants.values()],
     subtasks: withTrash<{ taskId: Id }>(state.subtasks, trash.subtasks),
-    trashedLists: new Set(trash.lists.keys()),
+    trashedLists: new Set([...trash.lists.keys(), ...trash.listMarks.keys()]),
   };
+}
+
+/** The trash mark of a trashed list, on the device or known only by its mark; undefined if it isn't trashed. */
+export function listTrashMark(state: DeviceState, listId: Id): TrashMark | undefined {
+  return state.trash.lists.get(listId)?.trashed ?? state.trash.listMarks.get(listId);
 }
 
 /**

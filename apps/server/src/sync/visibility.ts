@@ -1,4 +1,4 @@
-import { audienceOf, visibilityChange, type AccessData, type Id, type RecordKey } from '@tdl/domain';
+import { audienceOf, trashMarkChange, visibilityChange, type AccessData, type Id, type RecordKey } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { feed, grants, operations, tasks } from '../db/schema.ts';
@@ -73,18 +73,42 @@ export interface VisibilityChange {
 /**
  * Appends to each affected user's feed the earlier operations of records they gained, in `seq`
  * order, then `forget` rows for records they lost, in forget order. A grant's own record is left
- * out: the `grant` or `revokeGrant` itself, fanned out next, tells the grantee.
+ * out: the `grant` or `revokeGrant` itself, fanned out next, tells the grantee. Then the trash
+ * marks of lists they now hold marks for alone (see `trashMarkChange`): `forget` rows for those
+ * they lost, and the earlier `trash` and `restore` of those they gained, after any `forget` of the
+ * list itself, which would drop them.
  */
 export async function applyVisibilityChange(tx: Tx, op: Operation, before: AccessData, after: AccessData, change: VisibilityChange): Promise<void> {
   const isOther = (record: RecordKey) => !(op.record.type === 'grant' && record.id === op.record.id);
   for (const userId of change.affected) {
     const { gained, lost } = visibilityChange(before, after, change.links, userId);
     const history = await historyOf(tx, gained.filter(isOther), change.seq);
+    const marks = trashMarkChange(before, after, userId);
+    const markHistory = await trashMarksOf(tx, marks.gained, change.seq);
     await insertFeed(tx, [
       ...history.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: h.recordType, recordId: h.recordId })),
       ...lost.filter(isOther).map((r) => ({ userId, kind: 'forget', opSeq: null, recordType: r.type, recordId: r.id })),
+      ...marks.lost.map((id) => ({ userId, kind: 'forget', opSeq: null, recordType: 'list', recordId: id })),
+      ...markHistory.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: 'list', recordId: h.recordId })),
     ]);
   }
+}
+
+/** The lists' `trash` and `restore` operations before `seq`, in `seq` order. */
+async function trashMarksOf(tx: Tx, listIds: Id[], seq: number) {
+  if (listIds.length === 0) return [];
+  return tx
+    .select({ seq: operations.seq, recordId: operations.recordId })
+    .from(operations)
+    .where(
+      and(
+        eq(operations.recordType, 'list'),
+        inArray(operations.recordId, listIds),
+        sql`${operations.meta}->>'kind' in ('trash', 'restore')`,
+        lt(operations.seq, seq),
+      ),
+    )
+    .orderBy(asc(operations.seq));
 }
 
 /** The records' operations before `seq`, in `seq` order. Matches type and ID together: IDs can collide across types (a settings record's ID is its user's ID). */

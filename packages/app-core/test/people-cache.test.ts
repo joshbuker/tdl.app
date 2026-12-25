@@ -13,7 +13,7 @@ const stateWith = (userIds: Id[], ownerIds: Id[] = []): DeviceState =>
     tasks: new Map(),
     links: new Map(),
     settings: new Map(),
-    trash: { lists: new Map(), tasks: new Map(), links: new Map(), subtasks: new Map() },
+    trash: { lists: new Map(), tasks: new Map(), links: new Map(), subtasks: new Map(), listMarks: new Map() },
   }) as unknown as DeviceState;
 
 async function setup(ask: (ids: Id[]) => Promise<Person[]>) {
@@ -79,6 +79,21 @@ describe('PeopleCache', () => {
       expect(cache.get(dave.id)).toEqual(dave);
     });
     expect(ask).toHaveBeenCalledExactlyOnceWith([bob.id, carol.id, dave.id]);
+  });
+
+  test("whoever trashed a list known only by its mark is asked for (a task granted on its own)", async () => {
+    const erin = person('erin');
+    const ask = vi.fn((ids: Id[]) => Promise.resolve([erin].filter((p) => ids.includes(p.id))));
+    const { cache } = await setup(ask);
+    const state = stateWith([]);
+    state.trash.listMarks.set('house', { at: '', by: erin.id });
+
+    cache.observe(state);
+
+    await vi.waitFor(() => {
+      expect(cache.get(erin.id)).toEqual(erin);
+    });
+    expect(ask).toHaveBeenCalledExactlyOnceWith([erin.id]);
   });
 
   test('ids the server leaves out are not asked again', async () => {

@@ -1,6 +1,6 @@
 // Permanent deletion (docs/features/tasks/delete-task.md, docs/features/organization/lists.md): by
 // hand, through an accepted `deletePermanently`, and by the purge 30 days after an item was trashed.
-import { audienceOf, TRASH_DAYS, type Id, type RecordKey } from '@tdl/domain';
+import { audienceOf, TRASH_DAYS, trashMarkAudienceOf, type Id, type RecordKey } from '@tdl/domain';
 import { and, eq, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 import { feed, grants, invitations, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
 import { collect } from './access-loader.ts';
@@ -61,7 +61,8 @@ export async function purgeRecord(tx: Tx, record: { type: 'task' | 'list'; id: I
   await insertFeed(tx, [
     ...grantIds.flatMap((id) => audience({ type: 'grant', id }).map((userId) => ({ userId, kind: 'forget', opSeq: null, recordType: 'grant', recordId: id }))),
     ...taskIds.flatMap((id) => audience({ type: 'task', id }).map((userId) => ({ userId, kind: 'purge', opSeq: null, recordType: 'task', recordId: id }))),
-    ...listIds.flatMap((id) => audience({ type: 'list', id }).map((userId) => ({ userId, kind: 'purge', opSeq: null, recordType: 'list', recordId: id }))),
+    // Whoever holds the list's trash marks (a task's grantee among them) drops them too.
+    ...listIds.flatMap((id) => [...trashMarkAudienceOf(access, id)].map((userId) => ({ userId, kind: 'purge', opSeq: null, recordType: 'list', recordId: id }))),
   ]);
 }
 

@@ -26,7 +26,7 @@ import {
 } from '@tdl/domain';
 import { createClock, type Clock } from './hlc.ts';
 import { parseFeedEntry, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
-import { accessData, historyOf, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
+import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
@@ -383,7 +383,7 @@ export class Replica {
   async restoreTask(taskId: Id): Promise<Validated<void>> {
     const task = this.latest.trash.tasks.get(taskId);
     if (task === undefined) return invalid('taskId');
-    const listTrashed = this.latest.trash.lists.has(task.listId);
+    const listTrashed = listTrashMark(this.latest, task.listId) !== undefined;
     if (!canRestore(accessData(this.latest), this.userId, { type: 'task', id: taskId, listTrashed })) return forbidden('taskId');
     const ops: Operation[] = [];
     if (listTrashed) ops.push(this.meta({ type: 'list', id: task.listId }, { kind: 'restore' }));
@@ -409,7 +409,7 @@ export class Replica {
     const access = accessData(this.latest);
     if (record.type === 'task') {
       const task = trash.tasks.get(record.id);
-      if (task === undefined || trash.lists.has(task.listId)) return invalid('id');
+      if (task === undefined || listTrashMark(this.latest, task.listId) !== undefined) return invalid('id');
       if (!canRestore(access, this.userId, { type: 'task', id: record.id, listTrashed: false })) return forbidden('id');
     } else {
       if (!trash.lists.has(record.id)) return invalid('id');

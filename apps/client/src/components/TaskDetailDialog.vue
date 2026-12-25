@@ -328,6 +328,7 @@
 
 <script setup lang="ts">
 import type { Id, Person, Validated } from '@tdl/domain';
+import { listTrashMark } from '@tdl/sync';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -411,7 +412,9 @@ const ownerIds = computed(() => {
   }
   // Who trashed the task shown, when it's in the Trash: its own mark, or its list's.
   const trashed = shownTaskId.value === null ? undefined : trash?.tasks.get(shownTaskId.value);
-  const by = trashed?.trashed?.by ?? (trashed && trash?.lists.get(trashed.listId)?.trashed.by);
+  const by =
+    trashed?.trashed?.by ??
+    (trashed && device.value ? listTrashMark(device.value, trashed.listId)?.by : undefined);
   if (by !== undefined && by !== current) ids.add(by);
   return [...ids].sort();
 });

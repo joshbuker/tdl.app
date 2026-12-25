@@ -79,26 +79,27 @@ export function trashPageView(
       childrenOf.set(task.listId, children);
       continue;
     }
-    // Only in the Trash through a list that isn't on the device: nothing to show it under.
-    if (task.trashed === null) continue;
-    const restorable = canRestore(access, me.userId, {
-      type: 'task',
-      id: task.id,
-      listTrashed: false,
-    });
+    // In a trashed list that isn't on the device (the task is granted on its own): the list's
+    // mark says who and when, and only the list's owner can restore it, so it's dimmed.
+    const listMark = trash.listMarks.get(task.listId);
+    const trashed = listMark ?? task.trashed;
+    if (trashed === null) continue;
+    const restorable =
+      listMark === undefined &&
+      canRestore(access, me.userId, { type: 'task', id: task.id, listTrashed: false });
     const row: TrashRow = {
       kind: 'task',
       id: task.id,
       title: task.title,
-      trashedBy: who(task.trashed),
-      daysLeft: daysLeft(task.trashed.at, clock.now),
+      trashedBy: who(trashed),
+      daysLeft: daysLeft(trashed.at, clock.now),
       restorable,
       selectable: restorable,
       whyNotKey: restorable ? null : TRASH_CANT_RESTORE_KEYS.task,
     };
     const listTitle = device.lists.get(task.listId)?.title;
     if (listTitle !== undefined) row.listTitle = listTitle;
-    items.push({ trashed: task.trashed, row });
+    items.push({ trashed, row });
   }
 
   for (const list of trash.lists.values()) {

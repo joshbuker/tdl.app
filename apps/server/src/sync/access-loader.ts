@@ -23,8 +23,8 @@ export interface TrashColumns {
  * The server's own current state for the records an operation involves: the access data the
  * domain resolver needs, the links involved, and whether the operation's record already exists.
  * For a task or list operation, also the Trash columns of the task (if any) and of the list (the
- * record, or the task's list), and whether the list is its owner's default list. Metadata only;
- * content is never read.
+ * record, or the task's list), and whether the list is its owner's default list. For a list's
+ * `trash` or `restore`, also its tasks and their grants. Metadata only; content is never read.
  */
 export interface LoadedAccess {
   access: AccessData;
@@ -44,7 +44,10 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
   const { type, id } = op.record;
 
   if (type === 'list') {
-    const access = await collect(tx, { listIds: [id] });
+    // A list's trash and restore also go to whoever sees one of its tasks, so they need its tasks and their grants.
+    const marks = op.meta?.kind === 'trash' || op.meta?.kind === 'restore';
+    const taskIds = marks ? (await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.listId, id))).map((t) => t.id) : [];
+    const access = await collect(tx, { listIds: [id], taskIds });
     const [list] = await tx.select(listTrashColumns).from(lists).where(eq(lists.id, id));
     const [owner] = await tx.select({ id: user.id }).from(user).where(eq(user.defaultListId, id)).limit(1);
     return { access, links: [], exists: list !== undefined, isDefaultList: owner !== undefined, trash: { task: null, list: list ?? null } };

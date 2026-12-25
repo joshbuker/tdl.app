@@ -1,4 +1,4 @@
-import { audienceOf, type AccessData, type Id } from '@tdl/domain';
+import { audienceOf, trashMarkAudienceOf, type AccessData, type Id } from '@tdl/domain';
 import { compareHlc, createClock, operationSchema, type Operation } from '@tdl/sync';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
@@ -76,8 +76,13 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
 
   const after = afterState(before, op, actor.userId);
   // Settings are private to their user; the other kinds are shared, so their audience comes from access.
+  // A list's trash and restore also reach whoever sees one of its tasks, so it's in their Trash too.
   const audience =
-    op.record.type === 'settings' ? new Set([op.record.id]) : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
+    op.record.type === 'settings'
+      ? new Set([op.record.id])
+      : op.record.type === 'list' && (op.meta?.kind === 'trash' || op.meta?.kind === 'restore')
+        ? trashMarkAudienceOf(after.access, op.record.id)
+        : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
   await insertFeed(
     tx,
     [...audience].map((userId) => ({ userId, kind: 'op', opSeq: stored.seq, recordType: op.record.type, recordId: op.record.id })),

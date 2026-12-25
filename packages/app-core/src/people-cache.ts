@@ -74,7 +74,7 @@ export class PeopleCache {
 
   /**
    * Asks for the names of users the state mentions: list owners and grant holders, and in the Trash,
-   * the owners of trashed lists and whoever trashed an item.
+   * the owners of trashed lists and whoever trashed an item (a list known only by its mark included).
    */
   observe(state: DeviceState): void {
     const { trash } = state;
@@ -83,6 +83,7 @@ export class PeopleCache {
       ...[...state.grants.values()].map((grant) => grant.userId),
       ...[...trash.lists.values()].flatMap((list) => [list.ownerId, list.trashed.by]),
       ...[...trash.tasks.values()].flatMap((task) => (task.trashed === null ? [] : [task.trashed.by])),
+      ...[...trash.listMarks.values()].map((mark) => mark.by),
     ]);
     this.pump();
   }

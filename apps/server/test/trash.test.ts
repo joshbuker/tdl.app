@@ -1,5 +1,5 @@
 import { newId, type Id } from '@tdl/domain';
-import type { MetaChange, Operation, PushResult, RecordRef } from '@tdl/sync';
+import { MemoryStore, type MetaChange, type Operation, type PushResult, type RecordRef, type Replica } from '@tdl/sync';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { lists, tasks } from '../src/db/schema.ts';
@@ -171,6 +171,107 @@ describe('the Trash on the server', () => {
     expect(await server.push(alice, { type: 'task', id: milk }, toGarden)).toMatchObject({ status: 'rejected', code: 'invalid' });
     expect(await server.push(alice, { type: 'task', id: fence }, toGarden)).toMatchObject({ status: 'rejected', code: 'invalid' });
     expect((await taskRow(fence))?.listId).toBe(house);
+  });
+
+  describe('a task granted on its own, in a trashed list', () => {
+    /** Alice's "House" with "Paint fence", whose grantee sees the task only. */
+    async function house() {
+      const alice = await server.signUp('alice');
+      const phone = await server.device(alice);
+      const list = ok(await phone.createList('House'));
+      const fence = ok(await phone.createTask(list, 'Paint fence'));
+      await settle(phone);
+      return { alice, phone, list, fence };
+    }
+    /** A device for the user, with its store, to read what it holds. */
+    async function deviceWithStore(user: User) {
+      const store = new MemoryStore();
+      return { replica: await server.device(user, { store }), store };
+    }
+    const listOps = async (store: MemoryStore, listId: Id) =>
+      ((await store.load())?.confirmed ?? []).filter((op) => op.record.type === 'list' && op.record.id === listId).map((op) => op.meta?.kind ?? op.content?.field);
+    const grantOf = (replica: Replica, userId: Id, targetId: Id) => [...replica.state().grants.values()].find((g) => g.userId === userId && g.target.id === targetId)?.id;
+
+    test("is in the grantee's Trash with the list's mark, can't be restored by them, and comes back with the list", async () => {
+      const { alice, phone, list, fence } = await house();
+      const carol = await server.signUp('carol');
+      await server.share(alice, { kind: 'task', id: fence }, carol, 'editor');
+      const carols = await deviceWithStore(carol);
+      ok(await phone.trashList(list));
+      await settle(phone, carols.replica);
+
+      const state = carols.replica.state();
+      expect(state.tasks.has(fence)).toBe(false);
+      expect(state.trash.tasks.get(fence)).toMatchObject({ title: 'Paint fence', trashed: null });
+      expect(state.trash.listMarks.get(list)?.by).toBe(alice.userId);
+      // Nothing else of the list: no title, no record, only its trash mark.
+      expect(state.lists.has(list) || state.trash.lists.has(list)).toBe(false);
+      expect(await listOps(carols.store, list)).toEqual(['trash']);
+      expect(await carols.replica.restoreTask(fence)).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
+      expect(await server.push(carol, { type: 'list', id: list }, { meta: { kind: 'restore' }, content: null })).toMatchObject({ status: 'rejected', code: 'not-found' });
+
+      ok(await phone.restoreList(list));
+      await settle(phone, carols.replica);
+      expect(carols.replica.state().tasks.get(fence)?.title).toBe('Paint fence');
+      expect(carols.replica.state().trash.listMarks.size).toBe(0);
+      expect(await listOps(carols.store, list)).toEqual(['trash', 'restore']);
+    });
+
+    test('a grant made after the list was trashed brings the task in trashed; revoking it takes the mark away too', async () => {
+      const { alice, phone, list, fence } = await house();
+      ok(await phone.trashList(list));
+      await settle(phone);
+      const dave = await server.signUp('dave');
+      await server.share(alice, { kind: 'task', id: fence }, dave, 'viewer');
+      const daves = await deviceWithStore(dave);
+      expect(daves.replica.state().trash.tasks.get(fence)).toMatchObject({ title: 'Paint fence', trashed: null });
+      expect(daves.replica.state().trash.listMarks.get(list)?.by).toBe(alice.userId);
+      expect(await listOps(daves.store, list)).toEqual(['trash']);
+
+      await settle(phone);
+      const grantId = grantOf(phone, dave.userId, fence);
+      if (grantId === undefined) expect.fail('no grant');
+      expect((await server.request('DELETE', `/api/grants/${grantId}`, { token: alice.token })).status).toBe(204);
+      await settle(daves.replica);
+      expect(daves.replica.state().trash.tasks.size).toBe(0);
+      expect(daves.replica.state().trash.listMarks.size).toBe(0);
+      expect(await listOps(daves.store, list)).toEqual([]);
+    });
+
+    test("losing the list grant but keeping the task grant keeps the list's mark, and nothing else of the list", async () => {
+      const { alice, phone, list, fence } = await house();
+      const bob = await server.signUp('bob');
+      await server.share(alice, { kind: 'list', id: list }, bob, 'viewer');
+      await server.share(alice, { kind: 'task', id: fence }, bob, 'editor');
+      const bobs = await deviceWithStore(bob);
+      ok(await phone.trashList(list));
+      await settle(phone, bobs.replica);
+      expect(bobs.replica.state().trash.lists.has(list)).toBe(true);
+
+      const grantId = grantOf(phone, bob.userId, list);
+      if (grantId === undefined) expect.fail('no grant');
+      expect((await server.request('DELETE', `/api/grants/${grantId}`, { token: alice.token })).status).toBe(204);
+      await settle(bobs.replica);
+      const state = bobs.replica.state();
+      expect(state.trash.lists.has(list)).toBe(false);
+      expect(state.trash.tasks.get(fence)).toMatchObject({ trashed: null });
+      expect(state.trash.listMarks.get(list)?.by).toBe(alice.userId);
+      expect(await listOps(bobs.store, list)).toEqual(['trash']);
+    });
+
+    test("permanently deleting the list removes the task and the list's mark from the grantee's device", async () => {
+      const { alice, phone, list, fence } = await house();
+      const carol = await server.signUp('carol');
+      await server.share(alice, { kind: 'task', id: fence }, carol, 'editor');
+      const carols = await deviceWithStore(carol);
+      ok(await phone.trashList(list));
+      await settle(phone, carols.replica);
+      ok(await phone.deletePermanently({ type: 'list', id: list }));
+      await settle(phone, carols.replica);
+      expect(carols.replica.state().trash.tasks.size).toBe(0);
+      expect(carols.replica.state().trash.listMarks.size).toBe(0);
+      expect(await listOps(carols.store, list)).toEqual([]);
+    });
   });
 
   test('trash and restore must target a task or a list', async () => {

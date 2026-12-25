@@ -26,7 +26,7 @@ import {
   type TrashMark,
   withTrashedAsCompleted,
 } from '@tdl/domain';
-import { accessData, type DeviceState } from '@tdl/sync';
+import { accessData, listTrashMark, type DeviceState } from '@tdl/sync';
 import { listChip } from './preset-display.ts';
 import {
   durationText,
@@ -238,11 +238,12 @@ function detailTrash(
   now: Temporal.Instant,
 ): DetailTrash | null {
   const trashedList = state.trash.lists.get(task.listId);
-  const mark = task.trashed ?? trashedList?.trashed;
-  // Trashed only through a list that isn't on the device: nothing to say when, or by whom.
+  // The list's mark, even when the list isn't on the device (the task is granted on its own).
+  const listMark = listTrashMark(state, task.listId);
+  const mark = task.trashed ?? listMark;
   if (mark === undefined) return null;
   const access = accessData(state);
-  const listTrashed = trashedList !== undefined;
+  const listTrashed = listMark !== undefined;
   const restorable = canRestore(access, me.userId, { type: 'task', id: task.id, listTrashed });
   return {
     at: mark.at,

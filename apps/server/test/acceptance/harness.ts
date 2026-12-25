@@ -242,7 +242,7 @@ const MAX_ROUNDS = 10;
 
 const fingerprint = (replica: Replica): string => {
   const { lists, tasks, links, subtasks, grants, trash } = replica.state();
-  const trashed = [[...trash.lists], [...trash.tasks], [...trash.links], [...trash.subtasks]];
+  const trashed = [[...trash.lists], [...trash.tasks], [...trash.links], [...trash.subtasks], [...trash.listMarks]];
   return JSON.stringify([[...lists], [...tasks], [...links], [...subtasks], [...grants], trashed, replica.pending().length, replica.rejected().length]);
 };
 

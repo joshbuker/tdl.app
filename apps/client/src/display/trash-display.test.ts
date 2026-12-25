@@ -221,6 +221,32 @@ describe('trashPageView', () => {
     const row = trashPageView(s, me, people, clock).groups[0]?.rows[0];
     expect(row?.listTitle).toBeUndefined();
   });
+  test("a task granted on its own in a trashed list shows dimmed, with the list's deleter and days left", () => {
+    const s = state();
+    s.grants.set('g2', {
+      id: 'g2',
+      userId: 'alice',
+      target: { kind: 'task', id: 'lone' },
+      role: 'editor',
+    });
+    s.trash.tasks.set('lone', { ...task('lone', 'elsewhere', 'Lone task'), trashed: null });
+    s.trash.listMarks.set('elsewhere', mark(EARLIER, 'bob'));
+    const view = trashPageView(s, me, people, clock);
+    expect(view.groups.map((g) => g.key)).toEqual(['earlier']);
+    expect(view.groups[0]?.rows).toEqual([
+      {
+        kind: 'task',
+        id: 'lone',
+        title: 'Lone task',
+        trashedBy: { text: 'Bob Example' },
+        daysLeft: 7,
+        restorable: false,
+        selectable: false,
+        whyNotKey: 'trash.cantRestoreTask',
+      },
+    ]);
+    expect(view.ownCount).toBe(0);
+  });
 });
 
 describe('selectedItems', () => {

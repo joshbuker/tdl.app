@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { buildGraph, nextUpTaskIds } from '@tdl/domain';
-import { accessData, historyOf, materialize, recordTitle } from '../src/state.ts';
+import { accessData, historyOf, listTrashMark, materialize, recordTitle } from '../src/state.ts';
 import {
   at,
   createLink,
@@ -296,6 +296,36 @@ describe('materialize the Trash', () => {
     expect(data.tasks.has('a')).toBe(true);
     expect(data.subtasks?.has('s1')).toBe(true);
     expect(data.trashedLists).toEqual(new Set(['house']));
+  });
+
+  test("a task granted on its own is trashed with its list, read from the list's trash mark alone", () => {
+    // Carol sees "A" through a task grant: her device holds the list's trash and restore, nothing else of it.
+    const granted = [
+      createTask('a', 'house', at(3), alice),
+      setField('task', 'a', 'title', 'A', at(4), alice),
+      createSubtask('s1', 'a', at(8), alice),
+      grant('g1', 'carol', { kind: 'task', id: 'a' }, 'editor', at(9), alice),
+    ];
+    const trashed = materialize([...granted, trash('list', 'house', at(20), alice)]);
+    expect(trashed.tasks.has('a')).toBe(false);
+    expect(trashed.trash.tasks.get('a')).toMatchObject({ title: 'A', trashed: null });
+    expect(trashed.trash.subtasks.has('s1')).toBe(true);
+    expect(trashed.trash.listMarks).toEqual(new Map([['house', { at: new Date(20).toISOString(), by: alice }]]));
+    expect(trashed.lists.has('house') || trashed.trash.lists.has('house')).toBe(false);
+    expect(accessData(trashed).trashedLists).toEqual(new Set(['house']));
+    expect(listTrashMark(trashed, 'house')).toEqual({ at: new Date(20).toISOString(), by: alice });
+
+    const restored = materialize([...granted, trash('list', 'house', at(20), alice), restore('list', 'house', at(21), alice)]);
+    expect(restored.tasks.has('a')).toBe(true);
+    expect(restored.trash.tasks.size).toBe(0);
+    expect(restored.trash.listMarks.size).toBe(0);
+    expect(listTrashMark(restored, 'house')).toBeUndefined();
+  });
+
+  test("listTrashMark reads a trashed list on the device too", () => {
+    const state = materialize([...house(), trash('list', 'house', at(20), alice)]);
+    expect(listTrashMark(state, 'house')).toEqual({ at: new Date(20).toISOString(), by: alice });
+    expect(state.trash.listMarks.size).toBe(0);
   });
 
   test("recordTitle reads live and trashed records, and a subtask by its title, else its task's", () => {

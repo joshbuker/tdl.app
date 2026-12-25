@@ -15,7 +15,13 @@ function stateWith(
     subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
-    trash: { tasks: new Map(), lists: new Map(), links: new Map(), subtasks: new Map() },
+    trash: {
+      tasks: new Map(),
+      lists: new Map(),
+      links: new Map(),
+      subtasks: new Map(),
+      listMarks: new Map(),
+    },
   };
   for (const s of subtasks) {
     state.subtasks.set(s.id, {

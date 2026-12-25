@@ -78,3 +78,46 @@ export function visibilityChange(before: AccessData, after: AccessData, links: I
     FORGET_ORDER.flatMap((type) => [...a[SET_OF[type]]].filter((id) => !b[SET_OF[type]].has(id)).sort().map((id) => ({ type, id })));
   return { gained: difference(is, was), lost: difference(was, is) };
 }
+
+// A list's trash marks (its `trash` and `restore`) reach everyone who sees one of its tasks, so a
+// task granted on its own is in its grantee's Trash with its list (Delete a task: "A trashed task
+// is in the Trash for everyone who can see it"). The grantee gets nothing else of the list.
+
+/** The lists whose trash marks the user holds without seeing the list: those of the tasks they see through a task grant alone. */
+export function trashMarkLists(data: AccessData, userId: Id): Set<Id> {
+  const visible = visibleRecords(data, [], userId);
+  const lists = new Set<Id>();
+  for (const taskId of visible.tasks) {
+    const listId = data.tasks.get(taskId)?.listId;
+    if (listId !== undefined && !visible.lists.has(listId)) lists.add(listId);
+  }
+  return lists;
+}
+
+/** Who gets a list's `trash` and `restore`: everyone who sees the list or one of its tasks. Candidates are the owners and grantees in `data`. */
+export function trashMarkAudienceOf(data: AccessData, listId: Id): Set<Id> {
+  const candidates = new Set<Id>();
+  for (const list of data.lists.values()) candidates.add(list.ownerId);
+  for (const grant of data.grants) candidates.add(grant.userId);
+  const audience = new Set<Id>();
+  for (const userId of candidates) {
+    if (visibleRecords(data, [], userId).lists.has(listId) || trashMarkLists(data, userId).has(listId)) audience.add(userId);
+  }
+  return audience;
+}
+
+/**
+ * The lists whose trash marks alone the user gains and loses between two states, by ID, sorted.
+ * Gained: marks they now hold without seeing the list, including a list they stopped seeing (its
+ * `forget` drops its marks, so they're sent again after it). Lost: marks they held, of a list they
+ * neither see nor hold marks for now. A list they start seeing comes with its whole history instead.
+ */
+export function trashMarkChange(before: AccessData, after: AccessData, userId: Id): { gained: Id[]; lost: Id[] } {
+  const was = trashMarkLists(before, userId);
+  const is = trashMarkLists(after, userId);
+  const seen = visibleRecords(after, [], userId).lists;
+  return {
+    gained: [...is].filter((id) => !was.has(id)).sort(),
+    lost: [...was].filter((id) => !is.has(id) && !seen.has(id)).sort(),
+  };
+}
