@@ -306,7 +306,11 @@ function monthDay(text: string): { month: number; day: number } | null {
 
 // ---- One-off dates.
 
-const RELATIVE = /^in (\d{1,4}|a|an|one) (minute|min|hour|hr|day|week|month|year)s?$/;
+const AMOUNT = '(\\d{1,4}(?:\\.\\d+)?|a|an|one|half an?)';
+const RELATIVE_UNIT = '(minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|months?|years?)';
+const RELATIVE = new RegExp(`^(?:in ${AMOUNT} ?${RELATIVE_UNIT}|${AMOUNT} ?${RELATIVE_UNIT} (?:from now|later))$`);
+/** A phrase that is ours but doesn't hold together: not understood, and not handed to chrono either. */
+const REFUSED = Symbol('refused');
 const NEXT = /^next (\w+)(?: (?:at )?(.+))?$/;
 const FOR = / for (\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)$/;
 
@@ -322,45 +326,61 @@ function parseOneOff(input: string, ctx: DateInputContext): OneOff | null {
     text = text.slice(0, forPart.index);
   }
   const value = relative(text, ctx) ?? next(text, ctx) ?? chronoDate(text, ctx);
-  if (value === null) return null;
+  if (value === null || value === REFUSED) return null;
   if (value.duration !== null && duration !== null) return null;
   return { kind: 'date', value: value.value, duration: value.duration ?? duration };
 }
 
 type Found = { value: string; duration: string | null };
 
-/** "in 2 hours" from now; "in 2 weeks" from today. */
-function relative(text: string, ctx: DateInputContext): Found | null {
+/**
+ * "in 2 hours", "in 2h", "2 hours from now", "in 1.5 hours", "half an hour from now": from now, as
+ * exact time (chrono would add wall-clock hours on a machine-local `Date`). "in 2 weeks", "3 days
+ * later": from today in the account's zone.
+ */
+function relative(text: string, ctx: DateInputContext): Found | typeof REFUSED | null {
   const m = RELATIVE.exec(text);
   if (!m) return null;
-  const amount = /^\d/.test(m[1] as string) ? Number(m[1]) : 1;
-  const unit = m[2] as string;
-  if (unit === 'minute' || unit === 'min' || unit === 'hour' || unit === 'hr') {
+  const amountWord = (m[1] ?? m[3]) as string;
+  const unitWord = (m[2] ?? m[4]) as string;
+  const unit = unitWord.startsWith('mo') ? 'month' : unitWord.startsWith('m') ? 'minute' : unitWord;
+  const amount = /^\d/.test(amountWord) ? Number(amountWord) : amountWord.startsWith('half') ? 0.5 : 1;
+  if (unit === 'minute' || unit.startsWith('h')) {
+    const minutes = Math.round(unit === 'minute' ? amount : amount * 60);
+    if (minutes < 1) return REFUSED;
     const at = ctx.now
       .toZonedDateTimeISO(ctx.timeZone)
-      .add(unit.startsWith('h') ? { hours: amount } : { minutes: amount })
+      .add({ minutes })
       .round({ smallestUnit: 'minute', roundingMode: 'floor' });
     return { value: dateValueText({ kind: 'dateTime', at }), duration: null };
   }
-  const date = todayIn(ctx.timeZone, ctx.now).add(
-    unit === 'day' ? { days: amount } : unit === 'week' ? { weeks: amount } : unit === 'month' ? { months: amount } : { years: amount },
-  );
+  if (!Number.isInteger(amount) || amount < 1) return REFUSED;
+  const today = todayIn(ctx.timeZone, ctx.now);
+  const date = unit.startsWith('d')
+    ? today.add({ days: amount })
+    : unit.startsWith('w')
+      ? today.add({ weeks: amount })
+      : unit.startsWith('mo')
+        ? today.add({ months: amount })
+        : today.add({ years: amount });
   return { value: date.toString(), duration: null };
 }
 
 /** "next week" (its first day) and "next friday" (the Friday of next week), by the week start setting. */
-function next(text: string, ctx: DateInputContext): Found | null {
+function next(text: string, ctx: DateInputContext): Found | typeof REFUSED | null {
   const m = NEXT.exec(text);
   if (!m) return null;
   const word = m[1] as string;
   const day = word === 'week' ? null : WEEKDAY_WORDS[word];
-  if (day === undefined) return null;
+  if (day === undefined) return null; // "next month" and the like are chrono's
+
   const today = todayIn(ctx.timeZone, ctx.now);
   const nextWeek = today.add({ days: mod(ctx.weekStart - today.dayOfWeek - 1, 7) + 1 });
   const date = day === null ? nextWeek : nextWeek.add({ days: mod(WEEKDAYS.indexOf(day) + 1 - ctx.weekStart, 7) });
   if (m[2] === undefined) return { value: date.toString(), duration: null };
+  // Not understood rather than handed to chrono, whose weeks start on Sunday.
   const time = parseTime(m[2]);
-  return time === null ? null : { value: dateTimeText(date, time, ctx.timeZone), duration: null };
+  return time === null ? REFUSED : { value: dateTimeText(date, time, ctx.timeZone), duration: null };
 }
 
 /** chrono-node, for everything else. Only its components are read, never its `Date`s. */
@@ -407,6 +427,9 @@ function chronoWhole(text: string, ctx: DateInputContext | null) {
   const results = casual.parse(text, { instant, timezone: 0 }, { forwardDate: true });
   const [result] = results;
   if (result === undefined || results.length !== 1) return null;
+  // Hours or minutes from now that our own parser didn't take ("in 2 hours and 30 minutes"): chrono
+  // adds them to the wall clock on a machine-local `Date`, wrong across a clock change.
+  if (result.tags().has('result/relativeDateAndTime')) return null;
   const before = text.slice(0, result.index).trim();
   if ((before !== '' && before !== 'at') || result.index + result.text.length !== text.length) return null;
   return result;

@@ -38,11 +38,34 @@ describe('parseDateInput, one-off dates', () => {
     ['in 30 minutes', date(paris('2026-12-24T15:30'))],
     ['in 3 days', date('2026-12-27')],
     ['next week', date('2026-12-28')],
+    ['in 2h', date(paris('2026-12-24T17:00'))],
+    ['2 hours from now', date(paris('2026-12-24T17:00'))],
+    ['2 hours later', date(paris('2026-12-24T17:00'))],
+    ['in 1.5 hours', date(paris('2026-12-24T16:30'))],
+    ['half an hour from now', date(paris('2026-12-24T15:30'))],
+    ['in half an hour', date(paris('2026-12-24T15:30'))],
+    ['an hour from now', date(paris('2026-12-24T16:00'))],
+    ['30 mins later', date(paris('2026-12-24T15:30'))],
+    ['2 weeks from now', date('2027-01-07')],
+    ['3 days later', date('2026-12-27')],
+    ['in 1 month', date('2027-01-24')],
     ['monday 3pm for 2 hours', date(paris('2026-12-28T15:00'), 'PT2H')],
     ['monday 3pm to 4:30pm', date(paris('2026-12-28T15:00'), 'PT90M')],
   ])('%s', (text, expected) => {
     expect(parse(text)).toEqual(expected);
   });
+
+  // 01:30 on the spring-forward night in Paris: 02:00 to 03:00 doesn't exist, so two hours on is 04:30.
+  test.each(['in 2 hours', '2 hours from now', 'in 2h'])('%s across the clock change is two real hours', (text) => {
+    expect(parse(text, { local: '2027-03-28T01:30' })).toEqual(date('2027-03-28T04:30+02:00[Europe/Paris]'));
+  });
+
+  test.each(['in 2 hours and 30 minutes', 'in 1.5 days', 'next friday at blah', 'next week blah'])(
+    '%j is ours or nothing: never handed to chrono',
+    (text) => {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    },
+  );
 
   test('next week starts on the week start setting', () => {
     expect(parse('next week', { weekStart: 7 })).toEqual(date('2026-12-27'));
@@ -169,6 +192,12 @@ describe('parseDateInput, recurrences', () => {
       'every monday starting jan 11',
       null,
       repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2027-01-11' }, '2027-01-11'),
+    ],
+    [
+      // A start date already passed this year means next year's (chrono's forwardDate); kept for now.
+      'every day starting dec 20',
+      null,
+      repeats({ kind: 'fixed', unit: 'day', every: 1, anchor: '2027-12-20' }, '2027-12-20'),
     ],
     [
       'Every Monday at 9am',
