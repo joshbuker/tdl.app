@@ -14,6 +14,8 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 4 are merged into `main` locally (the frame, the dialogs, Dates, Subtasks and the Trash), and plan 5, Recurring tasks (with typed dates in date fields), is done on its branch awaiting merge. **Next:** plan 6, Task history, with detecting concurrent edits for its flags. Deferred review findings from plans 3 to 5 are under "Follow-ups from plan 3", "plan 4" and "plan 5" below.
+
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
 3. [Web app](superpowers/plans/2026-11-13-thin-slice-3-web-app.md): done and merged into `main` on 2026-11-26 (reviewed; pushed, CI run on push). Task 18 ran on this machine on 2026-11-26 instead of the homelab, which is down for a few weeks: the Compose stack with `ORIGIN=http://localhost:3000`, and the browser demo checklist scripted with Playwright (two accounts sharing a list, notes edits arriving in about 1.3 s, a prerequisite chain with next up, a rejected loop, removing a collaborator, revoking a session, and logging in again after a session expired). Every step passed. The plan includes the device storage and app core that Android and Electron reuse. Deferred review findings are listed below under "Follow-ups from thin-slice plan 3".
@@ -146,6 +148,20 @@ Findings from plan 2's final review, deferred.
 - **Duplicate grants:** two pending invitations for the same person and target, both accepted, make two grants, because accepting doesn't re-check `already-shared` and `grants` has no unique constraint on user and target. Removing the collaborator then takes two deletes. Options:
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
+
+## Follow-ups from plan 5 (Recurring tasks)
+
+Deferred review findings and questions from plan 5 of the v1 build order.
+
+- **Question: the day for "every week|month|year" with no "on …".** Typed on its own, it takes its day from today (like Todoist), not from the task's current schedule. Options: today (current), or the schedule's day.
+- **Question: "every day starting dec 20" typed on Dec 24.** It starts on 2027-12-20, because a typed date is always read as in the future. Options: next year (current), or allow a start in the recent past, which then means the first occurrence that hasn't passed.
+- **Merge edge case, accepted:** if "clear the date" comes before a concurrent completion in the sync order, a one-off task can land on the next occurrence with no rule. Nothing breaks (a rule never exists without a schedule), and rewriting the rule on completion would undo another device's "Stop repeating". Cost if wrong: a task meant to be unscheduled shows up next week, visibly, and is easy to clear.
+- **Typed repeats not understood yet:** "every weekdays", number words beyond a, an and one, "every monday for 1 hour", "next friday 3pm to 4:30pm" (a time range), and "in 2 hours and 30 minutes" (compound lengths).
+- **Typed repeats too forgiving:** the optional space in the "in N units" pattern accepts "in ah", "in am" and "in ad"; mixed "on" keys in one repeat are accepted.
+- **Weekday lookup:** `WEEKDAY_WORDS` is a plain object, so "next constructor" reaches `Object.prototype`. Use `Object.hasOwn` or a `Map`.
+- **Date picker:** `DatePicker.vue`'s custom lines parse `summary.next` and pick the message key, which is borderline logic in a component; move it into a framework-independent module. A timed typed repeat in the create dialog may make one redundant `setTaskField` with an equal instant.
+- **Notes in code:** a comment is missing on why a cadence comes before its anchor; the doc comments on `completeOccurrence` and `completeForever` omit "or already completed"; a few casts and a long line in plan 5's tests; fixture names in the links scenarios.
+- **Picker layout review (author):** the schedule picker's screenshots were taken and saved for review, not walked through with the author. Expect variations to the layout.
 
 ## Follow-ups from plan 4 (Subtasks and the Trash)
 

@@ -14,18 +14,6 @@
     "Log in again to keep unsynced changes",
     "Desktop without protected storage"
   ],
-  "tasks/create-task.md": [
-    "Create a task with a title",
-    "Title is required",
-    "Title is too long",
-    "Surrounding whitespace is stripped",
-    "Duplicate titles are allowed",
-    "Completed tasks are suggested too",
-    "Create a task in the selected list",
-    "Open a possible duplicate instead",
-    "Rapid entry",
-    "Close after creating"
-  ],
   "app/keyboard-shortcuts.md": [
     "Open search",
     "Typing is not a shortcut",
@@ -35,7 +23,6 @@
     "Jump to a task from the palette",
     "Recent items when empty"
   ],
-  "tasks/search-tasks.md": ["Find a task", "Tolerate typos", "Title matches rank first", "Create from search"],
   "tasks/edit-task.md": [
     "Progress of a task's prerequisites",
     "Rename a task",
@@ -55,21 +42,6 @@
     "Complete prerequisites at the same time",
     "Undo reverts prerequisites completed with it"
   ],
-  "tasks/undo.md": [
-    "Undo an edit",
-    "Undo a link",
-    "Change applied once the notice is gone",
-    "Undone change never syncs",
-    "Undo a list rename",
-    "Undo removing a collaborator",
-    "A new action applies the held one",
-    "Held change kept when the app closes",
-    "No Undo for settings",
-    "Undo offline",
-    "No Undo for typing",
-    "Warned when closing with a held change",
-    "Undo with a shortcut"
-  ],
   "organization/lists.md": [
     "Create a list",
     "Duplicate list titles are allowed",
@@ -84,23 +56,6 @@
     "Delete a list with tasks",
     "Cannot delete the default list",
     "Restoring a task restores its list"
-  ],
-  "dependencies/link-tasks.md": [
-    "Add a prerequisite",
-    "Give a link a reason",
-    "Reject a cycle",
-    "Reject a redundant link",
-    "Cycles through completed tasks are still rejected",
-    "Completed tasks don't make links redundant",
-    "Remove a link",
-    "Existing link that becomes redundant is kept",
-    "Can't link a task to itself",
-    "Recurring tasks can't be linked",
-    "Link already exists",
-    "Both tasks must be editable",
-    "Private prerequisite on a shared task",
-    "Invalid candidates are shown disabled",
-    "Create and link in one step"
   ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",
@@ -148,26 +103,6 @@
     "Hidden blocker",
     "Loop only another user can see",
     "Remove a collaborator"
-  ],
-  "scheduling/recurring-tasks.md": [
-    "Fixed schedule",
-    "Interval after completion",
-    "Subtasks reset",
-    "Recurring tasks can't be linked",
-    "Skip an occurrence",
-    "Completed late",
-    "Completed early",
-    "Complete forever",
-    "Undo a recurring completion",
-    "The last day of short months",
-    "A rescheduled occurrence keeps the anchor",
-    "A rescheduled time comes back",
-    "Moved earlier, completed early",
-    "Adding a recurrence sets the schedule",
-    "Recurrence in the schedule field",
-    "Set a recurrence without typing",
-    "Interval in Todoist's phrasing",
-    "Only the schedule recurs"
   ],
   "tasks/natural-language-entry.md": ["Recurring date in a date field"],
   "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later", "Today shows tasks completed today", "Today doesn't offer hiding tasks scheduled later"]

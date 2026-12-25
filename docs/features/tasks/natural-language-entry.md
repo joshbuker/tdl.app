@@ -1,6 +1,6 @@
 # Natural-language entry
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Create a task](create-task.md), [Schedule](../scheduling/schedule.md), [Deadlines](../scheduling/deadlines.md), [Recurring tasks](../scheduling/recurring-tasks.md), [Reminders](../scheduling/reminders.md)
 
