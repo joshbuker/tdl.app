@@ -208,6 +208,25 @@
 
           <!-- The order of the wireframes: notes, subtasks, prerequisites, postrequisites. -->
           <TaskSubtasks :key="view.id" :task-id="view.id" :editable="view.editable" />
+          <q-banner
+            v-if="view.repeatsWithLinks && view.editable"
+            dense
+            rounded
+            class="bg-warning text-dark repeats-with-links"
+            role="status"
+          >
+            <q-icon name="repeat" size="20px" class="q-mr-xs" aria-hidden="true" />
+            {{ $t('task.repeatsWithLinks') }}
+            <template #action>
+              <q-btn flat no-caps :label="$t('task.removeLinks')" @click="removeAllLinks" />
+              <q-btn
+                flat
+                no-caps
+                :label="$t('task.stopRepeating')"
+                @click="stopRepeating(view.title)"
+              />
+            </template>
+          </q-banner>
           <TaskLinks
             :heading="$t('task.prerequisites')"
             :add-label="$t('task.addPrerequisite')"
@@ -617,6 +636,8 @@ const sharing = ref(false);
 const {
   openAddLink,
   removeLink,
+  removeAllLinks,
+  stopRepeating,
   editingReason,
   reasonLink,
   reasonError,

@@ -1,4 +1,4 @@
-import { isRecurring, type Id, type OccurrenceContext, type Recurrence } from '@tdl/domain';
+import { buildGraph, isRecurring, nextUpTaskIds, type Id, type OccurrenceContext, type Recurrence } from '@tdl/domain';
 import type { Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { Network, ok, settle, startServer, taskTitled, type TestServer, type User } from './acceptance/harness.ts';
@@ -101,6 +101,27 @@ describe('recurring tasks on the server', () => {
       }
     },
   );
+
+  test('a recurring task linked by a merged change has its links ignored: the other task is next up on both devices', async () => {
+    const { alice, phone, laptop, id, offline } = await setUp(everyMonday, '2026-12-21');
+    // Neither device alone makes a recurring task linked: it stops repeating, then goes offline.
+    ok(await phone.setRecurrence(id, null, at('2026-12-21T07:00:00Z')));
+    const plain = ok(await phone.createTask(alice.defaultListId, 'Buy bin bags'));
+    await settle(phone, laptop);
+    offline(false);
+    const linked = await phone.addLink(id, plain);
+    expect(linked.ok).toBe(true);
+    ok(await laptop.setRecurrence(id, everyMonday, at('2026-12-21T07:00:00Z')));
+    offline(true);
+    await settle(phone, laptop);
+
+    for (const replica of [phone, laptop]) {
+      const { tasks, links } = replica.state();
+      expect(links.size).toBe(1);
+      expect(isRecurring(taskTitled(replica, 'Take out trash'))).toBe(true);
+      expect(nextUpTaskIds(buildGraph(tasks.values(), links.values())).has(plain)).toBe(true);
+    }
+  });
 
   test('the server rejects a malformed recurrence as invalid', async () => {
     const { alice, id } = await setUp(everyMonday, '2026-12-21');

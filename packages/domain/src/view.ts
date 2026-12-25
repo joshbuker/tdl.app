@@ -8,13 +8,19 @@ import { withTrashedAsCompleted } from './trash.ts';
  * The graph one user sees: only tasks visible to them, so hidden tasks and their links vanish
  * (docs/design-decisions/visibility-scoped-graph.md).
  */
-export function userGraph(data: AccessData, tasks: Iterable<Task>, links: Iterable<Link>, userId: Id): Graph {
+export function userGraph(
+  data: AccessData,
+  tasks: Iterable<Task>,
+  links: Iterable<Link>,
+  userId: Id,
+  options?: { keepRecurringLinks?: boolean },
+): Graph {
   const visible = visibleTaskIds(data, userId);
   const seen: Task[] = [];
   for (const t of tasks) {
     if (visible.has(t.id)) seen.push(t);
   }
-  return buildGraph(seen, links);
+  return buildGraph(seen, links, options);
 }
 
 /** Trashed tasks and the links with a trashed end, which still count in the cycle check. */

@@ -18,6 +18,7 @@
           :class="{ 'text-strike text-grey': link.done }"
           >{{ link.title }}</router-link
         >
+        <q-badge v-if="link.ignored" outline color="grey-8" :label="$t('task.linkIgnored')" />
         <TaskBadges
           :next-up="link.nextUp"
           :open-prerequisites="link.openPrerequisites"

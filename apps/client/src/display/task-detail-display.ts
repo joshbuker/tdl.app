@@ -6,6 +6,7 @@ import {
   daysLeft,
   dateValueText,
   findLoops,
+  isRecurring,
   nextUpTaskIds,
   openHardPrerequisites,
   parseDateValue,
@@ -66,6 +67,8 @@ export interface LinkedTask {
   redundant: boolean;
   /** The user may edit the link's reason or unlink it: they may edit the tasks at both ends. */
   editable: boolean;
+  /** One end repeats, so the link blocks nothing and is ignored (Recurring tasks spec). */
+  ignored: boolean;
 }
 
 /** A date passed down from a postrequisite, and the task it comes from. */
@@ -127,6 +130,11 @@ export interface TaskDetailView {
   progress: Progress | null;
   /** How many of its direct hard prerequisites are open (the "1 open prerequisite" badge). */
   openPrerequisites: number;
+  /**
+   * The task repeats and a link touches it (made by merged changes, as a recurring task can't be
+   * linked): its links are ignored, and the flag offers to remove them or stop repeating.
+   */
+  repeatsWithLinks: boolean;
   /** By title. */
   prerequisites: LinkedTask[];
   /** By title. */
@@ -190,19 +198,24 @@ export function taskDetailView(
   // A trashed task's links are in the Trash with it, and so may their other ends be. Trashed
   // tasks count as completed in the graph, as everywhere (they block nothing); `records` keeps
   // their own completion for the rows.
-  const graph = inTrash
-    ? userGraph(
-        access,
-        withTrashedAsCompleted(state.tasks.values(), state.trash.tasks.values()),
-        [...state.links.values(), ...state.trash.links.values()],
-        me.userId,
-      )
-    : userGraph(access, state.tasks.values(), state.links.values(), me.userId);
+  const graphTasks = inTrash
+    ? [...withTrashedAsCompleted(state.tasks.values(), state.trash.tasks.values())]
+    : [...state.tasks.values()];
+  const graphLinks = inTrash
+    ? [...state.links.values(), ...state.trash.links.values()]
+    : [...state.links.values()];
+  // Flags (blocked, next up, loops) come from the graph that ignores links with a repeating end;
+  // the rows come from one that keeps them, so those links are still listed, as ignored.
+  const graph = userGraph(access, graphTasks, graphLinks, me.userId);
+  const rowGraph = userGraph(access, graphTasks, graphLinks, me.userId, {
+    keepRecurringLinks: true,
+  });
   const records = (id: Id): Task | undefined => state.tasks.get(id) ?? state.trash.tasks.get(id);
   const nextUp = nextUpTaskIds(graph);
   const editable = !inTrash && can(access, me.userId, 'edit', taskId);
   const linked = linkedTasks(
     graph,
+    rowGraph,
     nextUp,
     (id) => editable && can(access, me.userId, 'edit', id),
     records,
@@ -222,8 +235,15 @@ export function taskDetailView(
     moveTo,
     progress: progress.total === 0 ? null : progress,
     openPrerequisites: openHardPrerequisites(graph, taskId).length,
-    prerequisites: linked(graph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
-    postrequisites: linked(graph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
+    repeatsWithLinks:
+      !inTrash &&
+      isRecurring(task) &&
+      [...rowGraph.links.values()].some(
+        (l) =>
+          state.links.has(l.id) && (l.prerequisiteId === taskId || l.postrequisiteId === taskId),
+      ),
+    prerequisites: linked(rowGraph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
+    postrequisites: linked(rowGraph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
     dates: detailDates(graph, task, ctx),
     trash: inTrash ? detailTrash(state, me, trashed, people, ctx.now) : null,
   };
@@ -356,6 +376,7 @@ export function detailDateLines(dates: DetailDates, o: DateTextOptions): DetailD
  */
 function linkedTasks(
   graph: Graph,
+  rowGraph: Graph,
   nextUp: ReadonlySet<Id>,
   editable: (otherId: Id) => boolean,
   records: (id: Id) => Task | undefined,
@@ -367,6 +388,7 @@ function linkedTasks(
       .map((l): LinkedTask => {
         // The record itself, not the graph's copy: a trashed task counts as completed there.
         const task = graph.tasks.has(other(l)) ? records(other(l)) : undefined;
+        const ends = [rowGraph.tasks.get(l.prerequisiteId), rowGraph.tasks.get(l.postrequisiteId)];
         return {
           linkId: l.id,
           taskId: other(l),
@@ -378,6 +400,7 @@ function linkedTasks(
           inLoop: inLoop.has(l.id),
           redundant: redundant.has(l.id),
           editable: editable(other(l)),
+          ignored: ends.some((t) => t !== undefined && isRecurring(t)),
         };
       })
       .sort((a, b) => a.title.localeCompare(b.title) || byText(a.linkId, b.linkId));

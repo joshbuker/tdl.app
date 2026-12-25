@@ -41,6 +41,16 @@ export const notices = {
   listMoved: (title: string): NoticeText => ({ key: 'undo.listMoved', params: { title } }),
   linked: (): NoticeText => ({ key: 'undo.linked' }),
   unlinked: (): NoticeText => ({ key: 'undo.unlinked' }),
+  /** Removing all the links of a recurring task. */
+  linksRemoved: (count: number): NoticeText => ({
+    key: 'undo.linksRemoved',
+    params: { count: String(count) },
+  }),
+  /** Clearing a task's recurrence. */
+  repeatStopped: (title: string): NoticeText => ({
+    key: 'undo.repeatStopped',
+    params: { title },
+  }),
   reasonEdited: (): NoticeText => ({ key: 'undo.reasonEdited' }),
   invited: (username: string): NoticeText => ({ key: 'undo.invited', params: { username } }),
   removed: (): NoticeText => ({ key: 'undo.removed' }),
@@ -111,6 +121,8 @@ export const NOTICE_KEYS = [
   'undo.listMoved',
   'undo.linked',
   'undo.unlinked',
+  'undo.linksRemoved',
+  'undo.repeatStopped',
   'undo.reasonEdited',
   'undo.invited',
   'undo.removed',

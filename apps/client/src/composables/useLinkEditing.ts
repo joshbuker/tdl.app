@@ -3,8 +3,10 @@ import { ref, type ComputedRef, type Ref } from 'vue';
 import type { LinkSide } from '../display/create-display.ts';
 import type { LinkedTask } from '../display/task-detail-display.ts';
 import { failureKey } from '../forms/account-forms.ts';
+import { removeLinksOf, stopRepeating as stopRepeatingTask } from '../forms/recurring-links.ts';
 import { notices } from '../shell/notices.ts';
 import type { ReadyState } from './useApp.ts';
+import { useClock } from './useClock.ts';
 import { useCreateDialog } from './useCreateDialog.ts';
 
 /**
@@ -19,6 +21,7 @@ export function useLinkEditing(
   error: Ref<string | null>,
 ) {
   const createDialog = useCreateDialog();
+  const { now, timeZone } = useClock();
 
   /** "+ Add prerequisite" or "+ Add postrequisite": the create dialog, linked to the task. */
   function openAddLink(side: LinkSide): void {
@@ -32,6 +35,27 @@ export function useLinkEditing(
       await current.undo.edit(notices.unlinked(), (options) =>
         current.replica.removeLink(linkId, options),
       ),
+    );
+  }
+
+  /** The flag on a repeating task with links: "Remove links", one held action. */
+  async function removeAllLinks(): Promise<void> {
+    const current = ready.value;
+    if (current === null || taskId.value === null) return;
+    error.value = failureKey(
+      await removeLinksOf(current.undo, current.replica, current.me.userId, taskId.value),
+    );
+  }
+
+  /** The flag's "Stop repeating": clears the recurrence, held. */
+  async function stopRepeating(title: string): Promise<void> {
+    const current = ready.value;
+    if (current === null || taskId.value === null) return;
+    error.value = failureKey(
+      await stopRepeatingTask(current.undo, current.replica, taskId.value, title, {
+        now: now.value,
+        timeZone: timeZone.value,
+      }),
     );
   }
 
@@ -72,6 +96,8 @@ export function useLinkEditing(
   return {
     openAddLink,
     removeLink,
+    removeAllLinks,
+    stopRepeating,
     editingReason,
     reasonLink,
     reasonError,

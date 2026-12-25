@@ -108,6 +108,66 @@ function shareList(state: DeviceState, listId: Id, role: 'editor' | 'viewer'): v
   });
 }
 
+describe('taskDetailView with a recurring task', () => {
+  function repeatingState(): DeviceState {
+    const state = syncedState();
+    addTask(state, 'trash', 'Take out trash');
+    addTask(state, 'bin', 'Buy bin bags');
+    addTask(state, 'plain', 'Plain');
+    const t = state.tasks.get('trash');
+    if (t === undefined) throw new Error('no task');
+    state.tasks.set('trash', {
+      ...t,
+      schedule: '2026-11-16',
+      recurrence: {
+        kind: 'fixed',
+        unit: 'week',
+        every: 1,
+        weekdays: ['mon'],
+        anchor: '2026-11-16',
+      },
+    });
+    link(state, 'l1', 'bin', 'trash');
+    return state;
+  }
+
+  test('lists its links, marked ignored, and flags that it repeats with links', () => {
+    const view = taskDetailView(repeatingState(), me, 'trash', noPeople, ctx);
+
+    expect(view?.repeatsWithLinks).toBe(true);
+    expect(view?.prerequisites).toMatchObject([{ linkId: 'l1', taskId: 'bin', ignored: true }]);
+    // The link blocks nothing.
+    expect(view?.openPrerequisites).toBe(0);
+  });
+
+  test('the task at the other end still lists the link, marked ignored, and is not blocked', () => {
+    const view = taskDetailView(repeatingState(), me, 'bin', noPeople, ctx);
+
+    expect(view?.repeatsWithLinks).toBe(false);
+    expect(view?.postrequisites).toMatchObject([{ linkId: 'l1', taskId: 'trash', ignored: true }]);
+  });
+
+  test('a recurring task with no links, and a task with links but no rule, are not flagged', () => {
+    const state = repeatingState();
+    state.links.delete('l1');
+    expect(taskDetailView(state, me, 'trash', noPeople, ctx)?.repeatsWithLinks).toBe(false);
+    link(state, 'l2', 'bin', 'plain');
+    const view = taskDetailView(state, me, 'plain', noPeople, ctx);
+    expect(view?.repeatsWithLinks).toBe(false);
+    expect(view?.prerequisites).toMatchObject([{ linkId: 'l2', ignored: false }]);
+  });
+
+  test('a link in the Trash does not count', () => {
+    const state = repeatingState();
+    const l = state.links.get('l1');
+    if (l === undefined) throw new Error('no link');
+    state.links.delete('l1');
+    state.trash.links.set('l1', l);
+
+    expect(taskDetailView(state, me, 'trash', noPeople, ctx)?.repeatsWithLinks).toBe(false);
+  });
+});
+
 describe('taskDetailView', () => {
   test("the task's title, notes, completion and list", () => {
     const state = syncedState();
@@ -161,6 +221,7 @@ describe('taskDetailView', () => {
         inLoop: false,
         redundant: false,
         editable: true,
+        ignored: false,
       },
       {
         linkId: 'l2',
@@ -173,6 +234,7 @@ describe('taskDetailView', () => {
         inLoop: false,
         redundant: false,
         editable: true,
+        ignored: false,
       },
     ]);
     expect(view?.postrequisites).toEqual([
@@ -187,6 +249,7 @@ describe('taskDetailView', () => {
         inLoop: false,
         redundant: false,
         editable: true,
+        ignored: false,
       },
     ]);
   });
