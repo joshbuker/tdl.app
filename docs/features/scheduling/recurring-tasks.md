@@ -76,3 +76,68 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - When the user skips it
 - Then it is due next Monday
 - And its history shows this occurrence as skipped, not completed
+
+### Completed late
+
+- Given "Take out trash" recurs every Monday and was due on Monday
+- When the user completes it on Wednesday
+- Then it is scheduled for the coming Monday, not the Monday just passed
+
+### Completed early
+
+- Given "Take out trash" recurs every Monday and is due on Monday
+- When the user completes it on the Saturday before
+- Then it is scheduled for the Monday after the one it was due
+
+### Complete forever
+
+- Given "Yoga class" recurs every Tuesday
+- When the user chooses Complete forever
+- Then "Yoga class" is complete and doesn't come back
+
+### Undo a recurring completion
+
+- Given "Do laundry" recurs every Saturday, with "Wash" checked
+- When the user completes it and chooses Undo
+- Then "Do laundry" is scheduled for this Saturday again, and "Wash" is checked
+
+### Recurrence in the schedule field
+
+- When the user types "monday" into a task's schedule
+- Then it is scheduled for the coming Monday and doesn't recur
+- When the user types "every monday" into it instead
+- Then it recurs every Monday, starting the coming Monday
+
+### Set a recurrence without typing
+
+- Given "Do laundry" is scheduled for Saturday
+- When the user opens Repeat in its schedule picker
+- Then "Every week on Saturday" is offered, and choosing it makes the task recur every Saturday
+
+### Interval in Todoist's phrasing
+
+- When the user types "every! 2 weeks" into a task's schedule
+- Then it recurs 2 weeks after each completion
+
+### Only the schedule recurs
+
+- When the user types "every monday" into a task's deadline
+- Then it is rejected with a message explaining that only the schedule can repeat
+
+### The last day of short months
+
+- Given "Pay rent" recurs on the 31st of every month and is due January 31
+- When the user completes it
+- Then it is scheduled for February 28, and after that for March 31
+
+### A rescheduled occurrence keeps the anchor
+
+- Given "Water filter" recurs every 3 months from January 15
+- When the user reschedules this occurrence to January 20 and completes it
+- Then it is scheduled for April 15
+
+### Adding a recurrence sets the schedule
+
+- Given "Stretch" has no schedule, and it is 15:00
+- When the user makes it recur every day at 9:00
+- Then it is scheduled for tomorrow at 09:00
