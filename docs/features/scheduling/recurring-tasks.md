@@ -19,7 +19,9 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - A task can recur on a fixed schedule ("every Monday at 9", "the 1st of every month") or at an interval after completion ("2 weeks after I finish it").
 - Fixed schedules, each every N of its unit: daily; weekly on chosen weekdays ("every weekday", "Monday and Thursday"); monthly on a day number, the last day, or the Nth weekday ("the 2nd Tuesday"); yearly on a date.
 - An interval after completion counts from the day the task is completed, in the account's time zone, and keeps the schedule's time of day: "4 weeks after", scheduled at 10:00 and completed on March 10, is next scheduled for April 7 at 10:00. A task with a date only stays date-only.
-- A recurring task always has a schedule. Adding a recurrence to a task with none schedules it for the first occurrence: the first matching day of a fixed schedule, or today for an interval after completion.
+- A recurring task always has a schedule. Adding a recurrence to a task with none schedules it for the first occurrence that hasn't passed: the first matching day of a fixed schedule (today counts for a date-only recurrence, and for one at a time still to come), or today for an interval after completion.
+- A monthly or yearly day that a month lacks (the 31st, February 29) falls on that month's last day, and returns to the chosen day in months that have it.
+- Today's "Show completed" doesn't show a recurring task's completions: the task is incomplete again, so its completions are only in its history.
 - Completing a recurring task brings the same task back at its next occurrence: it is marked incomplete, its schedule moves to the next occurrence, and all its subtasks are unchecked.
 - On a fixed schedule, the next occurrence is the first one after both the occurrence just completed and today. Missed occurrences aren't replayed: "every Monday" completed late on a Wednesday is next due the coming Monday, and completed early on the Saturday before, the Monday after the one due.
 - Only the schedule moves to the next occurrence. The deadline and prioritize date stay as they are.
