@@ -1,0 +1,448 @@
+// Typed dates: what the user types into a date field (docs/features/tasks/natural-language-entry.md,
+// docs/design-decisions/typed-dates.md). Recurrences ("every monday at 9", "every! 2 weeks") are our
+// own grammar; one-off dates go to chrono-node, of which only the parsed components are read, so
+// time zones are ours alone. Phrases whose answer depends on the clock ("in 2 hours") or on the week
+// start ("next friday", "next week") are ours too. Nothing here touches `Temporal` at module load.
+import { casual, type ParsedResult } from 'chrono-node/en';
+import { dateValueText, parseDateValue, parseDuration, startOfDay, todayIn } from './dates.ts';
+import { firstOccurrence, WEEKDAYS, type MonthlyOn, type OccurrenceContext, type Recurrence, type Weekday } from './recurrence.ts';
+
+export type DateInputField = 'schedule' | 'deadline' | 'prioritize';
+
+export type ParsedDateInput =
+  /** A stored date value (date or RFC 9557 date-time), with an optional ISO duration. */
+  | { kind: 'date'; value: string; duration: string | null }
+  /** `schedule` is `firstOccurrence` of the rule: what setting it will save. */
+  | { kind: 'recurrence'; rule: Recurrence; schedule: string }
+  | { kind: 'rejected'; code: 'recurrence-not-allowed' }
+  | { kind: 'none' };
+
+export type DateInputContext = OccurrenceContext & {
+  /** ISO day 1–7 the week starts on. */
+  weekStart: number;
+  /** The task's current schedule, kept by a recurrence it is an occurrence of. */
+  schedule: string | null;
+};
+
+type OneOff = Extract<ParsedDateInput, { kind: 'date' }>;
+type Unit = 'day' | 'week' | 'month' | 'year';
+
+const NONE: ParsedDateInput = { kind: 'none' };
+
+/**
+ * What typed text means in a date field: a one-off date, a recurrence (schedule only; elsewhere
+ * rejected), or nothing understood. Text is understood only as a whole, so a title-like phrase
+ * ("march on", "sat down") never becomes a date.
+ */
+export function parseDateInput(text: string, field: DateInputField, ctx: DateInputContext): ParsedDateInput {
+  const input = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (input === '') return NONE;
+  if (looksRecurring(input)) {
+    const parsed = parseRecurrence(input, ctx);
+    if (parsed === null) return NONE;
+    return field === 'schedule' ? parsed : { kind: 'rejected', code: 'recurrence-not-allowed' };
+  }
+  return parseOneOff(input, ctx) ?? NONE;
+}
+
+// ---- Words.
+
+const WEEKDAY_WORDS: Record<string, Weekday> = {
+  monday: 'mon',
+  mon: 'mon',
+  tuesday: 'tue',
+  tues: 'tue',
+  tue: 'tue',
+  wednesday: 'wed',
+  wed: 'wed',
+  thursday: 'thu',
+  thurs: 'thu',
+  thur: 'thu',
+  thu: 'thu',
+  friday: 'fri',
+  fri: 'fri',
+  saturday: 'sat',
+  sat: 'sat',
+  sunday: 'sun',
+  sun: 'sun',
+};
+
+const MONTH_WORDS: Record<string, number> = {
+  january: 1,
+  jan: 1,
+  february: 2,
+  feb: 2,
+  march: 3,
+  mar: 3,
+  april: 4,
+  apr: 4,
+  may: 5,
+  june: 6,
+  jun: 6,
+  july: 7,
+  jul: 7,
+  august: 8,
+  aug: 8,
+  september: 9,
+  sept: 9,
+  sep: 9,
+  october: 10,
+  oct: 10,
+  november: 11,
+  nov: 11,
+  december: 12,
+  dec: 12,
+};
+
+const NTH_WORDS: Record<string, 1 | 2 | 3 | 4 | -1> = {
+  first: 1,
+  '1st': 1,
+  second: 2,
+  '2nd': 2,
+  third: 3,
+  '3rd': 3,
+  fourth: 4,
+  '4th': 4,
+  last: -1,
+};
+
+const UNIT = '(day|week|month|year)s?';
+const COUNT = '(\\d{1,3}|other)';
+const AFTER_COMPLETION = / after (?:i finish it|i complete it|completion|completing it)$/;
+const OF_MONTH = '(?: of (?:the|every|each) month)?';
+
+/** A weekday name, full names also as plurals ("mondays"). */
+function weekday(word: string): Weekday | null {
+  return WEEKDAY_WORDS[word] ?? (word.endsWith('days') ? (WEEKDAY_WORDS[word.slice(0, -1)] ?? null) : null);
+}
+
+/** "mon and thu", "monday, thursday and friday": the weekdays in ISO order, or null. */
+function weekdayList(text: string): Weekday[] | null {
+  const words = text.split(/\s*(?:,|&|\band\b)\s*/);
+  const days = new Set<Weekday>();
+  for (const word of words) {
+    const day = weekday(word.trim());
+    if (day === null) return null;
+    days.add(day);
+  }
+  return WEEKDAYS.filter((d) => days.has(d));
+}
+
+function count(word: string | undefined): number | null {
+  if (word === undefined) return 1;
+  if (word === 'other') return 2;
+  const n = Number(word);
+  return n >= 1 && n <= 999 ? n : null;
+}
+
+function mod(a: number, n: number): number {
+  return ((a % n) + n) % n;
+}
+
+// ---- Recurrences.
+
+function looksRecurring(input: string): boolean {
+  return (
+    input === 'every' ||
+    input.startsWith('every ') ||
+    input.startsWith('every!') ||
+    / after (?:i finish it|i complete it|completion|completing it)(?: |$)/.test(input)
+  );
+}
+
+/** A rule at every 1, from a start date that gives a weekly, monthly or yearly rule its default day; anchored later. */
+type Shape = (start: Temporal.PlainDate) => Recurrence;
+
+function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDateInput, { kind: 'recurrence' }> | null {
+  // "… starting jan 11", then "… at 9am".
+  let rest = input;
+  let startText: string | null = null;
+  const starting = / (?:starting|beginning|from) (.+)$/.exec(rest);
+  if (starting) {
+    startText = starting[1] as string;
+    rest = rest.slice(0, starting.index);
+  }
+  let time: string | undefined;
+  const at = / at (.+)$/.exec(rest);
+  if (at) {
+    const parsed = parseTime(at[1] as string);
+    if (parsed === null) return null;
+    time = parsed;
+    rest = rest.slice(0, at.index);
+  }
+
+  const after = afterCompletion(rest);
+  if (after !== null) {
+    if (startText !== null) return null;
+    const rule: Recurrence = { kind: 'afterCompletion', unit: after.unit, every: after.every, ...(time ? { time } : {}) };
+    return { kind: 'recurrence', rule, schedule: firstOccurrence(rule, ctx.schedule, ctx) };
+  }
+
+  const fixed = /^every (.+)$/.exec(rest);
+  if (!fixed) return null;
+  const parsedShape = shape(fixed[1] as string);
+  if (parsedShape === null) return null;
+
+  // Where the cadence starts: today, or the typed start (its time too, when no "at" was given).
+  const today = todayIn(ctx.timeZone, ctx.now);
+  let startDate = today;
+  let startCtx: OccurrenceContext = ctx;
+  let schedule = ctx.schedule;
+  if (startText !== null) {
+    const start = parseOneOff(startText, { ...ctx, schedule: null });
+    const value = start === null || start.duration !== null ? null : parseDateValue(start.value);
+    if (value === null) return null;
+    startDate = value.kind === 'date' ? value.date : value.at.withTimeZone(ctx.timeZone).toPlainDate();
+    if (value.kind === 'dateTime' && time === undefined) time = value.at.withTimeZone(ctx.timeZone).toPlainTime().toString({ smallestUnit: 'minute' });
+    schedule = null;
+    if (Temporal.PlainDate.compare(startDate, today) > 0) startCtx = { now: startOfDay(startDate, ctx.timeZone), timeZone: ctx.timeZone };
+  }
+
+  const base = { ...parsedShape.make(startDate), anchor: startDate.toString() } as Recurrence;
+  const timed = time === undefined ? base : { ...base, time };
+  // The anchor is the first occurrence's date, so "every other week" keeps the parity it starts on.
+  const first = parseDateValue(firstOccurrence(timed, schedule, startCtx));
+  if (first === null) return null;
+  const anchor = (first.kind === 'date' ? first.date : first.at.toPlainDate()).toString();
+  const rule = { ...timed, every: parsedShape.every, anchor } as Recurrence;
+  return { kind: 'recurrence', rule, schedule: firstOccurrence(rule, schedule, startCtx) };
+}
+
+/** "every! 2 weeks", "2 weeks after I finish it", "every week after completion". */
+function afterCompletion(text: string): { unit: Unit; every: number } | null {
+  let body: string;
+  if (text.startsWith('every! ')) body = text.slice('every! '.length);
+  else {
+    const m = AFTER_COMPLETION.exec(text);
+    if (!m) return null;
+    body = text.slice(0, m.index).replace(/^every /, '');
+  }
+  const m = new RegExp(`^(?:(\\d{1,3}|other|a|an|one) )?${UNIT}$`).exec(body);
+  if (!m) return null;
+  const every = count(m[1] === 'a' || m[1] === 'an' || m[1] === 'one' ? undefined : m[1]);
+  return every === null ? null : { unit: m[2] as Unit, every };
+}
+
+/** The part after "every": how often (`every`), and the rule at every 1 from a start date. */
+function shape(body: string): { every: number; make: Shape } | null {
+  // "day", "2 weeks", "other week on mon and thu", "3 months on the 15th", "year on 26 dec"
+  const interval = new RegExp(`^(?:${COUNT} )?${UNIT}(?: on (.+))?$`).exec(body);
+  if (interval) {
+    const every = count(interval[1]);
+    const unit = interval[2] as Unit;
+    const on = interval[3];
+    if (every === null) return null;
+    switch (unit) {
+      case 'day':
+        return on === undefined ? { every, make: () => ({ kind: 'fixed', unit: 'day', every: 1, anchor: '' }) } : null;
+      case 'week': {
+        const days = on === undefined ? null : weekdayList(on);
+        if (on !== undefined && days === null) return null;
+        return { every, make: (start) => weekly(days ?? [WEEKDAYS[start.dayOfWeek - 1] as Weekday]) };
+      }
+      case 'month': {
+        const monthly = on === undefined ? null : monthlyOn(on);
+        if (on !== undefined && monthly === null) return null;
+        return { every, make: (start) => ({ kind: 'fixed', unit: 'month', every: 1, on: monthly ?? { day: start.day }, anchor: '' }) };
+      }
+      case 'year': {
+        const day = on === undefined ? null : monthDay(on);
+        if (on !== undefined && day === null) return null;
+        return {
+          every,
+          make: (start) => ({ kind: 'fixed', unit: 'year', every: 1, ...(day ?? { month: start.month, day: start.day }), anchor: '' }),
+        };
+      }
+    }
+  }
+  if (body === 'weekday' || body === 'workday') return { every: 1, make: () => weekly(WEEKDAYS.slice(0, 5)) };
+  if (body === 'weekend') return { every: 1, make: () => weekly(['sat', 'sun']) };
+  // "monday", "other monday", "mon and thu"
+  const other = body.startsWith('other ');
+  const days = weekdayList(other ? body.slice('other '.length) : body);
+  if (days !== null) return { every: other ? 2 : 1, make: () => weekly(days) };
+  // "3rd friday", "last day", "31st"
+  const monthly = monthlyOn(body);
+  if (monthly !== null) return { every: 1, make: () => ({ kind: 'fixed', unit: 'month', every: 1, on: monthly, anchor: '' }) };
+  // "dec 26", "26 dec"
+  const day = monthDay(body);
+  if (day !== null) return { every: 1, make: () => ({ kind: 'fixed', unit: 'year', every: 1, ...day, anchor: '' }) };
+  return null;
+}
+
+function weekly(weekdays: Weekday[]): Recurrence {
+  return { kind: 'fixed', unit: 'week', every: 1, weekdays, anchor: '' };
+}
+
+/** "the 15th", "last day", "the 3rd friday of the month". */
+function monthlyOn(text: string): MonthlyOn | null {
+  if (new RegExp(`^(?:the )?last day${OF_MONTH}$`).test(text)) return { last: true };
+  const nth = new RegExp(`^(?:the )?(\\w+) (\\w+)${OF_MONTH}$`).exec(text);
+  if (nth) {
+    const n = NTH_WORDS[nth[1] as string];
+    const day = WEEKDAY_WORDS[nth[2] as string];
+    if (n !== undefined && day !== undefined) return { nth: n, weekday: day };
+  }
+  const number = new RegExp(`^(?:the )?(\\d{1,2})(?:st|nd|rd|th)${OF_MONTH}$`).exec(text);
+  if (number) {
+    const day = Number(number[1]);
+    return day >= 1 && day <= 31 ? { day } : null;
+  }
+  return null;
+}
+
+/** "dec 26", "26 dec", "december 26th", "26th of december". */
+function monthDay(text: string): { month: number; day: number } | null {
+  const monthFirst = /^([a-z]+) (\d{1,2})(?:st|nd|rd|th)?$/.exec(text);
+  const dayFirst = /^(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]+)$/.exec(text);
+  const [monthWord, dayText] = monthFirst ? [monthFirst[1], monthFirst[2]] : dayFirst ? [dayFirst[2], dayFirst[1]] : [];
+  if (monthWord === undefined) return null;
+  const month = MONTH_WORDS[monthWord];
+  const day = Number(dayText);
+  // A leap year, so February 29 counts; the rule falls on the 28th in other years.
+  if (month === undefined || day < 1 || day > Temporal.PlainDate.from({ year: 2024, month, day: 1 }).daysInMonth) return null;
+  return { month, day };
+}
+
+// ---- One-off dates.
+
+const RELATIVE = /^in (\d{1,4}|a|an|one) (minute|min|hour|hr|day|week|month|year)s?$/;
+const NEXT = /^next (\w+)(?: (?:at )?(.+))?$/;
+const FOR = / for (\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)$/;
+
+function parseOneOff(input: string, ctx: DateInputContext): OneOff | null {
+  let text = input;
+  let duration: string | null = null;
+  const forPart = FOR.exec(text);
+  if (forPart) {
+    const amount = /^\d/.test(forPart[1] as string) ? Number(forPart[1]) : 1;
+    const unit = (forPart[2] as string)[0];
+    duration = durationText(amount, unit === 'd' ? 'D' : unit === 'h' ? 'H' : 'M');
+    if (duration === null) return null;
+    text = text.slice(0, forPart.index);
+  }
+  const value = relative(text, ctx) ?? next(text, ctx) ?? chronoDate(text, ctx);
+  if (value === null) return null;
+  if (value.duration !== null && duration !== null) return null;
+  return { kind: 'date', value: value.value, duration: value.duration ?? duration };
+}
+
+type Found = { value: string; duration: string | null };
+
+/** "in 2 hours" from now; "in 2 weeks" from today. */
+function relative(text: string, ctx: DateInputContext): Found | null {
+  const m = RELATIVE.exec(text);
+  if (!m) return null;
+  const amount = /^\d/.test(m[1] as string) ? Number(m[1]) : 1;
+  const unit = m[2] as string;
+  if (unit === 'minute' || unit === 'min' || unit === 'hour' || unit === 'hr') {
+    const at = ctx.now
+      .toZonedDateTimeISO(ctx.timeZone)
+      .add(unit.startsWith('h') ? { hours: amount } : { minutes: amount })
+      .round({ smallestUnit: 'minute', roundingMode: 'floor' });
+    return { value: dateValueText({ kind: 'dateTime', at }), duration: null };
+  }
+  const date = todayIn(ctx.timeZone, ctx.now).add(
+    unit === 'day' ? { days: amount } : unit === 'week' ? { weeks: amount } : unit === 'month' ? { months: amount } : { years: amount },
+  );
+  return { value: date.toString(), duration: null };
+}
+
+/** "next week" (its first day) and "next friday" (the Friday of next week), by the week start setting. */
+function next(text: string, ctx: DateInputContext): Found | null {
+  const m = NEXT.exec(text);
+  if (!m) return null;
+  const word = m[1] as string;
+  const day = word === 'week' ? null : WEEKDAY_WORDS[word];
+  if (day === undefined) return null;
+  const today = todayIn(ctx.timeZone, ctx.now);
+  const nextWeek = today.add({ days: mod(ctx.weekStart - today.dayOfWeek - 1, 7) + 1 });
+  const date = day === null ? nextWeek : nextWeek.add({ days: mod(WEEKDAYS.indexOf(day) + 1 - ctx.weekStart, 7) });
+  if (m[2] === undefined) return { value: date.toString(), duration: null };
+  const time = parseTime(m[2]);
+  return time === null ? null : { value: dateTimeText(date, time, ctx.timeZone), duration: null };
+}
+
+/** chrono-node, for everything else. Only its components are read, never its `Date`s. */
+function chronoDate(text: string, ctx: DateInputContext): Found | null {
+  const result = chronoWhole(text, ctx);
+  if (result === null) return null;
+  const { start, end } = result;
+  // A month alone ("may") or a year alone isn't a day.
+  if (!start.isCertain('day') && !start.isCertain('weekday') && !start.isCertain('hour')) return null;
+  const date = dayOfComponents(start);
+  if (date === null) return null;
+  if (!start.isCertain('hour')) return end == null ? { value: date.toString(), duration: null } : null;
+  const startTime = clock(start.get('hour'), start.get('minute'));
+  const value = dateTimeText(date, startTime, ctx.timeZone);
+  if (end == null) return { value, duration: null };
+  // A time range: "3pm to 4:30pm".
+  if (!end.isCertain('hour')) return null;
+  const endDate = dayOfComponents(end);
+  if (endDate === null) return null;
+  const minutes = zoned(endDate, clock(end.get('hour'), end.get('minute')), ctx.timeZone)
+    .since(zoned(date, startTime, ctx.timeZone))
+    .total('minutes');
+  const duration = minutes % 60 === 0 ? durationText(minutes / 60, 'H') : durationText(minutes, 'M');
+  return duration === null ? null : { value, duration };
+}
+
+/** A time of day typed after "at": "9", "9am", "15:30", "noon". */
+function parseTime(text: string): string | null {
+  const result = chronoWhole(`at ${text}`, null);
+  if (result === null) return null;
+  const { start, end } = result;
+  if (end != null || !start.isCertain('hour')) return null;
+  if (start.isCertain('day') || start.isCertain('weekday') || start.isCertain('month')) return null;
+  return clock(start.get('hour'), start.get('minute'));
+}
+
+/**
+ * chrono's one result for the whole text (a leading "at" aside), or null. Its reference is the
+ * wall-clock now in the account's zone, written as a UTC `Date` with a zero offset.
+ */
+function chronoWhole(text: string, ctx: DateInputContext | null) {
+  const wall = (ctx === null ? Temporal.Instant.fromEpochMilliseconds(0) : ctx.now).toZonedDateTimeISO(ctx?.timeZone ?? 'UTC');
+  const instant = new Date(Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute));
+  const results = casual.parse(text, { instant, timezone: 0 }, { forwardDate: true });
+  const [result] = results;
+  if (result === undefined || results.length !== 1) return null;
+  const before = text.slice(0, result.index).trim();
+  if ((before !== '' && before !== 'at') || result.index + result.text.length !== text.length) return null;
+  return result;
+}
+
+// ---- Values.
+
+/** The day chrono's components name, or null if they name none. */
+function dayOfComponents(c: ParsedResult['start']): Temporal.PlainDate | null {
+  const year = c.get('year');
+  const month = c.get('month');
+  const day = c.get('day');
+  if (year === null || month === null || day === null) return null;
+  try {
+    return Temporal.PlainDate.from({ year, month, day }, { overflow: 'reject' });
+  } catch {
+    return null;
+  }
+}
+
+function clock(hour: number | null, minute: number | null): string {
+  return `${String(hour ?? 0).padStart(2, '0')}:${String(minute ?? 0).padStart(2, '0')}`;
+}
+
+function zoned(date: Temporal.PlainDate, time: string, zone: string): Temporal.ZonedDateTime {
+  const [hour, minute] = time.split(':').map(Number) as [number, number];
+  return Temporal.ZonedDateTime.from({ year: date.year, month: date.month, day: date.day, hour, minute, timeZone: zone }, { disambiguation: 'compatible' });
+}
+
+function dateTimeText(date: Temporal.PlainDate, time: string, zone: string): string {
+  return dateValueText({ kind: 'dateTime', at: zoned(date, time, zone) });
+}
+
+/** `PTnM`, `PTnH` or `PnD`, if within what a duration may be. */
+function durationText(amount: number, unit: 'M' | 'H' | 'D'): string | null {
+  if (!Number.isInteger(amount)) return null;
+  const text = unit === 'D' ? `P${String(amount)}D` : `PT${String(amount)}${unit}`;
+  return parseDuration(text) === null ? null : text;
+}

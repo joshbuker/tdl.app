@@ -24,3 +24,4 @@ export * from './scheduling.ts';
 export * from './recurrence.ts';
 export * from './subtasks.ts';
 export * from './trash.ts';
+export * from './typed-dates.ts';
