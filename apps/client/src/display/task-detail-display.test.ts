@@ -147,6 +147,21 @@ describe('taskDetailView with a recurring task', () => {
     expect(view?.postrequisites).toMatchObject([{ linkId: 'l1', taskId: 'trash', ignored: true }]);
   });
 
+  test('Remove links is offered only when the user may remove one of the links', () => {
+    const state = repeatingState();
+    expect(taskDetailView(state, me, 'trash', noPeople, ctx)?.canRemoveLinks).toBe(true);
+    // Their only link now goes to a task they can only view.
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'viewer');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    state.links.clear();
+    link(state, 'l3', 'fence', 'trash');
+
+    const view = taskDetailView(state, me, 'trash', noPeople, ctx);
+
+    expect(view).toMatchObject({ repeatsWithLinks: true, canRemoveLinks: false });
+  });
+
   test('a recurring task with no links, and a task with links but no rule, are not flagged', () => {
     const state = repeatingState();
     state.links.delete('l1');

@@ -37,7 +37,8 @@ async function setup() {
   ] as const)
     await replica.addLink(pre, post);
   await replica.setTaskField(trash, 'schedule', '2026-12-24');
-  // setRecurrence refuses a linked task, as the changes of two devices merged can't be made on one.
+  // `as never`: 'recurrence' isn't a field setTaskField's types allow, and setRecurrence refuses a
+  // linked task. Writing the field directly makes the state merged changes from two devices can leave.
   await replica.setTaskField(trash, 'recurrence' as never, rule);
   const undo = new UndoController({
     replica,

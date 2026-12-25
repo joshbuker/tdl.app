@@ -218,7 +218,13 @@
             <q-icon name="repeat" size="20px" class="q-mr-xs" aria-hidden="true" />
             {{ $t('task.repeatsWithLinks') }}
             <template #action>
-              <q-btn flat no-caps :label="$t('task.removeLinks')" @click="removeAllLinks" />
+              <q-btn
+                v-if="view.canRemoveLinks"
+                flat
+                no-caps
+                :label="$t('task.removeLinks')"
+                @click="removeAllLinks"
+              />
               <q-btn
                 flat
                 no-caps

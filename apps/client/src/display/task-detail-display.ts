@@ -135,6 +135,8 @@ export interface TaskDetailView {
    * linked): its links are ignored, and the flag offers to remove them or stop repeating.
    */
   repeatsWithLinks: boolean;
+  /** The user may remove at least one of those links (the flag's "Remove links" is offered). */
+  canRemoveLinks: boolean;
   /** By title. */
   prerequisites: LinkedTask[];
   /** By title. */
@@ -241,6 +243,15 @@ export function taskDetailView(
       [...rowGraph.links.values()].some(
         (l) =>
           state.links.has(l.id) && (l.prerequisiteId === taskId || l.postrequisiteId === taskId),
+      ),
+    canRemoveLinks:
+      !inTrash &&
+      [...rowGraph.links.values()].some(
+        (l) =>
+          state.links.has(l.id) &&
+          (l.prerequisiteId === taskId || l.postrequisiteId === taskId) &&
+          can(access, me.userId, 'edit', l.prerequisiteId) &&
+          can(access, me.userId, 'edit', l.postrequisiteId),
       ),
     prerequisites: linked(rowGraph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
     postrequisites: linked(rowGraph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
