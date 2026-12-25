@@ -12,6 +12,9 @@ export const task = (title: string, extra: { notes?: string; done?: boolean } = 
   duration: null,
   deadline: null,
   prioritizeDate: null,
+  recurrence: null,
+  occurrence: null,
+  outcome: null,
 });
 
 export const tasksOf = (...tasks: Task[]): Map<Id, Task> => new Map(tasks.map((t) => [t.id, t]));

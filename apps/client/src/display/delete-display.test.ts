@@ -29,6 +29,9 @@ function addTask(state: DeviceState, id: Id, listId: Id): void {
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: '',
   });
 }

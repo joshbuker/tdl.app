@@ -63,6 +63,9 @@ function addTask(state: DeviceState, id: Id, title: string, listId = 'inbox', do
     duration: null,
     deadline: null,
     prioritizeDate: null,
+    recurrence: null,
+    occurrence: null,
+    outcome: null,
     createdAt: at(state.tasks.size),
   });
 }

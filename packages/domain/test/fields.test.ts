@@ -98,3 +98,73 @@ describe('validateField limits', () => {
     expect(validateField('list', 'icon', '')).toEqual({ ok: false, errors: [{ field: 'icon', code: 'invalid' }] });
   });
 });
+
+describe('validateField, recurring tasks', () => {
+  const invalid = (field: string) => ({ ok: false, errors: [{ field, code: 'invalid' }] });
+  const daily = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
+  const rules = [
+    daily,
+    { ...daily, every: 999, time: '09:00' },
+    { kind: 'fixed', unit: 'week', every: 2, weekdays: ['mon', 'thu'], anchor: '2026-12-28' },
+    { kind: 'fixed', unit: 'month', every: 1, on: { day: 31 }, anchor: '2027-01-31' },
+    { kind: 'fixed', unit: 'month', every: 1, on: { last: true }, anchor: '2026-11-30' },
+    { kind: 'fixed', unit: 'month', every: 1, on: { nth: 2, weekday: 'tue' }, anchor: '2026-12-08' },
+    { kind: 'fixed', unit: 'month', every: 1, on: { nth: -1, weekday: 'fri' }, anchor: '2026-11-27' },
+    { kind: 'fixed', unit: 'year', every: 1, month: 2, day: 29, anchor: '2024-02-29' },
+    { kind: 'afterCompletion', unit: 'week', every: 4, time: '10:00' },
+    { kind: 'afterCompletion', unit: 'month', every: 1 },
+  ];
+
+  test('recurrence accepts each rule shape and null', () => {
+    for (const rule of rules) expect(validateField('task', 'recurrence', rule)).toEqual({ ok: true, value: rule });
+    expect(validateField('task', 'recurrence', null)).toEqual({ ok: true, value: null });
+  });
+
+  test('recurrence rejects rules out of range or of an unknown shape', () => {
+    const bad = [
+      { ...daily, every: 0 },
+      { ...daily, every: 1.5 },
+      { ...daily, every: 1000 },
+      { ...daily, time: '25:00' },
+      { ...daily, time: '9:00' },
+      { ...daily, anchor: '2026-02-30' },
+      { ...daily, kind: 'sometimes' },
+      { kind: 'fixed', unit: 'week', every: 1, weekdays: [], anchor: '2026-12-28' },
+      { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon', 'mon'], anchor: '2026-12-28' },
+      { kind: 'fixed', unit: 'week', every: 1, weekdays: ['monday'], anchor: '2026-12-28' },
+      { kind: 'fixed', unit: 'month', every: 1, on: { day: 32 }, anchor: '2027-01-31' },
+      { kind: 'fixed', unit: 'month', every: 1, on: { nth: 5, weekday: 'tue' }, anchor: '2027-01-31' },
+      { kind: 'fixed', unit: 'year', every: 1, month: 2, day: 30, anchor: '2024-02-29' },
+      { kind: 'afterCompletion', unit: 'hour', every: 1 },
+      'every day',
+      5,
+    ];
+    for (const rule of bad) expect(validateField('task', 'recurrence', rule)).toEqual(invalid('recurrence'));
+  });
+
+  test('occurrence takes what schedule takes, or null', () => {
+    expect(validateField('task', 'occurrence', null)).toEqual({ ok: true, value: null });
+    expect(validateField('task', 'occurrence', '2026-12-28')).toEqual({ ok: true, value: '2026-12-28' });
+    expect(validateField('task', 'occurrence', '2026-12-28T09:00+01:00[Europe/Paris]')).toEqual({ ok: true, value: '2026-12-28T09:00+01:00[Europe/Paris]' });
+    expect(validateField('task', 'occurrence', 'monday')).toEqual(invalid('occurrence'));
+  });
+
+  test('outcome is a result for an occurrence at an instant, or null', () => {
+    for (const outcome of [
+      { result: 'completed', occurrence: '2026-12-21', at: '2026-12-23T10:00:00Z' },
+      { result: 'skipped', occurrence: '2026-12-28T09:00+01:00[Europe/Paris]', at: '2026-12-28T08:00:00Z' },
+      { result: 'completedForever', occurrence: null, at: '2026-12-28T08:00:00Z' },
+    ]) {
+      expect(validateField('task', 'outcome', outcome)).toEqual({ ok: true, value: outcome });
+    }
+    expect(validateField('task', 'outcome', null)).toEqual({ ok: true, value: null });
+    for (const bad of [
+      { result: 'done', occurrence: null, at: '2026-12-28T08:00:00Z' },
+      { result: 'completed', occurrence: 'monday', at: '2026-12-28T08:00:00Z' },
+      { result: 'completed', occurrence: null, at: 'now' },
+      'completed',
+    ]) {
+      expect(validateField('task', 'outcome', bad)).toEqual(invalid('outcome'));
+    }
+  });
+});

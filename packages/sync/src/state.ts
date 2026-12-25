@@ -65,7 +65,7 @@ function applyMeta(state: DeviceState, removed: Set<Id>, marks: TrashMarks, dele
       break;
     case 'createTask':
       if (!state.tasks.has(id)) {
-        state.tasks.set(id, { id, listId: meta.listId, title: '', notes: '', completedAt: null, schedule: null, duration: null, deadline: null, prioritizeDate: null, createdAt });
+        state.tasks.set(id, { id, listId: meta.listId, title: '', notes: '', completedAt: null, schedule: null, duration: null, deadline: null, prioritizeDate: null, recurrence: null, occurrence: null, outcome: null, createdAt });
       }
       break;
     case 'moveTask': {

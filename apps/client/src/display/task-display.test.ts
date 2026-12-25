@@ -35,6 +35,9 @@ function stateOf(
       duration: null,
       deadline: null,
       prioritizeDate: null,
+      recurrence: null,
+      occurrence: null,
+      outcome: null,
       createdAt: t.createdAt ?? at(i),
     });
   }
