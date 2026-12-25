@@ -20,7 +20,10 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Recurrence is part of the schedule, as in Todoist: one Schedule field takes a one-off date ("monday") or a recurrence ("every monday"), typed in natural language (see [Natural-language entry](../tasks/natural-language-entry.md)). There is no separate Repeat field. The schedule shows the recurrence, e.g. "Every Mon 9:00 ↻".
 - The Schedule picker also has a Repeat menu, for setting a recurrence without typing: quick choices worded from the schedule's date ("Every week on Saturday", "Every month on the 26th"), and Custom.
 - Typing accepts Todoist's phrasing, so habits carry over: "every monday", "every other week", "every 3rd friday", "every last day", and "every!" for an interval after completion ("every! 2 weeks" is "2 weeks after I finish it").
-- A fixed schedule keeps its anchor: "every 3 months" from January 15 stays on the 15th. Rescheduling one occurrence (e.g. to the 20th) moves only that occurrence; the next one is back on the 15th.
+- A fixed schedule keeps its anchor and its time of day: "every 3 months" from January 15 stays on the 15th, and "every Monday at 9" stays at 9:00. Rescheduling one occurrence (to the 20th, or to 14:00) moves only that occurrence; the next one is back on the 15th, at 9:00. Changing the recurrence itself changes every later occurrence.
+- The next occurrence counts from the occurrence the task was on, not from where it was rescheduled to: "every Monday" moved to the Friday before and completed then comes back the Monday after, not the Monday it was moved from.
+- Removing a recurring task's schedule ("No date") removes its recurrence too.
+- Changes made at the same time on different devices can still link a recurring task (one adds a link while another adds the recurrence). As with loops, it's allowed and flagged: the task says "Repeats, so its links are ignored", with a way to remove the links or the recurrence, and until then its links don't block anything or count for next up. A recurrence left without a schedule the same way is ignored until the task has a date again.
 - Fixed schedules, each every N of its unit: daily; weekly on chosen weekdays ("every weekday", "Monday and Thursday"); monthly on a day number, the last day, or the Nth weekday ("the 2nd Tuesday"); yearly on a date.
 - An interval after completion counts from the day the task is completed, in the account's time zone, and keeps the schedule's time of day: "4 weeks after", scheduled at 10:00 and completed on March 10, is next scheduled for April 7 at 10:00. A task with a date only stays date-only.
 - A recurring task always has a schedule. Adding a recurrence to a task with none schedules it for the first occurrence that hasn't passed: the first matching day of a fixed schedule (today counts for a date-only recurrence, and for one at a time still to come), or today for an interval after completion.
@@ -29,7 +32,7 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Completing a recurring task brings the same task back at its next occurrence: it is marked incomplete, its schedule moves to the next occurrence, and all its subtasks are unchecked.
 - On a fixed schedule, the next occurrence is the first one after both the occurrence just completed and today. Missed occurrences aren't replayed: "every Monday" completed late on a Wednesday is next due the coming Monday, and completed early on the Saturday before, the Monday after the one due.
 - Only the schedule moves to the next occurrence. The deadline and prioritize date stay as they are.
-- "Complete forever" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. Removing the recurrence makes it an ordinary task.
+- "Complete forever" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. History records it as completed forever. Removing the recurrence makes it an ordinary task.
 - Views show a recurring task once, at its current occurrence. Later occurrences aren't projected into Upcoming or the calendar.
 - Recurring tasks stay outside the dependency graph: a recurring task can't have prerequisites or postrequisites (see [Link tasks](../dependencies/link-tasks.md)). Adding a recurrence to a linked task is rejected, with an explanation, until its links are removed.
 - Skip and Complete forever are in task detail's ⋯ menu, and join the task row menu when rows get one. Both offer Undo.
@@ -64,11 +67,6 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Given "Take out trash" recurs every Monday
 - When the user tries to make it a prerequisite of "Clean garage"
 - Then the link is rejected with a message explaining that recurring tasks can't be linked
-
-### Natural-language entry
-
-- When the user creates a task titled "Water plants every Monday at 9am"
-- Then the task is titled "Water plants" and recurs every Monday at 09:00
 
 ### Skip an occurrence
 
@@ -141,3 +139,15 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Given "Stretch" has no schedule, and it is 15:00
 - When the user makes it recur every day at 9:00
 - Then it is scheduled for tomorrow at 09:00
+
+### A rescheduled time comes back
+
+- Given "Standup" recurs every Monday at 9:00
+- When the user moves this Monday's occurrence to 14:00 and completes it
+- Then it is scheduled for next Monday at 9:00
+
+### Moved earlier, completed early
+
+- Given "Take out trash" recurs every Monday
+- When the user moves this Monday's occurrence to the Friday before and completes it on Friday
+- Then it is scheduled for the Monday a week after the one it was moved from, not that Monday

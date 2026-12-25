@@ -39,6 +39,11 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - When the user creates "Call plumber tomorrow at 3pm #Home @phone"
 - Then the task is titled "Call plumber", scheduled for tomorrow at 15:00, in "Home", tagged "phone"
 
+### Recurrence in a new task's title
+
+- When the user creates a task titled "Water plants every Monday at 9am"
+- Then the task is titled "Water plants" and recurs every Monday at 09:00
+
 ### Recurring date in a date field
 
 - Given a task "Water plants"
