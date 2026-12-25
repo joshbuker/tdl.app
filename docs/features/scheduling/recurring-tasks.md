@@ -17,12 +17,16 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 ## Rules
 
 - A task can recur on a fixed schedule ("every Monday at 9", "the 1st of every month") or at an interval after completion ("2 weeks after I finish it").
+- Fixed schedules, each every N of its unit: daily; weekly on chosen weekdays ("every weekday", "Monday and Thursday"); monthly on a day number, the last day, or the Nth weekday ("the 2nd Tuesday"); yearly on a date.
+- An interval after completion counts from the day the task is completed, in the account's time zone, and keeps the schedule's time of day: "4 weeks after", scheduled at 10:00 and completed on March 10, is next scheduled for April 7 at 10:00. A task with a date only stays date-only.
+- A recurring task always has a schedule. Adding a recurrence to a task with none schedules it for the first occurrence: the first matching day of a fixed schedule, or today for an interval after completion.
 - Completing a recurring task brings the same task back at its next occurrence: it is marked incomplete, its schedule moves to the next occurrence, and all its subtasks are unchecked.
 - On a fixed schedule, the next occurrence is the first one after both the occurrence just completed and today. Missed occurrences aren't replayed: "every Monday" completed late on a Wednesday is next due the coming Monday, and completed early on the Saturday before, the Monday after the one due.
 - Only the schedule moves to the next occurrence. The deadline and prioritize date stay as they are.
 - "Complete for good" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. Removing the recurrence makes it an ordinary task.
 - Views show a recurring task once, at its current occurrence. Later occurrences aren't projected into Upcoming or the calendar.
 - Recurring tasks stay outside the dependency graph: a recurring task can't have prerequisites or postrequisites (see [Link tasks](../dependencies/link-tasks.md)). Adding a recurrence to a linked task is rejected, with an explanation, until its links are removed.
+- Skip and Complete for good are in task detail's ⋯ menu, and join the task row menu when rows get one. Both offer Undo.
 - A recurring task can be skipped: it moves to its next occurrence like completing it, with its subtasks unchecked, but isn't counted as completed. History records it as skipped. Deferring one occurrence is just rescheduling it.
 - Relative reminders move to each new occurrence (see [Reminders](reminders.md)).
 - Recurrence rules are stored so they can later include conditions on values sent in through the API, such as "every 6 months or 3,000 miles, whichever comes first" (v2).
