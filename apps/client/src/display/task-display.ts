@@ -63,16 +63,57 @@ export function hlcTime(hlc: string): Date {
   return new Date(Number(match[1]));
 }
 
+const OUTCOME_COMPANIONS = new Set(['completedAt', 'schedule', 'occurrence']);
+const RULE_COMPANIONS = new Set(['schedule', 'occurrence']);
+/** Operations of one change are made within this long of each other. */
+const SAME_CHANGE_MS = 1000;
+
+const taskField = (entry: HistoryEntry): string | null =>
+  entry.recordType === 'task' && 'field' in entry.change ? entry.change.field : null;
+
+/**
+ * The entries that only come with a recurring task's outcome or a new rule, and have its line:
+ * completing sets completedAt (forever) or moves schedule and occurrence, and setting a rule sets
+ * the first schedule. One action, one history line. Entries are in HLC order.
+ */
+function foldedIntoOutcome(entries: readonly HistoryEntry[]): Set<Id> {
+  const folded = new Set<Id>();
+  const near = (a: HistoryEntry, b: HistoryEntry): boolean =>
+    a.recordId === b.recordId &&
+    a.authorId === b.authorId &&
+    Math.abs(hlcTime(a.hlc).getTime() - hlcTime(b.hlc).getTime()) <= SAME_CHANGE_MS;
+  entries.forEach((entry, i) => {
+    const field = taskField(entry);
+    if (field === 'outcome') {
+      for (let j = i - 1; j >= 0; j--) {
+        const before = entries[j] as HistoryEntry;
+        const name = taskField(before);
+        if (name === null || !OUTCOME_COMPANIONS.has(name) || !near(before, entry)) break;
+        folded.add(before.opId);
+      }
+    } else if (field === 'recurrence' && 'value' in entry.change && entry.change.value !== null) {
+      for (let j = i + 1; j < entries.length; j++) {
+        const after = entries[j] as HistoryEntry;
+        const name = taskField(after);
+        if (name === null || !RULE_COMPANIONS.has(name) || !near(after, entry)) break;
+        folded.add(after.opId);
+      }
+    }
+  });
+  return folded;
+}
+
 /**
  * History entries, newest first, with their time and whether the user made them. A subtask change
  * is one row, labelled as a subtask change (see subtaskHistoryLabels).
  */
 export function historyRows(entries: readonly HistoryEntry[], userId: Id): HistoryRow[] {
   const labels = subtaskHistoryLabels(entries);
+  const folded = foldedIntoOutcome(entries);
   const rows: HistoryRow[] = [];
   for (const entry of [...entries].reverse()) {
     const label = labels.get(entry.opId) ?? null;
-    if (label === 'skip') continue;
+    if (label === 'skip' || folded.has(entry.opId)) continue;
     // A recurring task's occurrence moves with its schedule, which already has a line.
     if (
       entry.recordType === 'task' &&

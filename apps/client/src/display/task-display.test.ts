@@ -120,6 +120,45 @@ describe('historyRows', () => {
     expect(rows.map((row) => row.entry.opId)).toEqual(['schedule']);
   });
 
+  test('an outcome has one line: the fields that come with it are folded in', () => {
+    const field = (opId: string, ms: number, name: string, value: unknown): HistoryEntry => ({
+      ...entry(opId, ms, 'me'),
+      change: { field: name, value } as HistoryEntry['change'],
+    });
+    const rows = historyRows(
+      [
+        field('title', 500, 'title', 'x'),
+        // Completing an occurrence: schedule, occurrence, outcome.
+        field('schedule', 1000, 'schedule', '2026-12-28'),
+        field('occurrence', 1001, 'occurrence', '2026-12-28'),
+        field('skipped', 1002, 'outcome', { result: 'skipped', occurrence: null, at: 'x' }),
+        // Complete forever: completedAt, outcome.
+        field('doneAt', 5000, 'completedAt', 'now'),
+        field('forever', 5001, 'outcome', {
+          result: 'completedForever',
+          occurrence: null,
+          at: 'x',
+        }),
+        // A completion by hand a while before is its own line.
+        field('manual', 9000, 'completedAt', 'then'),
+        // Setting a rule: recurrence, schedule, occurrence.
+        field('rule', 20000, 'recurrence', { kind: 'fixed' }),
+        field('first', 20001, 'schedule', '2026-12-29'),
+        field('firstSlot', 20002, 'occurrence', '2026-12-29'),
+        field('later', 30000, 'schedule', '2026-12-30'),
+      ],
+      'me',
+    );
+    expect(rows.map((row) => row.entry.opId)).toEqual([
+      'later',
+      'rule',
+      'manual',
+      'forever',
+      'skipped',
+      'title',
+    ]);
+  });
+
   test('subtask changes are labelled as such, one row per change', () => {
     const sub = (opId: string, ms: number, change: HistoryEntry['change']): HistoryEntry => ({
       opId,

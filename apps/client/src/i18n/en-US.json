@@ -196,6 +196,7 @@
     "completed": "Completed it",
     "completedForever": "Completed forever",
     "completedOccurrence": "Completed, for {day}",
+    "completedOccurrenceAt": "Completed, for {day} {time}",
     "createLink": "Added a link",
     "createTask": "Created the task",
     "deadline": "Changed the deadline",

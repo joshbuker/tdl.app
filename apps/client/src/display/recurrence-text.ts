@@ -40,18 +40,19 @@ export const RECURRENCE_KEYS = [
   'repeat.after',
   'repeat.atTime',
   'history.completedOccurrence',
+  'history.completedOccurrenceAt',
   'history.skipped',
   'history.completedForever',
   'history.repeatSet',
   'history.repeatStopped',
 ] as const;
 
-/** 2024-01-01 is a Monday: its days name the weekdays in any locale. */
-const MONDAY = Temporal.PlainDate.from('2024-01-01');
-
 function weekdayName(day: Weekday, o: DateTextOptions, width: 'short' | 'long'): string {
   const index = WEEKDAYS.indexOf(day);
-  return MONDAY.add({ days: index }).toLocaleString(o.locale, { weekday: width });
+  // 2024-01-01 is a Monday: its days name the weekdays in any locale. Made here, not at load: the Temporal polyfill loads after this module.
+  return Temporal.PlainDate.from('2024-01-01')
+    .add({ days: index })
+    .toLocaleString(o.locale, { weekday: width });
 }
 
 /** "Mon and Thu", "Mon, Wed and Fri". */
@@ -104,12 +105,10 @@ export function recurrenceText(
   const every: Text = { key: form === 'title' ? 'repeat.every' : 'repeat.everyInline' };
   const body = ruleText(rule, every, o);
   if (rule.time === undefined) return body;
-  const time = Temporal.PlainTime.from(rule.time).toLocaleString(o.locale, {
-    hour: 'numeric',
-    minute: '2-digit',
-    ...(o.hour12 === undefined ? {} : { hour12: o.hour12 }),
-  });
-  return { key: 'repeat.atTime', params: { rule: body, time } };
+  return {
+    key: 'repeat.atTime',
+    params: { rule: body, time: timeText(Temporal.PlainTime.from(rule.time), o) },
+  };
 }
 
 function ruleText(rule: Recurrence, every: Text, o: DateTextOptions): Text {
@@ -173,8 +172,21 @@ export function historyLine(
   if (result !== 'completed') return null;
   const slot = occurrence === null ? null : parseDateValue(occurrence);
   if (slot === null) return { key: 'history.completed' };
-  const day = dayOf(slot, o.timeZone);
-  return { key: 'history.completedOccurrence', params: { day: dayText(day, o) } };
+  const day = dayText(dayOf(slot, o.timeZone), o);
+  // A timed occurrence says its time, in the viewer's zone.
+  if (slot.kind === 'dateTime') {
+    const time = timeText(slot.at.withTimeZone(o.timeZone).toPlainTime(), o);
+    return { key: 'history.completedOccurrenceAt', params: { day, time } };
+  }
+  return { key: 'history.completedOccurrence', params: { day } };
+}
+
+function timeText(time: Temporal.PlainTime, o: DateTextOptions): string {
+  return time.toLocaleString(o.locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(o.hour12 === undefined ? {} : { hour12: o.hour12 }),
+  });
 }
 
 /** "Mon, Dec 28", with the year when it isn't this year's. */

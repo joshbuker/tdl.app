@@ -133,7 +133,7 @@ export async function completeForever(
 
 /**
  * Completes the task as one held action, with the chosen prerequisites completed or unlinked too.
- * A recurring task (`recurring` given) only completes its current occurrence.
+ * A recurring task only completes its current occurrence, so `recurring` is always needed.
  */
 export async function completeTask(
   undo: UndoController,
@@ -141,10 +141,10 @@ export async function completeTask(
   taskId: Id,
   choice: CompleteChoice,
   now: () => string,
-  recurring?: RecurringContext,
+  recurring: RecurringContext,
 ): Promise<Validated<void>> {
   const current = replica.state().tasks.get(taskId);
-  if (recurring !== undefined && current !== undefined && isRecurring(current)) {
+  if (current !== undefined && isRecurring(current)) {
     return moveOn(undo, replica, taskId, 'completed', recurring);
   }
   const title = current?.title ?? '';

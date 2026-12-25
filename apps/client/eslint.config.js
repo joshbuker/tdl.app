@@ -132,7 +132,7 @@ export default defineConfigWithVueTs(
             '/^undo\\./',
             '/^history\\.subtask/',
             '/^repeat\\./',
-            '/^history\\.(completedOccurrence|completedForever|skipped|repeatSet|repeatStopped)$/',
+            '/^history\\.(completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped)$/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|restored|restoredCount|restoredWithList)$/',

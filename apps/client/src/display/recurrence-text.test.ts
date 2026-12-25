@@ -1,5 +1,5 @@
 import type { Recurrence } from '@tdl/domain';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import type { DateTextOptions, Text } from './date-text.ts';
 import { historyLine, recurrenceText } from './recurrence-text.ts';
@@ -149,7 +149,7 @@ describe('historyLine', () => {
           us,
         ),
       ),
-    ).toBe('Completed, for Mon, Dec 28');
+    ).toBe('Completed, for Mon, Dec 28 11:30 PM');
   });
 
   test('skipped and completed forever', () => {
@@ -188,4 +188,14 @@ describe('historyLine', () => {
     expect(historyLine({ field: 'outcome', value: null }, us)).toBeNull();
     expect(historyLine({ field: 'recurrence', value: 5 }, us)).toBeNull();
   });
+});
+
+test('the module loads before the Temporal polyfill does', async () => {
+  vi.stubGlobal('Temporal', undefined);
+  vi.resetModules();
+  try {
+    await expect(import('./recurrence-text.ts')).resolves.toBeDefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

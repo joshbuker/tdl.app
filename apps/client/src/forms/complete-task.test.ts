@@ -12,6 +12,11 @@ import {
 
 const NOW = '2026-12-23T10:00:00.000Z';
 const now = (): string => NOW;
+/** For tasks that don't repeat, which never read it. */
+const plain = {
+  ctx: { now: Temporal.Instant.from(NOW), timeZone: 'UTC' },
+  dateText: (value: string): string => value,
+};
 
 /** A device that never reaches the server: everything stays on it. */
 const offline: Transport = {
@@ -94,7 +99,7 @@ describe('completeTask', () => {
     const [a, b] = ids as [Id, Id];
     await link(replica, a, b);
 
-    expect(await completeTask(undo, replica, b, { kind: 'alone' }, now)).toEqual({
+    expect(await completeTask(undo, replica, b, { kind: 'alone' }, now, plain)).toEqual({
       ok: true,
       value: undefined,
     });
@@ -112,7 +117,7 @@ describe('completeTask', () => {
     await link(replica, a, b);
     const pending = replica.pending().length;
 
-    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [a] }, now);
+    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [a] }, now, plain);
 
     expect(completedAt(replica, a)).toBe(NOW);
     expect(completedAt(replica, b)).toBe(NOW);
@@ -134,7 +139,7 @@ describe('completeTask', () => {
     const aToB = await link(replica, a, b);
     const cToB = await link(replica, c, b);
 
-    await completeTask(undo, replica, b, { kind: 'unlink', ids: [a] }, now);
+    await completeTask(undo, replica, b, { kind: 'unlink', ids: [a] }, now, plain);
 
     expect(replica.state().links.has(aToB)).toBe(false);
     expect(replica.state().links.has(cToB)).toBe(true);
@@ -154,7 +159,7 @@ describe('completeTask', () => {
     const [a, b] = ids as [Id, Id];
     await link(replica, a, b);
 
-    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [] }, now);
+    await completeTask(undo, replica, b, { kind: 'completeToo', ids: [] }, now, plain);
 
     expect(completedAt(replica, a)).toBeNull();
     expect(undo.held()).toMatchObject({ notice: { key: 'undo.completed' } });
@@ -171,6 +176,7 @@ describe('completeTask', () => {
       b,
       { kind: 'completeToo', ids: [a, 'missing'] },
       now,
+      plain,
     );
 
     expect(result).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
