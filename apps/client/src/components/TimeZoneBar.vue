@@ -2,7 +2,27 @@
   <!-- A status region that is always in the page, with the banner inside it: screen readers announce what is added to a region they already know, not a region that appears with its content. It never takes focus and doesn't block the page. -->
   <div role="status">
     <q-banner
-      v-if="zones !== null"
+      v-if="outOfDate !== null"
+      dense
+      inline-actions
+      class="zone-bar zone-bar--out-of-date"
+      :class="$q.dark.isActive ? 'bg-grey-9 text-white' : 'bg-grey-3 text-dark'"
+    >
+      <span class="zone-bar__text">{{ $t('timeZone.outOfDate', outOfDate.params) }}</span>
+      <template #action>
+        <q-btn
+          flat
+          dense
+          round
+          class="zone-bar__button"
+          icon="close"
+          :aria-label="$t('timeZone.dismiss')"
+          @click="outOfDateDismissed = true"
+        />
+      </template>
+    </q-banner>
+    <q-banner
+      v-else-if="zones !== null"
       dense
       inline-actions
       class="zone-bar"
@@ -41,10 +61,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useApp, useSettings } from '@/composables/useApp.ts';
 import { useNotices } from '@/composables/useNotices.ts';
-import { timeZoneBarText } from '@/display/time-zone-bar.ts';
+import { timeZoneBarText, timeZoneOutOfDateText } from '@/display/time-zone-bar.ts';
 import { errorNoticeOf } from '@/shell/notices.ts';
 
 // The offer to switch the account's time zone to the device's (Time zone spec). The app core
@@ -59,6 +79,15 @@ const zones = computed(() => {
   if (state.value.kind !== 'ready') return null;
   const device = controller.timeZoneOffer();
   return device === null ? null : { device, account: settings.value.timeZone };
+});
+
+// The out-of-date notice, until dismissed or the app is next opened (kept in memory, not in settings).
+const outOfDateDismissed = ref(false);
+const outOfDate = computed(() => {
+  void state.value;
+  if (state.value.kind !== 'ready' || outOfDateDismissed.value || !controller.timeZoneUnknown())
+    return null;
+  return timeZoneOutOfDateText(settings.value.timeZone);
 });
 
 const text = computed(() => timeZoneBarText(zones.value?.account ?? '', zones.value?.device ?? ''));

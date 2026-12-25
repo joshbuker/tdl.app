@@ -118,14 +118,13 @@ describe('commandsFor', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
     expect(placeholders).toEqual([
-      'go:trash',
       'create:savedFilter',
       'page:calendar',
       'page:tree',
       'page:graph',
     ]);
     expect(commandRun('go:today', base)).toEqual({ kind: 'navigate', path: '/presets/today/list' });
-    expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/placeholder/trash' });
+    expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/trash' });
     expect(commandRun('create:savedFilter', base)).toEqual({
       kind: 'navigate',
       path: '/placeholder/savedFilters',
@@ -165,12 +164,13 @@ describe('commandsFor', () => {
     });
   });
 
-  test('the toggles include Tasks scheduled later, except on Upcoming', () => {
-    const on = (presetId: 'today' | 'upcoming'): string[] =>
+  test('the toggles include Tasks scheduled later, except on Today and Upcoming', () => {
+    const on = (presetId: 'inbox' | 'today' | 'upcoming'): string[] =>
       ids(commandsFor({ ...base, route: `/presets/${presetId}/list`, presetId })).filter((id) =>
         id.endsWith('Later'),
       );
-    expect(on('today')).toEqual(['page:hideLater']);
+    expect(on('inbox')).toEqual(['page:hideLater']);
+    expect(on('today')).toEqual([]);
     expect(on('upcoming')).toEqual([]);
     const settings: Settings = {
       ...DEFAULT_SETTINGS,

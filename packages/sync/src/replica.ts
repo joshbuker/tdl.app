@@ -2,25 +2,32 @@ import {
   buildGraph,
   can,
   canMoveTask,
+  canRestore,
+  canTrashList,
   checkNewLink,
   listRole,
   type DateField,
   newId as domainNewId,
+  orderSubtasks,
+  positionAtEnd,
+  positionsForMove,
   roleAllows,
   validateField,
   validateListInput,
   validateSetting,
   validateTaskInput,
+  withTrashedAsCompleted,
   type FieldError,
   type Id,
   type LinkKind,
   type LinkRejection,
+  type Subtask,
   type Validated,
 } from '@tdl/domain';
 import { createClock, type Clock } from './hlc.ts';
 import { parseFeedEntry, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
-import { accessData, historyOf, materialize, type DeviceState, type HistoryEntry } from './state.ts';
-import { forgetOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
+import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
+import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
 
@@ -65,6 +72,7 @@ export const PUSH_MAX_ESTIMATED_BYTES = 768 * 1024;
 const PULL_LIMIT = 500;
 
 const forbidden = (field: string): { ok: false; errors: FieldError[] } => ({ ok: false, errors: [{ field, code: 'forbidden' }] });
+const invalid = (field: string): { ok: false; errors: FieldError[] } => ({ ok: false, errors: [{ field, code: 'invalid' }] });
 const done: Validated<void> = { ok: true, value: undefined };
 
 /**
@@ -261,7 +269,9 @@ export class Replica {
     return done;
   }
 
+  /** A task in the Trash, on its own or with its list, can't be moved: only restoring takes it out. */
   async moveTask(taskId: Id, listId: Id, options?: EditOptions): Promise<Validated<void>> {
+    if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
     if (!canMoveTask(accessData(this.latest), this.userId, taskId, listId)) return forbidden('listId');
     await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })], options);
     return done;
@@ -275,7 +285,10 @@ export class Replica {
     options?: EditOptions,
   ): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
     const access = accessData(this.latest);
-    const graph = buildGraph(this.latest.tasks.values(), this.latest.links.values());
+    // Trashed tasks' links count for cycles, so restoring a task never closes one; the tasks count
+    // as completed, so paths through them don't make a link redundant.
+    const { tasks, links, trash } = this.latest;
+    const graph = buildGraph(withTrashedAsCompleted(tasks.values(), trash.tasks.values()), [...links.values(), ...trash.links.values()]);
     const check = checkNewLink(graph, prerequisiteId, postrequisiteId, (id) => can(access, this.userId, 'edit', id));
     if (!check.ok) return check;
     const id = this.newId();
@@ -300,6 +313,109 @@ export class Replica {
     const valid = validateField('link', field, value);
     if (!valid.ok) return valid;
     await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })], options);
+    return done;
+  }
+
+  /** Adds a subtask at the end of the task's checklist. Needs edit on the task. */
+  async addSubtask(taskId: Id, title: string, options?: EditOptions): Promise<{ ok: true; id: Id } | { ok: false; errors: FieldError[] }> {
+    if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
+    // A trashed task's checklist is read-only, as its subtasks' edits are refused (they aren't live).
+    if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
+    const valid = validateField('subtask', 'title', title);
+    if (!valid.ok) return valid;
+    const id = this.newId();
+    const record: RecordRef = { type: 'subtask', id };
+    // `checked` defaults to false in materialize, so it isn't sent.
+    await this.emit([
+      this.meta(record, { kind: 'createSubtask', taskId }),
+      this.content(record, { field: 'title', value: valid.value as string }),
+      this.content(record, { field: 'position', value: positionAtEnd(this.subtasksOf(taskId)) }),
+    ], options);
+    return { ok: true, id };
+  }
+
+  async setSubtaskField(subtaskId: Id, field: 'title' | 'checked', value: string | boolean, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
+    const valid = validateField('subtask', field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'subtask', id: subtaskId }, { field, value: valid.value as ContentChange['value'] })], options);
+    return done;
+  }
+
+  /** Moves a subtask to `toIndex` in its task's checklist order. A move to where it is changes nothing. */
+  async moveSubtask(subtaskId: Id, toIndex: number, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
+    const subtask = this.latest.subtasks.get(subtaskId);
+    if (subtask === undefined) return forbidden('subtaskId');
+    const changes = positionsForMove(this.subtasksOf(subtask.taskId), subtaskId, toIndex);
+    if (changes.length === 0) return done;
+    await this.emit(changes.map(({ id, position }) => this.content({ type: 'subtask', id }, { field: 'position', value: position })), options);
+    return done;
+  }
+
+  async removeSubtask(subtaskId: Id, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
+    await this.emit([this.meta({ type: 'subtask', id: subtaskId }, { kind: 'removeSubtask' })], options);
+    return done;
+  }
+
+  /** Moves a task to the Trash. Needs the right to delete it: the owner, or an editor through its list. */
+  async trashTask(taskId: Id, options?: EditOptions): Promise<Validated<void>> {
+    if (!this.latest.tasks.has(taskId) || !can(accessData(this.latest), this.userId, 'deleteTask', taskId)) return forbidden('taskId');
+    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'trash' })], options);
+    return done;
+  }
+
+  /** Moves a list, and with it its tasks, to the Trash. Only its owner may. The default list's check is the app's and the server's. */
+  async trashList(listId: Id, options?: EditOptions): Promise<Validated<void>> {
+    if (!this.latest.lists.has(listId) || !canTrashList(accessData(this.latest), this.userId, listId)) return forbidden('listId');
+    await this.emit([this.meta({ type: 'list', id: listId }, { kind: 'trash' })], options);
+    return done;
+  }
+
+  /**
+   * Restores a trashed task. A task in a trashed list is restored by restoring the list, together
+   * with the task's own mark if it was trashed on its own first. Not held: it has no Undo.
+   */
+  async restoreTask(taskId: Id): Promise<Validated<void>> {
+    const task = this.latest.trash.tasks.get(taskId);
+    if (task === undefined) return invalid('taskId');
+    const listTrashed = listTrashMark(this.latest, task.listId) !== undefined;
+    if (!canRestore(accessData(this.latest), this.userId, { type: 'task', id: taskId, listTrashed })) return forbidden('taskId');
+    const ops: Operation[] = [];
+    if (listTrashed) ops.push(this.meta({ type: 'list', id: task.listId }, { kind: 'restore' }));
+    if (task.trashed !== null) ops.push(this.meta({ type: 'task', id: taskId }, { kind: 'restore' }));
+    await this.emit(ops);
+    return done;
+  }
+
+  /** Restores a trashed list with its tasks (except those trashed on their own). Only its owner may. Not held. */
+  async restoreList(listId: Id): Promise<Validated<void>> {
+    if (!this.latest.trash.lists.has(listId)) return invalid('listId');
+    if (!canRestore(accessData(this.latest), this.userId, { type: 'list', id: listId })) return forbidden('listId');
+    await this.emit([this.meta({ type: 'list', id: listId }, { kind: 'restore' })]);
+    return done;
+  }
+
+  /**
+   * Permanently deletes a trashed task or list, with the same right as trashing it. Only items in
+   * the Trash, and not a task in a trashed list (it goes with its list). Not held.
+   */
+  async deletePermanently(record: { type: 'task' | 'list'; id: Id }): Promise<Validated<void>> {
+    const { trash } = this.latest;
+    const access = accessData(this.latest);
+    if (record.type === 'task') {
+      const task = trash.tasks.get(record.id);
+      if (task === undefined || listTrashMark(this.latest, task.listId) !== undefined) return invalid('id');
+      if (!canRestore(access, this.userId, { type: 'task', id: record.id, listTrashed: false })) return forbidden('id');
+    } else {
+      if (!trash.lists.has(record.id)) return invalid('id');
+      if (!canRestore(access, this.userId, { type: 'list', id: record.id })) return forbidden('id');
+    }
+    await this.emit([this.meta(record, { kind: 'deletePermanently' })]);
     return done;
   }
 
@@ -459,22 +575,19 @@ export class Replica {
       await this.dropPending([op.id]);
     } else if (result.code === 'duplicate-link' && result.existingLinkId !== undefined && op.meta?.kind === 'createLink') {
       await this.foldLink(op.record.id, result.existingLinkId);
+    } else if (result.code === 'not-found' && op.meta?.kind === 'deletePermanently') {
+      // Already gone (deleted from another device, or by the 30-day purge), or no longer visible:
+      // either way it's gone from here, as the user asked, so there's nothing to show under "couldn't sync".
+      await this.dropPending([op.id]);
     } else {
       const rejected: RejectedOp = { op, code: result.code, at: new Date(this.now()).toISOString() };
       if (result.errors !== undefined) rejected.errors = result.errors;
-      const title = this.titleOf(op.record);
+      const title = recordTitle(this.current, op.record);
       if (title !== undefined) rejected.title = title;
       this.refused.push(rejected);
       await this.store.putRejected(rejected);
       await this.dropPending([op.id]);
     }
-  }
-
-  /** The title of a list or task on the device, if it has one. */
-  private titleOf({ type, id }: RecordRef): string | undefined {
-    if (type === 'task') return this.current.tasks.get(id)?.title;
-    if (type === 'list') return this.current.lists.get(id)?.title;
-    return undefined;
   }
 
   /**
@@ -544,15 +657,17 @@ export class Replica {
           fresh.push(entry.op);
         }
       } else {
-        // Store the operations before the forget first, so the store applies them in feed order.
+        // Store the operations before the forget or purge first, so the store applies them in feed order.
         if (freshUnknown.length > 0) await this.store.putUnknown(freshUnknown, stored);
         freshUnknown = [];
         if (fresh.length > 0) await this.store.appendConfirmed(fresh, cursor);
         fresh = [];
-        const kept = forgetOps([...this.confirmed.values()], entry.record);
+        const drop = entry.kind === 'forget' ? forgetOps : purgeOps;
+        const kept = drop([...this.confirmed.values()], entry.record);
         this.confirmed = new Map(kept.map((op) => [op.id, op]));
         stored = Math.max(cursor, entry.id);
-        await this.store.forget(entry.record, stored);
+        if (entry.kind === 'forget') await this.store.forget(entry.record, stored);
+        else await this.store.purge(entry.record, stored);
       }
       cursor = Math.max(cursor, entry.id);
     }
@@ -615,6 +730,22 @@ export class Replica {
     if (link === undefined) return false;
     const access = accessData(this.latest);
     return can(access, this.userId, 'edit', link.prerequisiteId) && can(access, this.userId, 'edit', link.postrequisiteId);
+  }
+
+  /**
+   * Why a change to the subtask is refused, or null: `forbidden` without edit on its task (or no
+   * such subtask), `invalid` when its task is in the Trash (its subtasks aren't live, as with addSubtask).
+   */
+  private subtaskRefusal(subtaskId: Id): { ok: false; errors: FieldError[] } | null {
+    const { subtasks, trash } = this.latest;
+    const subtask = subtasks.get(subtaskId) ?? trash.subtasks.get(subtaskId);
+    if (subtask === undefined || !can(accessData(this.latest), this.userId, 'edit', subtask.taskId)) return forbidden('subtaskId');
+    return subtasks.has(subtaskId) ? null : invalid('subtaskId');
+  }
+
+  /** The task's subtasks, in display order, as new local edits see them. */
+  private subtasksOf(taskId: Id): (Subtask & { createdAt: string })[] {
+    return orderSubtasks([...this.latest.subtasks.values()].filter((s) => s.taskId === taskId));
   }
 
   private meta(record: RecordRef, meta: MetaChange): Operation {

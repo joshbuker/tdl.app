@@ -178,13 +178,13 @@ describe('Today', () => {
     expect(result.dates.get('prerequisite')?.effectiveDeadline).not.toBeNull();
   });
 
-  test('leaves out tasks scheduled tomorrow, tasks without dates and completed tasks', () => {
+  test('leaves out tasks scheduled tomorrow, tasks without dates and tasks completed before today', () => {
     const all = [
       t('tomorrow', { schedule: '2026-11-19' }),
       t('none'),
       t('due next week', { deadline: '2026-11-25' }),
-      t('done', { schedule: '2026-11-18', completedAt: '2026-11-18T09:00:00Z' }),
-      t('done overdue', { deadline: '2026-11-01', completedAt: '2026-11-18T09:00:00Z' }),
+      t('done', { schedule: '2026-11-18', completedAt: '2026-11-17T09:00:00Z' }),
+      t('done overdue', { deadline: '2026-11-01', completedAt: '2026-11-17T09:00:00Z' }),
     ];
     const result = today(all);
     expect(ids(result)).toEqual([]);
@@ -291,5 +291,27 @@ describe('scheduled later', () => {
   test('on the scheduled day the task is shown again', () => {
     const monday = { ...input({ tasks: all }), now: Temporal.Instant.from('2026-11-23T08:00:00Z') };
     expect(ids(presetTasks(monday, 'list-Garden', view({ showLater: false })))).toEqual(['later', 'later today', 'none']);
+  });
+});
+
+describe('Today and completed tasks', () => {
+  // 2026-11-18T12:00Z is 21:00 Wednesday in Tokyo.
+  const tokyo = (all: PresetInput['tasks']): PresetInput => ({ ...input({ tasks: all }), timeZone: 'Asia/Tokyo' });
+  const all = [
+    created('open', '2026-01-01T00:00:00Z', { listId: 'Garden', schedule: '2026-11-18' }),
+    created('done later', '2026-01-02T00:00:00Z', { listId: 'Garden', completedAt: '2026-11-18T00:30:00Z' }),
+    created('done earlier', '2026-01-03T00:00:00Z', { listId: 'Garden', completedAt: '2026-11-18T00:00:00Z' }),
+    // 14:30 Tuesday UTC is 23:30 Tuesday in Tokyo: yesterday there.
+    created('done yesterday', '2026-01-04T00:00:00Z', { listId: 'Garden', completedAt: '2026-11-17T14:30:00Z' }),
+  ];
+
+  test('with completed tasks shown, Today lists those completed today after the open ones, in completion order', () => {
+    expect(ids(presetTasks(tokyo(all), 'today', view({ showCompleted: true })))).toEqual(['open', 'done earlier', 'done later']);
+  });
+
+  test('with completed tasks hidden, Today lists none of them, and counts them hidden', () => {
+    const result = presetTasks(tokyo(all), 'today', view({ showCompleted: false }));
+    expect(ids(result)).toEqual(['open']);
+    expect(result.hiddenCount).toBe(2);
   });
 });

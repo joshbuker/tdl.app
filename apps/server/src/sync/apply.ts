@@ -1,9 +1,10 @@
-import { audienceOf, type AccessData, type Id } from '@tdl/domain';
-import { createClock, operationSchema, type Operation } from '@tdl/sync';
+import { audienceOf, trashMarkAudienceOf, type AccessData, type Id } from '@tdl/domain';
+import { compareHlc, createClock, operationSchema, type Operation } from '@tdl/sync';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import { grants, links, lists, operations, tasks } from '../db/schema.ts';
+import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
 import { collect, loadAccess, type LoadedAccess } from './access-loader.ts';
+import { purgeRecord } from './purge.ts';
 import { affectedUsers, applyVisibilityChange, insertFeed, loadVisibilityScope } from './visibility.ts';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -61,6 +62,12 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
     .returning({ seq: operations.seq });
   if (stored === undefined) throw new Error('operation not stored');
 
+  // Permanent deletion deletes this operation too, with the record's others; its `purge` rows tell the audience.
+  if (op.meta?.kind === 'deletePermanently' && (op.record.type === 'task' || op.record.type === 'list')) {
+    await purgeRecord(tx, { type: op.record.type, id: op.record.id });
+    return stored.seq;
+  }
+
   if (scope !== null && scopeBefore !== null) {
     const scopeAfter = await collect(tx, scope);
     const affected = affectedUsers(op, scopeBefore, scopeAfter, scope.links);
@@ -69,8 +76,13 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
 
   const after = afterState(before, op, actor.userId);
   // Settings are private to their user; the other kinds are shared, so their audience comes from access.
+  // A list's trash and restore also reach whoever sees one of its tasks, so it's in their Trash too.
   const audience =
-    op.record.type === 'settings' ? new Set([op.record.id]) : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
+    op.record.type === 'settings'
+      ? new Set([op.record.id])
+      : op.record.type === 'list' && (op.meta?.kind === 'trash' || op.meta?.kind === 'restore')
+        ? trashMarkAudienceOf(after.access, op.record.id)
+        : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
   await insertFeed(
     tx,
     [...audience].map((userId) => ({ userId, kind: 'op', opSeq: stored.seq, recordType: op.record.type, recordId: op.record.id })),
@@ -110,17 +122,42 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
     case 'removeLink':
       await tx.delete(links).where(eq(links.id, id));
       return;
+    case 'createSubtask':
+      await tx.insert(subtasks).values({ id, taskId: meta.taskId });
+      return;
+    case 'removeSubtask':
+      await tx.delete(subtasks).where(eq(subtasks.id, id));
+      return;
     case 'grant':
       await tx.insert(grants).values({ id, userId: meta.userId, targetKind: meta.target.kind, targetId: meta.target.id, role: meta.role });
       return;
     case 'revokeGrant':
       await tx.delete(grants).where(eq(grants.id, id));
       return;
+    case 'trash':
+    case 'restore':
+      await markTrash(tx, op, meta.kind, actor.userId);
+      return;
+    // `applyOperation` purges the record once the operation is stored.
+    case 'deletePermanently':
+      return;
     case undefined:
       if (op.record.type === 'list' && op.content?.field === 'editorsCanShare' && typeof op.content.value === 'boolean') {
         await tx.update(lists).set({ editorsCanShare: op.content.value }).where(eq(lists.id, id));
       }
   }
+}
+
+/**
+ * Records a `trash` or `restore` on a task or list, unless a later one (by HLC) is already applied.
+ * When and by whom are the operation's HLC clock time and author, as every device shows them.
+ */
+async function markTrash(tx: Tx, op: Operation, kind: 'trash' | 'restore', authorId: Id): Promise<void> {
+  const table = op.record.type === 'list' ? lists : tasks;
+  const [row] = await tx.select({ trashHlc: table.trashHlc }).from(table).where(eq(table.id, op.record.id));
+  if (row === undefined || (row.trashHlc !== null && compareHlc(op.hlc, row.trashHlc) <= 0)) return;
+  const trashed = kind === 'trash' ? { trashedAt: new Date(Number(op.hlc.slice(0, 15))), trashedBy: authorId } : { trashedAt: null, trashedBy: null };
+  await tx.update(table).set({ ...trashed, trashHlc: op.hlc }).where(eq(table.id, op.record.id));
 }
 
 /**
@@ -142,6 +179,8 @@ function afterState(before: LoadedAccess, op: Operation, actorId: Id): { access:
       return { access: { ...access, tasks: new Map(access.tasks).set(id, { id, listId: meta.listId }) }, links: before.links };
     case 'createLink':
       return { access, links: [...before.links, { id, prerequisiteId: meta.prerequisiteId, postrequisiteId: meta.postrequisiteId }] };
+    case 'createSubtask':
+      return { access: { ...access, subtasks: new Map(access.subtasks).set(id, { taskId: meta.taskId }) }, links: before.links };
     case 'grant':
       return { access: { ...access, grants: [...access.grants, { id, userId: meta.userId, target: meta.target, role: meta.role }] }, links: before.links };
     default:

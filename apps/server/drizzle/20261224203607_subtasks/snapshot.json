@@ -1,0 +1,173 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d572dd49-650c-4ed3-90f4-a9f5006a1d87",
+  "prevIds": [
+    "75fdcd42-7708-449a-9614-6779109324a8"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "subtasks"
+      ],
+      "writes": [
+        "s|tbl|public.subtasks",
+        "n|tbl|public.subtasks",
+        "e|tbl|public.subtasks",
+        "n|rel|public.subtasks",
+        "n|type|public.subtasks",
+        "n|rel|public.subtasks_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "subtasks",
+        "subtasks_task_id_index"
+      ],
+      "writes": [
+        "s|idx|public.subtasks_task_id_index",
+        "n|idx|public.subtasks_task_id_index",
+        "e|idx|public.subtasks_task_id_index",
+        "n|rel|public.subtasks_task_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.subtasks",
+        "n|sch|public",
+        "n|col|public.subtasks.task_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "subtasks"
+      ],
+      "writes": [
+        "s|fk|public.subtasks.subtasks_task_id_tasks_id_fkey",
+        "n|fk|public.subtasks.subtasks_task_id_tasks_id_fkey",
+        "e|fk|public.subtasks.subtasks_task_id_tasks_id_fkey",
+        "n|con|public.subtasks.subtasks_task_id_tasks_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.subtasks",
+        "n|sch|public",
+        "n|tbl|public.tasks",
+        "n|sch|public",
+        "n|col|public.subtasks.task_id",
+        "n|col|public.tasks.id",
+        "e|uniqueness|public.tasks.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "subtasks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "subtasks",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "subtasks",
+        "name": "task_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "subtasks",
+        "name": "subtasks_task_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "task_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "subtasks",
+        "name": "subtasks_task_id_tasks_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "task_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tasks",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "subtasks",
+        "name": "subtasks_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

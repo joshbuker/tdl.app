@@ -3,7 +3,9 @@
   <q-list dense>
     <q-item v-for="row in rows" :key="row.entry.opId">
       <q-item-section>
-        <q-item-label>{{ describe(row.entry) }}</q-item-label>
+        <q-item-label>{{
+          row.label === null ? describe(row.entry) : $t(row.label.key, row.label.params)
+        }}</q-item-label>
         <q-item-label caption>
           {{
             $t('history.madeBy', {
@@ -71,6 +73,10 @@ function describe({ change, recordType }: HistoryEntry): string {
         return t('history.createLink');
       case 'removeLink':
         return t('history.removeLink');
+      case 'trash':
+        return t('history.trash');
+      case 'restore':
+        return t('history.restore');
       default:
         return t('history.other');
     }

@@ -48,6 +48,10 @@ const cells: [Role, Action, 'list' | 'task', boolean, boolean][] = [
   ['editor', 'manageAccess', 'list', true, false],
   ['commenter', 'manageAccess', 'list', false, false],
   ['viewer', 'manageAccess', 'list', false, false],
+
+  ['owner', 'trashList', 'list', false, true],
+  ['editor', 'trashList', 'list', true, false],
+  ['viewer', 'trashList', 'list', false, false],
 ];
 
 describe('roleAllows', () => {

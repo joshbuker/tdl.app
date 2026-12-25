@@ -14,7 +14,7 @@ const uuidSchema: z.ZodType<Id> = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const hlcSchema = z.string().regex(HLC_PATTERN);
 
 export const recordRefSchema = z.object({
-  type: z.enum(['list', 'task', 'link', 'grant', 'settings']),
+  type: z.enum(['list', 'task', 'link', 'grant', 'settings', 'subtask']),
   id: uuidSchema,
 });
 export type RecordRef = z.infer<typeof recordRefSchema>;
@@ -25,6 +25,8 @@ export const metaChangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('moveTask'), listId: uuidSchema }),
   z.object({ kind: z.literal('createLink'), prerequisiteId: uuidSchema, postrequisiteId: uuidSchema }),
   z.object({ kind: z.literal('removeLink') }),
+  z.object({ kind: z.literal('createSubtask'), taskId: uuidSchema }),
+  z.object({ kind: z.literal('removeSubtask') }),
   z.object({
     kind: z.literal('grant'),
     userId: uuidSchema,
@@ -32,6 +34,10 @@ export const metaChangeSchema = z.discriminatedUnion('kind', [
     role: z.enum(['editor', 'commenter', 'viewer']),
   }),
   z.object({ kind: z.literal('revokeGrant') }),
+  // On a task or a list. Who and when come from the operation's author and HLC.
+  z.object({ kind: z.literal('trash') }),
+  z.object({ kind: z.literal('restore') }),
+  z.object({ kind: z.literal('deletePermanently') }),
 ]);
 export type MetaChange = z.infer<typeof metaChangeSchema>;
 
@@ -94,6 +100,8 @@ export const feedEntrySchema = z.discriminatedUnion('kind', [
     op: operationShape.extend({ seq: z.number().int(), authorId: uuidSchema }).refine(exactlyOne, exactlyOneMessage),
   }),
   z.object({ id: z.number().int(), kind: z.literal('forget'), record: recordRefSchema }),
+  // Permanent deletion: drops the record and its subtasks, as `forget` does, but keeps its links' operations.
+  z.object({ id: z.number().int(), kind: z.literal('purge'), record: recordRefSchema }),
 ]);
 export type FeedEntry = z.infer<typeof feedEntrySchema>;
 
@@ -127,7 +135,7 @@ const isObject = (value: unknown): value is { [key: string]: unknown } =>
 /** Whether a refused entry is refused for something a newer version adds: an entry kind, record type or kind of change. */
 function mentionsNewerThing(entry: { [key: string]: unknown }): boolean {
   const refType = (record: unknown): boolean => isObject(record) && typeof record.type === 'string' && !KNOWN_RECORD_TYPES.includes(record.type);
-  if (entry.kind === 'forget') return refType(entry.record);
+  if (entry.kind === 'forget' || entry.kind === 'purge') return refType(entry.record);
   if (entry.kind !== 'op') return true;
   const op = entry.op;
   if (!isObject(op)) return false;

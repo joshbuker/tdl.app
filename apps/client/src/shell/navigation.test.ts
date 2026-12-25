@@ -338,7 +338,7 @@ describe('sidebarSections', () => {
   test('ends with Invitations, Trash and Settings', () => {
     expect(sections.bottom.map((e) => [e.key, e.path, e.placeholder])).toEqual([
       ['invitations', '/invitations', false],
-      ['trash', '/placeholder/trash', true],
+      ['trash', '/trash', false],
       ['settings', '/settings', false],
     ]);
   });

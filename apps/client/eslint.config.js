@@ -91,7 +91,8 @@ export default defineConfigWithVueTs(
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
-      // history.byOther, named by sharing-display.ts, by keys.test.ts; undo.* and notices.noAccount,
+      // history.byOther, named by sharing-display.ts, by keys.test.ts; history.subtask*, named by
+      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
       // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
@@ -100,7 +101,10 @@ export default defineConfigWithVueTs(
       // display/row-dates.ts, by its test; search's group headings, named by display/search-display.ts, by its test; dates.*, named
       // by display/date-text.ts, by its test; datePicker.title, .quick, .none and .unit, named by
       // template strings in DatePicker.vue; task.schedule and .deadline, named by the date
-      // kinds in TaskDates.vue.
+      // kinds in TaskDates.vue; notices.restored, .restoredCount and .restoredWithList, by NOTICE_KEYS; trash.you,
+      // .someone and .cantRestore*, named by display/trash-display.ts, and trash.groups.*, named
+      // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
+      // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -119,15 +123,18 @@ export default defineConfigWithVueTs(
             '/^empty\\.(inbox|today|upcoming|shared|all|list)$/',
             '/^list\\.(deadline|deadlineImplied|overdue|overdueImplied)$/',
             '/^nav\\.(newSavedFilter|newTag|invitations|trash|settings|editTabs|browse)$/',
-            '/^placeholders\\.(quickFilters|deleteList|deleteTask|showInGraph|subtasks|comments|settings\\..+)$/',
+            '/^placeholders\\.(quickFilters|showInGraph|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',
             '/^create\\.cantLink\\./',
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',
+            '/^history\\.subtask/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
-            '/^notices\\.noAccount$/',
+            '/^notices\\.(noAccount|defaultListNotDeleted|restored|restoredCount|restoredWithList)$/',
+            '/^trash\\.(you|someone|cantRestoreList|cantRestoreTask|groups\\..+)$/',
+            '/^task\\.notSavedInTrash$/',
             '/^closeWarning\\./',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.(timeFormats|weekStarts))\\./',
           ],

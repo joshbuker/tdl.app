@@ -2,6 +2,8 @@ import type { Me } from '@tdl/app-core';
 import {
   can,
   canMoveTask,
+  canRestore,
+  daysLeft,
   dateValueText,
   findLoops,
   nextUpTaskIds,
@@ -21,8 +23,10 @@ import {
   type Person,
   type Progress,
   type Task,
+  type TrashMark,
+  withTrashedAsCompleted,
 } from '@tdl/domain';
-import { accessData, type DeviceState } from '@tdl/sync';
+import { accessData, listTrashMark, type DeviceState } from '@tdl/sync';
 import { listChip } from './preset-display.ts';
 import {
   durationText,
@@ -31,7 +35,8 @@ import {
   type DateTextOptions,
   type Text,
 } from './date-text.ts';
-import { hasShareActions, shareView } from './sharing-display.ts';
+import { hasShareActions, peopleLabel, shareView } from './sharing-display.ts';
+import { TRASH_PEOPLE_KEYS } from './trash-display.ts';
 import type { ListChip } from './task-display.ts';
 
 // What task detail shows, worked out from the replica's state: the task, its list and where it
@@ -86,6 +91,21 @@ export interface DetailDates {
   scheduledAfter: { taskId: Id; title: string }[];
 }
 
+/** What task detail says of a task in the Trash, and what it offers there. */
+export interface DetailTrash {
+  /** When it was trashed (or its list, for a task trashed with its list). */
+  at: string;
+  /** Who trashed it, as the Trash page names them: "you", their name, or "someone". */
+  trashedBy: { key: string } | { text: string };
+  daysLeft: number;
+  /** The user may restore it (for a task in a trashed list, restoring the list). */
+  restorable: boolean;
+  /** The user may permanently delete it: never a task in a trashed list, which goes with it. */
+  deletable: boolean;
+  /** The trashed list it's in, which restoring it restores too; null when trashed on its own. */
+  listTitle: string | null;
+}
+
 export interface TaskDetailView {
   id: Id;
   title: string;
@@ -93,8 +113,12 @@ export interface TaskDetailView {
   done: boolean;
   /** The user may change the task: its title, notes, completion and links. */
   editable: boolean;
+  /** In the Trash: read-only, even when there's no notice to show (`trash` null). */
+  inTrash: boolean;
   /** The sharing dialog has something for the user to do. */
   canShare: boolean;
+  /** The user may delete it (move it to the Trash): its list's owner or an editor of the list. */
+  canDelete: boolean;
   /** The task's list, or null for a task shared on its own whose list isn't on the device. */
   list: DetailList | null;
   /** The other lists the user may move the task to, by title. */
@@ -108,7 +132,18 @@ export interface TaskDetailView {
   /** By title. */
   postrequisites: LinkedTask[];
   dates: DetailDates;
+  /**
+   * The Trash notice: who, when, days left, Restore. Null for a live task, and for one trashed
+   * only through a list that isn't on the device (`inTrash` still says it's in the Trash).
+   */
+  trash: DetailTrash | null;
 }
+
+/**
+ * What a subtask edit refused because its task is in the Trash says (checked by keys.test.ts).
+ * The task's own fields still save to the trashed copy (design: edits to a trashed task apply).
+ */
+export const NOT_SAVED_IN_TRASH_KEY = 'task.notSavedInTrash';
 
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -135,21 +170,43 @@ export function taskDetailView(
   ctx: DateContext,
 ): TaskDetailView | null {
   const access = accessData(state);
-  const task = state.tasks.get(taskId);
+  const live = state.tasks.get(taskId);
+  const trashed = live === undefined ? state.trash.tasks.get(taskId) : undefined;
+  const task = live ?? trashed;
   if (task === undefined || !can(access, me.userId, 'view', taskId)) return null;
 
   const detailList = (list: List): DetailList => detailListOf(list, me, people);
-  const list = state.lists.get(task.listId);
-  const moveTo = [...state.lists.values()]
-    .filter((other) => other.id !== task.listId)
-    .filter((other) => canMoveTask(access, me.userId, taskId, other.id))
-    .sort((a, b) => a.title.localeCompare(b.title) || byText(a.id, b.id))
-    .map(detailList);
+  const list = state.lists.get(task.listId) ?? state.trash.lists.get(task.listId);
+  // A trashed task is read-only (Delete a task spec): nothing to change, move, share or delete.
+  const inTrash = trashed !== undefined;
+  const moveTo = inTrash
+    ? []
+    : [...state.lists.values()]
+        .filter((other) => other.id !== task.listId)
+        .filter((other) => canMoveTask(access, me.userId, taskId, other.id))
+        .sort((a, b) => a.title.localeCompare(b.title) || byText(a.id, b.id))
+        .map(detailList);
 
-  const graph = userGraph(access, state.tasks.values(), state.links.values(), me.userId);
+  // A trashed task's links are in the Trash with it, and so may their other ends be. Trashed
+  // tasks count as completed in the graph, as everywhere (they block nothing); `records` keeps
+  // their own completion for the rows.
+  const graph = inTrash
+    ? userGraph(
+        access,
+        withTrashedAsCompleted(state.tasks.values(), state.trash.tasks.values()),
+        [...state.links.values(), ...state.trash.links.values()],
+        me.userId,
+      )
+    : userGraph(access, state.tasks.values(), state.links.values(), me.userId);
+  const records = (id: Id): Task | undefined => state.tasks.get(id) ?? state.trash.tasks.get(id);
   const nextUp = nextUpTaskIds(graph);
-  const editable = can(access, me.userId, 'edit', taskId);
-  const linked = linkedTasks(graph, nextUp, (id) => editable && can(access, me.userId, 'edit', id));
+  const editable = !inTrash && can(access, me.userId, 'edit', taskId);
+  const linked = linkedTasks(
+    graph,
+    nextUp,
+    (id) => editable && can(access, me.userId, 'edit', id),
+    records,
+  );
   const progress = prerequisiteProgress(graph, taskId, nextUp);
   return {
     id: task.id,
@@ -157,7 +214,10 @@ export function taskDetailView(
     notes: task.notes,
     done: task.completedAt !== null,
     editable,
-    canShare: hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
+    inTrash,
+    canShare:
+      !inTrash && hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
+    canDelete: !inTrash && can(access, me.userId, 'deleteTask', taskId),
     list: list === undefined ? null : detailList(list),
     moveTo,
     progress: progress.total === 0 ? null : progress,
@@ -165,6 +225,38 @@ export function taskDetailView(
     prerequisites: linked(graph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
     postrequisites: linked(graph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
     dates: detailDates(graph, task, ctx),
+    trash: inTrash ? detailTrash(state, me, trashed, people, ctx.now) : null,
+  };
+}
+
+/** The Trash notice of a trashed task: its own mark, or its list's when trashed with the list. */
+function detailTrash(
+  state: DeviceState,
+  me: Me,
+  task: Task & { trashed: TrashMark | null },
+  people: ReadonlyMap<Id, Person>,
+  now: Temporal.Instant,
+): DetailTrash | null {
+  const trashedList = state.trash.lists.get(task.listId);
+  // The list's mark, even when the list isn't on the device (the task is granted on its own).
+  const listMark = listTrashMark(state, task.listId);
+  const mark = task.trashed ?? listMark;
+  if (mark === undefined) return null;
+  const access = accessData(state);
+  const listTrashed = listMark !== undefined;
+  const restorable = canRestore(access, me.userId, { type: 'task', id: task.id, listTrashed });
+  return {
+    at: mark.at,
+    trashedBy: peopleLabel(
+      people.get(mark.by) ?? null,
+      mark.by === me.userId,
+      'short',
+      TRASH_PEOPLE_KEYS,
+    ),
+    daysLeft: daysLeft(mark.at, now),
+    restorable,
+    deletable: restorable && !listTrashed,
+    listTitle: trashedList?.title ?? null,
   };
 }
 
@@ -266,13 +358,15 @@ function linkedTasks(
   graph: Graph,
   nextUp: ReadonlySet<Id>,
   editable: (otherId: Id) => boolean,
+  records: (id: Id) => Task | undefined,
 ): (links: readonly Link[], other: (l: Link) => Id) => LinkedTask[] {
   const inLoop = new Set(findLoops(graph).flatMap((loop) => loop.linkIds));
   const redundant = redundantLinkIds(graph);
   return (links, other) =>
     links
       .map((l): LinkedTask => {
-        const task = graph.tasks.get(other(l));
+        // The record itself, not the graph's copy: a trashed task counts as completed there.
+        const task = graph.tasks.has(other(l)) ? records(other(l)) : undefined;
         return {
           linkId: l.id,
           taskId: other(l),

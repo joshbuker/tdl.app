@@ -28,6 +28,9 @@
         >
           {{ phone ? linkedTo.line : linkedTo.heading }}
         </div>
+        <div v-if="converting !== null" class="linked-to text-grey-4 ellipsis text-caption">
+          {{ converting }}
+        </div>
         <!-- One box: the title, larger, its line, then the notes, smaller. -->
         <div>
           <q-input
@@ -253,6 +256,7 @@ import {
   duplicateRows,
   initialTitle,
   linkCandidates,
+  subtaskPrefill,
   type CreateContext,
   type DuplicatesView,
   type LinkSide,
@@ -265,6 +269,7 @@ import {
   otherDatesOf,
   dateChips,
   pickerValueOf,
+  pickerValuesOf,
   type PickerKind,
   type PickerValue,
 } from '@/forms/date-picker.ts';
@@ -357,6 +362,12 @@ watch(context, (opened) => {
   entry.reset();
   dateValues.value = emptyDates();
   entry.type(initialTitle(opened));
+  // Converting a subtask: its title and the original's dates, all still editable.
+  const prefill = subtaskPrefill(opened, device.value);
+  if (prefill !== null) {
+    entry.type(prefill.title);
+    dateValues.value = pickerValuesOf(prefill.dates, timeZone.value);
+  }
   settingError.value = null;
   listId.value = createDefaults(opened, device.value, ready.value.me, settings.value).listId;
 });
@@ -385,6 +396,21 @@ const link = computed(() => {
   const opened = shown.value;
   return opened?.kind === 'linked' ? { taskId: opened.taskId, side: opened.side } : null;
 });
+/** Opened to convert a subtask: the original task and the subtask, or null. */
+const converted = computed(() => {
+  const opened = shown.value;
+  return opened?.kind === 'fromSubtask'
+    ? { taskId: opened.taskId, subtaskId: opened.subtaskId }
+    : null;
+});
+/** The line saying what is being converted, or null. */
+const converting = computed(() =>
+  converted.value === null
+    ? null
+    : t('create.convertingSubtask', {
+        title: device.value?.tasks.get(converted.value.taskId)?.title ?? '',
+      }),
+);
 /** What the dialog says it links to: its name and heading (wide screens), or a line (phones). */
 const linkedTo = computed(() => {
   if (link.value === null) return null;
@@ -462,7 +488,14 @@ async function submit(): Promise<void> {
   const added = dateValues.value;
   const dates = createDateFields(added, timeZone.value);
   dateValues.value = emptyDates();
-  const result = await entry.submit({ listId: listId.value, link: link.value, dates });
+  const from = converted.value;
+  const result = await entry.submit({
+    listId: listId.value,
+    // The new task is a prerequisite of the original.
+    link: from === null ? link.value : { taskId: from.taskId, side: 'prerequisite' },
+    dates,
+    ...(from === null ? {} : { fromSubtask: from.subtaskId }),
+  });
   // Not added: the dates come back with the title, unless new ones were set meanwhile.
   if (
     result !== 'created' &&
@@ -470,7 +503,8 @@ async function submit(): Promise<void> {
   ) {
     dateValues.value = added;
   }
-  if (result === 'created' && !keepOpen.value) close();
+  // Converting is one task: the dialog closes, whatever the keep-open setting says.
+  if (result === 'created' && (!keepOpen.value || from !== null)) close();
 }
 
 /**

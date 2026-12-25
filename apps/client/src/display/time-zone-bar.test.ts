@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { timeZoneBarText } from './time-zone-bar.ts';
+import { timeZoneBarText, timeZoneOutOfDateText } from './time-zone-bar.ts';
 
 describe('timeZoneBarText', () => {
   test('names the device and account zones by city', () => {
@@ -17,6 +17,15 @@ describe('timeZoneBarText', () => {
     expect(timeZoneBarText('America/Argentina/Rio_Gallegos', 'UTC').params).toEqual({
       device: 'UTC',
       account: 'Rio Gallegos',
+    });
+  });
+});
+
+describe('timeZoneOutOfDateText', () => {
+  test("names the device's zone by city", () => {
+    expect(timeZoneOutOfDateText('Europe/Paris')).toEqual({
+      key: 'timeZone.outOfDate',
+      params: { zone: 'Paris' },
     });
   });
 });

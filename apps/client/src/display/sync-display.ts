@@ -1,6 +1,12 @@
 import { rejectedTaskContent } from '@tdl/app-core';
 import type { Id } from '@tdl/domain';
-import type { DeviceState, RejectedOp, Replica, ReplicaStatus } from '@tdl/sync';
+import {
+  recordTitle,
+  type DeviceState,
+  type RejectedOp,
+  type Replica,
+  type ReplicaStatus,
+} from '@tdl/sync';
 import { errorKey } from '../forms/account-forms.ts';
 
 // What the sync status and the couldn't-sync page show, worked out from the replica.
@@ -49,8 +55,8 @@ export function syncStatusView(
 export interface RejectedRow {
   opId: Id;
   /**
-   * The title of the record the change was to: as it is on the device, else as it was last known,
-   * else its ID.
+   * The title of the record the change was to (a subtask's, else its task's): as it is on the
+   * device, in the Trash or not, else as it was last known, else its ID.
    */
   title: string;
   /** When set, the translation key of the name to show instead of `title` (a settings record has no title). */
@@ -78,11 +84,9 @@ export function rejectedRows(state: DeviceState, rejected: readonly RejectedOp[]
         copyable: false,
       };
     }
-    const record =
-      type === 'task' ? state.tasks.get(id) : type === 'list' ? state.lists.get(id) : undefined;
     return {
       opId: op.id,
-      title: record?.title ?? refused.title ?? id,
+      title: recordTitle(state, op.record) ?? refused.title ?? id,
       titleKey: null,
       errorKey: errorKey(errors?.[0]?.code ?? code),
       copyable: rejectedTaskContent(refused) !== null,

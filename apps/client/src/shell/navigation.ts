@@ -278,7 +278,14 @@ export function sidebarSections(
         placeholder: false,
         icon: iconOf('invitations'),
       },
-      placeholderEntry('trash', 'nav.trash'),
+      {
+        key: 'trash',
+        labelKey: 'nav.trash',
+        label: null,
+        path: '/trash',
+        placeholder: false,
+        icon: iconOf('trash'),
+      },
       {
         key: 'settings',
         labelKey: 'nav.settings',

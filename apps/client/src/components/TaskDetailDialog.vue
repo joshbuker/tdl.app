@@ -44,6 +44,7 @@
             @click="copyLink"
           />
           <q-btn
+            v-if="!view.inTrash"
             flat
             dense
             no-caps
@@ -52,17 +53,42 @@
             :aria-label="$t('task.showInGraph')"
             :to="placeholderPath('showInGraph')"
           />
-          <q-btn flat dense icon="more_horiz" :aria-label="$t('task.more')" aria-haspopup="menu">
+          <!-- Not when it would be empty: wide screens with nothing to delete (a viewer, the Trash). -->
+          <q-btn
+            v-if="phone || view.canDelete"
+            flat
+            dense
+            icon="more_horiz"
+            :aria-label="$t('task.more')"
+            aria-haspopup="menu"
+          >
             <q-menu>
               <q-list dense style="min-width: 160px">
                 <q-item v-if="phone" v-close-popup clickable role="menuitem" @click="copyLink">
                   <q-item-section side><q-icon name="link" /></q-item-section>
                   <q-item-section>{{ $t('task.copyLink') }}</q-item-section>
                 </q-item>
-                <!-- Deleting comes with the Trash (plan 4). -->
-                <q-item v-close-popup clickable role="menuitem" :to="placeholderPath('deleteTask')">
+                <!-- To the Trash, without asking: the notice offers Undo. -->
+                <q-item
+                  v-if="view.canDelete"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="deleteTask"
+                >
                   <q-item-section side><q-icon name="delete" /></q-item-section>
                   <q-item-section>{{ $t('task.delete') }}</q-item-section>
+                </q-item>
+                <!-- Phones: a trashed task's Delete permanently (its notice has Restore). -->
+                <q-item
+                  v-if="phone && view.trash?.deletable"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="trashNotice?.askDelete()"
+                >
+                  <q-item-section side><q-icon name="delete_forever" /></q-item-section>
+                  <q-item-section>{{ $t('trash.deletePermanently') }}</q-item-section>
                 </q-item>
               </q-list>
             </q-menu>
@@ -73,9 +99,19 @@
 
       <div v-if="view !== null" class="task-detail-body col row no-wrap">
         <div class="task-detail-main col column no-wrap q-gutter-y-sm">
+          <!-- In the Trash: read-only, with Restore (Delete a task spec). -->
+          <TrashNotice
+            v-if="view.trash !== null"
+            ref="trashNotice"
+            :trash="view.trash"
+            :phone="phone"
+            @restore="restoreTask"
+            @delete-permanently="deletePermanently"
+          />
           <div class="row items-start no-wrap">
-            <!-- Round, as in the wireframes. -->
+            <!-- Round, as in the wireframes. None in the Trash, as in the Trash wireframe. -->
             <q-checkbox
+              v-if="!view.inTrash"
               checked-icon="check_circle"
               unchecked-icon="radio_button_unchecked"
               :model-value="view.done"
@@ -97,6 +133,7 @@
           <div
             v-if="view.progress !== null || view.openPrerequisites > 0"
             class="row items-center q-gutter-x-sm text-caption text-grey-5 progress-line"
+            :class="{ 'no-checkbox': view.inTrash }"
           >
             <TaskBadges :open-prerequisites="view.openPrerequisites" />
             <span v-if="view.progress !== null">{{
@@ -169,6 +206,8 @@
           </div>
           <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
 
+          <!-- The order of the wireframes: notes, subtasks, prerequisites, postrequisites. -->
+          <TaskSubtasks :key="view.id" :task-id="view.id" :editable="view.editable" />
           <TaskLinks
             :heading="$t('task.prerequisites')"
             :add-label="$t('task.addPrerequisite')"
@@ -190,22 +229,11 @@
             @edit-reason="openEditReason"
           />
 
-          <!-- Placeholders until their plans: subtasks (4) and comments (18). -->
-          <section :aria-label="$t('task.subtasks')" class="row items-center no-wrap">
-            <h2 class="text-overline text-grey col q-my-none">{{ $t('task.subtasks') }}</h2>
-            <q-btn
-              flat
-              dense
-              no-caps
-              color="primary"
-              icon="add"
-              :label="$t('task.addSubtask')"
-              :to="placeholderPath('subtasks')"
-            />
-          </section>
+          <!-- A placeholder until its plan: comments (18). -->
           <section :aria-label="$t('task.comments')" class="row items-center no-wrap">
             <h2 class="text-overline text-grey col q-my-none">{{ $t('task.comments') }}</h2>
             <q-btn
+              v-if="!view.inTrash"
               flat
               dense
               no-caps
@@ -300,6 +328,7 @@
 
 <script setup lang="ts">
 import type { Id, Person, Validated } from '@tdl/domain';
+import { listTrashMark } from '@tdl/sync';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -313,12 +342,15 @@ import TaskDates from '@/components/TaskDates.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
 import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
+import TaskSubtasks from '@/components/TaskSubtasks.vue';
 import TitleField from '@/components/TitleField.vue';
+import TrashNotice from '@/components/TrashNotice.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useDateEditing } from '@/composables/useDateEditing.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
+import { useNotices } from '@/composables/useNotices.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
@@ -326,7 +358,7 @@ import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { historyRows } from '@/display/task-display.ts';
-import { failureKey } from '@/forms/account-forms.ts';
+import { errorKey, failureKey } from '@/forms/account-forms.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { dialogOf, taskLinkUrl, taskShownOf } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
@@ -343,6 +375,7 @@ const router = useRouter();
 const $q = useQuasar();
 const { t } = useI18n();
 const phone = computed(() => $q.screen.lt.sm);
+const showNotice = useNotices();
 
 const dialog = computed(() => dialogOf(route.query));
 // Open for `?task=`, and under search opened over it (the palette, with the task's commands).
@@ -373,9 +406,16 @@ const person = usePeople();
 const ownerIds = computed(() => {
   const current = state.value.kind === 'ready' ? state.value.me.userId : null;
   const ids = new Set<Id>();
-  for (const list of device.value?.lists.values() ?? []) {
+  const trash = device.value?.trash;
+  for (const list of [...(device.value?.lists.values() ?? []), ...(trash?.lists.values() ?? [])]) {
     if (list.ownerId !== current) ids.add(list.ownerId);
   }
+  // Who trashed the task shown, when it's in the Trash: its own mark, or its list's.
+  const trashed = shownTaskId.value === null ? undefined : trash?.tasks.get(shownTaskId.value);
+  const by =
+    trashed?.trashed?.by ??
+    (trashed && device.value ? listTrashMark(device.value, trashed.listId)?.by : undefined);
+  if (by !== undefined && by !== current) ids.add(by);
   return [...ids].sort();
 });
 watch(
@@ -524,6 +564,52 @@ async function moveTo(list: DetailList): Promise<void> {
   );
 }
 
+/**
+ * Moves the task to the Trash, held with an Undo notice, after closing the dialog (which saves
+ * typed notes first). The dialog has closed, so a refusal shows as an error notice.
+ */
+async function deleteTask(): Promise<void> {
+  const current = ready.value;
+  const task = view.value;
+  if (current === null || task === null) return;
+  await close();
+  const result = await current.undo.edit(notices.taskDeleted(task.title), (options) =>
+    current.replica.trashTask(task.id, options),
+  );
+  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+}
+
+const trashNotice = ref<InstanceType<typeof TrashNotice> | null>(null);
+
+/**
+ * Restores the trashed task shown (a task in a trashed list restores the list), as the Trash page
+ * does: not held, with a plain notice. The dialog then shows it editable.
+ */
+async function restoreTask(): Promise<void> {
+  const current = ready.value;
+  const task = view.value;
+  if (current === null || task?.trash == null) return;
+  const listTitle = task.trash.listTitle;
+  const result = await current.replica.restoreTask(task.id);
+  error.value = failureKey(result);
+  if (!result.ok) return;
+  showNotice.plain(
+    listTitle === null
+      ? notices.restored(task.title)
+      : notices.restoredWithList(task.title, listTitle),
+  );
+}
+
+/** After confirming (TrashNotice): closes the dialog, then deletes the task for good. */
+async function deletePermanently(): Promise<void> {
+  const current = ready.value;
+  const task = view.value;
+  if (current === null || task === null) return;
+  await close();
+  const result = await current.replica.deletePermanently({ type: 'task', id: task.id });
+  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+}
+
 const picking = ref(false);
 const datesSection = ref<InstanceType<typeof TaskDates> | null>(null);
 const { changeDate } = useDateEditing(view, error);
@@ -557,6 +643,8 @@ watch(taskDetailRequest, (request) => {
   const task = view.value;
   if (request === null || task === null || request.taskId !== task.id) return;
   taskDetailRequest.value = null;
+  // A trashed task is read-only: only its link can be copied.
+  if (task.inTrash && request.action !== 'copyLink') return;
   switch (request.action) {
     case 'complete':
     case 'incomplete':
@@ -645,6 +733,11 @@ watch(taskDetailRequest, (request) => {
 .progress-line {
   padding-left: 44px;
   margin-top: 0;
+}
+
+/* In the Trash there's no checkbox to clear: under the title's text itself. */
+.progress-line.no-checkbox {
+  padding-left: 0;
 }
 
 /* The title, larger, as in the wireframes. */

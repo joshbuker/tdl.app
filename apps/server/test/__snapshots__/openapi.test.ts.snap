@@ -590,6 +590,41 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                         "properties": {
                                           "kind": {
                                             "enum": [
+                                              "createSubtask",
+                                            ],
+                                            "type": "string",
+                                          },
+                                          "taskId": {
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "taskId",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "removeSubtask",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
                                               "grant",
                                             ],
                                             "type": "string",
@@ -651,6 +686,51 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                         ],
                                         "type": "object",
                                       },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "trash",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "restore",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "deletePermanently",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
                                     ],
                                   },
                                   "record": {
@@ -667,6 +747,7 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                           "link",
                                           "grant",
                                           "settings",
+                                          "subtask",
                                         ],
                                         "type": "string",
                                       },
@@ -730,6 +811,54 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                       "link",
                                       "grant",
                                       "settings",
+                                      "subtask",
+                                    ],
+                                    "type": "string",
+                                  },
+                                },
+                                "required": [
+                                  "type",
+                                  "id",
+                                ],
+                                "type": "object",
+                              },
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "record",
+                            ],
+                            "type": "object",
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              "kind": {
+                                "enum": [
+                                  "purge",
+                                ],
+                                "type": "string",
+                              },
+                              "record": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                    "type": "string",
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "list",
+                                      "task",
+                                      "link",
+                                      "grant",
+                                      "settings",
+                                      "subtask",
                                     ],
                                     "type": "string",
                                   },

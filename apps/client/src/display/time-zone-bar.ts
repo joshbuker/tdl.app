@@ -11,3 +11,11 @@ export function timeZoneBarText(
     params: { device: cityOf(deviceZone), account: cityOf(accountZone) },
   };
 }
+
+/** The notice for an account zone this device doesn't know, naming the zone dates follow instead. */
+export function timeZoneOutOfDateText(deviceZone: string): {
+  key: 'timeZone.outOfDate';
+  params: { zone: string };
+} {
+  return { key: 'timeZone.outOfDate', params: { zone: cityOf(deviceZone) } };
+}

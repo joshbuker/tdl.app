@@ -1,25 +1,30 @@
-import { can, canMoveTask, listRole, roleAllows, taskAccess, type FieldError, type Id } from '@tdl/domain';
+import { can, canMoveTask, canTrashList, listRole, roleAllows, taskAccess, type FieldError, type Id } from '@tdl/domain';
 import type { MetaChange, Operation, RecordRef } from '@tdl/sync';
 import type { LoadedAccess } from './access-loader.ts';
 
-export type Decision = 'ok' | 'not-found' | 'forbidden';
+export type Decision = 'ok' | 'not-found' | 'forbidden' | 'invalid';
 
-const recordTypeOf: Record<MetaChange['kind'], RecordRef['type']> = {
-  createList: 'list',
-  createTask: 'task',
-  moveTask: 'task',
-  createLink: 'link',
-  removeLink: 'link',
-  grant: 'grant',
-  revokeGrant: 'grant',
+const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = {
+  createList: ['list'],
+  createTask: ['task'],
+  moveTask: ['task'],
+  createLink: ['link'],
+  removeLink: ['link'],
+  createSubtask: ['subtask'],
+  removeSubtask: ['subtask'],
+  grant: ['grant'],
+  revokeGrant: ['grant'],
+  trash: ['task', 'list'],
+  restore: ['task', 'list'],
+  deletePermanently: ['task', 'list'],
 };
 
 /**
- * Whether the operation's record type fits its change: each metadata change targets one record
- * type, and content targets a list, task, link or settings record. The operation schema doesn't check this.
+ * Whether the operation's record type fits its change: each metadata change targets its record
+ * types, and content targets a list, task, link, subtask or settings record. The operation schema doesn't check this.
  */
 export function shapeErrors(op: Operation): FieldError[] {
-  const expected = op.meta === null ? op.record.type !== 'grant' : recordTypeOf[op.meta.kind] === op.record.type;
+  const expected = op.meta === null ? op.record.type !== 'grant' : recordTypesOf[op.meta.kind].includes(op.record.type);
   return expected ? [] : [{ field: 'record.type', code: 'invalid' }];
 }
 
@@ -37,6 +42,7 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'createList':
       return exists ? 'forbidden' : 'ok';
 
+    // A task created in a trashed list is accepted and lands in the Trash with its list; moveTask into one is refused.
     case 'createTask': {
       const role = listRole(access, userId, meta.listId);
       const list = access.lists.get(meta.listId);
@@ -45,9 +51,12 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
       return exists ? 'forbidden' : 'ok';
     }
 
+    // A task in the Trash, on its own or with its list, can't be moved out of it: only restoring
+    // does that (for a task in a trashed list, by the list's owner).
     case 'moveTask':
       if (taskAccess(access, userId, id) === null) return 'not-found';
       if (listRole(access, userId, meta.listId) === null || !access.lists.has(meta.listId)) return 'not-found';
+      if ((loaded.trash.task?.trashedAt ?? null) !== null || (loaded.trash.list?.trashedAt ?? null) !== null) return 'invalid';
       return canMoveTask(access, userId, id, meta.listId) ? 'ok' : 'forbidden';
 
     case 'createLink': {
@@ -60,10 +69,25 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'removeLink':
       return linkDecision(loaded, userId);
 
+    // A subtask is changed as an edit to its task. Changes to a trashed task's subtasks are accepted
+    // by design (edits made offline before the trash apply), though devices don't offer them.
+    case 'createSubtask':
+      if (taskAccess(access, userId, meta.taskId) === null) return 'not-found';
+      if (!can(access, userId, 'edit', meta.taskId)) return 'forbidden';
+      return exists ? 'forbidden' : 'ok';
+
+    case 'removeSubtask':
+      return subtaskDecision(loaded, userId, id);
+
     // Only the server makes grants and revokes them.
     case 'grant':
     case 'revokeGrant':
       return 'forbidden';
+
+    case 'trash':
+    case 'restore':
+    case 'deletePermanently':
+      return trashDecision(loaded, userId, op.record.type, id, meta.kind);
 
     case undefined:
       break;
@@ -83,6 +107,9 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     }
     case 'link':
       return linkDecision(loaded, userId);
+    // As for createSubtask: accepted on a trashed task by design; devices don't offer it.
+    case 'subtask':
+      return subtaskDecision(loaded, userId, id);
     case 'grant':
       return 'forbidden';
     // Another user's settings record is `not-found`, so it reveals nothing.
@@ -98,4 +125,35 @@ function linkDecision({ access, links }: LoadedAccess, userId: Id): Decision {
   const ends = [link.prerequisiteId, link.postrequisiteId];
   if (ends.some((taskId) => taskAccess(access, userId, taskId) === null)) return 'not-found';
   return ends.every((taskId) => can(access, userId, 'edit', taskId)) ? 'ok' : 'forbidden';
+}
+
+// An existing subtask the user can see (its task), and may change (edit on its task).
+function subtaskDecision({ access }: LoadedAccess, userId: Id, subtaskId: Id): Decision {
+  const subtask = access.subtasks?.get(subtaskId);
+  if (subtask === undefined || taskAccess(access, userId, subtask.taskId) === null) return 'not-found';
+  return can(access, userId, 'edit', subtask.taskId) ? 'ok' : 'forbidden';
+}
+
+/**
+ * Trash, restore and permanent deletion: on a task, the right to delete it (owner, or editor through
+ * the list); on a list, its owner. The default list can't be trashed. Only a trashed item, and not a
+ * task in a trashed list (it goes with its list), can be permanently deleted.
+ */
+function trashDecision(loaded: LoadedAccess, userId: Id, type: RecordRef['type'], id: Id, kind: 'trash' | 'restore' | 'deletePermanently'): Decision {
+  const { access, trash } = loaded;
+  const listTrashed = (trash.list?.trashedAt ?? null) !== null;
+  // A `restore` sent straight to a task in a trashed list by a list editor is accepted, and clears
+  // only the task's own mark: harmless by design, as the task stays in the Trash with its list.
+  // Devices restore such a task by restoring the list, which only its owner may.
+  if (type === 'task') {
+    if (taskAccess(access, userId, id) === null) return 'not-found';
+    if (!can(access, userId, 'deleteTask', id)) return 'forbidden';
+    if (kind === 'deletePermanently' && ((trash.task?.trashedAt ?? null) === null || listTrashed)) return 'invalid';
+  } else {
+    if (listRole(access, userId, id) === null) return 'not-found';
+    if (!canTrashList(access, userId, id)) return 'forbidden';
+    if (kind === 'trash' && loaded.isDefaultList) return 'invalid';
+    if (kind === 'deletePermanently' && !listTrashed) return 'invalid';
+  }
+  return 'ok';
 }

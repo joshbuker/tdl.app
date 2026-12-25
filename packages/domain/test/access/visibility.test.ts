@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { audienceOf, visibilityChange, visibleRecords } from '../../src/access/visibility.ts';
+import { audienceOf, trashMarkAudienceOf, trashMarkChange, trashMarkLists, visibilityChange, visibleRecords } from '../../src/access/visibility.ts';
 import type { AccessData } from '../../src/access/resolver.ts';
 import type { Grant, List } from '../../src/model.ts';
 
@@ -102,5 +102,61 @@ describe('visibilityChange', () => {
 
   test('nothing changes for someone whose view is the same', () => {
     expect(visibilityChange(data, withoutBob, links, 'carol')).toEqual({ gained: [], lost: [] });
+  });
+});
+
+describe('subtasks', () => {
+  const withSubtasks: AccessData = {
+    ...data,
+    subtasks: new Map([
+      ['s1', { taskId: 'Paint fence' }],
+      ['s2', { taskId: 'Fix roof' }],
+    ]),
+  };
+
+  test('a subtask is visible exactly when its task is', () => {
+    expect(visibleRecords(withSubtasks, links, 'carol').subtasks).toEqual(new Set(['s1']));
+    expect(visibleRecords(withSubtasks, links, 'bob').subtasks).toEqual(new Set(['s1', 's2']));
+    expect(visibleRecords(data, links, 'bob').subtasks).toEqual(new Set());
+  });
+
+  test("a subtask's audience is its task's", () => {
+    expect(audienceOf(withSubtasks, links, { type: 'subtask', id: 's1' })).toEqual(new Set(['alice', 'bob', 'carol']));
+    expect(audienceOf(withSubtasks, links, { type: 'subtask', id: 's2' })).toEqual(new Set(['alice', 'bob']));
+  });
+
+  test('losing a task forgets its subtasks before it', () => {
+    const withoutCarol: AccessData = { ...withSubtasks, grants: grants.filter((g) => g.id !== 'g2') };
+    expect(visibilityChange(withSubtasks, withoutCarol, links, 'carol')).toEqual({
+      gained: [],
+      lost: [
+        { type: 'grant', id: 'g2' },
+        { type: 'subtask', id: 's1' },
+        { type: 'task', id: 'Paint fence' },
+      ],
+    });
+    expect(visibilityChange(withoutCarol, withSubtasks, links, 'carol').gained).toContainEqual({ type: 'subtask', id: 's1' });
+  });
+});
+
+describe("a list's trash marks", () => {
+  test('go to everyone who sees the list or one of its tasks', () => {
+    expect(trashMarkAudienceOf(data, 'House')).toEqual(new Set(['alice', 'bob', 'carol']));
+  });
+
+  test('a task grantee holds the marks of the lists of the tasks they see, but not of lists they see', () => {
+    expect(trashMarkLists(data, 'carol')).toEqual(new Set(['House']));
+    expect(trashMarkLists(data, 'bob')).toEqual(new Set());
+  });
+
+  test('a grant gains the marks, a revoke loses them, and losing the list but keeping a task gains them again', () => {
+    const none: AccessData = { ...data, grants: [] };
+    expect(trashMarkChange(none, data, 'carol')).toEqual({ gained: ['House'], lost: [] });
+    expect(trashMarkChange(data, none, 'carol')).toEqual({ gained: [], lost: ['House'] });
+    const both: AccessData = { ...data, grants: [...grants, { id: 'g3', userId: 'carol', target: { kind: 'list', id: 'House' }, role: 'viewer' }] };
+    // The list's own `forget` drops its marks, so they come again.
+    expect(trashMarkChange(both, data, 'carol')).toEqual({ gained: ['House'], lost: [] });
+    // Seeing the list again brings its whole history, marks included.
+    expect(trashMarkChange(data, both, 'carol')).toEqual({ gained: [], lost: [] });
   });
 });

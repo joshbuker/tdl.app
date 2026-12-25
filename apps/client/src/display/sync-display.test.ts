@@ -92,6 +92,23 @@ describe('syncStatusView', () => {
 });
 
 describe('rejectedRows', () => {
+  test("a trashed task is named by its title, and a subtask by its own, else its task's", () => {
+    const state = stateWith([], [['task-1', 'Paint fence']]);
+    state.trash.tasks.set('task-2', { id: 'task-2', title: 'Buy milk' } as never);
+    state.subtasks.set('sub-1', { id: 'sub-1', taskId: 'task-1', title: 'Brush' } as never);
+    state.subtasks.set('sub-2', { id: 'sub-2', taskId: 'task-1', title: '' } as never);
+    const rejected: RejectedOp[] = ['task-2', 'sub-1', 'sub-2'].map((id, i) => ({
+      op: op(`o${String(i)}`, { type: id.startsWith('sub') ? 'subtask' : 'task', id }),
+      code: 'not-found',
+      at: hlc,
+    }));
+    expect(rejectedRows(state, rejected).map((row) => row.title)).toEqual([
+      'Buy milk',
+      'Brush',
+      'Paint fence',
+    ]);
+  });
+
   test('names each rejected change by its record title, else its ID', () => {
     const state = stateWith([['list-1', 'House']], [['task-1', 'Paint fence']]);
     const rejected: RejectedOp[] = [

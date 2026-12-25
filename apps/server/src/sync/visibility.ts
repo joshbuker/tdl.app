@@ -1,19 +1,21 @@
-import { audienceOf, visibilityChange, type AccessData, type Id, type RecordKey } from '@tdl/domain';
+import { audienceOf, trashMarkChange, visibilityChange, type AccessData, type Id, type RecordKey } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { feed, grants, operations, tasks } from '../db/schema.ts';
-import type { LinkEnds } from './access-loader.ts';
+import type { LinkEnds, SubtaskRef } from './access-loader.ts';
 import type { Tx } from './apply.ts';
 
 /**
  * The records a visibility-changing operation can affect: the target list's or task's tasks,
  * every link touching them (removed ones too, found through `createLink` metadata), the tasks at
- * the links' other ends, and through `collect`, their lists and every grant on them.
+ * the links' other ends, every subtask of those tasks (removed ones too, found through
+ * `createSubtask` metadata), and through `collect`, their lists and every grant on them.
  */
 export interface VisibilityScope {
   listIds: Id[];
   taskIds: Id[];
   links: LinkEnds[];
+  subtasks: SubtaskRef[];
 }
 
 /** The scope of `op` if it can change who sees which records (`moveTask`, `grant`, `revokeGrant`); null otherwise. Load it before applying `op`. */
@@ -39,7 +41,8 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
 
   const links = await linksTouching(tx, target.taskIds);
   const ends = links.flatMap((l) => [l.prerequisiteId, l.postrequisiteId]);
-  return { listIds: target.listIds, taskIds: [...new Set([...target.taskIds, ...ends])], links };
+  const taskIds = [...new Set([...target.taskIds, ...ends])];
+  return { listIds: target.listIds, taskIds, links, subtasks: await subtasksOf(tx, taskIds) };
 }
 
 /** The users whose view `op` can change: a moved task's audiences before and after, or a grant's grantee. */
@@ -70,18 +73,42 @@ export interface VisibilityChange {
 /**
  * Appends to each affected user's feed the earlier operations of records they gained, in `seq`
  * order, then `forget` rows for records they lost, in forget order. A grant's own record is left
- * out: the `grant` or `revokeGrant` itself, fanned out next, tells the grantee.
+ * out: the `grant` or `revokeGrant` itself, fanned out next, tells the grantee. Then the trash
+ * marks of lists they now hold marks for alone (see `trashMarkChange`): `forget` rows for those
+ * they lost, and the earlier `trash` and `restore` of those they gained, after any `forget` of the
+ * list itself, which would drop them.
  */
 export async function applyVisibilityChange(tx: Tx, op: Operation, before: AccessData, after: AccessData, change: VisibilityChange): Promise<void> {
   const isOther = (record: RecordKey) => !(op.record.type === 'grant' && record.id === op.record.id);
   for (const userId of change.affected) {
     const { gained, lost } = visibilityChange(before, after, change.links, userId);
     const history = await historyOf(tx, gained.filter(isOther), change.seq);
+    const marks = trashMarkChange(before, after, userId);
+    const markHistory = await trashMarksOf(tx, marks.gained, change.seq);
     await insertFeed(tx, [
       ...history.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: h.recordType, recordId: h.recordId })),
       ...lost.filter(isOther).map((r) => ({ userId, kind: 'forget', opSeq: null, recordType: r.type, recordId: r.id })),
+      ...marks.lost.map((id) => ({ userId, kind: 'forget', opSeq: null, recordType: 'list', recordId: id })),
+      ...markHistory.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: 'list', recordId: h.recordId })),
     ]);
   }
+}
+
+/** The lists' `trash` and `restore` operations before `seq`, in `seq` order. */
+async function trashMarksOf(tx: Tx, listIds: Id[], seq: number) {
+  if (listIds.length === 0) return [];
+  return tx
+    .select({ seq: operations.seq, recordId: operations.recordId })
+    .from(operations)
+    .where(
+      and(
+        eq(operations.recordType, 'list'),
+        inArray(operations.recordId, listIds),
+        sql`${operations.meta}->>'kind' in ('trash', 'restore')`,
+        lt(operations.seq, seq),
+      ),
+    )
+    .orderBy(asc(operations.seq));
 }
 
 /** The records' operations before `seq`, in `seq` order. Matches type and ID together: IDs can collide across types (a settings record's ID is its user's ID). */
@@ -95,7 +122,7 @@ async function historyOf(tx: Tx, records: RecordKey[], seq: number) {
 }
 
 /** Every link ever made with one end in `taskIds`, removed ones included. Reads only `createLink` metadata. */
-async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
+export async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
   if (taskIds.length === 0) return [];
   const prerequisite = sql<string>`${operations.meta}->>'prerequisiteId'`;
   const postrequisite = sql<string>`${operations.meta}->>'postrequisiteId'`;
@@ -103,6 +130,16 @@ async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
     .select({ id: operations.recordId, prerequisiteId: prerequisite, postrequisiteId: postrequisite })
     .from(operations)
     .where(and(sql`${operations.meta}->>'kind' = 'createLink'`, or(inArray(prerequisite, taskIds), inArray(postrequisite, taskIds))));
+}
+
+/** Every subtask ever made on one of `taskIds`, removed ones included. Reads only `createSubtask` metadata. */
+export async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
+  if (taskIds.length === 0) return [];
+  const taskId = sql<string>`${operations.meta}->>'taskId'`;
+  return tx
+    .select({ id: operations.recordId, taskId })
+    .from(operations)
+    .where(and(sql`${operations.meta}->>'kind' = 'createSubtask'`, inArray(taskId, taskIds)));
 }
 
 type FeedRow = typeof feed.$inferInsert;

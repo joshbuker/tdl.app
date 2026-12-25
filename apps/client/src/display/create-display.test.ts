@@ -12,6 +12,7 @@ import {
   duplicateRows,
   linkCandidates,
   presetListIdOf,
+  subtaskPrefill,
 } from './create-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
@@ -24,8 +25,16 @@ function syncedState(): DeviceState {
     lists: new Map(),
     tasks: new Map(),
     links: new Map(),
+    subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
+    trash: {
+      tasks: new Map(),
+      lists: new Map(),
+      links: new Map(),
+      subtasks: new Map(),
+      listMarks: new Map(),
+    },
   };
   addList(state, 'inbox', 'Inbox');
   return state;
@@ -166,6 +175,48 @@ describe('initialTitle', () => {
     );
     expect(initialTitle({ kind: 'plain', presetListId: null })).toBe('');
     expect(initialTitle({ kind: 'linked', taskId: 'x', side: 'prerequisite' })).toBe('');
+  });
+});
+
+describe('converting a subtask', () => {
+  function withSubtask(): DeviceState {
+    const state = syncedState();
+    addList(state, 'travel', 'Travel');
+    addTask(state, 'trip', 'Pack for trip', 'travel');
+    const trip = state.tasks.get('trip');
+    if (trip !== undefined) Object.assign(trip, { deadline: '2026-12-30', duration: 'PT1H' });
+    state.subtasks.set('adapter', {
+      id: 'adapter',
+      taskId: 'trip',
+      title: 'Buy adapter',
+      position: 'a0',
+      checked: false,
+      createdAt: at(1),
+    });
+    return state;
+  }
+  const context = { kind: 'fromSubtask', taskId: 'trip', subtaskId: 'adapter' } as const;
+
+  test("starts with the subtask's title and the original's dates", () => {
+    expect(subtaskPrefill(context, withSubtask())).toEqual({
+      title: 'Buy adapter',
+      dates: { schedule: null, duration: 'PT1H', deadline: '2026-12-30', prioritizeDate: null },
+    });
+  });
+
+  test('has no prefill for other contexts, or once the subtask is gone', () => {
+    const state = withSubtask();
+    expect(subtaskPrefill({ kind: 'plain', presetListId: null }, state)).toBeNull();
+    state.subtasks.clear();
+    expect(subtaskPrefill(context, state)).toBeNull();
+  });
+
+  test("goes to the original's list, or the default list when the user can't add to it", () => {
+    const state = withSubtask();
+    expect(createDefaults(context, state, me, DEFAULT_SETTINGS)).toEqual({ listId: 'travel' });
+    state.lists.get('travel')!.ownerId = 'bob';
+    shareList(state, 'travel', 'viewer');
+    expect(createDefaults(context, state, me, DEFAULT_SETTINGS)).toEqual({ listId: 'inbox' });
   });
 });
 
@@ -336,6 +387,25 @@ describe('linkCandidates', () => {
     expect(candidates).toEqual([
       { taskId: 'fence', disabled: 'not-editable' },
       { taskId: 'D', disabled: null },
+    ]);
+  });
+  test("a trashed task's links still count for loops, and it counts as done for redundancy", () => {
+    const state = chain();
+    // "B" goes to the Trash, with both its links.
+    const b = state.tasks.get('B');
+    if (b === undefined) throw new Error('no B');
+    state.tasks.delete('B');
+    state.trash.tasks.set('B', { ...b, trashed: { at: '2026-12-24T00:00:00Z', by: me.userId } });
+    for (const [id, l] of state.links) {
+      state.trash.links.set(id, l);
+      state.links.delete(id);
+    }
+
+    expect(linkCandidates(hits('C'), prerequisiteOf('A'), state, me)).toEqual([
+      { taskId: 'C', disabled: 'cycle' },
+    ]);
+    expect(linkCandidates(hits('A'), prerequisiteOf('C'), state, me)).toEqual([
+      { taskId: 'A', disabled: null },
     ]);
   });
 });

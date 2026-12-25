@@ -45,6 +45,50 @@ export const notices = {
   invited: (username: string): NoticeText => ({ key: 'undo.invited', params: { username } }),
   removed: (): NoticeText => ({ key: 'undo.removed' }),
   left: (): NoticeText => ({ key: 'undo.left' }),
+  subtaskAdded: (title: string): NoticeText => ({ key: 'undo.subtaskAdded', params: { title } }),
+  /** Checking or unchecking a subtask. */
+  subtaskChecked: (title: string, checked: boolean): NoticeText => ({
+    key: checked ? 'undo.subtaskChecked' : 'undo.subtaskUnchecked',
+    params: { title },
+  }),
+  subtaskRenamed: (title: string): NoticeText => ({
+    key: 'undo.subtaskRenamed',
+    params: { title },
+  }),
+  subtaskMoved: (title: string): NoticeText => ({ key: 'undo.subtaskMoved', params: { title } }),
+  subtaskDeleted: (title: string): NoticeText => ({
+    key: 'undo.subtaskDeleted',
+    params: { title },
+  }),
+  /** A task moved to the Trash. */
+  taskDeleted: (title: string): NoticeText => ({ key: 'undo.taskDeleted', params: { title } }),
+  /** A list moved to the Trash with its `count` tasks. */
+  listDeleted: (title: string, count: number): NoticeText => ({
+    key: 'undo.listDeleted',
+    params: { title, count: String(count) },
+  }),
+  /** An error notice: Delete on the user's default list, which can't be deleted. */
+  defaultListNotDeleted: (title: string): NoticeText => ({
+    key: 'notices.defaultListNotDeleted',
+    params: { title },
+  }),
+  /** A plain notice: `title` restored from the Trash (no Undo). */
+  restored: (title: string): NoticeText => ({ key: 'notices.restored', params: { title } }),
+  /** A plain notice: `title`, a task in a trashed list, restored with its list `list`. */
+  restoredWithList: (title: string, list: string): NoticeText => ({
+    key: 'notices.restoredWithList',
+    params: { title, list },
+  }),
+  /** A plain notice: `count` items restored from the Trash together (no Undo). */
+  restoredCount: (count: number): NoticeText => ({
+    key: 'notices.restoredCount',
+    params: { count: String(count) },
+  }),
+  /** A subtask turned into the prerequisite task `title`. */
+  subtaskConverted: (title: string): NoticeText => ({
+    key: 'undo.subtaskConverted',
+    params: { title },
+  }),
 };
 
 /** The keys the notices use (checked by keys.test.ts). */
@@ -71,7 +115,20 @@ export const NOTICE_KEYS = [
   'undo.invited',
   'undo.removed',
   'undo.left',
+  'undo.subtaskAdded',
+  'undo.subtaskChecked',
+  'undo.subtaskUnchecked',
+  'undo.subtaskRenamed',
+  'undo.subtaskMoved',
+  'undo.subtaskDeleted',
+  'undo.subtaskConverted',
+  'undo.taskDeleted',
+  'undo.listDeleted',
   'notices.undo',
+  'notices.defaultListNotDeleted',
+  'notices.restored',
+  'notices.restoredCount',
+  'notices.restoredWithList',
   'notices.dismiss',
   'notices.noAccount',
 ] as const;
@@ -94,23 +151,27 @@ export function errorNoticeOf(error: unknown): NoticeText {
   return { key: errorKey(first?.code ?? error.code) };
 }
 
+/** An error notice stays until dismissed; a plain one goes after the notification duration. */
+export type NoticeKind = 'error' | 'plain';
+
 /**
- * The error notices waiting to be shown. Errors can arrive before anything shows them (e.g. a
- * request made as the app starts), so they're kept until a listener subscribes.
+ * The notices without Undo waiting to be shown: errors, and plain notices such as "Restored".
+ * Errors can arrive before anything shows them (e.g. a request made as the app starts), so they're
+ * kept until a listener subscribes.
  */
 export class ErrorNotices {
-  private readonly waiting: NoticeText[] = [];
-  private listener: ((text: NoticeText) => void) | null = null;
+  private readonly waiting: [NoticeText, NoticeKind][] = [];
+  private listener: ((text: NoticeText, kind: NoticeKind) => void) | null = null;
 
-  show(text: NoticeText): void {
-    if (this.listener === null) this.waiting.push(text);
-    else this.listener(text);
+  show(text: NoticeText, kind: NoticeKind = 'error'): void {
+    if (this.listener === null) this.waiting.push([text, kind]);
+    else this.listener(text, kind);
   }
 
-  /** Shows errors to `listener`, those waiting first. Returns a function that unsubscribes. */
-  subscribe(listener: (text: NoticeText) => void): () => void {
+  /** Shows notices to `listener`, those waiting first. Returns a function that unsubscribes. */
+  subscribe(listener: (text: NoticeText, kind: NoticeKind) => void): () => void {
     this.listener = listener;
-    for (const text of this.waiting.splice(0)) listener(text);
+    for (const [text, kind] of this.waiting.splice(0)) listener(text, kind);
     return () => {
       if (this.listener === listener) this.listener = null;
     };

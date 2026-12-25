@@ -24,6 +24,16 @@
             {{ task.title }}
           </router-link>
           <q-badge v-if="task.nextUp" outline color="primary" :label="$t('list.nextUp')" />
+          <!-- Subtask progress, "1/3", read out in words. -->
+          <span
+            v-if="task.subtasks !== null"
+            role="img"
+            class="subtask-progress row items-center no-wrap text-caption"
+            :aria-label="$t('list.subtasks', { ...task.subtasks })"
+          >
+            <q-icon name="checklist" size="16px" class="q-mr-xs" />
+            <span>{{ $t('list.subtaskCount', { ...task.subtasks }) }}</span>
+          </span>
         </q-item-label>
         <q-item-label
           v-if="lines(task).schedule !== null || lines(task).deadline !== null || task.highPriority"
@@ -226,6 +236,11 @@ function taskLink(taskId: string): RouteLocationRaw {
 
 .task-title.text-strike {
   text-decoration: line-through;
+}
+
+.subtask-progress {
+  flex: none;
+  opacity: 0.8;
 }
 
 .list-chip {

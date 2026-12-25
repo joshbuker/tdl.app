@@ -55,7 +55,7 @@ export function registerSyncPullRoutes(
       const page = rows.slice(0, limit);
       const entries = page.map((row): FeedEntry => {
         const record = { type: row.recordType as RecordRef['type'], id: row.recordId };
-        if (row.kind === 'forget') return { id: row.id, kind: 'forget', record };
+        if (row.kind === 'forget' || row.kind === 'purge') return { id: row.id, kind: row.kind, record };
         if (row.op === null) throw new Error(`feed row ${String(row.id)} has no operation`);
         const { meta, content, ...stored } = row.op;
         return {

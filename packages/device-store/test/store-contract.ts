@@ -15,6 +15,8 @@ export const ops = {
   createTask: (id: string, listId: string): Operation => operation({ type: 'task', id }, { kind: 'createTask', listId }),
   createLink: (id: string, prerequisiteId: string, postrequisiteId: string): Operation =>
     operation({ type: 'link', id }, { kind: 'createLink', prerequisiteId, postrequisiteId }),
+  createSubtask: (id: string, taskId: string): Operation => operation({ type: 'subtask', id }, { kind: 'createSubtask', taskId }),
+  removeSubtask: (id: string): Operation => operation({ type: 'subtask', id }, { kind: 'removeSubtask' }),
   setTitle: (type: RecordRef['type'], id: string, title: string): Operation =>
     operation({ type, id }, null, { field: 'title', value: title }),
   confirmed,
@@ -81,6 +83,72 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       const loaded = await store.load();
       expect(loaded?.confirmed).toEqual([list, other]);
       expect(loaded?.cursor).toBe(7);
+    });
+
+    test("forget of a task drops its subtasks' operations, removed subtasks' too", async () => {
+      const store = await initialized();
+      const task = confirmed(ops.createTask('t', 'l'), 1);
+      const other = confirmed(ops.createTask('u', 'l'), 2);
+      const subtask = confirmed(ops.createSubtask('s', 't'), 3);
+      const subtaskTitle = confirmed(ops.setTitle('subtask', 's', 'Toothbrush'), 4);
+      const removed = confirmed(ops.createSubtask('r', 't'), 5);
+      const removal = confirmed(ops.removeSubtask('r'), 6);
+      const otherSubtask = confirmed(ops.createSubtask('v', 'u'), 7);
+      await store.appendConfirmed([task, other, subtask, subtaskTitle, removed, removal, otherSubtask], 7);
+      await store.forget({ type: 'task', id: 't' }, 8);
+      expect((await store.load())?.confirmed).toEqual([other, otherSubtask]);
+    });
+
+    test("forget of a subtask drops only that subtask's operations", async () => {
+      const store = await initialized();
+      const task = confirmed(ops.createTask('t', 'l'), 1);
+      const subtask = confirmed(ops.createSubtask('s', 't'), 2);
+      const subtaskTitle = confirmed(ops.setTitle('subtask', 's', 'Toothbrush'), 3);
+      const sibling = confirmed(ops.createSubtask('r', 't'), 4);
+      await store.appendConfirmed([task, subtask, subtaskTitle, sibling], 4);
+      await store.forget({ type: 'subtask', id: 's' }, 5);
+      expect((await store.load())?.confirmed).toEqual([task, sibling]);
+    });
+
+    test("purge of a task drops its operations and its subtasks', and keeps its links'", async () => {
+      const store = await initialized();
+      const list = confirmed(ops.createList('l'), 1);
+      const task = confirmed(ops.createTask('t', 'l'), 2);
+      const other = confirmed(ops.createTask('u', 'l'), 3);
+      const link = confirmed(ops.createLink('k', 't', 'u'), 4);
+      const linkTitle = confirmed(ops.setTitle('link', 'k', 'because'), 5);
+      const subtask = confirmed(ops.createSubtask('s', 't'), 6);
+      const subtaskTitle = confirmed(ops.setTitle('subtask', 's', 'Toothbrush'), 7);
+      const title = confirmed(ops.setTitle('task', 't', 'Paint'), 8);
+      await store.appendConfirmed([list, task, other, link, linkTitle, subtask, subtaskTitle, title], 8);
+      await store.purge({ type: 'task', id: 't' }, 9);
+      const loaded = await store.load();
+      expect(loaded?.confirmed).toEqual([list, other, link, linkTitle]);
+      expect(loaded?.cursor).toBe(9);
+    });
+
+    test("purge drops a link's operations once neither of its ends is left", async () => {
+      const store = await initialized();
+      const list = confirmed(ops.createList('l'), 1);
+      const task = confirmed(ops.createTask('t', 'l'), 2);
+      const other = confirmed(ops.createTask('u', 'l'), 3);
+      const link = confirmed(ops.createLink('k', 't', 'u'), 4);
+      const linkTitle = confirmed(ops.setTitle('link', 'k', 'because'), 5);
+      await store.appendConfirmed([list, task, other, link, linkTitle], 5);
+      await store.purge({ type: 'task', id: 'u' }, 6);
+      expect((await store.load())?.confirmed).toEqual([list, task, link, linkTitle]);
+      await store.purge({ type: 'task', id: 't' }, 7);
+      expect((await store.load())?.confirmed).toEqual([list]);
+    });
+
+    test("purge of a list drops only the list's own operations", async () => {
+      const store = await initialized();
+      const list = confirmed(ops.createList('l'), 1);
+      const listTitle = confirmed(ops.setTitle('list', 'l', 'House'), 2);
+      const task = confirmed(ops.createTask('t', 'l'), 3);
+      await store.appendConfirmed([list, listTitle, task], 3);
+      await store.purge({ type: 'list', id: 'l' }, 4);
+      expect((await store.load())?.confirmed).toEqual([task]);
     });
 
     test('pending operations come back in the order they were made', async () => {
@@ -230,6 +298,7 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       const calls: (() => Promise<void>)[] = [
         () => store.appendConfirmed([confirmed(op, 1)], 1),
         () => store.forget({ type: 'list', id: 'a' }, 1),
+        () => store.purge({ type: 'list', id: 'a' }, 1),
         () => store.putUnknown([{ id: 1, kind: 'new' }], 1),
         () => store.removeUnknown([1]),
         () => store.putPending([op]),

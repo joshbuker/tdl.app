@@ -5,22 +5,25 @@
 
 <script setup lang="ts">
 import type { NoticeText } from '@tdl/app-core';
+import { noticeDurationMs } from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useApp } from '@/composables/useApp.ts';
+import { useApp, useSettings } from '@/composables/useApp.ts';
 import { useErrorNotices } from '@/composables/useNotices.ts';
 import { useHeld } from '@/composables/useUndo.ts';
 import { errorNoticeOf, noticeOf } from '@/shell/notices.ts';
 
-// The notices: one Undo notice while the Undo controller holds an action, and error notices,
-// which stay until dismissed. The controller owns the Undo notice's timing, so this one has no
-// timeout of its own: it goes when the held action changes. `bottom` is how far above the window's
+// The notices: one Undo notice while the Undo controller holds an action, error notices, which
+// stay until dismissed, and plain notices, which go after the notification duration. The
+// controller owns the Undo notice's timing, so that one has no timeout of its own: it goes when
+// the held action changes. `bottom` is how far above the window's
 // bottom edge notices sit, in pixels, so they clear the phone's tab bar and + button.
 const props = defineProps<{ bottom: number }>();
 const { state } = useApp();
 const held = useHeld();
 const errors = useErrorNotices();
+const settings = useSettings();
 const $q = useQuasar();
 const { t } = useI18n();
 
@@ -75,7 +78,16 @@ watch(
 
 let stopErrors: (() => void) | null = null;
 onMounted(() => {
-  stopErrors = errors.subscribe((text) => {
+  stopErrors = errors.subscribe((text, kind) => {
+    if (kind === 'plain') {
+      $q.notify({
+        message: translate(text),
+        position: 'bottom',
+        timeout: noticeDurationMs(settings.value.noticeDuration),
+        group: false,
+      });
+      return;
+    }
     $q.notify({
       type: 'negative',
       message: translate(text),

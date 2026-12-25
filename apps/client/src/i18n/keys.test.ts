@@ -12,7 +12,10 @@ import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
+import { SUBTASK_HISTORY_KEYS } from '../display/subtasks-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
+import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
+import { TRASH_CANT_RESTORE_KEYS, TRASH_PEOPLE_KEYS } from '../display/trash-display.ts';
 import { colorError } from '../forms/list-style.ts';
 import { NOTICE_KEYS } from '../shell/notices.ts';
 import { QUICK_FILTER_CHIPS } from '../shell/placeholders.ts';
@@ -146,11 +149,30 @@ describe('translation keys', () => {
     },
   );
 
+  test.each([...Object.values(TRASH_PEOPLE_KEYS), ...Object.values(TRASH_CANT_RESTORE_KEYS)])(
+    '%s exists',
+    (key) => {
+      expect(messageAt(key)).toBeTypeOf('string');
+    },
+  );
+
+  test(`${NOT_SAVED_IN_TRASH_KEY} exists`, () => {
+    expect(messageAt(NOT_SAVED_IN_TRASH_KEY)).toBeTypeOf('string');
+  });
+
+  test.each(['today', 'thisWeek', 'earlier'])('trash.groups.%s exists', (key) => {
+    expect(messageAt(`trash.groups.${key}`)).toBeTypeOf('string');
+  });
+
   test.each(QUICK_FILTER_CHIPS.map((chip) => chip.labelKey))('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 
   test.each(CANT_LINK_KEYS)('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(SUBTASK_HISTORY_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

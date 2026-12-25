@@ -30,6 +30,16 @@ export interface List {
   editorsCanShare: boolean;
 }
 
+/** A checklist item on a task. Its own record, so concurrent edits to different subtasks are all kept. */
+export interface Subtask {
+  id: Id;
+  taskId: Id;
+  title: string;
+  /** A fractional-indexing key; subtasks sort by it, then by ID. */
+  position: string;
+  checked: boolean;
+}
+
 export type LinkKind = 'hard' | 'soft';
 
 /** "prerequisite must be done before postrequisite". */

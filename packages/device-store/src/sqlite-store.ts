@@ -1,5 +1,6 @@
 import {
   forgetOps,
+  purgeOps,
   type ActionId,
   type FeedOp,
   type HeldGroup,
@@ -109,10 +110,19 @@ export class SqliteReplicaStore implements ReplicaStore {
     ]);
   }
 
-  async forget(record: RecordRef, cursor: number): Promise<void> {
+  forget(record: RecordRef, cursor: number): Promise<void> {
+    return this.dropConfirmed((stored) => forgetOps(stored, record), cursor);
+  }
+
+  purge(record: RecordRef, cursor: number): Promise<void> {
+    return this.dropConfirmed((stored) => purgeOps(stored, record), cursor);
+  }
+
+  /** Deletes the confirmed operations `keep` leaves out, and sets the cursor. */
+  private async dropConfirmed(keep: (stored: FeedOp[]) => FeedOp[], cursor: number): Promise<void> {
     await this.requireInitialized();
     const stored = (await this.db.select({ op: confirmedOps.op }).from(confirmedOps)).map((r) => JSON.parse(r.op) as FeedOp);
-    const kept = new Set(forgetOps(stored, record).map((op) => op.id));
+    const kept = new Set(keep(stored).map((op) => op.id));
     const dropped = stored.filter((op) => !kept.has(op.id)).map((op) => op.id);
     await this.batch([
       ...dropped.map((id) => this.db.delete(confirmedOps).where(eq(confirmedOps.id, id))),

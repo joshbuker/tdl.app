@@ -70,7 +70,7 @@ export class AppController {
   private stopRelay: (() => void) | null = null;
   /** Stops the open replica's live updates. */
   private stopLive: (() => void) | null = null;
-  private readonly settingsStore = new SettingsStore();
+  private readonly settingsStore: SettingsStore;
   private readonly recentItems = new RecentItems();
   private readonly zoneOffer = new TimeZoneOffer();
   private readonly peopleCache: PeopleCache;
@@ -85,6 +85,7 @@ export class AppController {
     this.onError = options.onError ?? rethrow;
     this.idle = options.idle;
     this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
+    this.settingsStore = new SettingsStore(this.deviceTimeZone);
     this.peopleCache = new PeopleCache({
       ask: (ids) => this.api().people(ids),
       // Not under an ended session: it may by now be another user's.
@@ -163,8 +164,14 @@ export class AppController {
     return this.deviceTimeZone();
   }
 
-  /** The zone to offer switching the account to, or null: the device's when it differs and wasn't dismissed. */
+  /** Whether the account's time zone is one this device doesn't know: dates follow the device's zone, with a notice. */
+  timeZoneUnknown(): boolean {
+    return this.settingsStore.timeZoneUnknown(this.accountSettings());
+  }
+
+  /** The zone to offer switching the account to, or null: the device's when it differs and wasn't dismissed; never when the account's zone is unknown here. */
   timeZoneOffer(): string | null {
+    if (this.timeZoneUnknown()) return null;
     return this.zoneOffer.offer(this.settings().timeZone, this.deviceZone());
   }
 

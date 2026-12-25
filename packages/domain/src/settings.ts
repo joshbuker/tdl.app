@@ -1,5 +1,5 @@
 import type { Id } from './model.ts';
-import { canonicalTimeZone, isTimeZone } from './dates.ts';
+import { canonicalTimeZone, isTimeZone, isZoneNameForm } from './dates.ts';
 import { isId } from './ids.ts';
 import type { FieldError, Validated } from './validation.ts';
 
@@ -53,6 +53,11 @@ function deepFreeze<T>(value: T): T {
 }
 
 export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
+
+/** Whether a preset offers the "tasks scheduled later" toggle: Today and Upcoming show only tasks due by today or later, so there is nothing to defer. */
+export function offersShowLater(preset: PresetId): boolean {
+  return preset !== 'today' && preset !== 'upcoming';
+}
 
 /** A preset's view before the user changes it: Today hides blocked tasks, the others show them. */
 export function defaultPresetView(preset: PresetId): PresetView {
@@ -203,6 +208,17 @@ function firstValid(field: string, ...sources: ReadonlyMap<string, unknown>[]): 
     if (result.ok) return { found: true, value: result.value };
   }
   return { found: false };
+}
+
+/**
+ * The account's time zone as this device reads it, from the raw stored value. A zone spelled like a
+ * name but unknown here (this device's time zone data is older) gives the device's zone and
+ * `unknown`; no usable value gives UTC. The account's value itself is never changed.
+ */
+export function resolveTimeZone(raw: unknown, deviceZone: string): { zone: string; unknown: boolean } {
+  const valid = validateSetting('timeZone', raw);
+  if (valid.ok) return { zone: valid.value as string, unknown: false };
+  return isZoneNameForm(raw) ? { zone: deviceZone, unknown: true } : { zone: DEFAULT_SETTINGS.timeZone, unknown: false };
 }
 
 /** Combines stored settings: the device override first, then the account value, then the default, one field at a time. */

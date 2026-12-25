@@ -1,6 +1,15 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
-import { contentChangesOf, createDb, expireSessions, type Db } from '@tdl/server/testing';
+import {
+  contentChangesOf,
+  createDb,
+  existsOn,
+  expireSessions,
+  insertSettingOp,
+  trashedOn,
+  userIdOf,
+  type Db,
+} from '@tdl/server/testing';
 
 export { expect };
 
@@ -175,6 +184,61 @@ export async function setTaskFields(
   expect(results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
 }
 
+/**
+ * Moves a task to the Trash straight on the server, as another device would, without the open
+ * page losing focus (a second browser page would take it). The page gets it through the live feed.
+ */
+export async function trashOnServer(page: Page, taskId: string): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  const ms = Date.now() + 60_000;
+  const op = {
+    id: crypto.randomUUID(),
+    hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
+    record: { type: 'task', id: taskId },
+    meta: { kind: 'trash' },
+    content: null,
+  };
+  const reply = await page.request.post('/api/sync/push', {
+    data: { ops: [op] },
+    headers: { origin, 'tdl-protocol': PROTOCOL_VERSION },
+  });
+  expect(reply.ok()).toBe(true);
+  const { results } = (await reply.json()) as { results: { status: string }[] };
+  expect(results.map((r) => r.status)).toEqual(['accepted']);
+}
+
+/** Chooses Delete in task detail's ⋯ menu. */
+export async function deleteOpenTask(page: Page): Promise<void> {
+  await taskDialog(page).getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+}
+
+/** Opens the Trash from the sidebar (from Browse, on a phone). */
+export async function openTrash(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? Infinity) < 600) {
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('tab', { name: 'Browse' })
+      .click();
+    await page.getByRole('main').getByRole('link', { name: 'Trash' }).click();
+  } else {
+    await page
+      .getByRole('navigation', { name: 'Navigation' })
+      .getByRole('link', { name: 'Trash' })
+      .click();
+  }
+  await expect(page).toHaveURL('/trash');
+  await expect(page.getByRole('heading', { name: 'Trash', level: 1 })).toBeVisible();
+}
+
+/** The Trash page's row of an item, by its title. */
+export function trashRow(page: Page, title: string): Locator {
+  return page
+    .getByRole('main')
+    .getByRole('listitem')
+    .filter({ has: page.getByText(title, { exact: true }) });
+}
+
 /** Closes task detail, and waits for it to go. */
 export async function closeTask(page: Page): Promise<void> {
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();
@@ -309,6 +373,15 @@ interface Fixtures {
   expireSession: (username: string) => Promise<void>;
   /** The content changes (`{ field, value }`) the server holds for a record, oldest first. */
   contentChanges: (recordId: string) => Promise<unknown[]>;
+  /** Whether the server holds the task or list as trashed. */
+  trashed: (type: 'task' | 'list', id: string) => Promise<boolean>;
+  /** Whether the server still holds the task or list: false once it's permanently deleted. */
+  exists: (type: 'task' | 'list', id: string) => Promise<boolean>;
+  /**
+   * Stores a setting of `username`'s account as another device would have, without the server's
+   * validation (it refuses, e.g., a time zone it doesn't know). Takes effect when the app next loads.
+   */
+  insertSettingOp: (username: string, field: string, value: unknown) => Promise<void>;
 }
 
 export const test = base.extend<Fixtures, { db: Db }>({
@@ -342,5 +415,16 @@ export const test = base.extend<Fixtures, { db: Db }>({
   },
   contentChanges: async ({ db }, use) => {
     await use((recordId) => contentChangesOf(db, recordId));
+  },
+  trashed: async ({ db }, use) => {
+    await use((type, id) => trashedOn(db, type, id));
+  },
+  exists: async ({ db }, use) => {
+    await use((type, id) => existsOn(db, type, id));
+  },
+  insertSettingOp: async ({ db }, use) => {
+    await use(async (username, field, value) => {
+      await insertSettingOp(db, await userIdOf(db, username), field, value);
+    });
   },
 });

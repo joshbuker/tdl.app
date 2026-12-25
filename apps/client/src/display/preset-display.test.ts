@@ -27,8 +27,16 @@ function emptyState(): DeviceState {
     lists: new Map(),
     tasks: new Map(),
     links: new Map(),
+    subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
+    trash: {
+      tasks: new Map(),
+      lists: new Map(),
+      links: new Map(),
+      subtasks: new Map(),
+      listMarks: new Map(),
+    },
   };
 }
 
@@ -144,6 +152,7 @@ describe('presetPageView', () => {
         schedule: null,
         deadline: null,
         highPriority: false,
+        subtasks: null,
         list: {
           id: 'groceries',
           title: 'Groceries',
@@ -161,6 +170,7 @@ describe('presetPageView', () => {
         schedule: null,
         deadline: null,
         highPriority: false,
+        subtasks: null,
         list: {
           id: 'house',
           title: 'House',
@@ -169,6 +179,31 @@ describe('presetPageView', () => {
           textColor: '#000000',
         },
       },
+    ]);
+  });
+
+  test('rows carry their subtask progress; a task without subtasks has none', () => {
+    const state = syncedState();
+    addTask(state, 'trip', 'Pack for trip', 'inbox');
+    addTask(state, 'milk', 'Buy milk', 'inbox');
+    for (const [id, checked] of [
+      ['s1', true],
+      ['s2', false],
+      ['s3', false],
+    ] as const) {
+      state.subtasks.set(id, {
+        id,
+        taskId: 'trip',
+        title: id,
+        position: `a${id.slice(1)}`,
+        checked,
+        createdAt: at(0),
+      });
+    }
+    const rows = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx).rows;
+    expect(rows.map(({ id, subtasks }) => ({ id, subtasks }))).toEqual([
+      { id: 'trip', subtasks: { done: 1, total: 3 } },
+      { id: 'milk', subtasks: null },
     ]);
   });
 

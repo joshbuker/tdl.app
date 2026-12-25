@@ -1,6 +1,7 @@
 import {
   listIdOfPreset,
   listPresetId,
+  offersShowLater,
   presetField,
   presetView,
   shownPages,
@@ -109,9 +110,7 @@ function goTo(context: CommandContext): Entry[] {
       );
     }),
     entry('go', 'go:invitations', 'commands.go.invitations', go('/invitations')),
-    entry('go', 'go:trash', 'commands.go.trash', go(placeholderPath('trash')), {
-      placeholder: true,
-    }),
+    entry('go', 'go:trash', 'commands.go.trash', go('/trash')),
     entry('go', 'go:settings', 'commands.go.settings', go('/settings')),
     // Administration is for admins, whom the context doesn't know: Settings shows it to them.
     ...SETTINGS_CATEGORIES.filter((category) => category.adminOnly !== true).map((category) =>
@@ -185,8 +184,8 @@ function currentPage(context: CommandContext): Entry[] {
     });
   };
   const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
-  // Upcoming is the tasks scheduled later: there is nothing to defer.
-  if (preset !== 'upcoming') toggles.push(toggle('showLater', 'Later'));
+  // Today and Upcoming have nothing to defer.
+  if (offersShowLater(preset)) toggles.push(toggle('showLater', 'Later'));
   return [...pages, ...toggles];
 }
 

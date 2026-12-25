@@ -37,8 +37,16 @@ function syncedState(): DeviceState {
     lists: new Map(),
     tasks: new Map(),
     links: new Map(),
+    subtasks: new Map(),
     grants: new Map(),
     settings: new Map(),
+    trash: {
+      tasks: new Map(),
+      lists: new Map(),
+      links: new Map(),
+      subtasks: new Map(),
+      listMarks: new Map(),
+    },
   };
   addList(state, 'inbox', 'Inbox');
   return state;
@@ -114,6 +122,7 @@ describe('taskDetailView', () => {
       done: false,
       editable: true,
       canShare: true,
+      canDelete: true,
       list: {
         id: 'inbox',
         title: 'Inbox',
@@ -304,8 +313,28 @@ describe('taskDetailView', () => {
 
     const view = taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx);
 
-    expect(view).toMatchObject({ editable: false, canShare: false, moveTo: [] });
+    expect(view).toMatchObject({ editable: false, canShare: false, canDelete: false, moveTo: [] });
     expect(view?.list?.owner).toEqual({ id: 'bob', person: bob });
+  });
+
+  test("a list's editor can delete its tasks; an editor of the task alone can't", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    addTask(state, 'roof', 'Fix roof', 'bobs');
+    state.grants.set('g-roof', {
+      id: 'g-roof',
+      userId: me.userId,
+      target: { kind: 'task', id: 'roof' },
+      role: 'editor',
+    });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.canDelete).toBe(true);
+    expect(taskDetailView(state, me, 'roof', noPeople, ctx)).toMatchObject({
+      editable: true,
+      canDelete: false,
+    });
   });
 
   test('the lists it can move to, by title, each with its owner when not the user', () => {
@@ -352,6 +381,205 @@ describe('taskDetailView', () => {
     const view = taskDetailView(state, me, 'fence', noPeople, ctx);
 
     expect(view).toMatchObject({ title: 'Paint fence', editable: true, list: null, moveTo: [] });
+  });
+});
+
+/** Moves a live task to the Trash, as trashed by `by` at `at` (null: only through its list). */
+function trashTask(state: DeviceState, id: Id, trashed: { at: string; by: Id } | null): void {
+  const task = state.tasks.get(id);
+  if (task === undefined) throw new Error(id);
+  state.tasks.delete(id);
+  state.trash.tasks.set(id, { ...task, trashed });
+  for (const [linkId, l] of state.links) {
+    if (l.prerequisiteId === id || l.postrequisiteId === id) {
+      state.links.delete(linkId);
+      state.trash.links.set(linkId, l);
+    }
+  }
+}
+
+describe('taskDetailView for a trashed task', () => {
+  // Trashed three days before ctx.now.
+  const threeDaysAgo = '2026-11-13T12:00:00Z';
+
+  test('it shows read-only, with who trashed it, when, the days left and Restore', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    const fence = state.tasks.get('fence');
+    if (fence !== undefined) state.tasks.set('fence', { ...fence, notes: 'Two coats' });
+    trashTask(state, 'fence', { at: threeDaysAgo, by: me.userId });
+
+    const view = taskDetailView(state, me, 'fence', noPeople, ctx);
+
+    expect(view).toMatchObject({
+      id: 'fence',
+      title: 'Paint fence',
+      notes: 'Two coats',
+      done: false,
+      editable: false,
+      inTrash: true,
+      canShare: false,
+      canDelete: false,
+      moveTo: [],
+      list: { id: 'inbox', title: 'Inbox' },
+      trash: {
+        at: threeDaysAgo,
+        trashedBy: { key: 'trash.you' },
+        daysLeft: 27,
+        restorable: true,
+        deletable: true,
+        listTitle: null,
+      },
+    });
+  });
+
+  test('a live task has no Trash notice, and is not in the Trash', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)).toMatchObject({
+      inTrash: false,
+      trash: null,
+    });
+  });
+
+  test("in the Trash through a list that isn't on the device: read-only, with no notice to show", () => {
+    // Shared on its own, from a list of bob's that isn't on the device and that bob trashed.
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence', 'bobs');
+    state.grants.set('g-fence', {
+      id: 'g-fence',
+      userId: me.userId,
+      target: { kind: 'task', id: 'fence' },
+      role: 'editor',
+    });
+    trashTask(state, 'fence', null);
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)).toMatchObject({
+      inTrash: true,
+      trash: null,
+      editable: false,
+      canDelete: false,
+    });
+  });
+
+  test("in the Trash with a list known only by its mark: the list's deleter and days left, without Restore", () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence', 'bobs');
+    state.grants.set('g-fence', {
+      id: 'g-fence',
+      userId: me.userId,
+      target: { kind: 'task', id: 'fence' },
+      role: 'editor',
+    });
+    trashTask(state, 'fence', null);
+    state.trash.listMarks.set('bobs', { at: threeDaysAgo, by: 'bob' });
+
+    expect(taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx)).toMatchObject({
+      inTrash: true,
+      editable: false,
+      list: null,
+      trash: {
+        at: threeDaysAgo,
+        trashedBy: { text: 'Bob Builder' },
+        daysLeft: 27,
+        restorable: false,
+        deletable: false,
+        listTitle: null,
+      },
+    });
+  });
+
+  test('its links are listed, read-only, whether the other end is live or trashed too', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    addTask(state, 'paint', 'Buy paint');
+    addTask(state, 'brush', 'Buy a brush');
+    addTask(state, 'stain', 'Stain fence');
+    link(state, 'l1', 'paint', 'fence');
+    link(state, 'l2', 'brush', 'fence');
+    link(state, 'l3', 'fence', 'stain');
+    trashTask(state, 'brush', { at: threeDaysAgo, by: me.userId });
+    trashTask(state, 'fence', { at: threeDaysAgo, by: me.userId });
+
+    const view = taskDetailView(state, me, 'fence', noPeople, ctx);
+
+    expect(view?.prerequisites.map((l) => [l.title, l.done, l.editable])).toEqual([
+      ['Buy a brush', false, false],
+      ['Buy paint', false, false],
+    ]);
+    expect(view?.postrequisites.map((l) => [l.title, l.done, l.editable])).toEqual([
+      ['Stain fence', false, false],
+    ]);
+  });
+
+  test("named by whoever trashed it, once known; someone else's when only a list editor", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    trashTask(state, 'fence', { at: threeDaysAgo, by: 'bob' });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.trash).toMatchObject({
+      trashedBy: { key: 'trash.someone' },
+      restorable: true,
+      deletable: true,
+    });
+    expect(
+      taskDetailView(state, me, 'fence', new Map([['bob', bob]]), ctx)?.trash?.trashedBy,
+    ).toEqual({ text: 'Bob Builder' });
+  });
+
+  test("a viewer sees it in the Trash but can't restore or delete it", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'viewer');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    trashTask(state, 'fence', { at: threeDaysAgo, by: 'bob' });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.trash).toMatchObject({
+      restorable: false,
+      deletable: false,
+    });
+  });
+
+  test("in a trashed list: the list's mark, restored with the list, never deleted on its own", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    const house = state.lists.get('house');
+    if (house === undefined) throw new Error('house');
+    state.lists.delete('house');
+    state.trash.lists.set('house', { ...house, trashed: { at: threeDaysAgo, by: me.userId } });
+    trashTask(state, 'fence', null);
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)).toMatchObject({
+      list: { id: 'house', title: 'House' },
+      trash: {
+        at: threeDaysAgo,
+        trashedBy: { key: 'trash.you' },
+        daysLeft: 27,
+        restorable: true,
+        deletable: false,
+        listTitle: 'House',
+      },
+    });
+  });
+
+  test("in a list someone else trashed, only the list's owner can restore it", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addTask(state, 'fence', 'Paint fence', 'house');
+    const house = state.lists.get('house');
+    if (house === undefined) throw new Error('house');
+    state.lists.delete('house');
+    state.trash.lists.set('house', { ...house, trashed: { at: threeDaysAgo, by: 'bob' } });
+    trashTask(state, 'fence', null);
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.trash).toMatchObject({
+      restorable: false,
+      deletable: false,
+    });
   });
 });
 

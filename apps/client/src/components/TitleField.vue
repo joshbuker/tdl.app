@@ -37,8 +37,9 @@ watch(
   },
 );
 
-const commit = (): Promise<void> => edit.commit(props.save, props.readonly === true);
-const blur = (): Promise<void> => edit.blur(props.save, props.readonly === true);
+// Read-only can't be typed in; typing from before it turned read-only still saves (TitleEdit).
+const commit = (): Promise<void> => edit.commit(props.save);
+const blur = (): Promise<void> => edit.blur(props.save);
 
 useSaveWhenHidden(commit);
 onBeforeUnmount(() => {
