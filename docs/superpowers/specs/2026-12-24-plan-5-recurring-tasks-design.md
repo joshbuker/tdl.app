@@ -64,7 +64,7 @@ Chosen by the author on 2026-12-24:
 - Validation (`validateField('task', 'recurrence', …)`) checks the shape, as the other date fields do. Setting a recurrence needs a schedule with a date; choosing "No date" on a recurring task clears `recurrence` too, in the same held action (builder's call, 2026-12-24).
 - **Next occurrence** (pure functions on `Temporal`):
   - Fixed: the first occurrence of the rule strictly after both `occurrence` and today in the account's time zone (for a timed schedule, after now). Missed occurrences aren't replayed.
-  - After completion: the completion day in the account's zone plus `every` `unit`s, keeping the schedule's time of day; a date-only schedule stays date-only.
+  - After completion: the completion day in the account's zone plus `every` `unit`s, at the rule's time of day (taken from the schedule when the rule is set; builder's call from the plan review, consistent with "the time belongs to the rule"); a date-only rule stays date-only.
   - A day a month lacks (31st, February 29) falls on its last day.
   - Timed rules produce their time of day in the zone of the task's schedule value (the account's zone when it has none), so 9:00 stays 9:00 across daylight saving.
 - **First occurrence** when a recurrence is added to a task without a schedule: the first that hasn't passed (today counts for a date-only rule, or one whose time is still to come); today for after-completion.
