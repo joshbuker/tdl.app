@@ -1,10 +1,12 @@
 import type { Id } from '../model.ts';
+import { isRecurring } from '../recurrence.ts';
 import type { Graph } from './graph.ts';
 import { hasPath } from './paths.ts';
 
 export type LinkRejection =
   | { code: 'self' }
   | { code: 'not-editable'; taskId: Id }
+  | { code: 'recurring'; taskId: Id }
   | { code: 'exists' }
   | { code: 'cycle'; prerequisiteId: Id; postrequisiteId: Id }
   | { code: 'redundant'; prerequisiteId: Id; postrequisiteId: Id };
@@ -23,6 +25,12 @@ export function checkNewLink(
 
   for (const taskId of [prerequisiteId, postrequisiteId]) {
     if (!canEdit(taskId)) return { ok: false, rejection: { code: 'not-editable', taskId } };
+  }
+
+  // Recurring tasks stay outside the dependency graph.
+  for (const taskId of [prerequisiteId, postrequisiteId]) {
+    const task = g.tasks.get(taskId);
+    if (task !== undefined && isRecurring(task)) return { ok: false, rejection: { code: 'recurring', taskId } };
   }
 
   // Only the same direction counts: the reverse of an existing link is a cycle.

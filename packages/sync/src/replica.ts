@@ -5,9 +5,12 @@ import {
   canRestore,
   canTrashList,
   checkNewLink,
+  firstOccurrence,
+  isRecurring,
   listRole,
   type DateField,
   newId as domainNewId,
+  nextOccurrence,
   orderSubtasks,
   positionAtEnd,
   positionsForMove,
@@ -21,7 +24,11 @@ import {
   type Id,
   type LinkKind,
   type LinkRejection,
+  type OccurrenceContext,
+  type Outcome,
+  type Recurrence,
   type Subtask,
+  type Task,
   type Validated,
 } from '@tdl/domain';
 import { createClock, type Clock } from './hlc.ts';
@@ -74,6 +81,14 @@ const PULL_LIMIT = 500;
 const forbidden = (field: string): { ok: false; errors: FieldError[] } => ({ ok: false, errors: [{ field, code: 'forbidden' }] });
 const invalid = (field: string): { ok: false; errors: FieldError[] } => ({ ok: false, errors: [{ field, code: 'invalid' }] });
 const done: Validated<void> = { ok: true, value: undefined };
+
+/** What happened to the task's current slot: its occurrence, or its schedule if it has none. */
+function outcomeOf(task: Task, result: Outcome['result'], ctx: OccurrenceContext): Outcome {
+  return { result, occurrence: task.occurrence ?? task.schedule, at: ctx.now.toString() };
+}
+
+/** A domain value as the JSON an operation carries. */
+const toJson = (value: Recurrence | Outcome): JsonValue => value as unknown as JsonValue;
 
 /**
  * One device's copy of the user's data: confirmed operations from the feed, pending operations
@@ -243,11 +258,79 @@ export class Replica {
     return { ok: true, value: id };
   }
 
+  /** Clearing the schedule of a task with a recurrence clears the recurrence too, in the same edit. */
   async setTaskField(taskId: Id, field: 'title' | 'notes' | 'completedAt' | DateField, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     if (!can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'task', id: taskId }, { field, value: valid.value as ContentChange['value'] })], options);
+    const record: RecordRef = { type: 'task', id: taskId };
+    const ops = [this.content(record, { field, value: valid.value as ContentChange['value'] })];
+    if (field === 'schedule' && valid.value === null && (this.taskOf(taskId)?.recurrence ?? null) !== null) {
+      ops.push(this.content(record, { field: 'recurrence', value: null }));
+    }
+    await this.emit(ops, options);
+    return done;
+  }
+
+  /**
+   * Sets or clears the task's recurrence. Setting it also sets the schedule and the occurrence to
+   * the rule's first occurrence (keeping a schedule that is one), and is refused `linked` while a
+   * live link touches the task. Clearing it writes the rule only.
+   */
+  async setRecurrence(taskId: Id, rule: Recurrence | null, ctx: OccurrenceContext, options?: EditOptions): Promise<Validated<void>> {
+    const task = this.taskOf(taskId);
+    if (task === undefined || !can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
+    const record: RecordRef = { type: 'task', id: taskId };
+    if (rule === null) {
+      await this.emit([this.content(record, { field: 'recurrence', value: null })], options);
+      return done;
+    }
+    const valid = validateField('task', 'recurrence', rule);
+    if (!valid.ok) return valid;
+    for (const link of this.latest.links.values()) {
+      if (link.prerequisiteId === taskId || link.postrequisiteId === taskId) return { ok: false, errors: [{ field: 'recurrence', code: 'linked' }] };
+    }
+    const checked = valid.value as Recurrence;
+    const first = firstOccurrence(checked, task.schedule, ctx);
+    await this.emit([
+      this.content(record, { field: 'recurrence', value: toJson(checked) }),
+      this.content(record, { field: 'schedule', value: first }),
+      this.content(record, { field: 'occurrence', value: first }),
+    ], options);
+    return done;
+  }
+
+  /**
+   * Completes or skips a recurring task's current occurrence: the schedule and the occurrence move
+   * to the next one, every checked subtask is unchecked, and the outcome records what happened to
+   * the slot. Returns the new schedule. `invalid` unless the task recurs.
+   */
+  async completeOccurrence(taskId: Id, result: 'completed' | 'skipped', ctx: OccurrenceContext, options?: EditOptions): Promise<Validated<string>> {
+    const task = this.recurringTask(taskId);
+    if (!task.ok) return task;
+    const record: RecordRef = { type: 'task', id: taskId };
+    const next = nextOccurrence(task.value, ctx);
+    const ops = [
+      this.content(record, { field: 'schedule', value: next }),
+      this.content(record, { field: 'occurrence', value: next }),
+      this.content(record, { field: 'outcome', value: toJson(outcomeOf(task.value, result, ctx)) }),
+    ];
+    for (const subtask of this.subtasksOf(taskId)) {
+      if (subtask.checked) ops.push(this.content({ type: 'subtask', id: subtask.id }, { field: 'checked', value: false }));
+    }
+    await this.emit(ops, options);
+    return { ok: true, value: next };
+  }
+
+  /** Completes a recurring task without bringing it back. Its rule stays; `invalid` unless the task recurs. */
+  async completeForever(taskId: Id, ctx: OccurrenceContext, options?: EditOptions): Promise<Validated<void>> {
+    const task = this.recurringTask(taskId);
+    if (!task.ok) return task;
+    const record: RecordRef = { type: 'task', id: taskId };
+    await this.emit([
+      this.content(record, { field: 'completedAt', value: ctx.now.toString() }),
+      this.content(record, { field: 'outcome', value: toJson(outcomeOf(task.value, 'completedForever', ctx)) }),
+    ], options);
     return done;
   }
 
@@ -741,6 +824,18 @@ export class Replica {
     const subtask = subtasks.get(subtaskId) ?? trash.subtasks.get(subtaskId);
     if (subtask === undefined || !can(accessData(this.latest), this.userId, 'edit', subtask.taskId)) return forbidden('subtaskId');
     return subtasks.has(subtaskId) ? null : invalid('subtaskId');
+  }
+
+  /** The task, live or trashed, as new local edits see it. */
+  private taskOf(taskId: Id): Task | undefined {
+    return this.latest.tasks.get(taskId) ?? this.latest.trash.tasks.get(taskId);
+  }
+
+  /** The task, if the user may edit it (else `forbidden`) and it recurs (else `invalid`). */
+  private recurringTask(taskId: Id): Validated<Task> {
+    const task = this.taskOf(taskId);
+    if (task === undefined || !can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
+    return isRecurring(task) ? { ok: true, value: task } : invalid('taskId');
   }
 
   /** The task's subtasks, in display order, as new local edits see them. */

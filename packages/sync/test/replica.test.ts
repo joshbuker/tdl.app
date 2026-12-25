@@ -12,7 +12,8 @@ import {
   type FakeServer,
 } from './fake-transport.ts';
 import { accessData } from '../src/state.ts';
-import { buildGraph, linkCheckerFor, nextUpTaskIds, orderSubtasks } from '@tdl/domain';
+import { buildGraph, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
+import type { JsonValue } from '../src/operations.ts';
 import { at, createLink, createList, createSubtask, createTask, grant, setField, trash } from './ops.ts';
 
 const alice = 'alice';
@@ -1002,6 +1003,156 @@ describe('Replica', () => {
       await replica.sync();
       expect(replica.state().subtasks.size).toBe(0);
       expect(replica.history('paint')).toEqual([]);
+    });
+  });
+
+  describe('recurring tasks', () => {
+    // Monday 21 December 2026, 09:00 in Paris.
+    const ctx = { now: Temporal.Instant.from('2026-12-21T08:00:00Z'), timeZone: 'Europe/Paris' };
+    const everyMonday: Recurrence = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2026-12-21' };
+    /** The rule as an operation carries it. */
+    const everyMondayJson = everyMonday as unknown as JsonValue;
+
+    /** "Buy paint" recurring every Monday from today, with "Wash" checked and "Fold" not. */
+    async function recurring() {
+      const { replica, net } = await device(world());
+      unwrap(await replica.setTaskField('paint', 'schedule', '2026-12-21'));
+      unwrap(await replica.setRecurrence('paint', everyMonday, ctx));
+      const wash = await replica.addSubtask('paint', 'Wash');
+      const fold = await replica.addSubtask('paint', 'Fold');
+      if (!wash.ok || !fold.ok) throw new Error('addSubtask failed');
+      unwrap(await replica.setSubtaskField(wash.id, 'checked', true));
+      return { replica, net, wash: wash.id, fold: fold.id };
+    }
+
+    test('setRecurrence writes the rule, the schedule and the occurrence', async () => {
+      const { replica } = await device(world());
+      expect(await replica.setRecurrence('paint', everyMonday, ctx)).toEqual({ ok: true, value: undefined });
+      expect(replica.state().tasks.get('paint')).toMatchObject({ recurrence: everyMonday, schedule: '2026-12-21', occurrence: '2026-12-21' });
+      expect(await replica.setRecurrence('paint', null, ctx)).toEqual({ ok: true, value: undefined });
+      expect(replica.state().tasks.get('paint')).toMatchObject({ recurrence: null, schedule: '2026-12-21' });
+    });
+
+    test('setRecurrence validates the rule', async () => {
+      const { replica } = await device(world());
+      expect(await replica.setRecurrence('paint', { ...everyMonday, every: 0 }, ctx)).toEqual({ ok: false, errors: [{ field: 'recurrence', code: 'invalid' }] });
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('completeOccurrence writes the schedule, occurrence, outcome and subtasks in one held action', async () => {
+      const { replica, wash, fold } = await recurring();
+      const action = replica.newAction();
+      const pending = replica.pending().length;
+      expect(await replica.completeOccurrence('paint', 'completed', ctx, { action })).toEqual({ ok: true, value: '2026-12-28' });
+      expect(replica.heldAction()).toBe(action);
+      expect(replica.pending()).toHaveLength(pending);
+      expect(replica.state().tasks.get('paint')).toMatchObject({
+        schedule: '2026-12-28',
+        occurrence: '2026-12-28',
+        completedAt: null,
+        outcome: { result: 'completed', occurrence: '2026-12-21', at: '2026-12-21T08:00:00Z' },
+      });
+      expect(replica.state().subtasks.get(wash)?.checked).toBe(false);
+      // Only checked subtasks are written.
+      const fields = replica.history('paint').slice(-4).map((e) => ('field' in e.change ? `${e.recordType}.${e.change.field}` : ''));
+      expect(fields.sort()).toEqual(['subtask.checked', 'task.occurrence', 'task.outcome', 'task.schedule']);
+      expect(replica.history('paint').some((e) => e.recordId === fold && 'field' in e.change && e.change.field === 'checked')).toBe(false);
+      await replica.undoHeld();
+      expect(replica.state().tasks.get('paint')).toMatchObject({ schedule: '2026-12-21', occurrence: '2026-12-21', outcome: null });
+      expect(replica.state().subtasks.get(wash)?.checked).toBe(true);
+    });
+
+    test('skipping records a skipped outcome', async () => {
+      const { replica } = await recurring();
+      expect(await replica.completeOccurrence('paint', 'skipped', ctx)).toEqual({ ok: true, value: '2026-12-28' });
+      expect(replica.state().tasks.get('paint')?.outcome).toMatchObject({ result: 'skipped', occurrence: '2026-12-21' });
+    });
+
+    test('the outcome falls back to the schedule when the task has no occurrence', async () => {
+      const server = world();
+      server.seed(
+        setField('task', 'paint', 'schedule', '2026-12-21', at(11), alice),
+        setField('task', 'paint', 'recurrence', everyMondayJson, at(12), alice),
+      );
+      const { replica } = await device(server);
+      unwrap(await replica.completeOccurrence('paint', 'completed', ctx));
+      expect(replica.state().tasks.get('paint')?.outcome?.occurrence).toBe('2026-12-21');
+    });
+
+    test('completeOccurrence and completeForever on a task that does not recur are invalid', async () => {
+      const { replica } = await device(world());
+      const refused = { ok: false, errors: [{ field: 'taskId', code: 'invalid' }] };
+      expect(await replica.completeOccurrence('paint', 'completed', ctx)).toEqual(refused);
+      // A rule without a schedule doesn't recur.
+      unwrap(await replica.setRecurrence('paint', everyMonday, ctx));
+      unwrap(await replica.setTaskField('paint', 'schedule', null));
+      expect(await replica.completeOccurrence('paint', 'skipped', ctx)).toEqual(refused);
+      expect(await replica.completeForever('paint', ctx)).toEqual(refused);
+    });
+
+    test('completeForever completes the task and keeps the rule', async () => {
+      const { replica } = await recurring();
+      expect(await replica.completeForever('paint', ctx)).toEqual({ ok: true, value: undefined });
+      expect(replica.state().tasks.get('paint')).toMatchObject({
+        completedAt: '2026-12-21T08:00:00Z',
+        recurrence: everyMonday,
+        schedule: '2026-12-21',
+        outcome: { result: 'completedForever', occurrence: '2026-12-21', at: '2026-12-21T08:00:00Z' },
+      });
+    });
+
+    test('a user who can only view the task gets forbidden', async () => {
+      const server = world();
+      server.seed(
+        createTask('oil', 'shed', at(9, 'b'), bob),
+        setField('task', 'oil', 'schedule', '2026-12-21', at(10, 'b'), bob),
+        setField('task', 'oil', 'recurrence', everyMondayJson, at(11, 'b'), bob),
+      );
+      const { replica } = await device(server);
+      const refused = { ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] };
+      expect(await replica.completeOccurrence('oil', 'completed', ctx)).toEqual(refused);
+      expect(await replica.completeForever('oil', ctx)).toEqual(refused);
+      expect(await replica.setRecurrence('oil', null, ctx)).toEqual(refused);
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('setRecurrence on a linked task is refused; a trashed link does not count', async () => {
+      const server = world();
+      server.seed(createTask('shelf', 'inbox', at(9), alice), createLink('l1', 'paint', 'fence', at(10), alice), createLink('l2', 'shelf', 'fence', at(11), alice), trash('task', 'fence', at(12), alice));
+      const { replica } = await device(server);
+      const linked = { ok: false, errors: [{ field: 'recurrence', code: 'linked' }] };
+      // "fence" is in the Trash, so its links aren't live.
+      expect(await replica.setRecurrence('paint', everyMonday, ctx)).toEqual({ ok: true, value: undefined });
+      unwrap(await replica.restoreTask('fence'));
+      expect(await replica.setRecurrence('shelf', everyMonday, ctx)).toEqual(linked);
+      expect(replica.state().tasks.get('shelf')?.recurrence).toBeNull();
+      // Clearing a rule is never refused.
+      expect(await replica.setRecurrence('paint', null, ctx)).toEqual({ ok: true, value: undefined });
+    });
+
+    test('a link with a recurring end is refused, before a cycle', async () => {
+      const { replica } = await recurring();
+      expect(await replica.addLink('fence', 'paint')).toEqual({ ok: false, rejection: { code: 'recurring', taskId: 'paint' } });
+      expect(await replica.addLink('paint', 'fence')).toEqual({ ok: false, rejection: { code: 'recurring', taskId: 'paint' } });
+    });
+
+    test('clearing the schedule clears the rule in the same edit', async () => {
+      const { replica } = await recurring();
+      const action = replica.newAction();
+      unwrap(await replica.setTaskField('paint', 'schedule', null, { action }));
+      expect(replica.state().tasks.get('paint')).toMatchObject({ schedule: null, recurrence: null });
+      await replica.undoHeld();
+      expect(replica.state().tasks.get('paint')).toMatchObject({ schedule: '2026-12-21', recurrence: everyMonday });
+      // Rescheduling to another date keeps the rule.
+      unwrap(await replica.setTaskField('paint', 'schedule', '2026-12-22'));
+      expect(replica.state().tasks.get('paint')?.recurrence).toEqual(everyMonday);
+    });
+
+    test('a malformed rule from the feed is ignored', async () => {
+      const server = world();
+      server.seed(setField('task', 'paint', 'recurrence', { kind: 'fixed', every: 0 }, at(11), alice));
+      const { replica } = await device(server);
+      expect(replica.state().tasks.get('paint')?.recurrence).toBeNull();
     });
   });
 

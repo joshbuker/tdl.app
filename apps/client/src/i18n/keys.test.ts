@@ -34,11 +34,13 @@ const fieldErrorCodes = Object.keys({
   taken: true,
   'already-shared': true,
   forbidden: true,
+  linked: true,
 } satisfies Record<FieldError['code'], true>);
 
 const linkRejectionCodes = Object.keys({
   self: true,
   'not-editable': true,
+  recurring: true,
   exists: true,
   cycle: true,
   redundant: true,

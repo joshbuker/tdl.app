@@ -157,7 +157,7 @@ export interface LinkCandidate {
 /**
  * Each of `hits` still on the device, in order, as a task to link on the context's side of its
  * task: disabled when the link would be refused (the task itself, already linked, a loop, a
- * redundant link, or a task the user can't edit), by the rules the user's own graph gives.
+ * redundant link, a recurring task, or a task the user can't edit), by the rules the user's own graph gives.
  */
 export function linkCandidates(
   hits: TaskHit[],
@@ -186,6 +186,7 @@ export function linkCandidates(
 export const CANT_LINK_KEYS = [
   'create.cantLink.self',
   'create.cantLink.not-editable',
+  'create.cantLink.recurring',
   'create.cantLink.exists',
   'create.cantLink.cycle',
   'create.cantLink.redundantBefore',

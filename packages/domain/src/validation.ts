@@ -10,7 +10,9 @@ export interface FieldError {
     | 'uppercase'
     | 'taken'
     | 'already-shared'
-    | 'forbidden';
+    | 'forbidden'
+    /** A recurrence for a task with live links: recurring tasks stay outside the dependency graph. */
+    | 'linked';
 }
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; errors: FieldError[] };

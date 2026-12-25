@@ -1,4 +1,4 @@
-import { isPositionKey, type AccessData, type Grant, type Id, type Link, type List, type Subtask, type Task, type TrashMark } from '@tdl/domain';
+import { isPositionKey, validateField, type AccessData, type Grant, type Id, type Link, type List, type Outcome, type Recurrence, type Subtask, type Task, type TrashMark } from '@tdl/domain';
 import { compareHlc } from './hlc.ts';
 import type { ContentChange, JsonValue, MetaChange, Operation, RecordRef } from './operations.ts';
 
@@ -128,7 +128,14 @@ function applyContent(state: DeviceState, op: Operation, { field, value }: Conte
     if (field === 'title' && typeof value === 'string') task.title = value;
     else if (field === 'notes' && typeof value === 'string') task.notes = value;
     else if (field === 'completedAt' && (typeof value === 'string' || value === null)) task.completedAt = value;
-    else if ((field === 'schedule' || field === 'duration' || field === 'deadline' || field === 'prioritizeDate') && (typeof value === 'string' || value === null)) task[field] = value;
+    else if ((field === 'schedule' || field === 'duration' || field === 'deadline' || field === 'prioritizeDate' || field === 'occurrence') && (typeof value === 'string' || value === null)) task[field] = value;
+    else if (field === 'recurrence' || field === 'outcome') {
+      // Structured values are rebuilt by the domain's check; a malformed one is ignored, as other fields' are.
+      const valid = validateField('task', field, value);
+      if (!valid.ok) return;
+      if (field === 'recurrence') task.recurrence = valid.value as Recurrence | null;
+      else task.outcome = valid.value as Outcome | null;
+    }
   } else if (type === 'list') {
     const list = state.lists.get(id);
     if (list === undefined) return;

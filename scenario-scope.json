@@ -95,6 +95,7 @@
     "Remove a link",
     "Existing link that becomes redundant is kept",
     "Can't link a task to itself",
+    "Recurring tasks can't be linked",
     "Link already exists",
     "Both tasks must be editable",
     "Private prerequisite on a shared task",
@@ -147,6 +148,22 @@
     "Hidden blocker",
     "Loop only another user can see",
     "Remove a collaborator"
+  ],
+  "scheduling/recurring-tasks.md": [
+    "Fixed schedule",
+    "Interval after completion",
+    "Subtasks reset",
+    "Recurring tasks can't be linked",
+    "Skip an occurrence",
+    "Completed late",
+    "Completed early",
+    "Complete forever",
+    "Undo a recurring completion",
+    "The last day of short months",
+    "A rescheduled occurrence keeps the anchor",
+    "A rescheduled time comes back",
+    "Moved earlier, completed early",
+    "Adding a recurrence sets the schedule"
   ],
   "views/filtering-and-sorting.md": ["Inbox shows the default list", "Shared with me", "Hide completed tasks", "Hide blocked tasks", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later", "Today shows tasks completed today", "Today doesn't offer hiding tasks scheduled later"]
 }
