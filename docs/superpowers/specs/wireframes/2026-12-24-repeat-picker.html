@@ -1,0 +1,174 @@
+<style>
+  .wf{border:2px solid #8e8e93;border-radius:8px;background:#1c1c1e;color:#ececef;font:14px/1.4 system-ui,sans-serif;overflow:hidden;position:relative}
+  .wf .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#2a2a2e;border-bottom:1px solid #444448;font-size:13px;color:#c8c8cc}
+  .sp{flex:1}
+  .wf .cols{display:flex;min-height:560px}
+  .wf .main{flex:1;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0;color:#9a9a9f;font-size:13px}
+  .wf .side{width:260px;border-left:1px solid #3a3a3e;background:#202024;padding:12px;display:flex;flex-direction:column;gap:6px;font-size:13px;position:relative}
+  .wf .title{font-size:18px;font-weight:600;color:#ececef}
+  .attr{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #333336;padding:4px 0 6px}
+  .attr .k{color:#aeaeb2}
+  .attr .v{font-weight:600;text-align:right}
+  .attr.open{background:#24345e;border-radius:4px;padding:4px 6px}
+  .muted{color:#8e8e93;font-weight:400}
+  .pop{position:absolute;background:#2a2a2e;border:1px solid #66666b;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.6);padding:10px;font-size:13px;width:270px;z-index:2}
+  .q{display:flex;justify-content:space-between;padding:4px 6px;border-radius:4px}
+  .q.on{background:#173257}
+  .q .d{color:#8e8e93}
+  hr{border:0;border-top:1px solid #444448;margin:6px 0}
+  .seg{display:flex;border:1px solid #55555a;border-radius:6px;overflow:hidden;font-size:12px;margin:4px 0}
+  .seg span{flex:1;text-align:center;padding:3px 0}
+  .seg .on{background:#0a84ff;color:#fff}
+  .line{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:#c8c8cc}
+  .box{border:1px solid #55555a;border-radius:4px;padding:1px 8px;background:#1c1c1e;color:#ececef}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .chip{border:1px solid #55555a;border-radius:12px;padding:1px 8px;font-size:11px;background:#26262a;white-space:nowrap}
+  .chip.on{border-color:#0a84ff;background:#173257}
+  .day{width:24px;text-align:center;padding:2px 0;border:1px solid #55555a;border-radius:50%;font-size:11px}
+  .day.on{background:#0a84ff;border-color:#0a84ff;color:#fff}
+  .radio{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:#c8c8cc}
+  .summary{margin-top:8px;padding:6px;border-radius:4px;background:#1c1c1e;font-size:12px;color:#c8c8cc}
+  .summary b{color:#ececef}
+  .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:8px;font-size:12px}
+  .btn{padding:2px 10px;border-radius:4px}
+  .btn.primary{background:#0a84ff;color:#fff}
+  .menu{position:absolute;right:10px;top:36px;background:#2a2a2e;border:1px solid #66666b;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.6);padding:4px;font-size:13px;width:210px;z-index:2}
+  .menu div{padding:5px 8px;border-radius:4px;color:#c8c8cc}
+  .menu .new{color:#ececef;background:#24345e}
+  .row{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #333336;font-size:13px;color:#ececef}
+  .row .meta{margin-left:auto;font-size:12px;color:#aeaeb2}
+  .notice{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;background:#3a3a3e;border-radius:6px;padding:6px 12px;font-size:13px;display:flex;gap:14px;white-space:nowrap;color:#ececef}
+  .notice b{color:#409cff}
+  .phone{width:260px;border:2px solid #8e8e93;border-radius:22px;background:#111;overflow:hidden;font:13px/1.4 system-ui,sans-serif;color:#ececef;position:relative;height:600px;flex:none}
+  .phone .page{padding:12px;color:#5a5a5f;font-size:12px;filter:brightness(.5)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#2a2a2e;border-radius:14px 14px 0 0;border-top:1px solid #66666b;padding:10px 12px 14px}
+  .grab{width:36px;height:4px;border-radius:2px;background:#66666b;margin:0 auto 8px}
+  .sheet .q{padding:6px 4px;border-bottom:1px solid #38383c}
+  .pair{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-bottom:22px}
+  .notes{font-size:13px;color:#c8c8cc;margin:10px 0 0;padding-left:18px}
+  .notes li{margin:3px 0}
+  h3{margin:18px 0 6px}
+</style>
+
+<h2>Repeat picker, Skip and Complete for good</h2>
+<p class="subtitle">Plan 5, Recurring tasks. Today is Thursday 24 December 2026. Dark, desktop and phone side by side.</p>
+
+<h3>1 · The Repeat picker: quick choices first, Custom below</h3>
+<div class="pair">
+  <div class="wf" style="width:600px">
+    <div class="bar">Task detail<span class="sp"></span>Share · Copy link · ⋯ · ✕</div>
+    <div class="cols">
+      <div class="main"><div class="title">○ Do laundry</div>Notes…<br>☐ Wash<br>☐ Fold</div>
+      <div class="side">
+        <div class="attr"><span class="k">List</span><span class="v">House</span></div>
+        <div class="attr"><span class="k">Schedule</span><span class="v">Sat 26 Dec</span></div>
+        <div class="attr"><span class="k">Deadline</span><span class="v muted">+ Add</span></div>
+        <div class="attr"><span class="k">Prioritize</span><span class="v muted">+ Add</span></div>
+        <div class="attr open"><span class="k">Repeat</span><span class="v">↻ Every Saturday</span></div>
+        <div class="pop" style="right:8px;top:150px">
+          <div class="q"><span>Every day</span><span></span></div>
+          <div class="q"><span>Every weekday</span><span class="d">Mon–Fri</span></div>
+          <div class="q on"><span>Every week</span><span class="d">on Saturday</span></div>
+          <div class="q"><span>Every month</span><span class="d">on the 26th</span></div>
+          <div class="q"><span>Every year</span><span class="d">on 26 Dec</span></div>
+          <div class="q"><span>Custom…</span><span class="d">▾</span></div>
+          <div class="q"><span>⊘ Don't repeat</span><span></span></div>
+          <hr>
+          <div class="summary">Next after completing: <b>Sat 2 Jan</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="page">Do laundry<br>House · Sat 26 Dec<br><br>☐ Wash<br>☐ Fold</div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <b>Repeat</b>
+      <div class="q"><span>Every day</span></div>
+      <div class="q"><span>Every weekday</span></div>
+      <div class="q on"><span>Every week on Saturday</span></div>
+      <div class="q"><span>Every month on the 26th</span></div>
+      <div class="q"><span>Every year on 26 Dec</span></div>
+      <div class="q"><span>Custom…</span></div>
+      <div class="summary">Next after completing: <b>Sat 2 Jan</b></div>
+      <div class="chips" style="margin-top:8px"><span class="chip">Don't repeat</span><span class="sp"></span><span class="chip on">Done</span></div>
+    </div>
+  </div>
+</div>
+
+<h3>2 · Custom: on a schedule, or after I finish it</h3>
+<div class="pair">
+  <div class="wf" style="width:600px">
+    <div class="bar">Task detail<span class="sp"></span>Share · Copy link · ⋯ · ✕</div>
+    <div class="cols">
+      <div class="main"><div class="title">○ Water plants</div>Notes…</div>
+      <div class="side">
+        <div class="attr"><span class="k">Schedule</span><span class="v">Mon 28 Dec 9:00</span></div>
+        <div class="attr open"><span class="k">Repeat</span><span class="v">↻ Custom</span></div>
+        <div class="pop" style="right:8px;top:70px">
+          <div class="seg"><span class="on">On a schedule</span><span>After I finish it</span></div>
+          <div class="line">Every <span class="box">2</span> <span class="box">weeks ▾</span></div>
+          <div class="line">On
+            <span class="day on">M</span><span class="day">T</span><span class="day">W</span><span class="day on">T</span><span class="day">F</span><span class="day">S</span><span class="day">S</span></div>
+          <hr>
+          <div class="muted" style="font-size:11px">With "months ▾" instead:</div>
+          <div class="radio">◉ On day <span class="box">31</span> <span class="muted">(last day in shorter months)</span></div>
+          <div class="radio">○ On the last day</div>
+          <div class="radio">○ On the <span class="box">2nd ▾</span> <span class="box">Tuesday ▾</span></div>
+          <div class="muted" style="font-size:11px;margin-top:4px">With "years ▾": On <span class="box">26 Dec ▾</span></div>
+          <hr>
+          <div class="summary"><b>Every 2 weeks on Mon and Thu</b> at 9:00<br>Next after completing: <b>Thu 31 Dec 9:00</b></div>
+          <div class="btns"><span class="btn">Cancel</span><span class="btn primary">Save</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="page">Get a haircut<br>Personal · Thu 24 Dec 10:00</div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <b>Repeat · Custom</b>
+      <div class="seg"><span>On a schedule</span><span class="on">After I finish it</span></div>
+      <div class="line"><span class="box">4</span> <span class="box">weeks ▾</span> after I complete it</div>
+      <div class="summary">Keeps the time, 10:00.<br>Complete it today: next is <b>Thu 21 Jan 10:00</b></div>
+      <div class="chips" style="margin-top:8px"><span class="chip">‹ Back</span><span class="sp"></span><span class="chip on">Save</span></div>
+    </div>
+  </div>
+</div>
+
+<h3>3 · Completing, skipping, and Complete for good</h3>
+<div class="pair">
+  <div class="wf" style="width:600px;min-height:300px">
+    <div class="bar">Task detail<span class="sp"></span>Share · Copy link · <b>⋯</b> · ✕</div>
+    <div class="menu">
+      <div>Copy link</div>
+      <div class="new">⤼ Skip this occurrence</div>
+      <div class="new">✓ Complete for good</div>
+      <div>Delete</div>
+    </div>
+    <div class="cols" style="min-height:260px">
+      <div class="main"><div class="title">○ Water plants</div>
+        <div style="margin-top:20px;font-size:12px">Today, after completing "Take out trash":</div>
+        <div class="row" style="border-top:1px solid #333336">○ Take out trash<span class="meta">Mon 28 Dec ↻</span></div>
+        <div class="row">○ Do laundry<span class="meta">Sat 26 Dec ↻</span></div>
+        <div class="row">○ Buy paint<span class="meta">Thu 24 Dec</span></div>
+      </div>
+    </div>
+    <div class="notice">Take out trash: next is Mon 28 Dec <b>UNDO</b></div>
+  </div>
+
+  <div class="phone" style="height:330px">
+    <div class="page" style="filter:none;color:#c8c8cc">Today<br><br>○ Do laundry · Sat ↻<br>○ Buy paint</div>
+    <div class="notice" style="font-size:12px;white-space:normal;width:200px">Skipped Water plants: next is Mon 4 Jan <b>UNDO</b></div>
+  </div>
+</div>
+
+<ul class="notes">
+  <li>The Repeat row joins Schedule, Deadline and Prioritize in task detail's Dates group; on phones it's a chip, under "+ Add" until set.</li>
+  <li>Quick choices are worded from the schedule's date (Saturday, the 26th, 26 Dec), or from today when there's no schedule yet. Picking one saves straight away, as the date pickers do; Custom has Save.</li>
+  <li>The summary always says what completing it would do, so "first after both today and the occurrence" never surprises.</li>
+  <li>Rows show ↻ after the date. The Undo notice names the next occurrence. Skip and Complete for good appear only on recurring tasks.</li>
+  <li>Linking a recurring task: in the link search it's shown disabled, "Repeats, so it can't be linked", as Link tasks already says.</li>
+</ul>

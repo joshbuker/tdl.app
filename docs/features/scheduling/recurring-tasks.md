@@ -17,6 +17,8 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 ## Rules
 
 - A task can recur on a fixed schedule ("every Monday at 9", "the 1st of every month") or at an interval after completion ("2 weeks after I finish it").
+- Recurrence is part of the schedule, as in Todoist: one Schedule field takes a one-off date ("monday") or a recurrence ("every monday"), typed in natural language (see [Natural-language entry](../tasks/natural-language-entry.md)). There is no separate Repeat field. The schedule shows the recurrence, e.g. "Every Mon 9:00 ↻".
+- The Schedule picker also has a Repeat menu, for setting a recurrence without typing: quick choices worded from the schedule's date ("Every week on Saturday", "Every month on the 26th"), and Custom.
 - Fixed schedules, each every N of its unit: daily; weekly on chosen weekdays ("every weekday", "Monday and Thursday"); monthly on a day number, the last day, or the Nth weekday ("the 2nd Tuesday"); yearly on a date.
 - An interval after completion counts from the day the task is completed, in the account's time zone, and keeps the schedule's time of day: "4 weeks after", scheduled at 10:00 and completed on March 10, is next scheduled for April 7 at 10:00. A task with a date only stays date-only.
 - A recurring task always has a schedule. Adding a recurrence to a task with none schedules it for the first occurrence that hasn't passed: the first matching day of a fixed schedule (today counts for a date-only recurrence, and for one at a time still to come), or today for an interval after completion.
@@ -33,7 +35,7 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Relative reminders move to each new occurrence (see [Reminders](reminders.md)).
 - Recurrence rules are stored so they can later include conditions on values sent in through the API, such as "every 6 months or 3,000 miles, whichever comes first" (v2).
 - Each completion or skip also sets the task's outcome field, e.g. "last occurrence: completed, for Monday 9:00" or "skipped", so its history shows every completion and skip, including two completions of the same occurrence (see [Task history](../tasks/task-history.md)).
-- Recurrence can be typed in natural language, in a new task's title or in a date field, as well as set with a picker (see [Natural-language entry](../tasks/natural-language-entry.md)).
+- Recurrence can be typed in natural language in the Schedule field, and later in a new task's title (see [Natural-language entry](../tasks/natural-language-entry.md)), as well as set with the Repeat menu. Only the schedule can recur: typing a recurrence into the deadline or prioritize date is rejected with an explanation.
 
 ## Scenarios
 

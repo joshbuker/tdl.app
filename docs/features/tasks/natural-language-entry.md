@@ -24,7 +24,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - The symbols above (`#`, `@`, `{}`, `!`) are placeholders, to be finalized during implementation.
 - Recognized parts are highlighted while typing, before the task is saved.
-- Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates and recurrence when edited.
+- Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
 - Text that isn't recognized stays in the title.
 - A `#List` or `@tag` that doesn't exist is offered as a suggestion to create it. It is only created if the user chooses that; otherwise it stays in the title.
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
