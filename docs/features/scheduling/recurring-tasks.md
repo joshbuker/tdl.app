@@ -27,10 +27,10 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Completing a recurring task brings the same task back at its next occurrence: it is marked incomplete, its schedule moves to the next occurrence, and all its subtasks are unchecked.
 - On a fixed schedule, the next occurrence is the first one after both the occurrence just completed and today. Missed occurrences aren't replayed: "every Monday" completed late on a Wednesday is next due the coming Monday, and completed early on the Saturday before, the Monday after the one due.
 - Only the schedule moves to the next occurrence. The deadline and prioritize date stay as they are.
-- "Complete for good" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. Removing the recurrence makes it an ordinary task.
+- "Complete forever" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. Removing the recurrence makes it an ordinary task.
 - Views show a recurring task once, at its current occurrence. Later occurrences aren't projected into Upcoming or the calendar.
 - Recurring tasks stay outside the dependency graph: a recurring task can't have prerequisites or postrequisites (see [Link tasks](../dependencies/link-tasks.md)). Adding a recurrence to a linked task is rejected, with an explanation, until its links are removed.
-- Skip and Complete for good are in task detail's ⋯ menu, and join the task row menu when rows get one. Both offer Undo.
+- Skip and Complete forever are in task detail's ⋯ menu, and join the task row menu when rows get one. Both offer Undo.
 - A recurring task can be skipped: it moves to its next occurrence like completing it, with its subtasks unchecked, but isn't counted as completed. History records it as skipped. Deferring one occurrence is just rescheduling it.
 - Relative reminders move to each new occurrence (see [Reminders](reminders.md)).
 - Recurrence rules are stored so they can later include conditions on values sent in through the API, such as "every 6 months or 3,000 miles, whichever comes first" (v2).

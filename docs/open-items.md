@@ -408,7 +408,7 @@ Sources: earlier notes (titles in brackets) and Todoist tasks (marked "Todoist")
 - **Email capture**: turn an email into a task with a link back, like Todoist's Gmail integration. [Todoist: "Gmail integration (ala todoist)"]
 - **File over app**: tasks stored in an open file format other tools can read, beyond import and export. [Todoist: "Use a file format for tasks TDL App"]
 - **Oldest overdue task** as a tracked metric. [Todoist: "Add metric tracking for Oldest Overdue Task"]
-- **Recurrence that ends on its own**: an end date ("every Monday until 1 June") or a number of times ("10 times"). Not chosen for v1 on 2026-12-24, when "Complete for good" was. [Plan 5 brainstorm]
+- **Recurrence that ends on its own**: an end date ("every Monday until 1 June") or a number of times ("10 times"). Not chosen for v1 on 2026-12-24, when "Complete forever" was. [Plan 5 brainstorm]
 - **Future occurrences in Upcoming and the calendar**, as faint read-only entries. v1 shows only the current occurrence (2026-12-24). [Plan 5 brainstorm]
 - **Recurring priority**: a recurring task's priority rises as its period ends. [Repeated Tasks]
 - **Links between recurring tasks** that recur with them. Kept out of the graph for now; see [Recurring tasks](features/scheduling/recurring-tasks.md). [Features that Kurt wants]
