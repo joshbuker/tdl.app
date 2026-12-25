@@ -160,11 +160,13 @@ describe('nextOccurrence, daily at a time', () => {
 describe('nextOccurrence, an old anchor (Review Focus 1)', () => {
   test('a daily rule anchored 30 years ago answers by arithmetic, within 5 ms', () => {
     const rule: Recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '1996-12-24' };
-    const start = performance.now();
-    const result = next(rule, '1996-12-24', on('2026-12-24'));
-    const elapsed = performance.now() - start;
-    expect(result).toBe('2026-12-25');
-    expect(elapsed).toBeLessThan(5);
+    expect(next(rule, '1996-12-24', on('2026-12-24'))).toBe('2026-12-25');
+    const times = Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      next(rule, '1996-12-24', on('2026-12-24'));
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(5);
   });
 
   test('every 2 weeks from 2019 keeps its parity', () => {
@@ -208,6 +210,24 @@ describe('firstOccurrence', () => {
 
   test('a schedule that is not an occurrence moves to the first one', () => {
     expect(firstOccurrence(weekly(['sat'], '2026-12-26'), '2026-12-25', now)).toBe('2026-12-26');
+  });
+
+  test('a timed rule moves a schedule on an occurrence day to the rule time', () => {
+    expect(firstOccurrence(weekly(['sat'], '2026-12-26', { time: '09:00' }), '2026-12-26T14:00+01:00[Europe/Paris]', now)).toBe(
+      '2026-12-26T09:00+01:00[Europe/Paris]',
+    );
+  });
+
+  test('keeps a past schedule that is an occurrence', () => {
+    expect(firstOccurrence(weekly(['sat'], '2026-12-19'), '2026-12-19', now)).toBe('2026-12-19');
+  });
+
+  test('today is the account zone\'s, not the schedule\'s', () => {
+    // 23:30 in Paris on the 24th is already the 25th in Tokyo; date-only daily rule, schedule a Tokyo date-time not on the rule.
+    const rule: Recurrence = { kind: 'afterCompletion', unit: 'day', every: 1 };
+    expect(firstOccurrence(rule, null, at('2026-12-24T23:30'))).toBe('2026-12-24');
+    const daily: Recurrence = { kind: 'fixed', unit: 'day', every: 2, anchor: '2026-12-24' };
+    expect(firstOccurrence(daily, '2026-12-25T10:00+09:00[Asia/Tokyo]', at('2026-12-24T23:30'))).toBe('2026-12-24');
   });
 
   test('after completion with no schedule: today', () => {

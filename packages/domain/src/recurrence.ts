@@ -50,7 +50,10 @@ export function isOccurrence(rule: Recurrence, date: Temporal.PlainDate): boolea
   return Temporal.PlainDate.compare(firstOnOrAfter(rule, date), date) === 0;
 }
 
-/** The next slot after completing or skipping, as a stored date value (date or RFC 9557 date-time). */
+/**
+ * The next slot after completing or skipping, as a stored date value (date or RFC 9557 date-time).
+ * Throws when the task doesn't recur: a programmer error, as callers check `isRecurring` first.
+ */
 export function nextOccurrence(task: Pick<Task, 'recurrence' | 'schedule' | 'occurrence'>, ctx: OccurrenceContext): string {
   const rule = task.recurrence;
   const schedule = task.schedule === null ? null : parseDateValue(task.schedule);
@@ -78,7 +81,8 @@ export function firstOccurrence(rule: Recurrence, schedule: string | null, ctx: 
   const zone = current === null ? ctx.timeZone : zoneOf(current, ctx.timeZone);
   if (current !== null && isOccurrence(rule, wallDay(current))) return slotText(rule, wallDay(current), zone);
 
-  const today = todayIn(zone, ctx.now);
+  // Today is the account's; the schedule's zone only places a timed slot.
+  const today = todayIn(ctx.timeZone, ctx.now);
   if (rule.kind === 'afterCompletion') return slotText(rule, today, zone);
   if (rule.time === undefined) return firstOnOrAfter(rule, today).toString();
   return slotText(rule, firstSlotAfter(rule, rule.time, zone, ctx.now, true), zone);
