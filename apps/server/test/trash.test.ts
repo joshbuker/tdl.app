@@ -147,6 +147,32 @@ describe('the Trash on the server', () => {
     expect(await server.push(alice, { type: 'task', id: milk }, move)).toMatchObject({ status: 'rejected', code: 'forbidden' });
   });
 
+  test("a task can't be moved out of the Trash: not from a trashed list, nor when trashed on its own", async () => {
+    const alice = await server.signUp('alice');
+    const bob = await server.signUp('bob');
+    const phone = await server.device(alice);
+    const house = ok(await phone.createList('House'));
+    const fence = ok(await phone.createTask(house, 'Paint fence'));
+    const milk = ok(await phone.createTask(alice.defaultListId, 'Buy milk'));
+    await settle(phone);
+    await server.share(alice, { kind: 'list', id: house }, bob, 'editor');
+    const bobPhone = await server.device(bob);
+    ok(await phone.trashList(house));
+    ok(await phone.trashTask(milk));
+    await settle(phone, bobPhone);
+
+    // Bob edits the trashed House: moving "Paint fence" to his own list would restore it without alice.
+    const toBob = { meta: { kind: 'moveTask', listId: bob.defaultListId }, content: null } as const;
+    expect(await server.push(bob, { type: 'task', id: fence }, toBob)).toMatchObject({ status: 'rejected', code: 'invalid' });
+    expect(await bobPhone.moveTask(fence, bob.defaultListId)).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'invalid' }] });
+    const garden = ok(await phone.createList('Garden'));
+    await settle(phone);
+    const toGarden = { meta: { kind: 'moveTask', listId: garden }, content: null } as const;
+    expect(await server.push(alice, { type: 'task', id: milk }, toGarden)).toMatchObject({ status: 'rejected', code: 'invalid' });
+    expect(await server.push(alice, { type: 'task', id: fence }, toGarden)).toMatchObject({ status: 'rejected', code: 'invalid' });
+    expect((await taskRow(fence))?.listId).toBe(house);
+  });
+
   test('trash and restore must target a task or a list', async () => {
     const alice = await server.signUp('alice');
     const phone = await server.device(alice);

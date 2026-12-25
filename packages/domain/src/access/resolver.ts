@@ -72,14 +72,15 @@ export function visibleTaskIds(data: AccessData, userId: Id): Set<Id> {
  * Whether the user may move a task to another list. They need editor or above through list
  * roles on both lists, and only the owner of the task's list may move it to a list with a
  * different owner. Checked against both the current and the destination list. Nothing can be
- * moved into a trashed list.
+ * moved into or out of a trashed list (its tasks are restored with it, by its owner).
  */
 export function canMoveTask(data: AccessData, userId: Id, taskId: Id, toListId: Id): boolean {
   const task = data.tasks.get(taskId);
   if (task === undefined) return false;
   const from = data.lists.get(task.listId);
   const to = data.lists.get(toListId);
-  if (from === undefined || to === undefined || data.trashedLists?.has(toListId) === true) return false;
+  if (from === undefined || to === undefined) return false;
+  if (data.trashedLists?.has(from.id) === true || data.trashedLists?.has(to.id) === true) return false;
 
   const fromRole = listRole(data, userId, from.id);
   const toRole = listRole(data, userId, to.id);

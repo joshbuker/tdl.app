@@ -121,6 +121,12 @@ describe('canMoveTask', () => {
     const d: AccessData = { ...data([]), trashedLists: new Set(['Garden']) };
     expect(canMoveTask(d, 'alice', 'Paint fence', 'Garden')).toBe(false);
   });
+
+  test("no task can be moved out of a trashed list: it's restored with its list, by the list's owner", () => {
+    const d: AccessData = { ...data([onList('bob', 'House', 'editor'), onList('bob', 'Garden', 'editor')]), trashedLists: new Set(['House']) };
+    expect(canMoveTask(d, 'bob', 'Paint fence', 'Garden')).toBe(false);
+    expect(canMoveTask(d, 'alice', 'Paint fence', 'Garden')).toBe(false);
+  });
 });
 
 describe('stale access data', () => {

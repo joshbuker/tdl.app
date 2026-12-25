@@ -269,7 +269,9 @@ export class Replica {
     return done;
   }
 
+  /** A task in the Trash, on its own or with its list, can't be moved: only restoring takes it out. */
   async moveTask(taskId: Id, listId: Id, options?: EditOptions): Promise<Validated<void>> {
+    if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
     if (!canMoveTask(accessData(this.latest), this.userId, taskId, listId)) return forbidden('listId');
     await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })], options);
     return done;

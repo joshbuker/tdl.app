@@ -1589,6 +1589,20 @@ describe('the Trash', () => {
     expect((await replica.addLink('paint', 'stain')).ok).toBe(true);
   });
 
+  test("a task in the Trash can't be moved, trashed on its own or with its list", async () => {
+    const server = shared();
+    server.seed(createList('garden', at(30), alice), trash('list', 'garage', at(40, 'b'), bob));
+    const { replica } = await device(server);
+    const invalid = { ok: false, errors: [{ field: 'taskId', code: 'invalid' }] };
+    // Alice edits bob's trashed Garage: moving Sweep out would take it from the Trash without bob.
+    expect(await replica.moveTask('sweep', 'inbox')).toEqual(invalid);
+    await replica.trashTask('paint');
+    expect(await replica.moveTask('paint', 'garden')).toEqual(invalid);
+    await replica.trashList('inbox');
+    expect(await replica.moveTask('fence', 'garden')).toEqual(invalid);
+    expect(replica.pending().map((op) => op.meta?.kind)).toEqual(['trash', 'trash']);
+  });
+
   test('deletePermanently needs the item in the Trash and the right to delete it', async () => {
     const server = shared();
     const { replica } = await device(server);

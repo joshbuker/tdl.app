@@ -51,9 +51,12 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
       return exists ? 'forbidden' : 'ok';
     }
 
+    // A task in the Trash, on its own or with its list, can't be moved out of it: only restoring
+    // does that (for a task in a trashed list, by the list's owner).
     case 'moveTask':
       if (taskAccess(access, userId, id) === null) return 'not-found';
       if (listRole(access, userId, meta.listId) === null || !access.lists.has(meta.listId)) return 'not-found';
+      if ((loaded.trash.task?.trashedAt ?? null) !== null || (loaded.trash.list?.trashedAt ?? null) !== null) return 'invalid';
       return canMoveTask(access, userId, id, meta.listId) ? 'ok' : 'forbidden';
 
     case 'createLink': {
