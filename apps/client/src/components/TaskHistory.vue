@@ -25,12 +25,14 @@
 </template>
 
 <script setup lang="ts">
+import { todayIn } from '@tdl/domain';
 import type { HistoryEntry } from '@tdl/sync';
 import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useApp, usePeople, useSettings } from '@/composables/useApp.ts';
 import { dateTime } from '@/display/date-display.ts';
-import { hour12Of } from '@/display/date-text.ts';
+import { hour12Of, renderText, type DateTextOptions } from '@/display/date-text.ts';
+import { historyLine } from '@/display/recurrence-text.ts';
 import { HISTORY_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import type { HistoryRow } from '@/display/task-display.ts';
 
@@ -61,8 +63,21 @@ function authorLabel(row: HistoryRow): string {
   return 'key' in label ? t(label.key) : label.text;
 }
 
+function textOptions(): DateTextOptions {
+  return {
+    locale: locale.value,
+    timeZone: settings.value.timeZone,
+    hour12: hour12Of(settings.value.timeFormat),
+    today: todayIn(settings.value.timeZone, Temporal.Now.instant()),
+  };
+}
+
 /** What a history entry changed, in words. */
 function describe({ change, recordType }: HistoryEntry): string {
+  if ('field' in change && recordType === 'task') {
+    const line = historyLine(change, textOptions());
+    if (line !== null) return renderText(t, line);
+  }
   if ('kind' in change) {
     switch (change.kind) {
       case 'createTask':

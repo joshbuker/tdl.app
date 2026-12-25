@@ -108,6 +108,18 @@ describe('historyRows', () => {
     ]);
   });
 
+  test("a recurring task's occurrence moves with its schedule, so it has no row of its own", () => {
+    const field = (opId: string, ms: number, name: string): HistoryEntry => ({
+      ...entry(opId, ms, 'me'),
+      change: { field: name, value: '2026-12-28' },
+    });
+    const rows = historyRows(
+      [field('schedule', 1000, 'schedule'), field('occurrence', 1000, 'occurrence')],
+      'me',
+    );
+    expect(rows.map((row) => row.entry.opId)).toEqual(['schedule']);
+  });
+
   test('subtask changes are labelled as such, one row per change', () => {
     const sub = (opId: string, ms: number, change: HistoryEntry['change']): HistoryEntry => ({
       opId,

@@ -53,9 +53,9 @@
             :aria-label="$t('task.showInGraph')"
             :to="placeholderPath('showInGraph')"
           />
-          <!-- Not when it would be empty: wide screens with nothing to delete (a viewer, the Trash). -->
+          <!-- Not when it would be empty: wide screens with nothing to delete or repeat (a viewer, the Trash). -->
           <q-btn
-            v-if="phone || view.canDelete"
+            v-if="phone || view.canDelete || repeatingActions"
             flat
             dense
             icon="more_horiz"
@@ -67,6 +67,27 @@
                 <q-item v-if="phone" v-close-popup clickable role="menuitem" @click="copyLink">
                   <q-item-section side><q-icon name="link" /></q-item-section>
                   <q-item-section>{{ $t('task.copyLink') }}</q-item-section>
+                </q-item>
+                <!-- A repeating task: its current occurrence goes by, or it is done for good. -->
+                <q-item
+                  v-if="repeatingActions"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="skip(view.id)"
+                >
+                  <q-item-section side><q-icon name="skip_next" /></q-item-section>
+                  <q-item-section>{{ $t('task.skipOccurrence') }}</q-item-section>
+                </q-item>
+                <q-item
+                  v-if="repeatingActions"
+                  v-close-popup
+                  clickable
+                  role="menuitem"
+                  @click="completeForever(view.id)"
+                >
+                  <q-item-section side><q-icon name="done_all" /></q-item-section>
+                  <q-item-section>{{ $t('task.completeForever') }}</q-item-section>
                 </q-item>
                 <!-- To the Trash, without asking: the notice offers Undo. -->
                 <q-item
@@ -574,8 +595,20 @@ onBeforeUnmount(() => {
   });
 });
 
-const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
-  useCompleteTask(error);
+const {
+  setCompleted,
+  skip,
+  completeForever,
+  warning,
+  warningOpen,
+  warningError,
+  choosing,
+  choose,
+} = useCompleteTask(error);
+/** Skip this occurrence and Complete forever: for an editor of a task that repeats and isn't done. */
+const repeatingActions = computed(
+  () => view.value !== null && view.value.recurring && view.value.editable && !view.value.done,
+);
 
 /** Moves the task to another list, held with an Undo notice. */
 async function moveTo(list: DetailList): Promise<void> {

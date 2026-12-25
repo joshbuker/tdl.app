@@ -1,15 +1,20 @@
-import type { Id } from '@tdl/domain';
+import { parseDateValue, todayIn, type Id } from '@tdl/domain';
 import { ref, type Ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { hour12Of, renderText, scheduleText } from '../display/date-text.ts';
 import { failureKey } from '../forms/account-forms.ts';
 import {
   blockedWarning,
+  completeForever,
   completeTask,
+  skipOccurrence,
   type BlockedWarning,
   type CompleteChoice,
+  type RecurringContext,
 } from '../forms/complete-task.ts';
 import { notices } from '../shell/notices.ts';
 import { playCompletionSound } from '../shell/sounds.ts';
-import { useApp, useDevice } from './useApp.ts';
+import { useApp, useDevice, useSettings } from './useApp.ts';
 
 const now = (): string => new Date().toISOString();
 
@@ -22,6 +27,8 @@ const now = (): string => new Date().toISOString();
 export function useCompleteTask(error: Ref<string | null>) {
   const { state, controller } = useApp();
   const device = useDevice();
+  const settings = useSettings();
+  const { t, locale } = useI18n();
 
   const warning = ref<BlockedWarning | null>(null);
   const warningOpen = ref(false);
@@ -29,10 +36,36 @@ export function useCompleteTask(error: Ref<string | null>) {
   /** A choice is being made, so the warning's buttons do nothing more. */
   const choosing = ref(false);
 
+  /** When it is in the account's zone, and how a next date reads: what a recurring task needs. */
+  function recurringContext(): RecurringContext {
+    const instant = Temporal.Now.instant();
+    const timeZone = settings.value.timeZone;
+    const o = {
+      locale: locale.value,
+      timeZone,
+      hour12: hour12Of(settings.value.timeFormat),
+      today: todayIn(timeZone, instant),
+    };
+    return {
+      ctx: { now: instant, timeZone },
+      dateText: (value) => {
+        const date = parseDateValue(value);
+        return date === null ? value : renderText(t, scheduleText(date, null, o));
+      },
+    };
+  }
+
   async function complete(taskId: Id, choice: CompleteChoice): Promise<string | null> {
     const current = state.value;
     if (current.kind !== 'ready') return null;
-    const result = await completeTask(current.undo, current.replica, taskId, choice, now);
+    const result = await completeTask(
+      current.undo,
+      current.replica,
+      taskId,
+      choice,
+      now,
+      recurringContext(),
+    );
     if (result.ok) playCompletionSound(true, controller.settings());
     return failureKey(result);
   }
@@ -46,6 +79,30 @@ export function useCompleteTask(error: Ref<string | null>) {
     );
     if (result.ok) playCompletionSound(false, controller.settings());
     return failureKey(result);
+  }
+
+  /** "Skip this occurrence" in task detail's menu: the next one, held with Undo. */
+  async function skip(taskId: Id): Promise<void> {
+    const current = state.value;
+    if (current.kind !== 'ready') return;
+    const { ctx, dateText } = recurringContext();
+    error.value = failureKey(
+      await skipOccurrence(current.undo, current.replica, taskId, ctx, dateText),
+    );
+  }
+
+  /** "Complete forever" in task detail's menu: no next occurrence, held with Undo. */
+  async function completeForeverTask(taskId: Id): Promise<void> {
+    const current = state.value;
+    if (current.kind !== 'ready') return;
+    const result = await completeForever(
+      current.undo,
+      current.replica,
+      taskId,
+      recurringContext().ctx,
+    );
+    if (result.ok) playCompletionSound(true, controller.settings());
+    error.value = failureKey(result);
   }
 
   /** The checkbox changed: completes the task (warning first, if it's blocked), or reopens it. */
@@ -82,5 +139,14 @@ export function useCompleteTask(error: Ref<string | null>) {
     }
   }
 
-  return { setCompleted, warning, warningOpen, warningError, choosing, choose };
+  return {
+    setCompleted,
+    skip,
+    completeForever: completeForeverTask,
+    warning,
+    warningOpen,
+    warningError,
+    choosing,
+    choose,
+  };
 }

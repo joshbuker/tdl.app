@@ -43,6 +43,14 @@
           <span v-if="lines(task).schedule !== null" class="row items-center no-wrap">
             <q-icon name="event" size="16px" class="q-mr-xs" aria-hidden="true" />
             <span>{{ render(lines(task).schedule) }}</span>
+            <q-icon
+              v-if="task.repeats"
+              name="repeat"
+              size="16px"
+              class="q-ml-xs"
+              role="img"
+              :aria-label="$t('list.repeats')"
+            />
             <span v-if="lines(task).duration !== null" class="q-ml-sm">
               {{ $t('list.lasts', { duration: render(lines(task).duration) }) }}
             </span>

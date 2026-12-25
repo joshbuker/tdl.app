@@ -686,6 +686,8 @@ describe('taskDetailView dates', () => {
 
     expect(taskDetailView(state, me, 'dentist', noPeople, ctx)?.dates).toEqual({
       schedule: '2026-11-19T15:00+00:00[Europe/London]',
+      recurrence: null,
+      recurring: false,
       duration: 'PT1H',
       deadline: '2026-11-20',
       prioritizeDate: '2026-11-18',
@@ -833,6 +835,8 @@ describe('detailDateLines', () => {
   };
   const none: TaskDetailView['dates'] = {
     schedule: null,
+    recurrence: null,
+    recurring: false,
     duration: null,
     deadline: null,
     prioritizeDate: null,
@@ -901,5 +905,26 @@ describe('detailDateLines', () => {
       fromTaskId: 'b',
       fromTitle: 'Paint fence',
     });
+  });
+});
+
+describe('a repeating task', () => {
+  const rule = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-11-16' } as const;
+
+  test('is recurring only with a rule and a schedule, and shows its rule either way', () => {
+    const state = syncedState();
+    addTask(state, 'water', 'Water plants');
+    const task = state.tasks.get('water');
+    if (task === undefined) throw new Error('no task');
+
+    state.tasks.set('water', { ...task, recurrence: rule });
+    const unscheduled = taskDetailView(state, me, 'water', noPeople, ctx);
+    expect([unscheduled?.recurring, unscheduled?.recurrence]).toEqual([false, rule]);
+    expect(unscheduled?.dates.recurring).toBe(false);
+
+    state.tasks.set('water', { ...task, recurrence: rule, schedule: '2026-11-17' });
+    const repeating = taskDetailView(state, me, 'water', noPeople, ctx);
+    expect([repeating?.recurring, repeating?.recurrence]).toEqual([true, rule]);
+    expect(repeating?.dates.recurring).toBe(true);
   });
 });

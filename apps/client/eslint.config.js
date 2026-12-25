@@ -92,7 +92,8 @@ export default defineConfigWithVueTs(
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
       // history.byOther, named by sharing-display.ts, by keys.test.ts; history.subtask*, named by
-      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
+      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; repeat.* and the outcome and
+      // recurrence history lines, named by display/recurrence-text.ts (RECURRENCE_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
       // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
@@ -130,6 +131,8 @@ export default defineConfigWithVueTs(
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',
             '/^history\\.subtask/',
+            '/^repeat\\./',
+            '/^history\\.(completedOccurrence|completedForever|skipped|repeatSet|repeatStopped)$/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|restored|restoredCount|restoredWithList)$/',

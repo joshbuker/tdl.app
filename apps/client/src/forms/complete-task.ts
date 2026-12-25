@@ -2,9 +2,12 @@ import type { NoticeText, UndoController } from '@tdl/app-core';
 import {
   can,
   openHardPrerequisites,
+  isRecurring,
+  nextOccurrence,
   userGraph,
   type Graph,
   type Id,
+  type OccurrenceContext,
   type Validated,
 } from '@tdl/domain';
 import { accessData, type DeviceState, type EditOptions, type Replica } from '@tdl/sync';
@@ -68,15 +71,83 @@ function noticeFor(title: string, choice: CompleteChoice): NoticeText {
     : notices.completedUnlinking(title, choice.ids.length);
 }
 
-/** Completes the task as one held action, with the chosen prerequisites completed or unlinked too. */
+/**
+ * What a recurring task needs: when it is, in the account's zone, and how to say its next date
+ * (the notice names it, and notice parameters are plain text).
+ */
+export interface RecurringContext {
+  ctx: OccurrenceContext;
+  dateText: (value: string) => string;
+}
+
+const notRecurring: Validated<void> = { ok: false, errors: [{ field: 'taskId', code: 'invalid' }] };
+
+/**
+ * Completes or skips the current occurrence of a recurring task as one held action: it moves to
+ * the next one, and the notice names it. `invalid` when the task doesn't recur or is completed.
+ */
+async function moveOn(
+  undo: UndoController,
+  replica: Replica,
+  taskId: Id,
+  result: 'completed' | 'skipped',
+  { ctx, dateText }: RecurringContext,
+): Promise<Validated<void>> {
+  const task = replica.state().tasks.get(taskId);
+  if (task === undefined || task.completedAt !== null || !isRecurring(task)) return notRecurring;
+  const next = dateText(nextOccurrence(task, ctx));
+  const notice =
+    result === 'completed'
+      ? notices.nextOccurrence(task.title, next)
+      : notices.skipped(task.title, next);
+  return undo.edit(notice, async (options) => {
+    const moved = await replica.completeOccurrence(taskId, result, ctx, options);
+    return moved.ok ? { ok: true as const, value: undefined } : moved;
+  });
+}
+
+/** "Skip this occurrence": the task moves to its next occurrence without completing the one it was on. */
+export function skipOccurrence(
+  undo: UndoController,
+  replica: Replica,
+  taskId: Id,
+  ctx: OccurrenceContext,
+  dateText: (value: string) => string,
+): Promise<Validated<void>> {
+  return moveOn(undo, replica, taskId, 'skipped', { ctx, dateText });
+}
+
+/** "Complete forever": completes a recurring task for good; its rule stays, so Undo or reopening brings it back. */
+export async function completeForever(
+  undo: UndoController,
+  replica: Replica,
+  taskId: Id,
+  ctx: OccurrenceContext,
+): Promise<Validated<void>> {
+  const task = replica.state().tasks.get(taskId);
+  if (task === undefined || task.completedAt !== null || !isRecurring(task)) return notRecurring;
+  return undo.edit(notices.completedForever(task.title), (options) =>
+    replica.completeForever(taskId, ctx, options),
+  );
+}
+
+/**
+ * Completes the task as one held action, with the chosen prerequisites completed or unlinked too.
+ * A recurring task (`recurring` given) only completes its current occurrence.
+ */
 export async function completeTask(
   undo: UndoController,
   replica: Replica,
   taskId: Id,
   choice: CompleteChoice,
   now: () => string,
+  recurring?: RecurringContext,
 ): Promise<Validated<void>> {
-  const title = replica.state().tasks.get(taskId)?.title ?? '';
+  const current = replica.state().tasks.get(taskId);
+  if (recurring !== undefined && current !== undefined && isRecurring(current)) {
+    return moveOn(undo, replica, taskId, 'completed', recurring);
+  }
+  const title = current?.title ?? '';
   const completedAt = now();
   let action: EditOptions = {};
   const result = await undo.edit(noticeFor(title, choice), async (options) => {

@@ -12,6 +12,7 @@ import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
+import { RECURRENCE_KEYS } from '../display/recurrence-text.ts';
 import { SUBTASK_HISTORY_KEYS } from '../display/subtasks-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
 import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
@@ -175,6 +176,10 @@ describe('translation keys', () => {
   });
 
   test.each(SUBTASK_HISTORY_KEYS)('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(RECURRENCE_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

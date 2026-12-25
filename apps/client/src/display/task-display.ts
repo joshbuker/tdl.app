@@ -24,6 +24,8 @@ export interface TaskRow {
   highPriority: boolean;
   /** How many of its subtasks are checked, shown as "1/3"; null when it has none. */
   subtasks: { done: number; total: number } | null;
+  /** It repeats (has a rule and a schedule): the row shows ↻ after its date. */
+  repeats: boolean;
   /** The task's list, shown as a chip when a page's tasks span several lists; otherwise null. */
   list: ListChip | null;
 }
@@ -71,6 +73,13 @@ export function historyRows(entries: readonly HistoryEntry[], userId: Id): Histo
   for (const entry of [...entries].reverse()) {
     const label = labels.get(entry.opId) ?? null;
     if (label === 'skip') continue;
+    // A recurring task's occurrence moves with its schedule, which already has a line.
+    if (
+      entry.recordType === 'task' &&
+      'field' in entry.change &&
+      entry.change.field === 'occurrence'
+    )
+      continue;
     rows.push({ entry, at: hlcTime(entry.hlc), mine: entry.authorId === userId, label });
   }
   return rows;

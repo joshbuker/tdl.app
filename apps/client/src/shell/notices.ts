@@ -14,6 +14,20 @@ export const notices = {
     params: { title },
   }),
   completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
+  /** Completing a recurring task's occurrence: `date` is its next one, as text. */
+  nextOccurrence: (title: string, date: string): NoticeText => ({
+    key: 'undo.nextOccurrence',
+    params: { title, date },
+  }),
+  /** Skipping a recurring task's occurrence. */
+  skipped: (title: string, date: string): NoticeText => ({
+    key: 'undo.skipped',
+    params: { title, date },
+  }),
+  completedForever: (title: string): NoticeText => ({
+    key: 'undo.completedForever',
+    params: { title },
+  }),
   /** Completing a task with `count` of its prerequisites. */
   completedWith: (title: string, count: number): NoticeText => ({
     key: 'undo.completedWith',
@@ -108,6 +122,9 @@ export const NOTICE_KEYS = [
   'undo.createdPostrequisite',
   'undo.completed',
   'undo.completedWith',
+  'undo.nextOccurrence',
+  'undo.skipped',
+  'undo.completedForever',
   'undo.completedUnlinking',
   'undo.uncompleted',
   'undo.renamed',

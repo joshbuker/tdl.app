@@ -23,6 +23,7 @@ import {
   type List,
   type Person,
   type Progress,
+  type Recurrence,
   type Task,
   type TrashMark,
   withTrashedAsCompleted,
@@ -81,6 +82,10 @@ export interface ImpliedView {
 /** A task's dates, as stored (the pickers' form) and as worked out from the graph. */
 export interface DetailDates {
   schedule: string | null;
+  /** How it repeats, as stored: kept even without a schedule, which stops it repeating. */
+  recurrence: Recurrence | null;
+  /** It repeats now: it has a rule and a schedule. */
+  recurring: boolean;
   duration: string | null;
   deadline: string | null;
   prioritizeDate: string | null;
@@ -142,6 +147,10 @@ export interface TaskDetailView {
   /** By title. */
   postrequisites: LinkedTask[];
   dates: DetailDates;
+  /** How it repeats, as stored. */
+  recurrence: Recurrence | null;
+  /** It repeats now: it has a rule and a schedule (`isRecurring`). */
+  recurring: boolean;
   /**
    * The Trash notice: who, when, days left, Restore. Null for a live task, and for one trashed
    * only through a list that isn't on the device (`inTrash` still says it's in the Trash).
@@ -256,6 +265,8 @@ export function taskDetailView(
     prerequisites: linked(rowGraph.incoming.get(taskId) ?? [], (l) => l.prerequisiteId),
     postrequisites: linked(rowGraph.outgoing.get(taskId) ?? [], (l) => l.postrequisiteId),
     dates: detailDates(graph, task, ctx),
+    recurrence: task.recurrence,
+    recurring: isRecurring(task),
     trash: inTrash ? detailTrash(state, me, trashed, people, ctx.now) : null,
   };
 }
@@ -299,6 +310,8 @@ function detailDates(graph: Graph, task: Task, ctx: DateContext): DetailDates {
   ): ImpliedView | null => (from == null ? null : { ...from, fromTitle: title(from.fromTaskId) });
   return {
     schedule: task.schedule,
+    recurrence: task.recurrence,
+    recurring: isRecurring(task),
     duration: task.duration,
     deadline: task.deadline,
     prioritizeDate: task.prioritizeDate,
