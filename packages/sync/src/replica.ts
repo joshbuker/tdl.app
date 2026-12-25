@@ -335,7 +335,8 @@ export class Replica {
   }
 
   async setSubtaskField(subtaskId: Id, field: 'title' | 'checked', value: string | boolean, options?: EditOptions): Promise<Validated<void>> {
-    if (!this.canEditSubtask(subtaskId)) return forbidden('subtaskId');
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
     const valid = validateField('subtask', field, value);
     if (!valid.ok) return valid;
     await this.emit([this.content({ type: 'subtask', id: subtaskId }, { field, value: valid.value as ContentChange['value'] })], options);
@@ -344,8 +345,10 @@ export class Replica {
 
   /** Moves a subtask to `toIndex` in its task's checklist order. A move to where it is changes nothing. */
   async moveSubtask(subtaskId: Id, toIndex: number, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
     const subtask = this.latest.subtasks.get(subtaskId);
-    if (subtask === undefined || !this.canEditSubtask(subtaskId)) return forbidden('subtaskId');
+    if (subtask === undefined) return forbidden('subtaskId');
     const changes = positionsForMove(this.subtasksOf(subtask.taskId), subtaskId, toIndex);
     if (changes.length === 0) return done;
     await this.emit(changes.map(({ id, position }) => this.content({ type: 'subtask', id }, { field: 'position', value: position })), options);
@@ -353,7 +356,8 @@ export class Replica {
   }
 
   async removeSubtask(subtaskId: Id, options?: EditOptions): Promise<Validated<void>> {
-    if (!this.canEditSubtask(subtaskId)) return forbidden('subtaskId');
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
     await this.emit([this.meta({ type: 'subtask', id: subtaskId }, { kind: 'removeSubtask' })], options);
     return done;
   }
@@ -728,9 +732,15 @@ export class Replica {
     return can(access, this.userId, 'edit', link.prerequisiteId) && can(access, this.userId, 'edit', link.postrequisiteId);
   }
 
-  private canEditSubtask(subtaskId: Id): boolean {
-    const subtask = this.latest.subtasks.get(subtaskId);
-    return subtask !== undefined && can(accessData(this.latest), this.userId, 'edit', subtask.taskId);
+  /**
+   * Why a change to the subtask is refused, or null: `forbidden` without edit on its task (or no
+   * such subtask), `invalid` when its task is in the Trash (its subtasks aren't live, as with addSubtask).
+   */
+  private subtaskRefusal(subtaskId: Id): { ok: false; errors: FieldError[] } | null {
+    const { subtasks, trash } = this.latest;
+    const subtask = subtasks.get(subtaskId) ?? trash.subtasks.get(subtaskId);
+    if (subtask === undefined || !can(accessData(this.latest), this.userId, 'edit', subtask.taskId)) return forbidden('subtaskId');
+    return subtasks.has(subtaskId) ? null : invalid('subtaskId');
   }
 
   /** The task's subtasks, in display order, as new local edits see them. */

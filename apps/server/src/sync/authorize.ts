@@ -69,7 +69,8 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'removeLink':
       return linkDecision(loaded, userId);
 
-    // A subtask is changed as an edit to its task.
+    // A subtask is changed as an edit to its task. Changes to a trashed task's subtasks are accepted
+    // by design (edits made offline before the trash apply), though devices don't offer them.
     case 'createSubtask':
       if (taskAccess(access, userId, meta.taskId) === null) return 'not-found';
       if (!can(access, userId, 'edit', meta.taskId)) return 'forbidden';
@@ -106,6 +107,7 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     }
     case 'link':
       return linkDecision(loaded, userId);
+    // As for createSubtask: accepted on a trashed task by design; devices don't offer it.
     case 'subtask':
       return subtaskDecision(loaded, userId, id);
     case 'grant':
@@ -140,6 +142,9 @@ function subtaskDecision({ access }: LoadedAccess, userId: Id, subtaskId: Id): D
 function trashDecision(loaded: LoadedAccess, userId: Id, type: RecordRef['type'], id: Id, kind: 'trash' | 'restore' | 'deletePermanently'): Decision {
   const { access, trash } = loaded;
   const listTrashed = (trash.list?.trashedAt ?? null) !== null;
+  // A `restore` sent straight to a task in a trashed list by a list editor is accepted, and clears
+  // only the task's own mark: harmless by design, as the task stays in the Trash with its list.
+  // Devices restore such a task by restoring the list, which only its owner may.
   if (type === 'task') {
     if (taskAccess(access, userId, id) === null) return 'not-found';
     if (!can(access, userId, 'deleteTask', id)) return 'forbidden';

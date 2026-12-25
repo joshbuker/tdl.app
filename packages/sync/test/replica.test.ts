@@ -1650,6 +1650,25 @@ describe('the Trash', () => {
     expect(replica.pending().map((op) => op.meta?.kind)).toEqual(['trash', 'trash']);
   });
 
+  test("a trashed task's subtasks can't be changed: each change is invalid, as they aren't live", async () => {
+    const server = world();
+    server.seed(
+      createSubtask('s1', 'paint', at(30), alice),
+      setField('subtask', 's1', 'position', 'a0', at(31), alice),
+      createSubtask('s2', 'paint', at(32), alice),
+      setField('subtask', 's2', 'position', 'a1', at(33), alice),
+    );
+    const { replica } = await device(server);
+    const invalid = { ok: false, errors: [{ field: 'subtaskId', code: 'invalid' }] };
+    await replica.trashTask('paint');
+    expect(await replica.setSubtaskField('s1', 'title', 'Brush')).toEqual(invalid);
+    expect(await replica.setSubtaskField('s1', 'checked', true)).toEqual(invalid);
+    expect(await replica.moveSubtask('s1', 1)).toEqual(invalid);
+    expect(await replica.removeSubtask('s1')).toEqual(invalid);
+    expect(await replica.removeSubtask('ghost')).toEqual({ ok: false, errors: [{ field: 'subtaskId', code: 'forbidden' }] });
+    expect(replica.pending().map((op) => op.meta?.kind)).toEqual(['trash']);
+  });
+
   test('an edit to a trashed task lands on the trashed copy, which stays in the Trash (Review Focus 4)', async () => {
     const { replica } = await device(world());
     await replica.trashTask('paint');
