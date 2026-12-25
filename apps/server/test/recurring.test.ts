@@ -96,7 +96,8 @@ describe('recurring tasks on the server', () => {
       for (const replica of [phone, laptop]) {
         const task = taskTitled(replica, 'Take out trash');
         expect(isRecurring(task)).toBe(false);
-        expect(task).toMatchObject({ recurrence: null, schedule });
+        // Only the completion writes the occurrence, so it has moved on in both orders; with no rule it is ignored.
+        expect(task).toMatchObject({ recurrence: null, schedule, occurrence: '2026-12-28' });
       }
     },
   );

@@ -831,11 +831,11 @@ export class Replica {
     return this.latest.tasks.get(taskId) ?? this.latest.trash.tasks.get(taskId);
   }
 
-  /** The task, if the user may edit it (else `forbidden`) and it recurs (else `invalid`). */
+  /** The task, if the user may edit it (else `forbidden`), it recurs and it isn't completed (else `invalid`). */
   private recurringTask(taskId: Id): Validated<Task> {
     const task = this.taskOf(taskId);
     if (task === undefined || !can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
-    return isRecurring(task) ? { ok: true, value: task } : invalid('taskId');
+    return isRecurring(task) && task.completedAt === null ? { ok: true, value: task } : invalid('taskId');
   }
 
   /** The task's subtasks, in display order, as new local edits see them. */

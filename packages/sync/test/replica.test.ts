@@ -1101,6 +1101,18 @@ describe('Replica', () => {
       });
     });
 
+    test('a task completed forever is neither completed, skipped nor completed forever again', async () => {
+      const { replica } = await recurring();
+      unwrap(await replica.completeForever('paint', ctx));
+      const pending = replica.pending().length;
+      const refused = { ok: false, errors: [{ field: 'taskId', code: 'invalid' }] };
+      expect(await replica.completeOccurrence('paint', 'completed', ctx)).toEqual(refused);
+      expect(await replica.completeOccurrence('paint', 'skipped', ctx)).toEqual(refused);
+      expect(await replica.completeForever('paint', ctx)).toEqual(refused);
+      expect(replica.pending()).toHaveLength(pending);
+      expect(replica.state().tasks.get('paint')).toMatchObject({ schedule: '2026-12-21', outcome: { result: 'completedForever' } });
+    });
+
     test('a user who can only view the task gets forbidden', async () => {
       const server = world();
       server.seed(
