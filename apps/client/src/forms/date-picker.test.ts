@@ -661,6 +661,13 @@ describe('typedDate', () => {
     });
   });
 
+  test('"every monday" in the prioritize date is refused too', () => {
+    expect(typedDate('every monday', 'prioritize', empty, typedCtx, o)).toEqual({
+      kind: 'rejected',
+      code: 'recurrence-not-allowed',
+    });
+  });
+
   test('"monday" on a recurring task replaces the repeat; not on one that does not repeat', () => {
     const recurring = typedDate('monday', 'schedule', empty, { ...typedCtx, recurring: true }, o);
     expect(recurring).toMatchObject({ result: { kind: 'dates', replacesRepeat: true } });

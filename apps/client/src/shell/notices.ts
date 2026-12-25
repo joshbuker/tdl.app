@@ -65,6 +65,11 @@ export const notices = {
     key: 'undo.repeatSet',
     params: { title, rule },
   }),
+  /** A typed one-off date replacing a task's recurrence: rescheduled, and no longer repeating. */
+  repeatReplaced: (title: string): NoticeText => ({
+    key: 'undo.repeatReplaced',
+    params: { title },
+  }),
   /** Clearing a task's recurrence. */
   repeatStopped: (title: string): NoticeText => ({
     key: 'undo.repeatStopped',
@@ -145,6 +150,7 @@ export const NOTICE_KEYS = [
   'undo.unlinked',
   'undo.linksRemoved',
   'undo.repeatSet',
+  'undo.repeatReplaced',
   'undo.repeatStopped',
   'undo.reasonEdited',
   'undo.invited',

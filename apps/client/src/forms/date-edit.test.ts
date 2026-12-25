@@ -160,6 +160,8 @@ describe('setDateFields replacing the repeat', () => {
       recurrence: null,
       schedule: '2026-12-28',
     });
+    // The notice says it stopped repeating, not only that the date changed.
+    expect(undo.held()).toMatchObject({ notice: { key: 'undo.repeatReplaced' } });
     await undo.undo();
     expect(replica.state().tasks.get(task.id)).toMatchObject({
       recurrence: everySaturday,
@@ -177,6 +179,8 @@ describe('setDateFields replacing the repeat', () => {
       recurrence: null,
       schedule: '2026-12-26',
     });
-    expect(undo.held()).toMatchObject({ notice: { key: 'undo.scheduleChanged' } });
+    expect(undo.held()).toMatchObject({
+      notice: { key: 'undo.repeatReplaced', params: { title: 'Paint fence' } },
+    });
   });
 });

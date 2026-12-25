@@ -1041,6 +1041,15 @@ describe('Replica', () => {
       expect(replica.state().tasks.get('paint')).toMatchObject({ recurrence: everyMonday, schedule: '2027-01-11', occurrence: '2027-01-11' });
     });
 
+    test('setRecurrence takes a timed start at the rule time, a skipped time moved later included', async () => {
+      const { replica } = await device(world());
+      const atNine: Recurrence = { ...everyMonday, time: '09:00' };
+      expect(await replica.setRecurrence('paint', atNine, ctx, { start: '2027-01-11T09:00+01:00[Europe/Paris]' })).toEqual({ ok: true, value: undefined });
+      // 02:30 doesn't exist in Paris on Sunday 28 March 2027: the slot is 03:30, as firstOccurrence writes it.
+      const sundayAtTwoThirty: Recurrence = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['sun'], time: '02:30', anchor: '2027-03-28' };
+      expect(await replica.setRecurrence('paint', sundayAtTwoThirty, ctx, { start: '2027-03-28T03:30+02:00[Europe/Paris]' })).toEqual({ ok: true, value: undefined });
+    });
+
     test('setRecurrence refuses a start that is not one of the rule occurrences', async () => {
       const { replica } = await device(world());
       const pending = replica.pending().length;
@@ -1048,8 +1057,11 @@ describe('Replica', () => {
       // A Tuesday, for a rule on Mondays.
       expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: '2027-01-12' })).toEqual(refused);
       // A time, for a date-only rule.
-      expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: '2027-01-11T09:00:00+01:00[Europe/Paris]' })).toEqual(refused);
+      expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: '2027-01-11T09:00+01:00[Europe/Paris]' })).toEqual(refused);
       expect(await replica.setRecurrence('paint', everyMonday, ctx, { start: 'soon' })).toEqual(refused);
+      // A time other than the rule's.
+      const atNine: Recurrence = { ...everyMonday, time: '09:00' };
+      expect(await replica.setRecurrence('paint', atNine, ctx, { start: '2027-01-11T10:00+01:00[Europe/Paris]' })).toEqual(refused);
       expect(replica.pending()).toHaveLength(pending);
     });
 

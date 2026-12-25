@@ -1,5 +1,6 @@
 import type { UndoController } from '@tdl/app-core';
 import {
+  firstOccurrence,
   validateTaskInput,
   type DateField,
   type Id,
@@ -12,6 +13,13 @@ import type { EditOptions, Replica } from '@tdl/sync';
 import { linkEnds, type LinkSide } from '../display/create-display.ts';
 import { notices } from '../shell/notices.ts';
 import { errorKey } from './account-forms.ts';
+import {
+  pickerValueOf,
+  storedDate,
+  type PickerKind,
+  type PickerResult,
+  type PickerValue,
+} from './date-picker.ts';
 
 /** How a submit ended: the task was created, the box was refused as typed, or creating failed. */
 export type SubmitResult = 'created' | 'invalid' | 'failed';
@@ -163,4 +171,48 @@ export function linkTask(
   return undo.edit(notices.linked(), (options) =>
     replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
   );
+}
+
+/** The create dialog's dates and the repeat set with the new task (`start`: its first occurrence). */
+export interface CreateDates {
+  values: Record<PickerKind, PickerValue>;
+  repeat: { rule: Recurrence; start: string } | null;
+}
+
+/**
+ * A picker's change in the create dialog. The date chip always shows what will be saved: with a
+ * repeat, the schedule is its first occurrence from the date picked (the date itself when it is
+ * one), and that is the repeat's `start`. No date, or a typed one-off, drops the repeat.
+ */
+export function pickCreate(
+  state: CreateDates,
+  kind: PickerKind,
+  result: PickerResult,
+  ctx: OccurrenceContext,
+): CreateDates {
+  const values = state.values;
+  if (result.kind === 'dates') {
+    const next = { ...values, [kind]: result.value };
+    if (kind !== 'schedule' || state.repeat === null) return { values: next, repeat: state.repeat };
+    if (result.replacesRepeat || result.value.date === null) return { values: next, repeat: null };
+    return withRepeat(next, state.repeat.rule, null, ctx);
+  }
+  if (result.rule === null) return { values, repeat: null };
+  return withRepeat(values, result.rule, result.start ?? null, ctx);
+}
+
+/** The repeat starting on `start`, else on its first occurrence from the schedule; the chip shows it. */
+function withRepeat(
+  values: Record<PickerKind, PickerValue>,
+  rule: Recurrence,
+  start: string | null,
+  ctx: OccurrenceContext,
+): CreateDates {
+  const stored = storedDate(values.schedule, ctx.timeZone);
+  const first = start ?? firstOccurrence(rule, stored.ok ? stored.value : null, ctx);
+  const duration = values.schedule.duration?.toString() ?? null;
+  return {
+    values: { ...values, schedule: pickerValueOf(first, duration, ctx.timeZone) },
+    repeat: { rule, start: first },
+  };
 }

@@ -241,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Id, LinkRejection, Person, Recurrence } from '@tdl/domain';
+import type { Id, LinkRejection, Person } from '@tdl/domain';
 import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -265,7 +265,14 @@ import {
 } from '@/display/create-display.ts';
 import type { DetailList } from '@/display/task-detail-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
-import { CreateEntry, createTask, linkTask, type CreateTarget } from '@/forms/create-task.ts';
+import {
+  CreateEntry,
+  createTask,
+  linkTask,
+  pickCreate,
+  type CreateDates,
+  type CreateTarget,
+} from '@/forms/create-task.ts';
 import {
   createDateFields,
   otherDatesOf,
@@ -319,29 +326,20 @@ const emptyDates = (): Record<PickerKind, PickerValue> => ({
   prioritize: pickerValueOf(null, null, timeZone.value),
 });
 const dateValues = ref<Record<PickerKind, PickerValue>>(emptyDates());
-// The schedule's repeat for the next task, set with the task in the same action; `start` when it
-// was typed with its first occurrence.
-const repeat = ref<{ rule: Recurrence; start?: string } | null>(null);
+// The schedule's repeat for the next task, set with the task in the same action, from `start`:
+// the date chip shows it (forms/create-task.ts keeps the two together).
+const repeat = ref<CreateDates['repeat']>(null);
 
-/** A picker's change: a date (a typed one-off replaces the repeat), or the repeat itself. */
+/** A picker's change: a date, or the repeat; see `pickCreate`. */
 function pick(result: PickerResult): void {
-  const kind = pickerKind.value;
-  if (result.kind === 'dates') {
-    dateValues.value[kind] = result.value;
-    if (result.replacesRepeat) repeat.value = null;
-    return;
-  }
-  if (result.rule === null) {
-    repeat.value = null;
-    return;
-  }
-  repeat.value =
-    result.start === undefined ? { rule: result.rule } : { rule: result.rule, start: result.start };
-  // The typed first occurrence shows on the date chip.
-  if (result.start !== undefined) {
-    const duration = dateValues.value.schedule.duration?.toString() ?? null;
-    dateValues.value.schedule = pickerValueOf(result.start, duration, timeZone.value);
-  }
+  const next = pickCreate(
+    { values: dateValues.value, repeat: repeat.value },
+    pickerKind.value,
+    result,
+    { now: Temporal.Now.instant(), timeZone: timeZone.value },
+  );
+  dateValues.value = next.values;
+  repeat.value = next.repeat;
 }
 const pickerKind = ref<PickerKind>('schedule');
 const picker = ref<InstanceType<typeof DatePicker> | null>(null);

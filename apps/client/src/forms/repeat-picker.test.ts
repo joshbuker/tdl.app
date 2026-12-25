@@ -9,6 +9,7 @@ import {
   repeatMenu,
   monthNames,
   ruleOf,
+  sameRule,
   weekdayToggles,
   type CustomRepeat,
 } from './repeat-picker.ts';
@@ -217,5 +218,36 @@ describe('weekdayToggles and monthNames', () => {
 
   test('months by number', () => {
     expect(monthNames('en-US')[11]).toEqual({ value: 12, label: 'December' });
+  });
+});
+
+describe('sameRule', () => {
+  const anchor = '2026-12-26';
+  test('ignores the anchor and the order of weekdays and keys, and nothing else', () => {
+    const monThu: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['mon', 'thu'],
+      anchor,
+    };
+    expect(
+      sameRule(monThu, {
+        anchor: '2020-01-01',
+        weekdays: ['thu', 'mon'],
+        every: 1,
+        unit: 'week',
+        kind: 'fixed',
+      }),
+    ).toBe(true);
+    expect(sameRule(monThu, { ...monThu, time: '09:00' })).toBe(false);
+    expect(sameRule(monThu, { ...monThu, every: 2 })).toBe(false);
+    expect(sameRule(monThu, { ...monThu, weekdays: ['mon'] })).toBe(false);
+    const day26: Recurrence = { kind: 'fixed', unit: 'month', every: 1, on: { day: 26 }, anchor };
+    expect(sameRule(day26, { ...day26, on: { day: 26 } })).toBe(true);
+    expect(sameRule(day26, { ...day26, on: { last: true } })).toBe(false);
+    expect(sameRule(day26, { kind: 'afterCompletion', unit: 'month', every: 1 })).toBe(false);
+    const year: Recurrence = { kind: 'fixed', unit: 'year', every: 1, month: 12, day: 26, anchor };
+    expect(sameRule(year, { ...year, day: 25 })).toBe(false);
   });
 });

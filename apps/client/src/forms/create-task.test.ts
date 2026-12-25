@@ -2,7 +2,8 @@ import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app
 import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
-import { CreateEntry, createTask, linkTask } from './create-task.ts';
+import { CreateEntry, createTask, linkTask, pickCreate } from './create-task.ts';
+import { pickedDates } from './date-picker.ts';
 
 type Created = { title: string; notes: string };
 
@@ -419,5 +420,83 @@ describe('linkTask', () => {
 
     expect(result).toEqual({ ok: false, rejection: { code: 'self' } });
     expect(undo.held()).toBeNull();
+  });
+});
+
+describe('pickCreate', () => {
+  // Thursday 24 December 2026, 12:00 in London.
+  const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+  const everySaturday: Recurrence = {
+    kind: 'fixed',
+    unit: 'week',
+    every: 1,
+    weekdays: ['sat'],
+    anchor: '2026-12-26',
+  };
+  const none = { date: null, time: null, duration: null };
+  const day = (text: string) => ({ ...none, date: Temporal.PlainDate.from(text) });
+  const empty = { values: { schedule: none, deadline: none, prioritize: none }, repeat: null };
+  /** After typing "every saturday": the repeat, and the date chip on its first occurrence. */
+  const typed = pickCreate(
+    empty,
+    'schedule',
+    {
+      kind: 'repeat',
+      rule: everySaturday,
+      start: '2026-12-26',
+    },
+    ctx,
+  );
+
+  test('a typed repeat shows its first occurrence on the date chip', () => {
+    expect(typed.values.schedule.date?.toString()).toBe('2026-12-26');
+    expect(typed.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
+  });
+
+  test('another occurrence picked: it is saved as the start', () => {
+    const next = pickCreate(typed, 'schedule', pickedDates(day('2027-01-02')), ctx);
+    expect(next.values.schedule.date?.toString()).toBe('2027-01-02');
+    expect(next.repeat).toEqual({ rule: everySaturday, start: '2027-01-02' });
+  });
+
+  test('a day that is not an occurrence: the chip shows the first one not passed, as saved', () => {
+    // Monday the 28th isn't a Saturday: the repeat starts on the first Saturday from today.
+    const next = pickCreate(typed, 'schedule', pickedDates(day('2026-12-28')), ctx);
+    expect(next.values.schedule.date?.toString()).toBe('2026-12-26');
+    expect(next.repeat).toEqual({ rule: everySaturday, start: '2026-12-26' });
+  });
+
+  test('No date drops the repeat; a typed one-off replaces it', () => {
+    expect(pickCreate(typed, 'schedule', pickedDates(none), ctx).repeat).toBeNull();
+    const oneOff = pickCreate(
+      typed,
+      'schedule',
+      { kind: 'dates', value: day('2026-12-28'), replacesRepeat: true },
+      ctx,
+    );
+    expect(oneOff.repeat).toBeNull();
+    expect(oneOff.values.schedule.date?.toString()).toBe('2026-12-28');
+  });
+
+  test('a quick repeat moves the chip to the first occurrence it will be saved on', () => {
+    // Every weekday, from Saturday the 26th: today, Thursday the 24th, is the first not passed.
+    const saturday = { ...empty, values: { ...empty.values, schedule: day('2026-12-26') } };
+    const weekdays: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
+      anchor: '2026-12-26',
+    };
+    const next = pickCreate(saturday, 'schedule', { kind: 'repeat', rule: weekdays }, ctx);
+    expect(next.values.schedule.date?.toString()).toBe('2026-12-24');
+    expect(next.repeat).toEqual({ rule: weekdays, start: '2026-12-24' });
+    expect(pickCreate(next, 'schedule', { kind: 'repeat', rule: null }, ctx).repeat).toBeNull();
+  });
+
+  test('a deadline leaves the repeat alone', () => {
+    const next = pickCreate(typed, 'deadline', pickedDates(day('2026-12-30')), ctx);
+    expect(next.repeat).toEqual(typed.repeat);
+    expect(next.values.deadline.date?.toString()).toBe('2026-12-30');
   });
 });

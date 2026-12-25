@@ -191,10 +191,26 @@ export const REPEAT_MENU_KEYS = [
   'datePicker.repeat.onThe',
 ];
 
-/** The same rule, whatever its anchor. */
-function sameRule(a: Recurrence, b: Recurrence): boolean {
-  const shape = (r: Recurrence): string => JSON.stringify({ ...r, anchor: undefined });
-  return shape(a) === shape(b);
+/** The same rule, whatever its anchor: field by field. */
+export function sameRule(a: Recurrence, b: Recurrence): boolean {
+  if (a.kind !== b.kind || a.unit !== b.unit || a.every !== b.every || a.time !== b.time) {
+    return false;
+  }
+  if (a.kind === 'afterCompletion' || b.kind === 'afterCompletion') return true;
+  if (a.unit === 'week' && b.unit === 'week') {
+    return (
+      a.weekdays.length === b.weekdays.length && a.weekdays.every((d) => b.weekdays.includes(d))
+    );
+  }
+  if (a.unit === 'month' && b.unit === 'month') return sameMonthly(a.on, b.on);
+  if (a.unit === 'year' && b.unit === 'year') return a.month === b.month && a.day === b.day;
+  return a.unit === 'day';
+}
+
+function sameMonthly(a: MonthlyOn, b: MonthlyOn): boolean {
+  if ('day' in a) return 'day' in b && a.day === b.day;
+  if ('last' in a) return 'last' in b;
+  return 'nth' in b && a.nth === b.nth && a.weekday === b.weekday;
 }
 
 /** The Repeat menu's quick choices, worded from `from` (the schedule's date, else today). */

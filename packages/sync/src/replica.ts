@@ -89,11 +89,22 @@ function outcomeOf(task: Task, result: Outcome['result'], ctx: OccurrenceContext
   return { result, occurrence: task.occurrence ?? task.schedule, at: ctx.now.toString() };
 }
 
-/** Whether `start` (a stored date value) can be the rule's first occurrence: one of its days, timed exactly when the rule is. */
+/**
+ * Whether `start` (a stored date value) can be the rule's first occurrence: one of its days, timed
+ * exactly when the rule is, at the rule's time in its own zone (a time a clock change skips moves
+ * later, as the rule's slots do).
+ */
 function startsRule(rule: Recurrence, start: string): boolean {
   const value = parseDateValue(start);
   if (value === null || (value.kind === 'dateTime') !== (rule.time !== undefined)) return false;
-  return isOccurrence(rule, value.kind === 'date' ? value.date : value.at.toPlainDate());
+  if (value.kind === 'date') return isOccurrence(rule, value.date);
+  const day = value.at.toPlainDate();
+  const [hour, minute] = (rule.time as string).split(':').map(Number) as [number, number];
+  const slot = Temporal.ZonedDateTime.from(
+    { year: day.year, month: day.month, day: day.day, hour, minute, timeZone: value.at.timeZoneId },
+    { disambiguation: 'compatible' },
+  );
+  return Temporal.Instant.compare(slot.toInstant(), value.at.toInstant()) === 0 && isOccurrence(rule, day);
 }
 
 /** A domain value as the JSON an operation carries. */

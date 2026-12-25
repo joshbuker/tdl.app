@@ -9,7 +9,7 @@
       spread
       dense
       no-caps
-      toggle-color="primary"
+      toggle-color="secondary"
       class="q-my-sm"
       :aria-label="$t('datePicker.custom.mode.label')"
       :options="modeOptions"
@@ -61,7 +61,7 @@
           size="sm"
           class="weekday"
           :outline="!modelValue.weekdays.includes(toggle.day)"
-          :color="modelValue.weekdays.includes(toggle.day) ? 'primary' : undefined"
+          :color="modelValue.weekdays.includes(toggle.day) ? 'secondary' : undefined"
           :label="toggle.label"
           :aria-label="toggle.name"
           :aria-pressed="modelValue.weekdays.includes(toggle.day)"
@@ -69,7 +69,12 @@
         />
       </div>
 
-      <div v-if="modelValue.unit === 'month'" class="column q-mt-sm" role="radiogroup">
+      <div
+        v-if="modelValue.unit === 'month'"
+        class="column q-mt-sm"
+        role="radiogroup"
+        :aria-label="$t('datePicker.custom.monthly')"
+      >
         <div class="row items-center no-wrap">
           <q-radio
             :model-value="modelValue.monthly"
@@ -194,7 +199,7 @@
       <q-btn
         unelevated
         no-caps
-        color="primary"
+        color="secondary"
         type="submit"
         :disable="summary.rule === null"
         :label="$t('datePicker.custom.save')"
@@ -274,9 +279,11 @@ const months = computed(() => monthNames(locale.value));
   min-width: 6.5rem;
 }
 .time {
-  width: 9rem;
+  /* "09:00 AM" and its clock and clear icons, on phones too. */
+  width: 11rem;
 }
-/* Targets of at least 24 px (WCAG 2.2). */
+/* Targets of at least 24 px (WCAG 2.2). Selected ones are filled with `secondary`: white text on
+the dark theme's brighter `primary` is under 4.5:1 (shell/appearance.ts). */
 .weekday {
   min-width: 28px;
   min-height: 28px;

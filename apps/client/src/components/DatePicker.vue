@@ -125,7 +125,7 @@
               rounded
               size="sm"
               :outline="!timeIs(choice)"
-              :color="timeIs(choice) ? 'primary' : undefined"
+              :color="timeIs(choice) ? 'secondary' : undefined"
               :aria-pressed="timeIs(choice)"
               :label="timeChoiceText(choice, locale, hour12)"
               @click="pickTime(timeOfText(choice))"
@@ -168,7 +168,7 @@
                 rounded
                 size="sm"
                 :outline="!choice.on"
-                :color="choice.on ? 'primary' : undefined"
+                :color="choice.on ? 'secondary' : undefined"
                 :aria-pressed="choice.on"
                 :label="choice.label"
                 @click="pickDuration(choice.on ? null : choice.duration)"
@@ -204,11 +204,11 @@
                 v-model="unit"
                 dense
                 no-caps
-                toggle-color="primary"
+                toggle-color="secondary"
                 :aria-label="$t('datePicker.unit.label')"
                 :options="unitOptions"
               />
-              <q-btn dense no-caps color="primary" type="submit" :label="$t('datePicker.set')" />
+              <q-btn dense no-caps color="secondary" type="submit" :label="$t('datePicker.set')" />
             </form>
           </template>
 

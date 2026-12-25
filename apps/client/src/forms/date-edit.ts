@@ -8,7 +8,7 @@ import type { DateChanges, PickerKind } from './date-picker.ts';
  * Sets the fields a picker change touched (a schedule and its duration, say) as one held edit with
  * an Undo notice. If a field is refused, the ones already set are cancelled too: all or nothing.
  * `replaceRepeat` (a typed one-off on a recurring task) clears its rule first, in the same edit,
- * even when the date itself doesn't change.
+ * even when the date itself doesn't change; the notice says it stopped repeating.
  */
 export async function setDateFields(
   undo: UndoController,
@@ -23,7 +23,9 @@ export async function setDateFields(
   if (fields.length === 0 && replaceRepeat === undefined) return { ok: true, value: undefined };
   let action: EditOptions = {};
   const result = await undo.edit(
-    notices.dateChanged(kind, task.title),
+    replaceRepeat === undefined
+      ? notices.dateChanged(kind, task.title)
+      : notices.repeatReplaced(task.title),
     async (options): Promise<Validated<void>> => {
       action = options;
       if (replaceRepeat !== undefined) {
