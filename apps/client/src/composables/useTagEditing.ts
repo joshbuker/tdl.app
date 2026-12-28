@@ -1,10 +1,10 @@
 import { tagIdsOf } from '@tdl/sync';
 import type { ComputedRef } from 'vue';
-import type { TaskDetailView } from '../display/task-detail-display.ts';
+import { canEditTask, type TaskDetailView } from '../display/task-detail-display.ts';
 import { failureKey } from '../forms/account-forms.ts';
 import { saveTags, TagSelection, type TagEdit } from '../forms/tag-picker.ts';
-import { errorNoticeOf } from '../shell/notices.ts';
-import type { ReadyState } from './useApp.ts';
+import { errorNoticeOf, notices } from '../shell/notices.ts';
+import { useDevice, type ReadyState } from './useApp.ts';
 import { useNotices } from './useNotices.ts';
 
 /**
@@ -17,15 +17,22 @@ export function useTagEditing(
   view: ComputedRef<TaskDetailView | null>,
 ): { tagEdit: () => TagEdit | null } {
   const showNotice = useNotices();
+  const device = useDevice();
 
   function tagEdit(): TagEdit | null {
     const current = ready.value;
     const task = view.value;
     if (current === null || task === null || !task.editable) return null;
-    const { replica, undo } = current;
+    const { replica, undo, me } = current;
     return {
       selection: new TagSelection(tagIdsOf(replica.state(), task.id)),
+      // Without a device (logging out), nothing says it can't be.
+      editable: () => device.value === null || canEditTask(device.value, me, task.id),
       save: async (changes) => {
+        if (!canEditTask(replica.state(), me, task.id)) {
+          showNotice.error(notices.tagsNotSaved(task.title));
+          return changes === null;
+        }
         if (changes === null) return true;
         try {
           const key = failureKey(await saveTags(undo, replica, task.id, changes));

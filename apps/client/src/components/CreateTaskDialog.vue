@@ -109,7 +109,7 @@
               </q-list>
             </q-menu>
           </q-btn>
-          <div class="col row no-wrap q-gutter-x-xs scroll-x">
+          <div ref="chipRow" class="col row no-wrap q-gutter-x-xs scroll-x" @focusin="showFocused">
             <q-btn
               v-if="list !== null"
               outline
@@ -451,6 +451,17 @@ const tagChipList = computed<ChosenTagChip[]>(() => {
     })),
   ];
 });
+
+const chipRow = ref<HTMLElement | null>(null);
+
+/** Focus coming back from a picker doesn't scroll the chip it lands on into view, so this does. */
+function showFocused(event: FocusEvent): void {
+  void nextTick(() => {
+    [...(chipRow.value?.children ?? [])]
+      .find((chip) => chip.contains(event.target as Node))
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+}
 
 function openTags(anchor: HTMLElement): void {
   tagPicker.value?.open(anchor, {

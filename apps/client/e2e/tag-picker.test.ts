@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import {
+  addLink,
   addTask,
   closeTask,
   createDialog,
@@ -201,9 +202,12 @@ test('ticks not saved yet are saved when the page goes away or is hidden', async
   await openTagPicker(page);
   await tagOption(page, 'Errands').click();
   await tagOption(page, 'Phone').click();
+  await tagSearch(page).fill('garden');
+  await tagSearch(page).press('Enter');
+  await expect(tagOption(page, 'garden')).toBeChecked();
 
   await page.reload();
-  await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands, Phone');
+  await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands, garden, Phone');
 
   // Hidden, as when switching to another app: headless pages never are, so say so.
   await openTagPicker(page);
@@ -212,8 +216,121 @@ test('ticks not saved yet are saved when the page goes away or is hidden', async
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands');
+  await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands, garden');
   await expect(tagPicker(page)).toBeHidden();
+});
+
+test('a second click on what opened the picker closes it and saves the ticks', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'picker-second');
+  await withTags(page, contentChanges, 'Errands', 'Phone');
+  await openNewTask(page, 'Buy milk');
+  await openTagPicker(page);
+  await tagOption(page, 'Errands').click();
+  await tagsButton(page).click();
+  await expect(tagPicker(page)).toBeHidden();
+  await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands');
+  // The next one opens it again.
+  await openTagPicker(page);
+  await expect(tagOption(page, 'Errands')).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(tagPicker(page)).toBeHidden();
+  await closeTask(page);
+
+  await openCreateDialog(page);
+  const dialog = createDialog(page);
+  await dialog.getByRole('textbox', { name: 'Task name' }).fill('Call plumber');
+  const opener = dialog.getByRole('button', { name: 'Tags', exact: true });
+  await opener.click();
+  await tagOption(page, 'Phone').click();
+  await opener.click();
+  await expect(tagPicker(page)).toBeHidden();
+  await expect(chosenTags(page)).toHaveText(['Phone']);
+});
+
+test('ticks go to the task they were made on when task detail moves to another', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'picker-moves');
+  await withTags(page, contentChanges, 'Errands', 'Phone');
+  await addTask(page, 'Buy paint');
+  await openNewTask(page, 'Paint fence');
+  await addLink(page, 'Buy paint');
+  await taskDialog(page).getByRole('link', { name: 'Buy paint' }).click();
+  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Buy paint');
+  await openTagPicker(page);
+  await tagOption(page, 'Errands').click();
+
+  await page.goBack();
+  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
+  await expect(tagPicker(page)).toBeHidden();
+  await expect(tagsButton(page)).toHaveAccessibleName('Tags: not set');
+  await openTagPicker(page);
+  await tagOption(page, 'Phone').click();
+  await page.keyboard.press('Escape');
+  await expect(tagsButton(page)).toHaveAccessibleName('Tags: Phone');
+  await closeTask(page);
+  await expect(rowTags(page, 'Paint fence')).toHaveText('Phone');
+  await expect(rowTags(page, 'Buy paint')).toHaveText('Errands');
+});
+
+test("the picker closes, saying why, when its task can't be changed any more", async ({
+  browser,
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  const { bob } = await shareTask(browser, page, signUp, 'picker-gone');
+  const notice = (on: Page, title: string) =>
+    on
+      .getByRole('alert')
+      .filter({ hasText: `“${title}” can't be changed any more, so its tags stay as they were.` });
+  const closeButton = (on: Page) =>
+    taskDialog(on).getByRole('button', { name: 'Close', exact: true });
+
+  // Unshared: the task goes from bob's device.
+  await openTagPicker(bob);
+  await tagSearch(bob).fill('garden');
+  await tagSearch(bob).press('Enter');
+  await closeTask(page);
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Share' })
+    .getByRole('button', { name: 'Remove the Editor' })
+    .click();
+  await expect(tagPicker(bob)).toBeHidden({ timeout: 15_000 });
+  await expect(notice(bob, 'Paint fence')).toBeVisible();
+  await expect(closeButton(bob)).toBeFocused();
+  await bob.context().close();
+
+  // Trashed elsewhere: it's still shown, read-only.
+  await page.goto('/presets/inbox/list');
+  await withTags(page, contentChanges, 'Errands');
+  const task = await openNewTask(page, 'Buy milk');
+  await untilOnServer(contentChanges, task);
+  await openTagPicker(page);
+  await tagOption(page, 'Errands').click();
+  await trashOnServer(page, task);
+  await expect(tagPicker(page)).toBeHidden();
+  await expect(notice(page, 'Buy milk')).toBeVisible();
+  await expect(closeButton(page)).toBeFocused();
+  await expect(taskDialog(page).getByRole('group', { name: 'Tags' })).toHaveCount(0);
+});
+
+test('a title too long for a tag says so', async ({ page, signUp }) => {
+  await signUp(page, 'picker-long');
+  await page.goto('/presets/inbox/list');
+  await openNewTask(page, 'Buy milk');
+  await openTagPicker(page);
+  await tagSearch(page).fill('a'.repeat(501));
+  await expect(tagPicker(page).getByRole('alert')).toHaveText('This is too long.');
+  await tagSearch(page).fill('a');
+  await expect(tagPicker(page).getByRole('alert')).toHaveCount(0);
 });
 
 test('ticks not saved yet count as unsynced when logging out', async ({
@@ -353,6 +470,8 @@ test.describe('on a phone', () => {
     await tagPicker(page).getByRole('button', { name: 'Done' }).click();
     await expect(tagPicker(page)).toBeHidden();
     await expect(chips).toHaveCount(4);
+    // The way to add another is still there.
+    await expect(taskDialog(page).getByRole('button', { name: 'Tags', exact: true })).toBeVisible();
 
     await closeTask(page);
     const row = rowTags(page, 'Order paint');
@@ -360,6 +479,29 @@ test.describe('on a phone', () => {
     await expect(row.getByRole('img', { name: 'Phone, Weekend' })).toHaveText('+2');
     await page.setViewportSize({ width: 1000, height: 800 });
     await expect(row).toHaveText(/Errands\s*House\s*Phone\s*Weekend/);
+  });
+
+  test('the create dialog shows its Tags chip whole once a tag is chosen', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'picker-phone-create');
+    await createTag(page, 'Errands');
+    await page.goto('/presets/inbox/list');
+    await openCreateDialog(page);
+    const opener = createDialog(page).getByRole('button', { name: 'Tags', exact: true });
+    await opener.click();
+    await tagOption(page, 'Errands').click();
+    await tagPicker(page).getByRole('button', { name: 'Done' }).click();
+    await expect(tagPicker(page)).toBeHidden();
+    // A tapped button's focus is on an element inside it.
+    await expect(opener.or(opener.locator(':focus')).and(page.locator(':focus'))).toHaveCount(1);
+    await expect(opener).toBeInViewport({ ratio: 0.99 });
+    // By keyboard, the button itself.
+    await opener.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+    await expect(opener).toBeInViewport({ ratio: 0.99 });
   });
 
   test("the browser's back button saves the ticks", async ({ page, signUp }) => {

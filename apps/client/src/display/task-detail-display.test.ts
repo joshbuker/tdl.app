@@ -16,6 +16,7 @@ import { listIcon } from '../shell/list-icons.ts';
 import type { DateTextOptions } from './date-text.ts';
 import type { ViewContext } from './task-display.ts';
 import {
+  canEditTask,
   detailDateLines,
   overdueOn,
   taskDetailView,
@@ -484,6 +485,17 @@ function trashTask(state: DeviceState, id: Id, trashed: { at: string; by: Id } |
     }
   }
 }
+
+describe('canEditTask', () => {
+  test('a live task the user may edit, until it is trashed or no longer on the device', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    expect(canEditTask(state, me, 'fence')).toBe(true);
+    trashTask(state, 'fence', { at: at(0), by: me.userId });
+    expect(canEditTask(state, me, 'fence')).toBe(false);
+    expect(canEditTask(state, me, 'gone')).toBe(false);
+  });
+});
 
 describe('taskDetailView for a trashed task', () => {
   // Trashed three days before ctx.now.

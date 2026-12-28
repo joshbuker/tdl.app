@@ -59,6 +59,8 @@ export const notices = {
   tagMoved: (title: string): NoticeText => ({ key: 'undo.tagMoved', params: { title } }),
   /** Changing a task's tags in the picker, all at once. */
   tagsChanged: (title: string): NoticeText => ({ key: 'undo.tagsChanged', params: { title } }),
+  /** An error notice: `title` was trashed or unshared while its tags were being picked. */
+  tagsNotSaved: (title: string): NoticeText => ({ key: 'notices.tagsNotSaved', params: { title } }),
   /** Deleting a tag that no task has; one that tasks have is confirmed first, and has no Undo. */
   tagDeleted: (title: string): NoticeText => ({ key: 'undo.tagDeleted', params: { title } }),
   linked: (): NoticeText => ({ key: 'undo.linked' }),
@@ -187,6 +189,7 @@ export const NOTICE_KEYS = [
   'notices.defaultListNotDeleted',
   'notices.linkKept',
   'notices.notCopied',
+  'notices.tagsNotSaved',
   'notices.restored',
   'notices.restoredCount',
   'notices.restoredWithList',

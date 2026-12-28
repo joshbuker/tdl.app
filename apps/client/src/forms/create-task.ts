@@ -1,6 +1,7 @@
 import type { UndoController } from '@tdl/app-core';
 import {
   firstOccurrence,
+  newId,
   validateTaskInput,
   type DateField,
   type Id,
@@ -136,8 +137,14 @@ export async function createTask(
   let action: EditOptions = {};
   const result = await undo.edit(notice, async (options): Promise<Validated<Id>> => {
     action = options;
-    const created = await replica.createTask(target.listId, title, notes, options);
+    // The tags start with the task, so a page about to go stores both or neither.
+    const id = newId();
+    const [created, tagged] = await Promise.all([
+      replica.createTask(target.listId, title, notes, { ...options, id }),
+      target.tags === undefined ? null : applyTagChanges(replica, id, target.tags, options),
+    ]);
     if (!created.ok) return created;
+    if (tagged?.ok === false) return tagged;
     for (const [field, value] of Object.entries(target.dates ?? {})) {
       const set = await replica.setTaskField(created.value, field as DateField, value, options);
       if (!set.ok) return set;
@@ -157,10 +164,6 @@ export async function createTask(
         if (!moved.ok) return moved;
       }
     }
-    if (target.tags !== undefined) {
-      const tagged = await applyTagChanges(replica, created.value, target.tags, options);
-      if (!tagged.ok) return tagged;
-    }
     if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
     const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
@@ -172,7 +175,7 @@ export async function createTask(
     const converted = await replica.convertSubtask(target.fromSubtask, created.value, options);
     return converted.ok ? created : converted;
   });
-  // The task was created before its link was refused: cancel it, so none of it happens.
+  // Something was made before another part was refused: cancel it, so none of it happens.
   const held = undo.held();
   if (!result.ok && held?.kind === 'edit' && held.action === action.action) await undo.undo();
   return result;

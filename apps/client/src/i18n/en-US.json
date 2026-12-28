@@ -437,6 +437,7 @@
     "restored": "Restored “{title}”",
     "restoredCount": "Restored {count} item | Restored {count} items",
     "restoredWithList": "Restored “{title}” and its list “{list}”",
+    "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
     "undo": "Undo"
   },
   "otherTab": {

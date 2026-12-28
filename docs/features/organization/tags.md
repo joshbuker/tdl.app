@@ -29,7 +29,7 @@ Sharing tags is built with the rest of [Sharing](../app/sharing.md) (plan 17 of 
 - The user's answer is remembered for each tag and person, so they aren't asked about the same tag and person again.
 - A tag can be shared or unshared at any time from its menu (e.g. right-click or long-press), including after declining earlier.
 - The tag picker lists each tag once. Tags with the same title all show, told apart by color and icon, and it offers to create a tag when no title matches what was typed, ignoring case (decided 2026-12-28).
-- Ticks in the picker are saved when it closes, as one change with one Undo, including a tag created there (decided 2026-12-28).
+- Ticks in the picker are saved when it closes, as one change with one Undo, including a tag created there (decided 2026-12-28). If the task can't be changed any more, trashed or unshared elsewhere, the picker closes and says so.
 - A task created from a tag's page starts with that tag (decided 2026-12-28).
 - A tag's page matches by title, like a tag filter. Its count is of the next-up tasks there.
 - Removing a tag that is already gone from a task, or has been deleted, does nothing and reports nothing (decided 2026-12-28).

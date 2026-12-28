@@ -35,6 +35,9 @@
         autofocus
         autocomplete="off"
         enterkeyhint="done"
+        hide-bottom-space
+        :error="tooLong !== null"
+        :error-message="tooLong === null ? undefined : $t(tooLong)"
         :placeholder="$t('tags.search')"
         :aria-label="$t('tags.search')"
         @update:model-value="type"
@@ -109,7 +112,7 @@
 
 <script setup lang="ts">
 import { QDialog, QMenu, useQuasar, type QInput, type QList } from 'quasar';
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDevice, useSettings } from '@/composables/useApp.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
@@ -119,6 +122,7 @@ import {
   movePick,
   pickerRows,
   TagSelection,
+  titleError,
   type PickerRow,
   type TagEdit,
 } from '@/forms/tag-picker.ts';
@@ -150,12 +154,20 @@ const query = ref('');
 // It stays while the picker closes, so its rows don't change as it fades.
 const selection = shallowRef(new TagSelection(new Set()));
 /** Where the ticks go; null once they're on their way, so they're saved once. */
-let edit: TagEdit | null = null;
+const edit = shallowRef<TagEdit | null>(null);
 /** The save under way, so logging out right after closing the picker waits for it. */
 let saving: Promise<boolean> | null = null;
 
+/**
+ * Opens it, or, if it's open already, closes it and saves: a menu leaves a second click on what
+ * opened it to us.
+ */
 function open(anchor: HTMLElement, opened: TagEdit): void {
-  edit = opened;
+  if (edit.value !== null) {
+    void finish();
+    return;
+  }
+  edit.value = opened;
   selection.value = opened.selection;
   target.value = anchor;
   query.value = '';
@@ -167,9 +179,9 @@ defineExpose({ open });
 
 /** Saves the ticks, closing the picker if it's open. False if they couldn't be saved. */
 async function finish(): Promise<boolean> {
-  const current = edit;
+  const current = edit.value;
   if (current === null) return saving ?? true;
-  edit = null;
+  edit.value = null;
   shown.value = false;
   const save = current.save(selection.value.changes());
   saving = save;
@@ -183,6 +195,13 @@ useSaveWhenHidden(async () => {
   if (!(await finish())) throw new Error('tags-not-saved');
 });
 onBeforeUnmount(() => void finish());
+// Trashed or unshared elsewhere: `save` says so.
+watch(
+  () => edit.value?.editable?.() === false,
+  (gone) => {
+    if (gone) void finish();
+  },
+);
 
 const rows = computed(() => {
   if (device.value === null) return [];
@@ -190,6 +209,7 @@ const rows = computed(() => {
   return pickerRows(tags, selection.value, query.value);
 });
 const inBox = ref(false);
+const tooLong = computed(() => titleError(query.value));
 const picked = computed(() => enterRow(rows.value, query.value));
 
 function isTicked(row: PickerRow): boolean {
@@ -258,6 +278,7 @@ const hint = computed(() => {
 });
 const said = computed(() => {
   if (chosen.value !== '') return chosen.value;
+  if (tooLong.value !== null) return '';
   const count = rows.value.filter((row) => row.kind !== 'create').length;
   return query.value.trim() === '' ? '' : t('tags.matches', { count }, count);
 });

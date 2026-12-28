@@ -1,8 +1,16 @@
 import type { UndoController } from '@tdl/app-core';
-import { sameTitle, validateListInput, type Id, type Validated } from '@tdl/domain';
+import {
+  newId,
+  sameTitle,
+  titleKey,
+  validateListInput,
+  type Id,
+  type Validated,
+} from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
 import type { TagChip } from '../display/task-display.ts';
 import { notices } from '../shell/notices.ts';
+import { failureKey } from './account-forms.ts';
 
 // The tag picker (Tags spec), in task detail and in the create dialog: what it lists, what the
 // user has ticked, and saving it. TagPicker.vue only shows this and passes the keys on.
@@ -66,11 +74,12 @@ export interface TagEdit {
   selection: TagSelection;
   /** Saves its changes, null for none, as it closes. False if they couldn't be saved. */
   save: (changes: TagChanges | null) => Promise<boolean>;
+  /** Whether the tags can still be changed: the picker closes when they can't. Left out: always. */
+  editable?: () => boolean;
 }
 
-const searchable = (text: string): string => text.normalize('NFC').toLowerCase().normalize('NFC');
 const matches = (title: string, query: string): boolean =>
-  searchable(title).includes(searchable(query.trim()));
+  titleKey(title).includes(titleKey(query.trim()));
 
 /**
  * The tags whose title has `query` anywhere in it, ignoring case, and the title to offer to
@@ -86,6 +95,11 @@ export function tagOptions(
     shown: tags.filter((tag) => matches(tag.title, query)),
     create: valid.ok && !taken ? valid.value.title : null,
   };
+}
+
+/** The translation key of why no tag can have the title typed, or null if one can or none is typed. */
+export function titleError(query: string): string | null {
+  return query.trim() === '' ? null : failureKey(validateListInput({ title: query }));
 }
 
 /** A row of the picker: a tag, one typed here that isn't made yet, or the offer to create one. */
@@ -144,8 +158,8 @@ export function movePick(index: number, count: number, key: string): number | nu
 
 /**
  * Makes the changes to a task's tags as part of the action in `options`. A tag that was deleted, or
- * that the user can no longer see, is skipped. Every change that can be starts at once, so its write
- * is under way even if the page is about to go.
+ * that the user can no longer see, is skipped. Every change starts at once, so its write is under way
+ * even if the page is about to go.
  */
 export async function applyTagChanges(
   replica: Replica,
@@ -156,13 +170,16 @@ export async function applyTagChanges(
   const results = await Promise.all([
     ...changes.add.map((tagId) => replica.addTag(taskId, tagId, options)),
     ...changes.remove.map((tagId) => replica.removeTag(taskId, tagId, options)),
-    ...changes.create.map(async (title) => {
-      const created = await replica.createTag({ title }, options);
-      return created.ok ? replica.addTag(taskId, created.value, options) : created;
+    ...changes.create.flatMap((title): Promise<Validated<unknown>>[] => {
+      const id = newId();
+      return [
+        replica.createTag({ title }, { ...options, id }),
+        replica.addTag(taskId, id, options),
+      ];
     }),
   ]);
   const refused = results.find((result) => !result.ok && result.errors[0]?.field !== 'tagId');
-  return refused ?? { ok: true, value: undefined };
+  return refused?.ok === false ? refused : { ok: true, value: undefined };
 }
 
 /**

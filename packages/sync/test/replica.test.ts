@@ -13,7 +13,7 @@ import {
   type FakeServer,
 } from './fake-transport.ts';
 import { accessData, tagIdsOf, type HistoryEntry } from '../src/state.ts';
-import { buildGraph, deviceField, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
+import { buildGraph, deviceField, linkCheckerFor, newId, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
 import type { JsonValue, Operation } from '../src/operations.ts';
 import { at, createLink, createList, createSubtask, createTag, createTagging, createTask, deleteTag, grant, moveTask, setField, trash } from './ops.ts';
 
@@ -1075,6 +1075,23 @@ describe('Replica', () => {
       const made = replica.pending().slice(2);
       expect(metaOf(made)).toEqual(['createTag', 'title', 'color', 'icon']);
       expect(new Set(made.map((op) => op.action)).size).toBe(1);
+    });
+
+    test('a task and a tag made with IDs chosen beforehand can be used before either is stored', async () => {
+      const { replica } = await device(world());
+      const listId = unwrap(await replica.createList('House'));
+      const before = replica.pending().length;
+      const [taskId, tagId] = [newId(), newId()];
+
+      const results = await Promise.all([
+        replica.createTask(listId, 'Mow lawn', '', { id: taskId }),
+        replica.createTag({ title: 'Garden' }, { id: tagId }),
+        replica.addTag(taskId, tagId),
+      ]);
+
+      expect(results).toEqual([{ ok: true, value: taskId }, { ok: true, value: tagId }, { ok: true, value: undefined }]);
+      expect(metaOf(replica.pending().slice(before))).toEqual(['createTask', 'title', 'createTag', 'title', 'createTagging']);
+      expect([...tagIdsOf(replica.state(), taskId)]).toEqual([tagId]);
     });
 
     test('createTag names every field that is wrong, and makes nothing', async () => {

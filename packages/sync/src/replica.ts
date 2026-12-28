@@ -98,6 +98,11 @@ export interface EditOptions {
   basedOn?: Readonly<Record<string, Id | null>>;
 }
 
+/** For an edit that makes a record: `id`, a new one from `newId`, lets later edits name the record without waiting for this one. */
+export interface CreateOptions extends EditOptions {
+  id?: Id;
+}
+
 /** An operation as an edit makes it: `emit` gives all of an edit's operations their action. */
 type NewOperation = Omit<Operation, 'action'>;
 
@@ -371,14 +376,14 @@ export class Replica {
     return { ok: true, value: id };
   }
 
-  async createTask(listId: Id, title: string, notes = '', options?: EditOptions): Promise<Validated<Id>> {
+  async createTask(listId: Id, title: string, notes = '', options?: CreateOptions): Promise<Validated<Id>> {
     const access = accessData(this.latest);
     const list = this.latest.lists.get(listId);
     const role = listRole(access, this.userId, listId);
     if (list === undefined || role === null || !roleAllows(role, 'addTask', 'list', list)) return forbidden('listId');
     const input = validateTaskInput({ title, notes });
     if (!input.ok) return input;
-    const id = this.newId();
+    const id = options?.id ?? this.newId();
     const record: RecordRef = { type: 'task', id };
     const ops = [this.meta(record, { kind: 'createTask', listId }), this.content(record, { field: 'title', value: input.value.title })];
     if (input.value.notes !== '') ops.push(this.content(record, { field: 'notes', value: input.value.notes }));
@@ -599,8 +604,8 @@ export class Replica {
   }
 
   /** Without a colour, none is written: `listColor` derives one from the ID, so every device shows the same. */
-  async createTag(input: { title: string; color?: string; icon?: string }, options?: EditOptions): Promise<Validated<Id>> {
-    const id = this.newId();
+  async createTag(input: { title: string; color?: string; icon?: string }, options?: CreateOptions): Promise<Validated<Id>> {
+    const id = options?.id ?? this.newId();
     const record: RecordRef = { type: 'tag', id };
     const ops = [this.meta(record, { kind: 'createTag' })];
     const errors: FieldError[] = [];

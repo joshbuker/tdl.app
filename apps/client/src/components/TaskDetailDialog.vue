@@ -115,7 +115,14 @@
             </q-menu>
           </q-btn>
         </template>
-        <q-btn flat dense icon="close" :aria-label="$t('task.close')" @click="close" />
+        <q-btn
+          ref="closeButton"
+          flat
+          dense
+          icon="close"
+          :aria-label="$t('task.close')"
+          @click="close"
+        />
       </q-bar>
 
       <div v-if="view !== null" class="task-detail-body col row no-wrap">
@@ -390,7 +397,7 @@
 <script setup lang="ts">
 import type { Id, Person, Validated } from '@tdl/domain';
 import { listTrashMark } from '@tdl/sync';
-import { useQuasar } from 'quasar';
+import { useQuasar, type QBtn } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
@@ -737,10 +744,16 @@ function openTags(anchor: HTMLElement): void {
   if (edit !== null) tagPicker.value?.open(anchor, edit);
 }
 
-/** Focus went back to what opened the picker, unless that was the chip of a tag now unticked. */
+const closeButton = ref<QBtn | null>(null);
+
+/**
+ * Focus went back to what opened the picker, unless that has gone: the chip of a tag now unticked,
+ * or all of them, when the task can't be changed any more.
+ */
 function tagsHidden(): void {
-  const active = document.activeElement;
-  if (active === null || active === document.body) tagsSection.value?.focus();
+  const lost = (): boolean => (document.activeElement ?? document.body) === document.body;
+  if (lost()) tagsSection.value?.focus();
+  if (lost()) (closeButton.value?.$el as HTMLElement | undefined)?.focus();
 }
 
 const sharing = ref(false);
@@ -841,15 +854,6 @@ watch(taskDetailRequest, (request) => {
 .attribute {
   border-bottom: 1px solid rgba(128, 128, 128, 0.2);
   padding: 2px 0;
-}
-
-/* 4.5:1 in either theme. */
-.muted {
-  color: #616161;
-}
-
-.body--dark .muted {
-  color: #e0e0e0;
 }
 
 /* Formatted notes, in a box like the text box they're edited in. */

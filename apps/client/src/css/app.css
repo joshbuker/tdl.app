@@ -18,3 +18,12 @@ body .q-notifications__list--bottom {
   white-space: nowrap;
   user-select: none;
 }
+
+/* Quieter text, still 4.5:1 in either theme. */
+.muted {
+  color: #616161;
+}
+
+.body--dark .muted {
+  color: #e0e0e0;
+}

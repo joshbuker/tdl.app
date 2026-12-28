@@ -7,8 +7,8 @@ import type { PresetId } from './settings.ts';
 /** The icon of a tag that has none chosen: one of LIST_ICONS, which tags share with lists. */
 export const DEFAULT_TAG_ICON = 'tag';
 
-/** What two titles that are the same have in common. */
-const titleKey = (title: string): string => title.normalize('NFC').toLowerCase().normalize('NFC');
+/** What two titles that are the same have in common; also for searching in titles. */
+export const titleKey = (title: string): string => title.normalize('NFC').toLowerCase().normalize('NFC');
 
 /** Whether two tag titles are the same: ignoring case, and however their letters were composed. */
 export function sameTitle(a: string, b: string): boolean {

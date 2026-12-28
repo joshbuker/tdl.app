@@ -24,7 +24,7 @@
     <span v-else class="col text-right muted">{{ $t('task.dateNotSet') }}</span>
   </div>
 
-  <!-- Phones: chips beside the list's, each opening the picker. -->
+  <!-- Phones: chips beside the list's, then Tags to add more, each opening the picker. -->
   <template v-else>
     <q-chip
       v-for="(tag, index) in tags"
@@ -39,7 +39,7 @@
       @click="editable && open($event)"
     />
     <q-chip
-      v-if="editable && tags.length === 0"
+      v-if="editable"
       ref="addChip"
       outline
       clickable
@@ -75,7 +75,7 @@ const button = ref<QBtn | null>(null);
 const first = ref<QChip | null>(null);
 const addChip = ref<QChip | null>(null);
 
-/** Focuses what opens the picker: a phone's chip that did so may have gone, its tag unticked. */
+/** Focuses what opens the picker: a phone's chip that did so may have gone, its tag unticked. Nothing when the tags can't be changed. */
 function focus(): void {
   const opener = button.value ?? first.value ?? addChip.value;
   (opener?.$el as HTMLElement | undefined)?.focus();
@@ -87,15 +87,6 @@ defineExpose({ focus });
 .attribute {
   border-bottom: 1px solid rgba(128, 128, 128, 0.2);
   padding: 2px 0;
-}
-
-/* 4.5:1 in either theme. */
-.muted {
-  color: #616161;
-}
-
-.body--dark .muted {
-  color: #e0e0e0;
 }
 
 .label {

@@ -182,6 +182,11 @@ export function detailListOf(list: List, me: Me, people: ReadonlyMap<Id, Person>
   };
 }
 
+/** Whether the user can change the task: not in the Trash, or once it's gone from the device. */
+export function canEditTask(state: DeviceState, me: Me, taskId: Id): boolean {
+  return state.tasks.has(taskId) && can(accessData(state), me.userId, 'edit', taskId);
+}
+
 /**
  * Task detail for `taskId`, or null if the user can't see it (or it isn't on the device).
  * `people` are the names the app core knows, for the owners of shared lists.
@@ -228,7 +233,7 @@ export function taskDetailView(
   });
   const records = (id: Id): Task | undefined => state.tasks.get(id) ?? state.trash.tasks.get(id);
   const nextUp = nextUpTaskIds(graph);
-  const editable = !inTrash && can(access, me.userId, 'edit', taskId);
+  const editable = canEditTask(state, me, taskId);
   const linked = linkedTasks(
     graph,
     rowGraph,

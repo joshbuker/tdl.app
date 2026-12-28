@@ -10,6 +10,7 @@ import {
   pickerRows,
   saveTags,
   tagOptions,
+  titleError,
   TagSelection,
 } from './tag-picker.ts';
 
@@ -45,6 +46,12 @@ describe('tagOptions', () => {
 
   test('offers no title that a tag cannot have', () => {
     expect(tagOptions(tags, 'a'.repeat(501)).create).toBeNull();
+  });
+
+  test('says why a title is refused, but not while nothing is typed', () => {
+    expect(titleError('a'.repeat(501))).toBe('errors.too-long');
+    expect(titleError('garden')).toBeNull();
+    expect(titleError('  ')).toBeNull();
   });
 
   test('two tags with one title both show', () => {
@@ -317,9 +324,10 @@ describe('saveTags', () => {
       create: ['garden'],
     });
 
-    // Before anything is awaited: both tags, and the new one.
-    expect(writes).toHaveLength(3);
+    // Before anything is awaited: both tags, the new one, and its place on the task.
+    expect(writes).toHaveLength(4);
     await saving;
+    expect(titlesOn(replica, taskId)).toEqual(['Errands', 'Phone', 'garden']);
   });
 });
 

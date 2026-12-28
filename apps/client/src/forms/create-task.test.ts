@@ -180,8 +180,9 @@ const neverExpire: Timers = { set: () => 0, clear: () => undefined };
 
 /** A replica with "Paint fence" (and any other tasks named) in one list, and Undo over it. */
 async function withFence(...others: string[]) {
+  const store = new MemoryStore();
   const replica = await Replica.open({
-    store: new MemoryStore(),
+    store,
     transport: offline,
     userId: newId(),
     deviceId: 'phone',
@@ -204,7 +205,7 @@ async function withFence(...others: string[]) {
     },
     timers: neverExpire,
   });
-  return { replica, undo, listId: list.value, fence: ids[0] as Id, ids: ids.slice(1) };
+  return { store, replica, undo, listId: list.value, fence: ids[0] as Id, ids: ids.slice(1) };
 }
 
 const titled = (replica: Replica, title: string) =>
@@ -425,6 +426,47 @@ describe('createTask with tags', () => {
 
     expect(result.ok).toBe(true);
     expect(tagsOf(replica, 'Buy milk')).toEqual(['Errands']);
+  });
+
+  test('the task and its tags are on their way to storage at once, for a page about to go', async () => {
+    const { store, replica, undo, listId } = await withFence();
+    const errands = await replica.createTag({ title: 'Errands' });
+    if (!errands.ok) expect.fail('no tag');
+    const writes: number[] = [];
+    const putHeld = store.putHeld.bind(store);
+    store.putHeld = (action, ops) => {
+      writes.push(ops.length);
+      return putHeld(action, ops);
+    };
+
+    const creating = createTask(
+      undo,
+      replica,
+      { listId, link: null, tags: { add: [errands.value], remove: [], create: ['garden'] } },
+      'Mow lawn',
+      '',
+    );
+
+    // Before anything is awaited: the task, its tag, and the new tag with its place on the task.
+    expect(writes).toHaveLength(4);
+    await creating;
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['Errands', 'garden']);
+  });
+
+  test("a task that can't be made makes no new tag", async () => {
+    const { replica, undo } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId: 'missing', link: null, tags: { add: [], remove: [], create: ['garden'] } },
+      'Mow lawn',
+      '',
+    );
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'listId', code: 'forbidden' }] });
+    expect(replica.state().tags.size).toBe(0);
+    expect(undo.held()).toBeNull();
   });
 
   test("a link that can't be made cancels the new tag too", async () => {
