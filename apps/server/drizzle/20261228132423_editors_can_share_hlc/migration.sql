@@ -1,0 +1,1 @@
+ALTER TABLE "lists" ADD COLUMN "editors_can_share_hlc" text;

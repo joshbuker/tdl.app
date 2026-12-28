@@ -148,7 +148,7 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
       return false;
     case undefined:
       if (op.record.type === 'list' && op.content?.field === 'editorsCanShare' && typeof op.content.value === 'boolean') {
-        await tx.update(lists).set({ editorsCanShare: op.content.value }).where(eq(lists.id, id));
+        await setEditorsCanShare(tx, op, op.content.value);
       }
       return false;
   }
@@ -163,6 +163,16 @@ async function moveTask(tx: Tx, op: Operation, listId: Id): Promise<boolean> {
   if (row === undefined || compareHlc(op.hlc, row.listHlc) <= 0) return false;
   await tx.update(tasks).set({ listId, listHlc: op.hlc }).where(eq(tasks.id, op.record.id));
   return true;
+}
+
+/**
+ * Sets whether a list's editors may share it, unless a later operation (by HLC) already did: devices
+ * apply edits in HLC order, so an older one arriving late must not change who may share here either.
+ */
+async function setEditorsCanShare(tx: Tx, op: Operation, editorsCanShare: boolean): Promise<void> {
+  const [row] = await tx.select({ setHlc: lists.editorsCanShareHlc }).from(lists).where(eq(lists.id, op.record.id));
+  if (row === undefined || (row.setHlc !== null && compareHlc(op.hlc, row.setHlc) <= 0)) return;
+  await tx.update(lists).set({ editorsCanShare, editorsCanShareHlc: op.hlc }).where(eq(lists.id, op.record.id));
 }
 
 /**

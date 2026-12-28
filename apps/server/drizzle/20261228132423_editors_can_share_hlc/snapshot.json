@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "080cbce0-bf86-44ca-825f-3aeaed52a754",
+  "prevIds": [
+    "8b218116-61e1-4c62-a6d7-a7b886e68a29"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "lists",
+        "editors_can_share_hlc"
+      ],
+      "writes": [
+        "s|col|public.lists.editors_can_share_hlc",
+        "n|col|public.lists.editors_can_share_hlc",
+        "e|col|public.lists.editors_can_share_hlc"
+      ],
+      "reads": [
+        "n|tbl|public.lists",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lists",
+        "name": "editors_can_share_hlc",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
