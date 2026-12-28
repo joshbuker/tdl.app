@@ -97,6 +97,8 @@ test.describe('Settings page', () => {
     await page.goto('/settings/devices');
     await expect(page).toHaveURL('/settings/account');
     await expect(page.getByRole('region', { name: 'Devices' })).toBeVisible();
+    // With a change still on its way (sign-up sets the time zone), logging out would warn first.
+    await expect(page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
     await page.getByRole('main').getByRole('button', { name: 'Log out' }).click();
     await expect(page).toHaveURL('/login');
   });

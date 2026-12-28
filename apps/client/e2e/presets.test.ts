@@ -11,10 +11,13 @@ test.describe('preset pages', () => {
     await expect(page).toHaveURL('/presets/inbox/calendar');
 
     // A preset opens on the page it last used.
-    await page
+    const inbox = page
       .getByRole('navigation', { name: 'Navigation' })
-      .getByRole('link', { name: 'Inbox' })
-      .click();
+      .getByRole('link', { name: 'Inbox' });
+    // The page is remembered a moment after the address changes.
+    await expect(inbox).toHaveAttribute('href', '/presets/inbox/calendar');
+    await page.goto('/presets/today/list');
+    await inbox.click();
     await expect(page).toHaveURL('/presets/inbox/calendar');
     await expect(page.getByText("Calendar isn't built yet. Plan 14 builds it.")).toBeVisible();
   });
