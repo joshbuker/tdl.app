@@ -4,6 +4,7 @@ import {
   createList,
   createTag,
   deleteByKeyboard,
+  deleteTagOnServer,
   expect,
   openNewTask,
   rowTags,
@@ -229,4 +230,42 @@ test("Deleting the open tag moves focus to Today's entry, where the app goes", a
   await expect(page).toHaveURL('/presets/today/list');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   await expect(sidebar.getByRole('link', { name: 'Today' })).toBeFocused();
+});
+
+test('A tag deleted elsewhere closes its Color and icon, and confirming its deletion says nothing', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'tags-deleted-elsewhere');
+  const phone = await createTag(page, 'Phone');
+  await untilOnServer(contentChanges, phone);
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  await sidebar.getByRole('button', { name: 'More for Phone' }).click();
+  await page.getByRole('menuitem', { name: 'Color and icon' }).click();
+  await expect(page.getByRole('dialog', { name: 'Color and icon of “Phone”' })).toBeVisible();
+
+  await deleteTagOnServer(page, phone);
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Phone' })).toHaveCount(0);
+
+  const errands = await createTag(page, 'Errands');
+  await page.goto('/presets/inbox/list');
+  const task = await openNewTask(page, 'Buy milk');
+  for (const id of [task, errands]) await untilOnServer(contentChanges, id);
+  await tagTask(page, task, errands);
+  await closeTask(page);
+  await expect(rowTags(page, 'Buy milk')).toHaveText('Errands');
+  await deleteByKeyboard(page, 'Errands');
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Errands' });
+  await expect(dialog).toBeVisible();
+  await deleteTagOnServer(page, errands);
+  await expect(rowTags(page, 'Buy milk')).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(sidebar.getByRole('button', { name: 'New tag' })).toBeFocused();
+  await expect(page.getByText("You aren't allowed to do that.")).toHaveCount(0);
 });

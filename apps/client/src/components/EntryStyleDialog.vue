@@ -90,7 +90,7 @@
 
 <script setup lang="ts">
 import { contrastText, LIST_ICONS, LIST_PALETTE, type Id } from '@tdl/domain';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import {
@@ -114,6 +114,11 @@ const kinds = computed(() => ENTRY_KINDS[props.kind]);
 const record = computed(() =>
   device.value === null ? null : kinds.value.find(device.value, props.entryId),
 );
+
+// Deleted meanwhile, e.g. on another device: there's nothing left to change.
+watch(record, (now) => {
+  if (now === null) emit('update:modelValue', false);
+});
 
 const style = reactive({ color: '', icon: '' });
 const saveError = ref<string | null>(null);

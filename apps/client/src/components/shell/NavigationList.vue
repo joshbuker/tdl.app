@@ -51,6 +51,7 @@ import { useInvitations } from '@/composables/useInvitations.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { listDeletion, tagDeletion } from '@/display/delete-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
+import { tagDeletionError } from '@/forms/delete-tag.ts';
 import {
   entryAfterDeleting,
   entryId,
@@ -162,8 +163,12 @@ async function deleteTag(tagId: Id): Promise<void> {
   const result = await current.undo.edit(notices.tagDeleted(deletion.title), (options) =>
     current.replica.deleteTag(tagId, options),
   );
-  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  showTagError(tagDeletionError(current.replica.state(), tagId, result));
   await moveFocusOn();
+}
+
+function showTagError(key: string | null): void {
+  if (key !== null) showNotice.error({ key });
 }
 
 /** Confirmed: deleted at once, without Undo. */
@@ -173,7 +178,7 @@ async function deleteUsedTag(tagId: Id): Promise<void> {
   noteDeleting('tag', tagId);
   await leavePage(tagPresetId(tagId));
   const result = await current.replica.deleteTag(tagId);
-  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  showTagError(tagDeletionError(current.replica.state(), tagId, result));
   await moveFocusOn();
 }
 

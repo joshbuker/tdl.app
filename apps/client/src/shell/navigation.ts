@@ -1,6 +1,5 @@
 import type { AppController } from '@tdl/app-core';
 import {
-  DEFAULT_TAG_ICON,
   isPresetId,
   listIdOfPreset,
   listColor,
@@ -99,10 +98,10 @@ export interface NavigationTag {
   count: number;
 }
 
-/** The lists and tags on the device, which name their presets and say which can open. */
+/** The lists and tags on the device, which name their presets, give them icons and say which can open. */
 export interface PresetNames {
-  lists: ReadonlyMap<Id, { title: string }>;
-  tags: ReadonlyMap<Id, { title: string }>;
+  lists: ReadonlyMap<Id, { title: string; icon: string }>;
+  tags: ReadonlyMap<Id, { title: string; icon: string }>;
 }
 
 const ICONS: Record<string, string> = {
@@ -120,9 +119,18 @@ const ICONS: Record<string, string> = {
   browse: 'menu',
 };
 
-/** The icon of a preset or other entry. Lists and tags have their own (see `navigationLists`). */
+/** The icon of a built-in preset or other entry. */
 function iconOf(key: string): string {
   return ICONS[key] ?? 'tag';
+}
+
+/** A preset's icon: a list's or tag's own, else its kind's default. */
+function presetIcon(preset: PresetId, names: PresetNames): string {
+  const listId = listIdOfPreset(preset);
+  if (listId !== null) return listIcon(names.lists.get(listId)?.icon ?? '');
+  const tagId = tagIdOfPreset(preset);
+  if (tagId !== null) return tagIcon(names.tags.get(tagId)?.icon ?? '');
+  return iconOf(preset);
 }
 
 /**
@@ -431,7 +439,7 @@ export function tabEntries(settings: Settings, names: PresetNames): SidebarEntry
       ...presetLabel(preset, names),
       path: presetPath(preset, page),
       placeholder: false,
-      icon: tagIdOfPreset(preset) === null ? iconOf(preset) : tagIcon(DEFAULT_TAG_ICON),
+      icon: presetIcon(preset, names),
     };
   });
   const browse: SidebarEntry = {

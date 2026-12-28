@@ -181,8 +181,8 @@ describe('presetOptions with presets in use', () => {
 
 describe('presetChoiceLabel', () => {
   const names = {
-    lists: new Map([[HOME, { title: 'Home' }]]),
-    tags: new Map([[PHONE, { title: 'Home' }]]),
+    lists: new Map([[HOME, { title: 'Home', icon: '' }]]),
+    tags: new Map([[PHONE, { title: 'Home', icon: '' }]]),
   };
 
   test('a list by its title, and a tag as a tag, so the same title tells them apart', () => {

@@ -3,8 +3,8 @@ import enUS from '../i18n/en-US.json';
 import { isAvailablePreset, PLACEHOLDERS, QUICK_FILTER_CHIPS } from './placeholders.ts';
 
 const names = {
-  lists: new Map([['house-id', { title: 'House' }]]),
-  tags: new Map([['phone-id', { title: 'Phone' }]]),
+  lists: new Map([['house-id', { title: 'House', icon: '' }]]),
+  tags: new Map([['phone-id', { title: 'Phone', icon: '' }]]),
 };
 
 /** Looks up a dotted i18n key in the English messages. */

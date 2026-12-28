@@ -49,7 +49,17 @@ const tags = new Map([
   [phone.id, phone],
   [errands.id, errands],
 ]);
-const names = { lists, tags };
+// As on the device: icons by name, or none chosen.
+const names = {
+  lists: new Map([
+    [HOUSE, { title: 'House', icon: 'home' }],
+    [WORK, { title: 'Work', icon: '' }],
+  ]),
+  tags: new Map([
+    [PHONE, { title: 'Phone', icon: 'bell' }],
+    [ERRANDS, { title: 'Errands', icon: '' }],
+  ]),
+};
 
 function settingsWith(changes: Partial<Settings>): Settings {
   return { ...DEFAULT_SETTINGS, ...changes };
@@ -489,6 +499,21 @@ describe('tabEntries', () => {
       [null, 'Phone', `/presets/tag-${PHONE}/list`],
       ['presets.inbox', null, '/presets/inbox/list'],
       ['nav.browse', null, '/browse'],
+    ]);
+  });
+
+  test("a list's or tag's tab has its own icon, or the default of its kind", () => {
+    const settings = settingsWith({
+      tabs: ([`list-${HOUSE}`, `list-${WORK}`, `tag-${PHONE}`, `tag-${ERRANDS}`] as const).map(
+        (preset) => ({ kind: 'preset', preset, page: null }),
+      ),
+    });
+    expect(tabEntries(settings, names).map((e) => e.icon)).toEqual([
+      listIcon('home'),
+      listIcon(''),
+      tagIcon('bell'),
+      tagIcon(''),
+      'menu',
     ]);
   });
 
