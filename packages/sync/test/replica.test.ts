@@ -1216,14 +1216,14 @@ describe('Replica', () => {
       expect((await store.load())?.rejected).toEqual([]);
     });
 
-    test('a removal refused for another reason is listed', async () => {
+    test('a removal refused for another reason is listed with the title of its task', async () => {
       const server = world();
       server.seed(createTag('phone', at(9), alice), createTagging('g1', 'paint', 'phone', at(10), alice));
       const { replica } = await device(server);
       server.reject = () => ({ code: 'forbidden' });
       await replica.removeTag('paint', 'phone');
       await replica.sync();
-      expect(replica.rejected()).toHaveLength(1);
+      expect(replica.rejected()).toMatchObject([{ code: 'forbidden', title: 'Buy paint', op: { record: { type: 'tagging', id: 'g1' }, meta: { kind: 'removeTagging' } } }]);
     });
 
     test('a refused createTagging is listed with the title of its task, even once its tag is known to be deleted', async () => {
@@ -2620,6 +2620,16 @@ describe('the Trash', () => {
     await replica.setSubtaskField('s1', 'checked', true);
     await replica.sync();
     expect(replica.rejected()[0]?.title).toBe('Brush');
+  });
+
+  test('a rejected removal of a subtask is listed with the title of its task', async () => {
+    const server = world();
+    server.seed(createSubtask('s1', 'paint', at(30), alice), setField('subtask', 's1', 'title', 'Brush', at(31), alice));
+    const { replica } = await device(server);
+    server.reject = () => ({ code: 'forbidden' });
+    await replica.removeSubtask('s1');
+    await replica.sync();
+    expect(replica.rejected()).toMatchObject([{ code: 'forbidden', title: 'Buy paint', op: { record: { type: 'subtask', id: 's1' }, meta: { kind: 'removeSubtask' } } }]);
   });
 
   test('a rejected edit to a trashed task keeps its title', async () => {

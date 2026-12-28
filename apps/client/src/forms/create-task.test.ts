@@ -387,6 +387,32 @@ describe('createTask', () => {
     expect((await creating).ok).toBe(true);
   });
 
+  test('when device storage fails partway, no task is left, and trying again makes one', async () => {
+    const { store, replica, undo, listId } = await withFence();
+    const putHeld = store.putHeld.bind(store);
+    let writes = 0;
+    store.putHeld = (action, ops) => {
+      writes += 1;
+      // The second is the date.
+      return writes === 2 ? Promise.reject(new Error('disk-full')) : putHeld(action, ops);
+    };
+    const add = () =>
+      createTask(
+        undo,
+        replica,
+        { listId, link: null, dates: { deadline: '2026-12-30' } },
+        'Buy paint',
+        '',
+      );
+
+    await expect(add()).rejects.toThrow('disk-full');
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+    expect(undo.held()).toBeNull();
+
+    expect((await add()).ok).toBe(true);
+    expect(titled(replica, 'Buy paint').map((task) => task.deadline)).toEqual(['2026-12-30']);
+  });
+
   test("a link that can't be made cancels the new task too", async () => {
     const { replica, undo, listId } = await withFence();
 

@@ -1446,6 +1446,21 @@ describe('AppController logging out during a sync', () => {
         expect(shared.errors).toEqual([]);
       });
 
+      test("if the note that it's owed can't be written, its session is ended all the same", async () => {
+        const shared = await loggingInAgain('cookie');
+        const { again, answer, controller, device, errors, keyValue } = shared;
+        device.expired = false;
+        device.revoke('alice');
+        await ready(controller).replica.sync();
+        await vi.waitFor(() => { expect(controller.state()).toEqual({ kind: 'logged-out' }); });
+        vi.spyOn(keyValue, 'set').mockRejectedValueOnce(new Error('disk-full'));
+        answer.open();
+        await again;
+        expect(errors).toEqual([new Error('disk-full')]);
+        expect(device.signOuts).toBe(1);
+        await expectLoggedOutAfterRestart(shared);
+      });
+
       test("the same when the server doesn't say whose session it is", async () => {
         const shared = await loggedOutMeanwhile();
         shared.device.signOutAnswer = 'unreachable';

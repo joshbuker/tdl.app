@@ -722,8 +722,12 @@ export class Replica {
     });
   }
 
-  /** Drops the held group, if any: it was never sent, so nothing else needs undoing. */
-  undoHeld(): Promise<void> {
+  /**
+   * Drops the held group, if any: it was never sent, so nothing else needs undoing. Given an
+   * `action`, only if that is the one held: a later edit may have taken its place.
+   */
+  undoHeld(action?: ActionId): Promise<void> {
+    if (action !== undefined && this.holding !== action) return Promise.resolve();
     this.holding = null;
     const ops = this.undoable;
     for (const op of ops) this.undone.set(op.id, replacesOf(op) ?? null);
@@ -952,15 +956,28 @@ export class Replica {
     } else {
       const rejected: RejectedOp = { op, code: result.code, at: new Date(this.now()).toISOString() };
       if (result.errors !== undefined) rejected.errors = result.errors;
-      // A refused tagging is named by its task even when its tag, and so the tagging, is already gone from here.
-      const named: RecordRef = op.meta?.kind === 'createTagging' ? { type: 'task', id: op.meta.taskId } : op.record;
-      const title = recordTitle(this.current, named);
+      const title = recordTitle(this.current, this.namedBy(op));
       if (title !== undefined) rejected.title = title;
       await this.store.putRejected(rejected);
       // Listed once, even if it was refused before and then couldn't be dropped from the outbox.
       this.refused = [...this.refused.filter((r) => r.op.id !== op.id), rejected];
       await this.dropPending(op.id);
     }
+  }
+
+  /**
+   * The record whose title names a refused operation: its own, but the task of a tagging added or
+   * removed, or of a subtask removed, as those may already be gone from here.
+   */
+  private namedBy({ record, meta }: Operation): RecordRef {
+    if (meta?.kind === 'createTagging') return { type: 'task', id: meta.taskId };
+    if (meta?.kind !== 'removeTagging' && meta?.kind !== 'removeSubtask') return record;
+    for (const { record: made, meta: how } of this.merged()) {
+      if ((how?.kind === 'createTagging' || how?.kind === 'createSubtask') && made.type === record.type && made.id === record.id) {
+        return { type: 'task', id: how.taskId };
+      }
+    }
+    return record;
   }
 
   /** Whether the operation records what this device is (see `deviceField`). */

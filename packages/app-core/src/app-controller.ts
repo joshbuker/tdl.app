@@ -418,13 +418,19 @@ export class AppController {
   /**
    * If the user was logged out during `logInAgain`, ends the session whose cookie its answer may
    * have set, whether it worked or not. If that fails, it's owed. A revocation logs out too, and
-   * left no note.
+   * left no note. If the note can't be written, the session is still ended if it can be.
    */
   private async endUnwantedSession(): Promise<void> {
     while (this.isLeaving()) await this.left();
     if (this.current.kind !== 'logged-out' || this.platform.auth !== 'cookie') return;
     const { keyValue } = await this.openStorage();
-    await keyValue.set(LOGOUT_OWED_KEY, true).catch(this.onError);
+    try {
+      await keyValue.set(LOGOUT_OWED_KEY, true);
+    } catch (error) {
+      this.onError(error);
+      await this.signOut().catch(this.reportUnlessServer);
+      return;
+    }
     await this.tryToFinishOwedLogout();
   }
 
@@ -565,12 +571,12 @@ export class AppController {
 
   /** `finishOwedLogout` when nobody waits for it. If the server is why it can't, it stays owed without a word: the next login says so. */
   private async tryToFinishOwedLogout(): Promise<void> {
-    try {
-      await this.finishOwedLogout();
-    } catch (error) {
-      if (!(error instanceof NetworkError || error instanceof ApiError)) this.onError(error);
-    }
+    await this.finishOwedLogout().catch(this.reportUnlessServer);
   }
+
+  private readonly reportUnlessServer = (error: unknown): void => {
+    if (!(error instanceof NetworkError || error instanceof ApiError)) this.onError(error);
+  };
 
   /** The server's API (sharing, invitations, sessions) with the current session. */
   server(): ServerApi {
@@ -646,12 +652,13 @@ export class AppController {
 
   /**
    * Starts live updates and syncs, and makes a sharing request left held from the last run, unless
-   * the session has ended (nothing is sent under a session that isn't the user's). A sync failing for an unexpected reason doesn't stop the app: the
-   * replica's status says sync is stuck, and the error goes to `onError`.
+   * the session has ended (nothing is sent under a session that isn't the user's) or the replica is
+   * closed, after a logout that couldn't delete the data. A sync failing for an unexpected reason
+   * doesn't stop the app: the replica's status says sync is stuck, and the error goes to `onError`.
    */
   private async goLive(): Promise<void> {
     const state = this.current;
-    if (state.kind !== 'ready' || state.sessionEnded) {
+    if (state.kind !== 'ready' || state.sessionEnded || state.replica.closed()) {
       this.settleFirstSync();
       return;
     }

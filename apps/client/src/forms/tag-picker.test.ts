@@ -331,6 +331,28 @@ describe('saveTags', () => {
   });
 });
 
+describe('saveTags when device storage fails partway', () => {
+  test('puts none of the ticks on the task, and trying again creates the new tag once', async () => {
+    const { store, replica, undo, taskId, errandsId } = await setUp();
+    const putHeld = store.putHeld.bind(store);
+    let writes = 0;
+    store.putHeld = (action, ops) => {
+      writes += 1;
+      // The second is the new tag; the first put Errands on the task.
+      return writes === 2 ? Promise.reject(new Error('disk-full')) : putHeld(action, ops);
+    };
+    const changes = { add: [errandsId], remove: [], create: ['garden'] };
+
+    await expect(saveTags(undo, replica, taskId, changes)).rejects.toThrow('disk-full');
+    expect(titlesOn(replica, taskId)).toEqual([]);
+    expect(undo.held()).toBeNull();
+
+    expect(await saveTags(undo, replica, taskId, changes)).toEqual({ ok: true, value: undefined });
+    expect(titlesOn(replica, taskId)).toEqual(['Errands', 'garden']);
+    expect(replica.state().tags.size).toBe(3);
+  });
+});
+
 describe('ChosenTags', () => {
   test('starts with the tags given, and offers them ticked in the picker', () => {
     const chosen = new ChosenTags();
