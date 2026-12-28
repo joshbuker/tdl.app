@@ -58,7 +58,7 @@
 
 **Files:**
 - Create: `apps/client/tools/build-if-changed.ts`, its test beside it, `apps/server/test/conformance/seeds.ts` and `seeds-{1,2,3,4}.test.ts`, `catch-up.test.ts`
-- Modify: `package.json` (`test:e2e`), `.github/workflows/ci.yml` only if needed, `apps/server/test/conformance/conformance.test.ts`, `docs/design-decisions/test-driven-development.md`, `docs/design-decisions/nix-dev-shell.md`
+- Modify: `package.json` (`test:e2e`), `apps/client/vitest.config.ts` and both lint scripts in `apps/client/package.json` (neither covers `tools/` yet), `.github/workflows/ci.yml` only if needed, `apps/server/test/conformance/conformance.test.ts`, `docs/design-decisions/test-driven-development.md`, `docs/design-decisions/nix-dev-shell.md`
 
 **Interfaces:**
 - Produces: `inputsHash(root: string, env: Record<string, string | undefined>): string` and a CLI that builds when the hash differs from the one stored beside `dist/spa`. `conformanceSeeds(seeds: number[]): void` registers the three seeded tests.
@@ -108,10 +108,11 @@ writer(record: RecordRef, field: string): Id | null; // the operation that gave 
   - `basedOn: { notes: A }` with someone else's B arrived since: the edit replaces A. **Review Focus 1:** a second edit with the same `basedOn`, made before the first is stored, replaces the first.
   - One action's edits share its ID after they're pushed; edits without an action each get their own; `completeOccurrence`, `restoreList` and other calls writing several operations use one.
   - Folding a duplicate link: re-issued `kind` and `reason` keep their action; the first of each field has `replaces: null`; a later edit of the same field, already pending or held during the fold, names the re-issued ID.
-- [ ] **Step 2: Implement.** `basedOn` rule: start from the given operation and follow edits made by this device (`deviceOf`) that replaced it, one after another, to the last; that one is replaced. Resolve it synchronously, before anything is awaited. A folded operation whose `replaces` isn't in the fold's map and isn't null keeps it (it then counts as unknown). `emit` stamps `action`.
+  - Undo: an edit made right after `undoHeld`, before it finishes, doesn't name an operation being undone.
+- [ ] **Step 2: Implement.** Keep the fold's old-to-new ID map on the replica, like `folded`: held link edits are folded by a later `foldLink` call. `basedOn` rule: start from the given operation and follow edits made by this device (`deviceOf`) that replaced it, one after another, to the last; that one is replaced. Resolve it synchronously, before anything is awaited. A folded operation whose `replaces` isn't in the fold's map and isn't null keeps it (it then counts as unknown). `emit` stamps `action`.
 - [ ] **Step 3: Server:** column, `pnpm --filter @tdl/server drizzle-kit generate` for the migration, store on push, return on pull. Tests: a pushed operation comes back from another device's pull with the same `action` and `replaces`; a push without them is refused `invalid` in place, without failing the others; sign-up's Inbox operations share an action.
-- [ ] **Step 4: Update the helpers.** `ops.ts` builders default to a fresh action and `replaces: null`, with an optional last argument to set them. The browser fixtures' raw pushes do the same.
-- [ ] **Step 5: Run** `pnpm test packages apps/server apps/client`, typecheck and lint, then update the sync protocol design's operation format. **Commit** — "Operations carry their action and what each edit replaced".
+- [ ] **Step 4: Update the helpers.** `ops.ts` builders default to a fresh action and `replaces: null`, with an optional last argument to set them. The browser fixtures' raw pushes do the same. Two that typecheck won't catch: `insertSettingOp` in `apps/server/test/e2e-server.ts` writes untyped JSON, and without `replaces` that user's pulls fail; `e2e/delete-task.test.ts` expects exactly `{ field, value }`.
+- [ ] **Step 5: Run** `pnpm test packages apps/server apps/client`, typecheck and lint, then `pnpm test:e2e e2e/time-zone.acceptance.test.ts e2e/delete-task.test.ts e2e/search.test.ts`, then update the sync protocol design's operation format. **Commit** — "Operations carry their action and what each edit replaced".
 
 ### Task 3: The newest move wins on the server
 
@@ -126,8 +127,9 @@ writer(record: RecordRef, field: string): Id | null; // the operation that gave 
 - [ ] **Step 2: Failing tests:**
   - The acceptance test, for both sync orders, with "Garden" shared with bob and "Work" not: bob ends without the task. With "Work" shared and "Garden" not: bob ends with it.
   - Push: a move with an older clock than the current list's is `accepted`, leaves `tasks.list_id`, makes no `forget` rows, and reaches the feeds of those who see the task now, not those who see only the losing list. A move older than another but newer than the creation behaves the same. A newer one works as today.
-- [ ] **Step 3: Implement,** comparing with `compareHlc` as `markTrash` does. Authorization doesn't change.
-- [ ] **Step 4: Run** `pnpm test apps/server`, typecheck, lint. **Commit** — "The newest task move wins on the server, as on devices".
+- [ ] **Step 3: Conformance.** In `test/conformance/script.ts`, add actions that move a task to another list, trash it and restore it. Assert that a user's devices have equal `history()` for every task, `action` and `replaces` included; that these equal what was pushed; and that the server's `tasks.list_id` equals the devices' `listId`. Seeds that now behave differently are expected; a failing one is a finding to fix, not a seed to change.
+- [ ] **Step 4: Implement,** comparing with `compareHlc` as `markTrash` does. Authorization doesn't change.
+- [ ] **Step 5: Run** `pnpm test apps/server`, typecheck, lint. **Commit** — "The newest task move wins on the server, as on devices".
 
 ### Task 4: Flags
 
@@ -143,18 +145,20 @@ writer(record: RecordRef, field: string): Id | null; // the operation that gave 
 export type ConflictFlag =
   | { kind: 'overridden'; kept: Id }  // the operation whose change was kept over this one
   | { kind: 'twice'; with: Id };      // another operation that made the same change
+/** What `flagsOf` reads, so that both operations and history entries can be passed. */
+export type FlaggableOp = Pick<AuthoredOperation, 'id' | 'hlc' | 'record' | 'authorId' | 'meta' | 'content'>;
 /** The flags of `ops` (all operations of the records concerned, in any order), by operation ID. */
-export function flagsOf(ops: readonly AuthoredOperation[]): Map<Id, ConflictFlag>;
+export function flagsOf(ops: readonly FlaggableOp[]): Map<Id, ConflictFlag>;
 ```
 
 - [ ] **Step 1: Failing tests,** one per row of the design's table, plus:
   - Same value: two people set the same deadline → both `twice`. Two different completion times → both `twice`. Two clears → `twice`.
   - alice completes Monday then Tuesday offline, bob completes Monday: with bob's clock last, and with it between alice's two, both Monday outcomes are `twice`; in the first case alice's Tuesday is `overridden` by bob's, in the second bob's isn't also `overridden`.
   - A completion made knowing of an earlier one of the same occurrence isn't `twice`.
-  - **Review Focus 2:** a later operation of the chain replacing one that isn't in `ops` → no flag on any earlier operation of that chain; the other chains keep theirs.
+  - **Review Focus 2:** a later operation of the chain replacing one that isn't in `ops` → no flag on any earlier operation of that chain; the other chains keep theirs. Two outcomes with such a gap between them aren't paired as `twice` either.
   - Moves to different lists, and trash against restore, are flagged like fields. Chains of different records with the same field name don't mix.
   - Any arrival order gives the same result (fast-check over shuffles).
-- [ ] **Step 2: Implement** as the design's "Working out flags" says: `kept` is the earliest operation on the winning line with a later clock than the loser. Same value means: both completed or both not for `completedAt`; equal `result` and `occurrence` for `outcome`; equal JSON otherwise. Linear per chain, except the outcome pairing.
+- [ ] **Step 2: Implement** as the design's "Working out flags" says: `kept` is the earliest operation on the winning line with a later clock than the loser. Same value means: both completed or both not for `completedAt`; equal `result` and `occurrence` for `outcome`; equal JSON otherwise, leaving `replaces` out. Linear per chain, except the outcome pairing.
 - [ ] **Step 3: Run** `pnpm test packages/sync`, typecheck, lint. **Commit** — "Work out overridden and duplicated changes".
 
 ### Task 5: Editors remember what they started from
@@ -177,21 +181,22 @@ export class EditBase {
 }
 ```
 
-- `TitleEdit.commit(save)` calls `save(title, basedOn)`. `setDateFields` and `setRecurrenceHeld` take `basedOn` in their last argument.
+- `TitleEdit`'s constructor also takes `writer: () => Id | null`, and `commit(save)` calls `save(title, basedOn)`. `ListRenameInput` takes the writer when it opens, since it never follows later changes. `setDateFields` and `setRecurrenceHeld` take `basedOn` in their last argument.
 
 - [ ] **Step 1: Failing tests:** `EditBase` takes the writer when `shown === stored`, and keeps what it had otherwise (unsaved typing, or an incoming edit the box doesn't show). `TitleEdit`: typing, then `follow` with another value, then commit passes the operation from before the incoming value; Escape and typing again passes the new one. `date-edit`: each field is saved with its own base.
-- [ ] **Step 2: Implement.** Notes: call `typing` in `scheduleNotes` with the text before the keystroke, and keep the base with the pending save, so a save that lands after switching tasks uses the task's own. Date pickers and the link reason dialog take the writers of their fields when they open. One-tap changes pass nothing.
+- [ ] **Step 2: Implement.** Notes: `v-model` has already replaced the text by the time `scheduleNotes` runs, so use `:model-value` and one handler that calls `typing` with the old text, then sets `notes`, then schedules. Keep the base with the pending save, so a save that lands after switching tasks uses the task's own. The link reason dialog takes its field's writer when it opens. A date picker takes them when it opens and again whenever it shows a new stored value (`settleHeld` drops what was held once no edit is in flight), so picking a date after seeing someone's change replaces that change. One-tap changes pass nothing.
 - [ ] **Step 3: Two-replica unit test** with real `Replica`s: alice types notes from A, bob's B arrives, alice's two saves land; `flagsOf` marks B `overridden` and neither of alice's.
-- [ ] **Step 4: Run** the client's unit tests and `pnpm test:e2e e2e/edit-task.acceptance.test.ts e2e/task-pages.test.ts e2e/date-picker.test.ts`, typecheck, lint. **Commit** — "Edits name the version the user was looking at".
+- [ ] **Step 4: Browser test through the real editors** (`e2e/edit-base.test.ts`), reading the pushed operations with `contentChanges`: bob edits the notes, alice sees it and types; her edit's `replaces` is bob's operation. The same with her date picker open while bob's date arrives. Task 8 adds that neither shows a flag.
+- [ ] **Step 5: Run** the client's unit tests and `pnpm test:e2e e2e/edit-base.test.ts e2e/edit-task.acceptance.test.ts e2e/task-pages.test.ts e2e/date-picker.test.ts`, typecheck, lint. **Commit** — "Edits name the version the user was looking at".
 
 ### Task 6: Entries
 
 **Files:**
 - Create: `apps/client/src/display/activity/{entries,lines,days}.ts` and tests
-- Modify: `packages/sync/src/state.ts` (`historyOf`), `packages/domain/src/fields.ts` and its test (`convertedTo` on subtasks), `packages/sync/src/replica.ts` (`convertSubtask`), `apps/client/src/forms/create-task.ts` and test, `apps/client/src/i18n/{en-US.json,keys.test.ts}`; move what's kept from `display/task-display.ts`, `subtasks-display.ts` and `recurrence-text.ts`
+- Modify: `packages/sync/src/state.ts` (`historyOf`), `packages/domain/src/fields.ts` and its test (`convertedTo` on subtasks), `packages/sync/src/replica.ts` (`convertSubtask`), `apps/client/src/forms/create-task.ts` and test, `apps/client/src/i18n/{en-US.json,keys.test.ts}`; `apps/client/eslint.config.js` (keys named only in `.ts` files). Only add: the old list, its functions, keys and tests stay working until Task 8 removes them
 
 **Interfaces:**
-- Consumes: `flagsOf`, `HistoryEntry`, `deviceOf`, `Text`.
+- Consumes: `flagsOf`, `HistoryEntry`, `deviceOf`, `Text`. `historyOf` attaches `flag: ConflictFlag | null` to each `HistoryEntry`, from `flagsOf` over all the operations it gathers.
 - Produces:
 
 ```ts
@@ -232,13 +237,13 @@ export function byDay(entries: readonly ActivityEntry[], o: DateTextOptions): { 
 
   Every other operation is its own entry, except `occurrence`, which never shows.
 
-- **Words** (en-US, label then `from → to`): "Created the task"; "Renamed it"; "Changed / Set / Cleared the deadline", and the same for schedule, duration and prioritize date ("Set" when there was no old value); "Edited the notes"; "Completed it", "Marked it incomplete", and the recurring lines as they are; "Moved it" with list titles, a hidden one being "another list"; "Added the prerequisite “{title}”", "Removed the prerequisite …", and "postrequisite"; "Changed the reason for the prerequisite …", "Made the prerequisite … optional / required" only if `kind` can be changed in the app today, else the existing generic line; subtask lines as they are; "Converted the subtask “{title}” to a task"; "Moved it to the Trash", "Restored it". A purged task is "a deleted task", without quotes. Kept: "{who}’s {what} was kept", "your {what} was kept", with `what` as the quoted title, the date, "version" for notes, or a noun for the rest ("change").
+- **Words** (en-US, label then `from → to`): "Created the task"; "Renamed it"; "Changed / Set / Cleared the deadline", and the same for schedule, duration and prioritize date ("Set" when there was no old value); "Edited the notes"; "Completed it", "Marked it incomplete", and the recurring lines as they are; "Moved it" with list titles, a hidden one being "another list"; "Added the prerequisite “{title}”", "Removed the prerequisite …", and "postrequisite"; "Changed the reason for the prerequisite …", "Made the prerequisite … optional / required" only if `kind` can be changed in the app today, else the existing generic line; subtask lines as they are; "Converted the subtask “{title}” to a task"; "Moved it to the Trash", "Restored it". A purged task is "a deleted task", without quotes. Old and new dates are absolute (`shortDay`), as in the wireframe. Kept: "{who}’s {what} was kept", "your {what} was kept", with `what` as the quoted title, the date, "version" for notes, or a noun for the rest ("change").
 
-- [ ] **Step 1: Failing tests** for `activityEntries`: each absorbing row of the table; two quick subtask moves stay two entries; creating a linked task with dates gives "Created the task" and the link line; both tasks' views of one link say prerequisite and postrequisite; a removed link to a purged task; a move from a hidden list; old values come from `replaces`, not the previous clock (alice's overridden rename reads "Paint fence → Paint the fence"); a replaced operation that's missing gives no `from`.
-  - Flags: the outcome's flag wins; completing while bob reschedules is `overridden` with bob's schedule kept; two completions with different next dates are only `completedTwice`; absorbed `twice`, unchecked subtasks and positions add none.
+- [ ] **Step 1: Failing tests** for `activityEntries`: each absorbing row of the table; two quick subtask moves stay two entries; creating a linked task with dates gives "Created the task" and the link line; both tasks' views of one link say prerequisite and postrequisite; a removed link to a purged task; a move from a hidden list; old values come from `replaces`, not the previous clock (alice's overridden rename reads "Paint fence → Paint the fence"); a replaced operation that's missing gives no `from`. A move with `replaces: null` comes from the creation's list.
+  - Flags: an absorbed `overridden` shows only when the edit kept over it was made on its own, not as part of a completion or a repeat, so completing while bob sets a new repeat isn't flagged by bob's `schedule`; the outcome's flag wins; completing while bob reschedules is `overridden` with bob's schedule kept; two completions with different next dates are only `completedTwice`; absorbed `twice`, unchecked subtasks and positions add none.
   - Notes sessions: saves under 10 minutes apart with a deadline change between them are one entry at the last save's time; exactly 10 minutes, another device, another author, or a save not replacing the previous one starts a new one; `before` is the text before the first save; a losing session has `lost: true`, and the winner's is separate.
   - `deviceId` is null on others' entries and on `server` operations.
-  - **Review Focus 3:** 2,000 operations in under 100 ms, after a warm-up run.
+  - **Review Focus 3:** 2,000 operations, half of them date changes, in under 100 ms, after a warm-up run. `toLocaleString` takes about 0.1 ms a call, so use `Intl.DateTimeFormat` instances made on first use and kept.
 - [ ] **Step 2: Failing tests** for `byDay`: Today, Yesterday, then the date, with the year when it isn't this year's. **Review Focus 4:** 23:30 UTC sits under the next day for `Europe/Paris`.
 - [ ] **Step 3: Implement,** and make converting a subtask use `convertSubtask`, still one Undo. Its test: undoing leaves the subtask and no task.
 - [ ] **Step 4: Run** the client, domain and sync unit tests, typecheck, lint. **Commit** — "Turn a task's operations into activity entries".
@@ -246,7 +251,7 @@ export function byDay(entries: readonly ActivityEntry[], o: DateTextOptions): { 
 ### Task 7: Device names and Show changes
 
 **Files:**
-- Modify: `packages/domain/src/settings.ts`, `index.ts`, `packages/app-core/src/{platform,app-controller}.ts`, the client's three platforms, `apps/client/src/display/settings-display.ts`, `docs/design-decisions/synced-settings.md`, `docs/features/app/personalization.md`
+- Modify: `packages/domain/src/settings.ts`, `index.ts`, `packages/app-core/src/{platform,app-controller,settings-store}.ts`, the client's three platforms and `platform/deferred-platform.ts` (the one the controller gets), `apps/client/src/display/settings-display.ts`, `docs/design-decisions/synced-settings.md`, `docs/features/app/personalization.md`
 - Test: `packages/domain/test/settings.test.ts`, `packages/app-core/test/app-controller.test.ts`, `apps/client/src/display/settings-display.test.ts`, `apps/server/test/push.test.ts`
 
 **Interfaces:**
@@ -256,6 +261,7 @@ export function byDay(entries: readonly ActivityEntry[], o: DateTextOptions): { 
 export type DeviceInfo = { kind: 'android' } | { kind: 'desktop'; os: string } | { kind: 'browser'; browser: string; os: string };
 export const deviceField: (deviceId: Id) => string;             // `device.<deviceId>`
 export function deviceInfos(account: ReadonlyMap<string, unknown>): Map<Id, DeviceInfo>; // malformed ones left out
+export function isAccountOnly(field: string): boolean;          // ACCOUNT_ONLY_SETTINGS, and every device field; replaces the .includes checks
 // Settings gains showChanges: boolean, default false
 // Platform gains readonly device: DeviceInfo | null (null: unknown, nothing is written)
 ```
@@ -270,7 +276,7 @@ export function deviceInfos(account: ReadonlyMap<string, unknown>): Map<Id, Devi
 **Files:**
 - Create: `apps/client/src/display/notes-diff.ts` and test, `components/{TaskActivity,ActivityEntry,NotesChange}.vue`, `e2e/task-history.acceptance.test.ts`, `e2e/task-history.test.ts`
 - Modify: `components/TaskDetailDialog.vue`, `apps/client/package.json`, `pnpm-lock.yaml`, `PINS.md`, `i18n/en-US.json`, `scenario-scope.json`, `e2e/{sharing-pages,delete-task}.test.ts` (they read today's list)
-- Delete: `components/TaskHistory.vue` and what only it used
+- Delete: `components/TaskHistory.vue` and what only it used: `historyRows` and its helpers, `subtaskHistoryLabels`, `historyLine`, their tests, `history.*` keys and lint exceptions
 
 **Interfaces:**
 - Consumes: Tasks 6 and 7.
@@ -285,9 +291,9 @@ export function notesDiff(before: string, after: string, timeoutMs?: number): No
 
 - [ ] **Step 1: Add `diff`** at exactly 9.0.0 with `pnpm --filter @tdl/client add -E diff@9.0.0`, a PINS.md row, and run `pnpm check:licences`.
 - [ ] **Step 2: Failing tests** for `notesDiff`: the wireframe's example; joining `same` and `removed` parts gives exactly the old text, and `same` and `added` the new (fast-check, including line breaks). **Review Focus 5:** a whitespace-only change is shown; an empty old text is all added; two unrelated 100,000-character texts return within 1 s.
-- [ ] **Step 3: Failing acceptance tests,** with two browser contexts for alice and bob, or two for one user, offline through `context.setOffline`: "See who changed a task", "Double completion", "Overridden edit is kept", "Notes edits are grouped", "Overridden notes can be recovered", "Devices are shown only to their owner".
+- [ ] **Step 3: Failing acceptance tests,** with two browser contexts for alice and bob, or two for one user, offline through `context.setOffline`, with an explicit user agent where a device's name is checked (Firefox on Linux, as in the scenario): "See who changed a task", "Double completion", "Overridden edit is kept", "Notes edits are grouped", "Overridden notes can be recovered", "Devices are shown only to their owner".
 - [ ] **Step 4: Build the section** to the wireframe: day headings (`h3`), the time on the left, label with the old value dimmed, the flag as a badge, the kept line, then who and device. Show changes is a checkbox in the heading, saved with `changeSettings`; while it's off, entries aren't computed. 30 entries, then "Show older" adds 30. A notes entry is a button with `aria-expanded`; `ins` and `del` carry visually hidden "added" and "removed"; Copy the old text, or Copy this version when `lost`, confirms with the notice Copy link uses. With no old text there is no copy button. The arrow has a text alternative ("to").
-- [ ] **Step 5: Other browser tests** (`task-history.test.ts`): Show changes is remembered after a reload; Show older; keyboard opening and focus; a viewer sees the same entries; a trashed task shows its Activity.
+- [ ] **Step 5: Other browser tests** (`task-history.test.ts`): Show changes is remembered after a reload; Show older; keyboard opening and focus; a viewer sees the same entries; neither of Task 5's two sequences (notes, and an open date picker) shows a flag; a trashed task shows its Activity.
 - [ ] **Step 6: Screenshots** at 1280 px and 390 px, dark theme, of the wireframe's story, beside the wireframe's own. Fix differences in layout, and save the pictures in the plan's ledger folder for the author.
 - [ ] **Step 7: Run** the client's unit tests, then `pnpm test:e2e e2e/task-history e2e/sharing-pages e2e/delete-task e2e/edit-task`, typecheck, lint. **Commit** — "Activity: a task's history by day, with its conflicts".
 
