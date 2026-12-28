@@ -179,6 +179,36 @@ describe('TitleEdit', () => {
     expect(saves).toEqual([]);
   });
 
+  test.each(['Enter', 'leaving the field'])(
+    'a newer title that arrives while a rename saves shows once it has saved (%s)',
+    async (how) => {
+      const edit = new TitleEdit('Paint fence', unset);
+      const { save, finish } = recorder();
+      edit.type('Stain fence');
+      const done = how === 'Enter' ? edit.commit(save) : edit.blur(save);
+      edit.follow('Paint the fence');
+      expect(edit.typed).toBe('Stain fence');
+      finish();
+      await done;
+      expect(edit.typed).toBe('Paint the fence');
+      // Nothing is unsaved: the field goes on following.
+      edit.follow('Paint the gate');
+      expect(edit.typed).toBe('Paint the gate');
+    },
+  );
+
+  test('a rename that shows while it saves stays shown', async () => {
+    const edit = new TitleEdit('Paint fence', unset);
+    const { save, finish } = recorder();
+    edit.type('Stain fence');
+    const done = edit.blur(save);
+    edit.follow('Paint the fence');
+    edit.follow('Stain fence');
+    finish();
+    await done;
+    expect(edit.typed).toBe('Stain fence');
+  });
+
   describe('the operation a save is based on', () => {
     /** Titles set by op-1, op-2 and so on, and an edit of the first; `arrives` sets the next. */
     function editing(title: string) {
@@ -214,6 +244,36 @@ describe('TitleEdit', () => {
       edit.type('Stain the fence');
       await edit.commit(save);
       expect(bases).toEqual(['op-2']);
+    });
+
+    test('is still the one typed over, typing on after one arrived during a save', async () => {
+      const { edit, bases, arrives, save } = editing('Paint fence');
+      edit.type('Stain fence');
+      const saved = edit.commit(async (title, basedOn) => {
+        const result = await save(title, basedOn);
+        arrives('Paint the fence');
+        // Typed before the field could show the one that arrived.
+        edit.type('Stain fences');
+        return result;
+      });
+      await saved;
+      edit.type('Stain the fences');
+      await edit.commit(save);
+      expect(bases).toEqual(['op-1', 'op-1']);
+      expect(edit.typed).toBe('Stain the fences');
+    });
+
+    test('is the one that arrived during a save, typing after the field showed it', async () => {
+      const { edit, bases, arrives, save } = editing('Paint fence');
+      edit.type('Stain fence');
+      await edit.commit((title, basedOn) => {
+        arrives('Paint the fence');
+        return save(title, basedOn);
+      });
+      expect(edit.typed).toBe('Paint the fence');
+      edit.type('Paint the fences');
+      await edit.commit(save);
+      expect(bases).toEqual(['op-1', 'op-2']);
     });
 
     test('is the one that arrived, typing again after Escape', async () => {

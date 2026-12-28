@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -56,6 +56,8 @@ describe('inputsHash', () => {
     'apps/client/src/pages/New.vue',
     'packages/sync/src/new.ts',
     'apps/client/postcss.config.js',
+    'apps/client/env.d.ts',
+    'apps/client/eslint.config.js',
     'apps/client/.env.local',
   ])('changes when %s is added', (path) => {
     const before = inputsHash(root, {});
@@ -85,6 +87,12 @@ describe('inputsHash', () => {
     const before = inputsHash(root, {});
     write(path, 'changed');
     expect(inputsHash(root, {})).toBe(before);
+  });
+
+  test("changes with Node's version", () => {
+    const before = inputsHash(root, {});
+    expect(inputsHash(root, {}, process.version)).toBe(before);
+    expect(inputsHash(root, {}, 'v0.0.1')).not.toBe(before);
   });
 
   test('changes with the variables the build reads, and no others', () => {
@@ -135,6 +143,17 @@ describe('buildIfChanged', () => {
     expect(build).toHaveBeenCalledTimes(2);
   });
 
+  test.each(['', '{"inputs":"', 'null', '[]'])(
+    'builds again when what it stored reads %j',
+    (text) => {
+      run();
+      write('apps/client/dist/spa.build.json', text);
+      expect(run()).toBe(true);
+      run();
+      expect(build).toHaveBeenCalledTimes(2);
+    },
+  );
+
   test('stores nothing for a failed build, even one that left an output', () => {
     run();
     write('apps/client/src/App.vue', 'broken');
@@ -160,5 +179,6 @@ describe('buildIfChanged', () => {
   test('keeps what it stores out of the built app', () => {
     run();
     expect(existsSync(join(root, 'apps/client/dist/spa.build.json'))).toBe(true);
+    expect(readdirSync(join(root, 'apps/client/dist/spa'))).toEqual(['index.html']);
   });
 });

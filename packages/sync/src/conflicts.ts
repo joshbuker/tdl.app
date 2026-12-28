@@ -7,9 +7,16 @@ export type ConflictFlag =
   | { kind: 'overridden'; kept: Id }
   /**
    * `with`: the operations it was matched with, oldest first, as they made the same change: the
-   * one kept over it, those it was kept over, or the other outcomes of the same occurrence.
+   * one kept over it, those it was kept over, or the other outcomes of the same occurrence (at
+   * most the oldest `MAX_SAME_OUTCOMES`).
    */
   | { kind: 'twice'; with: readonly Id[] };
+
+/**
+ * How many outcomes of the same occurrence each names. Far more than any honest history has, and
+ * it keeps one full of them, which every reader's device works out, from growing with their square.
+ */
+const MAX_SAME_OUTCOMES = 50;
 
 /** What `flagsOf` reads, so that both operations and history entries can be passed. */
 export type FlaggableOp = Pick<AuthoredOperation, 'id' | 'hlc' | 'record' | 'authorId' | 'meta' | 'content'>;
@@ -21,7 +28,7 @@ interface Edit {
   replaced: Edit | null;
   /** Whether another edit replaced this one. */
   wasReplaced: boolean;
-  /** The edits that made the same change, not knowing of it, nor it of them. */
+  /** The edits that made the same change, not knowing of it, nor it of them (see `ConflictFlag`). */
   same: Edit[];
 }
 
@@ -68,12 +75,6 @@ function tellableEdits(chain: readonly FlaggableOp[]): Edit[] {
   return edits;
 }
 
-/** Records that two edits made the same change. */
-function pair(a: Edit, b: Edit): void {
-  a.same.push(b);
-  b.same.push(a);
-}
-
 /**
  * Pairs outcomes that record the same thing for the same occurrence, wherever they are in the
  * chain, when the later was made without knowing of the earlier: it replaced nothing, or an edit
@@ -86,13 +87,44 @@ function pairSameOccurrence(edits: readonly Edit[]): void {
     // Two outcomes of no known occurrence may be of different ones.
     if (outcome === null || outcome.occurrence === null) continue;
     const key = JSON.stringify(outcome);
-    const same = groups.get(key) ?? [];
-    groups.set(key, same);
-    const { replaced } = edit;
-    const firstUnseen = replaced === null ? 0 : same.findLastIndex((other) => byHlc(other.op, replaced.op) <= 0) + 1;
-    for (const other of same.slice(firstUnseen)) pair(other, edit);
-    same.push(edit);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [edit]);
+    else group.push(edit);
   }
+  for (const group of groups.values()) pairGroup(group);
+}
+
+/** Pairs the outcomes of one occurrence that say the same, given oldest first. */
+function pairGroup(group: readonly Edit[]): void {
+  /** For each, the index of the oldest one its author can't have seen: its own if there is none. */
+  const unseenFrom = group.map(({ replaced }) => (replaced === null ? 0 : countUpTo(group, replaced)));
+  /** The lowest of those among the outcomes after the one at hand. */
+  let lowestLater = Infinity;
+  for (let i = group.length - 1; i >= 0; i -= 1) {
+    const edit = group[i];
+    const from = unseenFrom[i];
+    if (edit === undefined || from === undefined) continue;
+    const same = group.slice(from, Math.min(i, from + MAX_SAME_OUTCOMES));
+    // Then those made later without knowing of it. Looked for only if there is one.
+    for (let later = i + 1; lowestLater <= i && later < group.length && same.length < MAX_SAME_OUTCOMES; later += 1) {
+      const other = group[later];
+      if (other !== undefined && (unseenFrom[later] ?? Infinity) <= i) same.push(other);
+    }
+    edit.same = same;
+    lowestLater = Math.min(lowestLater, from);
+  }
+}
+
+/** How many edits of `group` (oldest first) are no newer than `edit`. */
+function countUpTo(group: readonly Edit[], { op }: Edit): number {
+  let [low, high] = [0, group.length];
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const other = group[middle];
+    if (other !== undefined && byHlc(other.op, op) <= 0) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 /** Flags each edit that nothing replaced, except the current one, as overridden, or pairs it with the edit kept over it when both made the same change. Outcomes already paired are left. */
@@ -105,7 +137,8 @@ function flagLosers(edits: readonly Edit[], flags: Map<Id, ConflictFlag>): void 
       kept = edit;
     } else if (!edit.wasReplaced && edit.same.length === 0) {
       if (sameJson(meaningOf(edit.op), meaningOf(kept.op))) {
-        pair(edit, kept);
+        edit.same.push(kept);
+        kept.same.push(edit);
       } else {
         flags.set(edit.op.id, { kind: 'overridden', kept: kept.op.id });
       }

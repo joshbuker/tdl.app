@@ -58,7 +58,7 @@ export function activityEntries(
   const entries: ActivityEntry[] = [];
   for (const op of [...history].reverse()) {
     if (!hasEntry(op)) continue;
-    const firstSave = isNotes(op) ? sessions.get(op.opId)?.[0] : op;
+    const firstSave = isNotes(op) ? sessions.byLast.get(op.opId)?.[0] : op;
     if (firstSave === undefined) continue;
     const shown = flagOf(op, index, grouping, sessions);
     // A conversion that reads as a removal has no flag, as removals never do, and none names it as kept.
@@ -104,30 +104,36 @@ const isOccurrence = (op: HistoryEntry): boolean =>
   op.recordType === 'task' && fieldOf(op) === 'occurrence';
 
 /**
- * The saves of each writing session, oldest first, by its last: saves by one author on one device,
- * each replacing the one before within 10 minutes. `saves` are oldest first.
+ * Writing sessions: saves by one author on one device, each replacing the one before within 10
+ * minutes. Each is its saves, oldest first.
  */
+interface NotesSessions {
+  byLast: ReadonlyMap<Id, readonly HistoryEntry[]>;
+  /** By every save in them. */
+  bySave: ReadonlyMap<Id, readonly HistoryEntry[]>;
+}
+
+/** The sessions of the notes' saves, given oldest first. */
 function notesSessions(saves: readonly HistoryEntry[]): NotesSessions {
-  const sessions = new Map<Id, HistoryEntry[]>();
+  const byLast = new Map<Id, HistoryEntry[]>();
+  const bySave = new Map<Id, HistoryEntry[]>();
   const byId = new Map(saves.map((op) => [op.opId, op]));
   for (const save of saves) {
     const previous = byId.get(save.replaces ?? '');
-    const session = previous === undefined ? undefined : sessions.get(previous.opId);
+    const session = previous === undefined ? undefined : byLast.get(previous.opId);
     const continues =
       previous !== undefined &&
       session !== undefined &&
       previous.authorId === save.authorId &&
       deviceOf(previous.hlc) === deviceOf(save.hlc) &&
       hlcTime(save.hlc).getTime() - hlcTime(previous.hlc).getTime() < SESSION_GAP_MS;
-    if (continues) {
-      sessions.delete(previous.opId);
-      session.push(save);
-      sessions.set(save.opId, session);
-    } else {
-      sessions.set(save.opId, [save]);
-    }
+    if (continues) byLast.delete(previous.opId);
+    const own = continues ? session : [];
+    own.push(save);
+    byLast.set(save.opId, own);
+    bySave.set(save.opId, own);
   }
-  return sessions;
+  return { byLast, bySave };
 }
 
 const textOf = (op: HistoryEntry): string => {
@@ -140,8 +146,6 @@ function textBefore({ replaces }: HistoryEntry, { byId }: HistoryIndex): string 
   const replaced = byId.get(replaces);
   return replaced === undefined ? null : textOf(replaced);
 }
-
-type NotesSessions = ReadonlyMap<Id, readonly HistoryEntry[]>;
 
 /** The one flag an entry shows, and the change kept over it if it was overridden. */
 function flagOf(
@@ -157,15 +161,19 @@ function flagOf(
     return { flag: 'overridden', kept: byId.get(own.flag.kept) ?? null };
   }
   if (own?.flag?.kind === 'twice') {
-    const others = own.flag.with.flatMap((id) => byId.get(id) ?? []);
-    if (others.some((op) => leadsEntry(op, grouping, sessions))) {
+    const { with: others } = own.flag;
+    const leads = (id: Id): boolean => {
+      const op = byId.get(id);
+      return op !== undefined && leadsEntry(op, grouping, sessions);
+    };
+    if (others.some(leads)) {
       return { flag: isCompletion(own) ? 'completedTwice' : 'madeTwice', kept: null };
     }
     // The same text as one in the middle of another session. It was lost, unless that session came
     // back to it in the end.
-    const middle = isNotes(own) ? others[0] : undefined;
+    const middle = isNotes(own) ? byId.get(others[0] ?? '') : undefined;
     if (middle !== undefined) {
-      const last = [...sessions.values()].find((saves) => saves.includes(middle))?.at(-1);
+      const last = sessions.bySave.get(middle.opId)?.at(-1);
       const lost = last === undefined || textOf(last) !== textOf(own);
       return lost ? { flag: 'overridden', kept: middle } : { flag: null, kept: null };
     }
@@ -201,7 +209,7 @@ function leadsEntry(
   { mainOf, partsOf }: Grouping,
   sessions: NotesSessions,
 ): boolean {
-  if (isNotes(op)) return sessions.has(op.opId);
+  if (isNotes(op)) return sessions.byLast.has(op.opId);
   const main = mainOf.get(op.opId) ?? op;
   return decisive(main, partsOf.get(main.opId) ?? []) === op;
 }

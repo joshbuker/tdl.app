@@ -13,7 +13,7 @@ import {
   type FakeServer,
 } from './fake-transport.ts';
 import { accessData, type HistoryEntry } from '../src/state.ts';
-import { buildGraph, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
+import { buildGraph, deviceField, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
 import type { JsonValue, Operation } from '../src/operations.ts';
 import { at, createLink, createList, createSubtask, createTask, grant, moveTask, setField, trash } from './ops.ts';
 
@@ -1865,6 +1865,31 @@ describe('close', () => {
     expect(transport.subscribe).not.toHaveBeenCalled();
     expect(transport.pull).not.toHaveBeenCalled();
   });
+});
+
+test('a device description refused earlier that the store cannot drop does not stop the replica from opening', async () => {
+  const server = world();
+  const { replica, store } = await device(server);
+  server.reject = () => ({ code: 'forbidden' });
+  await replica.createList('Refused');
+  await replica.sync();
+  const description: Operation = {
+    id: 'described',
+    action: 'described',
+    hlc: at(1, 'phone'),
+    record: { type: 'settings', id: alice },
+    meta: null,
+    content: { field: deviceField('phone'), value: { kind: 'android' }, replaces: null },
+  };
+  await store.putRejected({ op: description, code: 'invalid', at: '2026-11-13T10:00:00.000Z' });
+  vi.spyOn(store, 'removeRejected').mockRejectedValueOnce(new Error('store-full'));
+  const onError = vi.fn();
+
+  const reopened = (await device(server, { store, onError })).replica;
+
+  expect(onError.mock.calls).toEqual([[new Error('store-full')]]);
+  expect(reopened.rejected().map((r) => r.op.record.type)).toEqual(['list', 'list']);
+  expect(titles(reopened)).toContain('Paint fence');
 });
 
 describe('a store write that fails during a sync', () => {

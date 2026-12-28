@@ -252,6 +252,64 @@ test.describe('Edits name the version the user was looking at', () => {
     });
   });
 
+  test("notes typed in one task and then in the next each replace their own task's", async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await signUp(page, 'base-switch');
+    const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
+    /** Notes from another device, which the open task shows and its editor starts from. */
+    const startFrom = async (id: string, value: string): Promise<string> => {
+      const seen = await edit(page, { type: 'task', id }, 'notes', value);
+      await expect(notesText(page)).toHaveText(value);
+      return seen;
+    };
+    const paint = await openNewTask(page, 'Buy paint');
+    await changeTo(contentChanges, paint, 'title', 'Buy paint');
+    const paintSeen = await startFrom(paint, 'White');
+    await taskDialog(page).getByRole('button', { name: 'Close' }).click();
+    const fence = await openNewTask(page, 'Paint fence');
+    await changeTo(contentChanges, fence, 'title', 'Paint fence');
+    const fenceSeen = await startFrom(fence, 'One coat');
+    await push(
+      page,
+      { type: 'link', id: crypto.randomUUID() },
+      {
+        meta: { kind: 'createLink', prerequisiteId: paint, postrequisiteId: fence },
+        content: null,
+      },
+    );
+    const toPaint = taskDialog(page)
+      .getByRole('region', { name: 'Prerequisites' })
+      .getByRole('link', { name: 'Buy paint' });
+    await expect(toPaint).toBeVisible();
+
+    // The dialog goes from one task to the other, with typing in the first not saved yet.
+    await notesView(page).getByRole('button', { name: 'Edit notes' }).click();
+    await notes.fill('Two coats');
+    await toPaint.click();
+    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Buy paint');
+    await notesView(page).getByRole('button', { name: 'Edit notes' }).click();
+    await notes.fill('White, two tins');
+
+    const inFence = await changeTo(contentChanges, fence, 'notes', 'Two coats');
+    const inPaint = await changeTo(contentChanges, paint, 'notes', 'White, two tins');
+    expect.soft(inFence.replaces).toBe(fenceSeen);
+    expect.soft(inPaint.replaces).toBe(paintSeen);
+    const edited = activityEntries(page).filter({ hasText: 'Edited the notes' });
+    const flagged = activityEntries(page).filter({ hasText: ANY_FLAG });
+    await showChanges(page);
+    await expect(edited).toHaveCount(2);
+    await expect(flagged).toHaveCount(0);
+    await page.goBack();
+    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(
+      'Paint fence',
+    );
+    await expect(edited).toHaveCount(2);
+    await expect(flagged).toHaveCount(0);
+  });
+
   test("a list's new name replaces the one its rename started from", async ({
     page,
     signUp,

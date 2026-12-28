@@ -22,6 +22,8 @@ export class TitleEdit {
   private dirty = false;
   /** The title being saved, so Enter then leaving the field saves it once. */
   private saving: string | null = null;
+  /** The last title `follow` gave while one was being saved, or null: a newer one may have been kept over it. */
+  private followed: string | null = null;
   private readonly base = new EditBase();
   private readonly writer: () => Id | null;
 
@@ -41,6 +43,7 @@ export class TitleEdit {
   /** The stored title changed (here or elsewhere): shown unless there's unsaved typing. */
   follow(title: string): void {
     this.title = title;
+    if (this.saving !== null) this.followed = title;
     if (this.dirty) return;
     this.typed = title;
     this.error = null;
@@ -68,13 +71,16 @@ export class TitleEdit {
       return;
     }
     this.saving = value;
+    this.followed = null;
     try {
       const result = await save(value, this.base.current);
       this.error = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
       if (!result.ok) return;
-      this.title = value;
+      this.title = this.followed ?? value;
       // Typing on while it saved stays unsaved.
-      if (this.typed === value) this.dirty = false;
+      if (this.typed !== value) return;
+      this.dirty = false;
+      this.typed = this.title;
     } finally {
       this.saving = null;
     }

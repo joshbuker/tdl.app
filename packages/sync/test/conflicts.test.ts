@@ -344,3 +344,43 @@ test('a chain of 5,000 edits is walked to its end', () => {
   if (kept === undefined) throw new Error('no edits');
   expectFlags(ops, [[lost, overriddenBy(kept)]]);
 });
+
+describe('many identical changes, none made knowing of the others', () => {
+  const COUNT = 10_000;
+  /** Well over the time it takes (under 0.1 s, on an idle machine), and under what pairing each with each took. */
+  const LIMIT_MS = 2_000;
+
+  const timed = (ops: readonly FlaggableOp[]): Map<string, ConflictFlag> => {
+    const before = Date.now();
+    const flags = flagsOf(ops);
+    expect(Date.now() - before).toBeLessThan(LIMIT_MS);
+    return flags;
+  };
+
+  test('completions of one occurrence are all twice, each with others of them', () => {
+    const ops = Array.from({ length: COUNT }, (_, n) => outcome('completed', monday, n + 1, n % 2 === 0 ? alice : bob));
+    const flags = timed(ops);
+    expect(flags.size).toBe(COUNT);
+    for (const [id, flag] of flags) {
+      if (flag.kind !== 'twice') throw new Error('expected twice');
+      expect(flag.with.length).toBeGreaterThan(0);
+      expect(flag.with).not.toContain(id);
+    }
+  });
+
+  test('completions made knowing of older ones, each of another, are all twice', () => {
+    const others = Array.from({ length: COUNT / 2 }, (_, n) => outcome('skipped', tuesday, 2 * n + 1, alice));
+    const ops = others.flatMap((other, n) => [other, outcome('completed', monday, 2 * n + 2, bob, others[Math.floor(n / 2)])]);
+    const flags = timed(ops);
+    for (const op of ops) if (op.authorId === bob) expect(flags.get(op.id)?.kind).toBe('twice');
+  });
+
+  test('notes are twice with the one that was kept, which is twice with them', () => {
+    const ops = Array.from({ length: COUNT }, (_, n) => edit('notes', 'Two coats', n + 1, alice));
+    const kept = ops.at(-1);
+    if (kept === undefined) throw new Error('no edits');
+    const flags = timed(ops);
+    expect(flags.size).toBe(COUNT);
+    for (const op of ops.slice(0, -1)) expect(flags.get(op.id)).toEqual(twiceWith(kept));
+  });
+});

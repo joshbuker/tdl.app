@@ -56,9 +56,12 @@ test('a change from a clock that is ahead is under its date', () => {
 
 test('each day has its date, which stays the same as entries are added', () => {
   const dates = (...at: string[]) => byDay(at.map(entry), london).map(({ date }) => String(date));
-  expect(dates('2026-12-07T09:30:00Z', '2026-12-06T18:20:00Z')).toEqual([
+  const before = ['2026-12-06T18:20:00Z', '2026-12-05T10:00:00Z'];
+  expect(dates(...before)).toEqual(['2026-12-06', '2026-12-05']);
+  expect(dates('2026-12-07T09:30:00Z', '2026-12-06T21:00:00Z', ...before)).toEqual([
     '2026-12-07',
     '2026-12-06',
+    '2026-12-05',
   ]);
 });
 

@@ -47,6 +47,8 @@ export interface LineContext extends ActivityContext {
  * formatting them is most of the work, and a task's history is worked out again at every change.
  */
 let dateTexts = { for: '', texts: new Map<string, Text | null>() };
+/** Emptied when it holds this many, so it doesn't grow for as long as the app is open. */
+const MAX_DATE_TEXTS = 10_000;
 
 export function lineContext(ctx: ActivityContext): LineContext {
   const { locale, timeZone, hour12, today } = ctx;
@@ -61,6 +63,7 @@ export function lineContext(ctx: ActivityContext): LineContext {
       if (text === undefined) {
         const date = parseDateValue(value);
         text = date === null ? null : absoluteDate(date, ctx);
+        if (texts.size >= MAX_DATE_TEXTS) texts.clear();
         texts.set(value, text);
       }
       return text;

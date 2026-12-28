@@ -13,6 +13,8 @@ const STORED = `${OUTPUT}.build.json`;
 /** Single files the build reads. Those that don't exist are skipped. */
 const ROOT_FILES = ['pnpm-lock.yaml', 'tsconfig.base.json'];
 const CLIENT_FILES = [
+  'env.d.ts',
+  'eslint.config.js',
   'index.html',
   'package.json',
   'postcss.config.js',
@@ -48,8 +50,12 @@ function hashOf(root: string, files: string[], extra: unknown = null): string {
   return hash.digest('hex');
 }
 
-/** A hash of everything the web build depends on: its sources, configuration and variables. */
-export function inputsHash(root: string, env: Record<string, string | undefined>): string {
+/** A hash of everything the web build depends on: its sources, configuration, variables and Node. */
+export function inputsHash(
+  root: string,
+  env: Record<string, string | undefined>,
+  nodeVersion = process.version,
+): string {
   const client = join(root, CLIENT);
   const packages = join(root, 'packages');
   const packageRoots = readdirSync(packages).map((name) => join(packages, name));
@@ -71,15 +77,27 @@ export function inputsHash(root: string, env: Record<string, string | undefined>
   const variables = Object.entries(env)
     .filter(([name, value]) => BUILD_VARIABLE.test(name) && value !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1));
-  return hashOf(root, [...single.filter((file) => existsSync(file)), ...sources], variables);
+  return hashOf(
+    root,
+    [...single.filter((file) => existsSync(file)), ...sources],
+    [nodeVersion, variables],
+  );
 }
 
 const outputHash = (root: string): string => hashOf(root, filesUnder(join(root, OUTPUT)));
 
+/** What the last build stored; null if that's nothing, or can't be read (e.g. it was cut short). */
+function storedBuild(root: string): Partial<StoredBuild> | null {
+  try {
+    return JSON.parse(readFileSync(join(root, STORED), 'utf8')) as Partial<StoredBuild> | null;
+  } catch {
+    return null;
+  }
+}
+
 function isBuilt(root: string, inputs: string): boolean {
-  const stored = join(root, STORED);
-  if (!existsSync(join(root, OUTPUT, 'index.html')) || !existsSync(stored)) return false;
-  const build = JSON.parse(readFileSync(stored, 'utf8')) as StoredBuild;
+  const build = storedBuild(root);
+  if (build === null || !existsSync(join(root, OUTPUT, 'index.html'))) return false;
   // The output is checked too: a build run on its own, maybe with other variables, replaces it.
   return build.inputs === inputs && build.output === outputHash(root);
 }

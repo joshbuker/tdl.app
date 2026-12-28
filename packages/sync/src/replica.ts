@@ -234,7 +234,12 @@ export class Replica {
       replica.outbox = [...stored.pending, ...held];
       replica.refused = stored.rejected.filter((r) => !replica.describesDevice(r.op));
       // Listed by a build that didn't drop these when refused (see `applyResult`).
-      for (const { op } of stored.rejected) if (replica.describesDevice(op)) await replica.store.removeRejected(op.id);
+      try {
+        for (const { op } of stored.rejected) if (replica.describesDevice(op)) await replica.store.removeRejected(op.id);
+      } catch (error) {
+        // They aren't listed either way, and the next start tries again.
+        replica.onError(error);
+      }
       for (const op of [...stored.confirmed, ...replica.outbox, ...stored.rejected.map((r) => r.op)]) {
         replica.receive(op.hlc);
       }
@@ -301,7 +306,8 @@ export class Replica {
 
   /**
    * Calls `listener` after the state, the status or the rejected list changes: once per local edit,
-   * per push batch, per pulled page, and per status change. Returns a function that unsubscribes.
+   * per push batch, per pulled page, per status change, and per link folded into one the server
+   * already had (see `foldLink`), whichever of those it happens in. Returns a function that unsubscribes.
    * A listener that throws goes to `onError` and doesn't stop the others.
    */
   onChange(listener: () => void): () => void {

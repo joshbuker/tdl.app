@@ -12,7 +12,7 @@ import {
   type TestOp,
 } from '../../../../../packages/sync/test/ops.ts';
 import { activityEntries, type ActivityContext } from './entries.ts';
-import { keptText } from './lines.ts';
+import { keptText, lineContext } from './lines.ts';
 import { english, house, inWords, must } from './test-devices.ts';
 
 const ctx: ActivityContext = {
@@ -85,6 +85,27 @@ describe('dates', () => {
       'Set the deadline: Fri, Dec 11, 2026',
     );
     expect(read({})).toBe('Set the deadline: Fri, Dec 11');
+  });
+
+  test('the same time reads by the time zone and the hours of each call', () => {
+    const ops = chain('schedule', '2026-12-11T23:30+00:00[Europe/London]');
+    const read = (options: Partial<ActivityContext>) => told(ops, options)[0]?.replace(/\s/g, ' ');
+    expect(read({})).toBe('Set the schedule: Fri, Dec 11 11:30 PM');
+    expect(read({ timeZone: 'Europe/Paris' })).toBe('Set the schedule: Sat, Dec 12 12:30 AM');
+    expect(read({})).toBe('Set the schedule: Fri, Dec 11 11:30 PM');
+    expect(read({ hour12: false })).toBe('Set the schedule: Fri, Dec 11 23:30');
+  });
+
+  test('the words of dates are kept between calls, but of no more than 10,000 dates', () => {
+    const first = lineContext(ctx).dateText('2026-12-11');
+    expect(lineContext(ctx).dateText('2026-12-11')).toBe(first);
+    const start = Temporal.PlainDate.from('2027-01-01');
+    for (let n = 0; n < 10_000; n += 1) {
+      lineContext(ctx).dateText(start.add({ days: n }).toString());
+    }
+    const again = lineContext(ctx).dateText('2026-12-11');
+    expect(again).toEqual(first);
+    expect(again).not.toBe(first);
   });
 
   test("when the replaced change isn't on this device, only the new value shows", () => {

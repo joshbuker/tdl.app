@@ -314,6 +314,49 @@ describe('push', () => {
       expect(await feedOf(bobId, task)).toEqual([]);
     });
 
+    test('someone the task itself is shared with keeps it, whichever order its moves arrive in', async () => {
+      const task = newId();
+      const dave = await signUp(server.app, 'dave');
+      const { userId: daveId } = await me(dave);
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      await accepted(alice, [create]);
+      await server.db.execute(sql`insert into grants (id, user_id, target_kind, target_id, role) values (${newId()}, ${daveId}, 'task', ${task}, 'viewer')`);
+      await accepted(alice, [newer, older]);
+      expect(await listOf(task)).toEqual([{ list_id: work, list_hlc: newer.hlc }]);
+      // Granted straight in the database, so his feed starts with the moves.
+      expect(await feedOf(daveId, task)).toEqual([newer.id, older.id]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+    });
+
+    test("an ignored move brings nobody the task's links or subtasks, nor takes them away", async () => {
+      const [task, linked, link, subtask] = [newId(), newId(), newId(), newId()];
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      const linkOp = createLink(link, task, linked);
+      const subtaskOp = op({ type: 'subtask', id: subtask }, { meta: { kind: 'createSubtask', taskId: task } });
+      // Bob sees one end of the link in the garden, and carol the other at work.
+      await accepted(alice, [create, createTask(linked, garden), linkOp, subtaskOp, newer]);
+      const before = await Promise.all([bobId, carolId].flatMap((user) => [link, subtask, linked].map((id) => feedOf(user, id))));
+      await accepted(alice, [older]);
+      const after = await Promise.all([bobId, carolId].flatMap((user) => [link, subtask, linked].map((id) => feedOf(user, id))));
+
+      expect(after).toEqual(before);
+      expect(await feedOf(carolId, subtask)).toEqual([subtaskOp.id]);
+      expect(await feedOf(bobId, subtask)).toEqual([]);
+      expect(await feedOf(bobId, link)).toEqual([]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+
+      // A newer move does bring them.
+      const newest = moveTask(task, garden);
+      await accepted(alice, [newest]);
+      expect(await feedOf(bobId, link)).toEqual([linkOp.id]);
+      expect(await feedOf(bobId, subtask)).toEqual([subtaskOp.id]);
+      expect(await feedOf(carolId, subtask)).toEqual([subtaskOp.id, 'forget']);
+    });
+
     test('a newer move after an ignored one still moves the task, and who sees it', async () => {
       const task = newId();
       const create = createTask(task, inbox);

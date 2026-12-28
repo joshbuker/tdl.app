@@ -729,3 +729,22 @@ test('2,000 changes, half of them dates, become entries in under 100 ms (Review 
   // The fastest of five: a run is slower when the machine is busy, never faster than the code.
   expect(Math.min(...Array.from({ length: 5 }, run))).toBeLessThan(100);
 });
+
+test('20,000 saves of the same notes, none knowing of the others, become entries within a second', () => {
+  const save = (ms: number, author: string, replaces: Id | null = null): TestOp =>
+    setField('task', 't', 'notes', 'Two coats', at(ms), author, { replaces });
+  const saves = Array.from({ length: 20_000 }, (_, n) => save(1_000 + n, 'alice'));
+  // The one kept over the others is in the middle of a session, which each of them then looks up.
+  const kept = saves.at(-1)?.id ?? '';
+  const history = historyOf(
+    [createTask('t', 'l', at(1), 'alice'), ...saves, save(30_000, 'alice', kept)],
+    't',
+  );
+  const run = (): number => {
+    const before = performance.now();
+    expect(activityEntries(history, plain)).toHaveLength(20_001);
+    return performance.now() - before;
+  };
+  // The fastest of three, as above.
+  expect(Math.min(run(), run(), run())).toBeLessThan(1_000);
+});
