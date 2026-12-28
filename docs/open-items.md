@@ -153,6 +153,16 @@ Findings from plan 2's final review, deferred.
 Deferred review findings and questions from plan 6 of the v1 build order.
 
 - **Whether editors may share a list can differ between the server and the devices.** The server applies `editorsCanShare` in the order changes arrive (`apps/server/src/sync/apply.ts`), and devices by clock. If an owner turns it on offline, and that syncs after a newer "off" from another device, the server lets editors share while every device shows it off. It's about access, so it comes first. Fix: keep the clock of the operation that last set it, as `listHlc` does for a task's list, and ignore an older one.
+- **Logging out, in rare moments:**
+  - An edit still being saved on the device (a few milliseconds) isn't counted, so logging out right after it loses it without the warning about unsynced changes. Fix: count `storing` in `Replica.userPending()`, about one line.
+  - Notes wait 1 second before they're saved, and the "session ended" dialog leaves the page usable, so choosing Log out there within that second loses them without a warning. Fix: save pending notes before logging out.
+  - The Log out button can be used twice. If the second request is answered after someone else has logged in, their data on the device is wiped, unsynced changes included. Fix: share one running logout.
+  - Changes are refused while the server hasn't answered the logout, with nothing on screen to say why, and the request has no time limit. Fix: show that logging out is in progress.
+  - Removing several people's access sends one request each. If the user logs out between them on the web, the next one goes out in the next user's session; the server should refuse it (not tested). Fix: ask for the connection before each request.
+  - After "Log out and discard" fails to clear the device, logging in again in the same dialog gives an app that refuses every change until a restart. Fix: `logInAgain` reopens a closed replica.
+- **After a failed save on the device, sync waits** for the next change, here or from elsewhere, before it tries again. Nothing is lost, and the status says it's stuck. Option: retry on a timer.
+- **A refused change can stay under "couldn't sync"** after the server accepts it later, if removing it from the device's store failed the first time.
+- **A crafted history can slow a reader's device:** 20,000 identical completions take 1 to 3 seconds to show, and chains made for the purpose take longer (`pairGroup` in `packages/sync/src/conflicts.ts`). It takes an editor with a modified app. Option: while walking back, scan only the later outcomes that didn't know of earlier ones.
 - **The feed carries IDs the screen hides.** `convertedTo`, the new task's ID, goes to everyone who sees the original task, and `moveTask.listId` to everyone who sees the moved one. Task history shows neither to someone who can't see that task or list, but someone inspecting the data learns that a task was made, or that a list exists. Options: leave them out for those users; or leave it.
 - **A failed Undo leaves the replica not knowing that a group is held** (`holding` is null). A later edit can then reach the server before the held group, or hide it until a restart. Option: put `holding` back when the Undo fails.
 - **A sync beside a failing link merge ends `ok`** when an edit started that merge: only the merge a sync runs itself reports the failure. The next sync tries again.
@@ -164,7 +174,7 @@ Deferred review findings and questions from plan 6 of the v1 build order.
 - **Other gaps in merging duplicate links** (all older than plan 6):
   - A removal that partly fails in the device's store, followed by a restart, leaves the `kind` or `reason` without their link, and the server refuses them. Option: remove the link's creation last.
   - Which links were merged is only held in memory, so an edit still held for Undo on a merged link is refused after a restart. Options: store it on the device; or leave it.
-  - If the store refuses to save the merged copies and the app keeps running, the next start may merge the same edits again, giving a duplicate history entry. Options: an atomic "replace pending" method on the store, which would also remove the half-finished state the replica tracks now; retry; or leave it.
+  - If the store saves the merged copies but reports a failure, the next start may merge the same edits again, giving a duplicate history entry. Options: an atomic "replace pending" method on the store, which would also remove the half-finished state the replica tracks now; retry; or leave it.
 - **An edit made while an Undo is failing** to reach the device's store may not name the held change it follows, so a flag can be wrong or missing. It needs a storage failure at that moment. Accepted; the alternative is to make edits wait for the Undo to finish.
 - **Flags that stay silent:**
   - Two identical changes that both lose to a third don't say they were made twice, and two identical reschedules that both match a later completion's date aren't marked at all. Options: also match the losers with each other; or leave it.
