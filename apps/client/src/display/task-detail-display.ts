@@ -85,6 +85,8 @@ export interface DetailDates {
   schedule: string | null;
   /** How it repeats, as stored: kept even without a schedule, which stops it repeating. */
   recurrence: Recurrence | null;
+  /** The occurrence it is on, which the schedule may have been moved from. */
+  occurrence: string | null;
   /** It repeats now: it has a rule and a schedule. */
   recurring: boolean;
   duration: string | null;
@@ -312,6 +314,7 @@ function detailDates(graph: Graph, task: Task, ctx: DateContext): DetailDates {
   return {
     schedule: task.schedule,
     recurrence: task.recurrence,
+    occurrence: task.occurrence,
     recurring: isRecurring(task),
     duration: task.duration,
     deadline: task.deadline,

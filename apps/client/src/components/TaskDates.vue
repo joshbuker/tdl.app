@@ -128,6 +128,7 @@
     :model-value="values[active]"
     :other-dates="otherDatesOf(values, active)"
     :repeat="active === 'schedule' && dates.recurring ? dates.recurrence : null"
+    :occurrence="dates.occurrence"
     @pick="change"
   />
 </template>

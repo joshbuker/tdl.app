@@ -41,14 +41,17 @@ export function relativeDay(day: Temporal.PlainDate, o: DateTextOptions): Text {
   if (offset >= 2 && offset <= 6) {
     return { text: day.toLocaleString(o.locale, { weekday: 'long' }) };
   }
-  return {
-    text: day.toLocaleString(o.locale, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      ...(day.year === o.today.year ? {} : { year: 'numeric' }),
-    }),
-  };
+  return { text: shortDay(day, o) };
+}
+
+/** "Thu 19 Nov", however near, with the year if it isn't this one. */
+export function shortDay(day: Temporal.PlainDate, o: DateTextOptions): string {
+  return day.toLocaleString(o.locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(day.year === o.today.year ? {} : { year: 'numeric' }),
+  });
 }
 
 function timeText(at: Temporal.ZonedDateTime, o: DateTextOptions): string {

@@ -37,6 +37,12 @@ async function pickDay(picker: Locator, day: number): Promise<void> {
   await picker.getByRole('button', { name: `${day} November 2026`, exact: true }).click();
 }
 
+/** Opens the picker's Time or Duration row, and gives its choices. */
+async function openRow(picker: Locator, row: 'Time' | 'Duration'): Promise<Locator> {
+  await picker.getByRole('button', { name: new RegExp(`^${row}: `) }).click();
+  return picker.getByRole('group', { name: row });
+}
+
 test.describe('Schedule', () => {
   test('Schedule a date only', async ({ page, signUp }) => {
     await signUp(page, 'sched-date');
@@ -52,15 +58,40 @@ test.describe('Schedule', () => {
     await expect(scheduleRow(page)).not.toContainText(/\d:\d\d/);
   });
 
+  test('Phones open the picker without the keyboard', async ({ page, signUp }) => {
+    // Given "alice" is on a phone
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signUp(page, 'sched-phone-focus');
+    await openNewTask(page, 'Call plumber');
+
+    // When "alice" opens a task's schedule picker
+    await taskDialog(page).getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Schedule' }).click();
+    let picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await expect(picker).toBeVisible();
+    const box = () => picker.getByRole('textbox', { name: 'Type a date' });
+
+    // Then its text box isn't focused, so the keyboard stays down (focus is in the sheet itself)
+    await expect
+      .poll(() => picker.evaluate((el) => el.contains(document.activeElement)))
+      .toBe(true);
+    await page.waitForTimeout(500); // past the sheet's opening animation, when focus would move
+    await expect(box()).not.toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+
+    // And on desktop the text box is focused, ready to type
+    await page.setViewportSize({ width: 1280, height: 720 });
+    picker = await openSchedule(page);
+    await expect(box()).toBeFocused();
+  });
+
   test('Duration without a date', async ({ page, signUp }) => {
     await signUp(page, 'sched-duration');
     // When the user gives "Write report" a duration of 2 hours
     await openNewTask(page, 'Write report');
     const picker = await openSchedule(page);
-    await picker
-      .getByRole('group', { name: 'Duration' })
-      .getByRole('button', { name: '2 hours' })
-      .click();
+    await (await openRow(picker, 'Duration')).getByRole('button', { name: '2 hours' }).click();
     await page.keyboard.press('Escape');
 
     // Then "Write report" shows its duration and has no date
@@ -74,10 +105,7 @@ test.describe('Schedule', () => {
     await openNewTask(page, 'Call plumber');
     // When the user tries to give it a time of 09:00 only
     const picker = await openSchedule(page);
-    await picker
-      .getByRole('group', { name: 'Time' })
-      .getByRole('button', { name: /^9:00/ })
-      .click();
+    await (await openRow(picker, 'Time')).getByRole('button', { name: /^9:00/ }).click();
 
     // Then the time is not saved and the user is asked for a date
     await expect(picker.getByText('Pick a date first: a time needs one.')).toBeVisible();
@@ -91,14 +119,8 @@ test.describe('Schedule', () => {
     await openNewTask(page, 'Dentist');
     const picker = await openSchedule(page);
     await pickDay(picker, 19);
-    await picker
-      .getByRole('group', { name: 'Time' })
-      .getByRole('button', { name: /^5:00/ })
-      .click();
-    await picker
-      .getByRole('group', { name: 'Duration' })
-      .getByRole('button', { name: '1 hour' })
-      .click();
+    await (await openRow(picker, 'Time')).getByRole('button', { name: /^5:00/ }).click();
+    await (await openRow(picker, 'Duration')).getByRole('button', { name: '1 hour' }).click();
     await page.keyboard.press('Escape');
 
     // Then "Dentist" shows Thursday 17:00 to 18:00 (as the account shows times)
@@ -110,7 +132,7 @@ test.describe('Schedule', () => {
     // When the user gives "Paint fence" a duration of 2 days
     await openNewTask(page, 'Paint fence');
     const picker = await openSchedule(page);
-    const duration = picker.getByRole('group', { name: 'Duration' });
+    const duration = await openRow(picker, 'Duration');
     await duration.getByRole('button', { name: 'Other…' }).click();
     await picker.getByRole('spinbutton', { name: 'Amount' }).fill('2');
     await picker.getByRole('button', { name: 'Days', exact: true }).click();

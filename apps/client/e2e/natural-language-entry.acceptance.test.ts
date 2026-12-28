@@ -20,7 +20,7 @@ test.describe('Natural-language entry', () => {
     await row.click();
     const picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
     await picker.getByRole('textbox', { name: 'Type a date' }).fill('every Monday at 9am');
-    await expect(picker.getByText(/Every Mon at 9:00\sAM · first Monday 9:00\sAM/)).toBeVisible();
+    await expect(picker.getByText(/Every Mon at 9:00\sAM · first Mon, /)).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
 

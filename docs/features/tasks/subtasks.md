@@ -24,7 +24,7 @@ From #3's schema: "Simple bullet list for a next action. Anything more complicat
 - Subtasks go to the Trash with their task and come back with it; permanently deleting the task deletes them (see [Delete a task](delete-task.md)).
 - Completing a task leaves its subtasks as they are: unchecked ones stay unchecked, so it shows what was skipped, and reopening the task shows the checklist as it was. (A recurring task unchecks them all at its next occurrence; see [Recurring tasks](../scheduling/recurring-tasks.md).)
 - Task rows show subtask progress, e.g. "1/3" with a checklist icon, when the task has subtasks, on phones too. Rows of tasks without subtasks show nothing.
-- A subtask can be converted into a real task. The new task's form is prefilled with the subtask's title and the original task's details (list, tags, dates and so on), which the user can edit before saving. On save, the new task becomes a prerequisite of the original, and the subtask is removed. The original's history still shows the subtask and its conversion.
+- A subtask can be converted into a real task. The new task's form is prefilled with the subtask's title and the original task's details (list, tags, dates and so on), which the user can edit before saving. On save, the new task becomes a prerequisite of the original, and the subtask is removed. The original's history still shows the subtask and its conversion. A subtask of a [recurring task](../scheduling/recurring-tasks.md) can't be converted, because the new task couldn't be linked: it's refused with an explanation.
 
 ## Scenarios
 

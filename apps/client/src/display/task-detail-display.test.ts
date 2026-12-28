@@ -688,6 +688,7 @@ describe('taskDetailView dates', () => {
     expect(taskDetailView(state, me, 'dentist', noPeople, ctx)?.dates).toEqual({
       schedule: '2026-11-19T15:00+00:00[Europe/London]',
       recurrence: null,
+      occurrence: null,
       recurring: false,
       duration: 'PT1H',
       deadline: '2026-11-20',
@@ -837,6 +838,7 @@ describe('detailDateLines', () => {
   const none: TaskDetailView['dates'] = {
     schedule: null,
     recurrence: null,
+    occurrence: null,
     recurring: false,
     duration: null,
     deadline: null,

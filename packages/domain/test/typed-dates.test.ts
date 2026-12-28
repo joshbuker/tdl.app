@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseDateInput, type DateInputField, type ParsedDateInput, type Recurrence } from '../src/index.ts';
+import { parseDateInput, type DateInputField, type ParsedDateInput, type Recurrence, type Weekday } from '../src/index.ts';
 
 // Also run under TZ=America/New_York (the `domain-new-york` project): the machine's zone must not leak in.
 
@@ -194,7 +194,7 @@ describe('parseDateInput, recurrences', () => {
       repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2027-01-11' }, '2027-01-11'),
     ],
     [
-      // A start date already passed this year means next year's (chrono's forwardDate); kept for now.
+      // A start date already passed this year means next year's (chrono's forwardDate), like any typed date.
       'every day starting dec 20',
       null,
       repeats({ kind: 'fixed', unit: 'day', every: 1, anchor: '2027-12-20' }, '2027-12-20'),
@@ -262,5 +262,54 @@ describe("parseDateInput, the machine's zone", () => {
   test('the New York project really runs in New York', () => {
     if (process.env.TZ !== 'America/New_York') return;
     expect(new Date(Date.UTC(2026, 11, 24)).getTimezoneOffset()).toBe(300);
+  });
+});
+
+describe('parseDateInput, a repeat that names no day takes the schedule\'s', () => {
+  const weekly = (weekdays: Weekday[], anchor: string, every = 1): Recurrence => ({
+    kind: 'fixed',
+    unit: 'week',
+    every,
+    weekdays,
+    anchor,
+  });
+
+  test('weekly', () => {
+    expect(parse('every week', { schedule: '2026-12-26' })).toEqual(repeats(weekly(['sat'], '2026-12-26'), '2026-12-26'));
+  });
+  test('every other week, from the scheduled week', () => {
+    expect(parse('every other week', { schedule: '2027-01-02' })).toEqual(repeats(weekly(['sat'], '2027-01-02', 2), '2027-01-02'));
+  });
+  test('monthly', () => {
+    expect(parse('every month', { schedule: '2026-12-26' })).toEqual(
+      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { day: 26 }, anchor: '2026-12-26' }, '2026-12-26'),
+    );
+  });
+  test('yearly', () => {
+    expect(parse('every year', { schedule: '2027-02-03' })).toEqual(
+      repeats({ kind: 'fixed', unit: 'year', every: 1, month: 2, day: 3, anchor: '2027-02-03' }, '2027-02-03'),
+    );
+  });
+  test('a timed schedule gives its own day and time, in its own zone', () => {
+    // Saturday 01:00 in Tokyo is still Friday in Paris.
+    const schedule = '2026-12-26T01:00+09:00[Asia/Tokyo]';
+    expect(parse('every week', { schedule })).toEqual(repeats({ ...weekly(['sat'], '2026-12-26'), time: '01:00' }, schedule));
+  });
+  test.each(['every week', 'every day', 'every 2 months', 'every year', 'every! 2 weeks'])('%s keeps the schedule\'s time', (text) => {
+    const schedule = paris('2026-12-26T09:00');
+    expect(parse(text, { schedule })).toMatchObject({ rule: { time: '09:00' }, schedule });
+  });
+  test('a typed time wins over the schedule\'s', () => {
+    expect(parse('every week at 10', { schedule: paris('2026-12-26T09:00') })).toMatchObject({
+      rule: { time: '10:00' },
+      schedule: paris('2026-12-26T10:00'),
+    });
+  });
+  test('a repeat that names its day takes no time from the schedule', () => {
+    expect(parse('every saturday', { schedule: paris('2026-12-26T09:00') })).toEqual(repeats(weekly(['sat'], '2026-12-26'), '2026-12-26'));
+  });
+  test('a named day or a typed start wins over the schedule', () => {
+    expect(parse('every monday', { schedule: '2026-12-26' })).toMatchObject({ schedule: '2026-12-28' });
+    expect(parse('every week starting jan 11', { schedule: '2026-12-26' })).toEqual(repeats(weekly(['mon'], '2027-01-11'), '2027-01-11'));
   });
 });

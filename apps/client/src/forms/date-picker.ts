@@ -1,6 +1,8 @@
 // What the date picker holds and how it turns into the stored text. No `Temporal` at module load.
 import {
   dateValueText,
+  dayOf,
+  nextOccurrence,
   parseDateInput,
   parseDateValue,
   parseDuration,
@@ -12,6 +14,7 @@ import {
   durationText,
   renderText,
   scheduleText,
+  shortDay,
   type DateTextOptions,
   type Text,
 } from '../display/date-text.ts';
@@ -47,7 +50,7 @@ export const TYPED_REPEAT_KEY = 'datePicker.typed.repeat';
 export type TypedDate =
   | { kind: 'empty' }
   | { kind: 'none' }
-  | { kind: 'rejected'; code: 'recurrence-not-allowed' | 'recurring' }
+  | { kind: 'rejected'; code: 'recurrence-not-allowed' | 'linked-cannot-repeat' }
   | { kind: 'understood'; result: PickerResult; line: Text };
 
 export type TypedContext = OccurrenceContext & {
@@ -91,7 +94,7 @@ export function typedDate(
     case 'rejected':
       return parsed;
     case 'recurrence': {
-      if (ctx.repeatable === false) return { kind: 'rejected', code: 'recurring' };
+      if (ctx.repeatable === false) return { kind: 'rejected', code: 'linked-cannot-repeat' };
       const start = parseDateValue(parsed.schedule);
       const rule = recurrenceText(parsed.rule, o);
       return {
@@ -99,7 +102,14 @@ export function typedDate(
         result: { kind: 'repeat', rule: parsed.rule, start: parsed.schedule },
         line: {
           key: TYPED_REPEAT_KEY,
-          params: { rule, date: scheduleText(start, null, o) ?? { text: parsed.schedule } },
+          params: {
+            rule,
+            // Spelled out ("Sat, Dec 26"): "first Saturday" would read like the month's first. The
+            // rule already says the time.
+            date: {
+              text: start === null ? parsed.schedule : shortDay(dayOf(start, o.timeZone), o),
+            },
+          },
         },
       };
     }
@@ -307,24 +317,39 @@ export function plainDateOfCalendar(text: string | null): Temporal.PlainDate | n
   return text === null || text === '' ? null : Temporal.PlainDate.from(text.replaceAll('/', '-'));
 }
 
+/** The day completing the task now would bring, in the account's zone; null when it doesn't repeat. */
+export function nextRepeatDay(
+  recurrence: Recurrence | null,
+  schedule: string | null,
+  occurrence: string | null,
+  ctx: OccurrenceContext,
+): Temporal.PlainDate | null {
+  if (recurrence === null || schedule === null) return null;
+  const next = parseDateValue(nextOccurrence({ recurrence, schedule, occurrence }, ctx));
+  return next === null ? null : dayOf(next, ctx.timeZone);
+}
+
 const MARK_COLORS: Record<PickerKind | 'today', string> = {
   schedule: 'primary',
   deadline: 'orange',
   prioritize: 'purple',
-  today: 'grey',
+  // Rings, not dots: see DatePicker.vue's styles.
+  today: 'picker-today',
 };
 
 /**
  * The calendar's marked days in `QDate`'s event form (`YYYY/MM/DD`): today in the account's zone
  * (the widget's own mark uses the device's date) and the task's other dates, each kind with its
- * own colour; another date wins over today.
+ * own colour; and where the task's repeat falls `next`. Another date wins over both.
  */
 export function calendarMarks(
   today: Temporal.PlainDate,
   others: readonly { date: Temporal.PlainDate; kind: PickerKind }[],
+  next: Temporal.PlainDate | null = null,
 ): { events: string[]; colorOf: (day: string) => string } {
   const form = (d: Temporal.PlainDate): string => d.toString().replaceAll('-', '/');
   const colors = new Map<string, string>([[form(today), MARK_COLORS.today]]);
+  if (next !== null) colors.set(form(next), 'picker-next');
   for (const o of others) colors.set(form(o.date), MARK_COLORS[o.kind]);
   return { events: [...colors.keys()], colorOf: (day) => colors.get(day) ?? MARK_COLORS.today };
 }

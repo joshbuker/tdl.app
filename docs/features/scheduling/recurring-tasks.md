@@ -20,10 +20,13 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Recurrence is part of the schedule, as in Todoist: one Schedule field takes a one-off date ("monday") or a recurrence ("every monday"), typed in natural language (see [Natural-language entry](../tasks/natural-language-entry.md)). There is no separate Repeat field. The schedule shows the recurrence, e.g. "Every Mon 9:00 ↻".
 - The Schedule picker also has a Repeat menu, for setting a recurrence without typing: quick choices worded from the schedule's date ("Every week on Saturday", "Every month on the 26th"), and Custom.
 - Typing accepts Todoist's phrasing, so habits carry over: "every monday", "every other week", "every 3rd friday", "every last day", and "every!" for an interval after completion ("every! 2 weeks" is "2 weeks after I finish it").
+- A typed repeat that names no day ("every week", "every 3 months", "every year") takes its day from the task's schedule, as the Repeat menu does: on a task scheduled for Saturday, "every week" repeats every Saturday. With no schedule, it takes today's. It keeps the schedule's time too, unless a time is typed. This differs from Todoist, which always takes today's.
+- A repeating task's Schedule row shows its date and its rule ("Saturday · Every Sat ↻"), and the Schedule picker's calendar outlines the next occurrence.
+- A typed start is read like any typed date, as the next one to come: "every day starting dec 20", typed on December 24, starts on December 20 next year.
 - A fixed schedule keeps its anchor and its time of day: "every 3 months" from January 15 stays on the 15th, and "every Monday at 9" stays at 9:00. Rescheduling one occurrence (to the 20th, or to 14:00) moves only that occurrence; the next one is back on the 15th, at 9:00. Changing the recurrence itself changes every later occurrence.
 - The next occurrence counts from the occurrence the task was on, not from where it was rescheduled to: "every Monday" moved to the Friday before and completed then comes back the Monday after, not the Monday it was moved from.
 - Removing a recurring task's schedule ("No date") removes its recurrence too.
-- Changes made at the same time on different devices can still link a recurring task (one adds a link while another adds the recurrence). As with loops, it's allowed and flagged: the task says "Repeats, so its links are ignored", with a way to remove the links or the recurrence, and until then its links don't block anything or count for next up. A recurrence left without a schedule the same way is ignored until the task has a date again.
+- Changes made at the same time on different devices can still link a recurring task (one adds a link while another adds the recurrence). As with loops, it's allowed and flagged: the task says "This task repeats, so its links are ignored", with a way to remove the links or the recurrence, and until then its links don't block anything or count for next up. A recurrence left without a schedule the same way is ignored until the task has a date again.
 - Fixed schedules, each every N of its unit: daily; weekly on chosen weekdays ("every weekday", "Monday and Thursday"); monthly on a day number, the last day, or the Nth weekday ("the 2nd Tuesday"); yearly on a date.
 - An interval after completion counts from the day the task is completed, in the account's time zone, and keeps the recurrence's time of day (the schedule's time when the recurrence was set; rescheduling one occurrence doesn't change it): "4 weeks after", scheduled at 10:00 and completed on March 10, is next scheduled for April 7 at 10:00. A task with a date only stays date-only.
 - A recurring task always has a schedule. Adding a recurrence to a task with none schedules it for the first occurrence that hasn't passed: the first matching day of a fixed schedule (today counts for a date-only recurrence, and for one at a time still to come), or today for an interval after completion.
@@ -111,6 +114,18 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Given "Do laundry" is scheduled for Saturday
 - When the user opens Repeat in its schedule picker
 - Then "Every week on Saturday" is offered, and choosing it makes the task recur every Saturday
+
+### A typed repeat without a day
+
+- Given it is Thursday, and "Do laundry" is scheduled for Saturday
+- When the user types "every week" into its schedule
+- Then it recurs every Saturday, starting this Saturday
+
+### A typed repeat keeps the time
+
+- Given "Do laundry" is scheduled for Saturday at 9:00
+- When the user types "every week" into its schedule
+- Then it recurs every Saturday at 9:00
 
 ### Interval in Todoist's phrasing
 
