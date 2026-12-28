@@ -27,9 +27,8 @@ let
       abiVersions = [ "x86_64" ];
     }).androidsdk;
 
-  # The pnpm of package.json's packageManager. nixos-unstable's (12.9.0) has GHSA-jg5c-8mvg-5wph, so on
-  # Linux this is npm's own static build, at the checksum npm lists (see PINS.md). Elsewhere it's
-  # nixpkgs' pnpm.
+  # The pnpm of package.json's packageManager. nixos-unstable's (12.9.0) has GHSA-jg5c-8mvg-5wph, so this
+  # is npm's own build, by checksum. PINS.md says how to verify and update it.
   pnpmVersion = "12.30.1";
   pnpmBuild =
     {
@@ -41,24 +40,26 @@ let
         name = "exe.linux-arm64-musl";
         hash = "sha512-ekXoLYK9QA8SNjtjGbO88qP5o8foZOVIM/EvgaZZ2UwEKA83Ww9HWlJ4CP7fQgJnh77KoXD6T+z7xESlzmvbaQ==";
       };
+      aarch64-darwin = {
+        name = "exe.darwin-arm64";
+        hash = "sha512-rnNTOxN6qZ+RfaJ6Dzz9DYBJ+RAL5vsnpOQMhUMZEreDoi1HRQrGKTQkPSFh9heSIOpsDEULIe0pejVuWx1kBA==";
+      };
     }
-    .${pkgs.stdenv.hostPlatform.system} or null;
+    .${pkgs.stdenv.hostPlatform.system}
+      or (throw "shell.nix has no pnpm build for ${pkgs.stdenv.hostPlatform.system}; see PINS.md");
   pnpm =
-    if pnpmBuild == null then
-      pkgs.pnpm
-    else
-      pkgs.runCommand "pnpm-${pnpmVersion}"
-        {
-          src = pkgs.fetchurl {
-            url = "https://registry.npmjs.org/@pnpm/${pnpmBuild.name}/-/${pnpmBuild.name}-${pnpmVersion}.tgz";
-            inherit (pnpmBuild) hash;
-          };
-        }
-        ''
-          tar -xzf $src
-          install -Dm755 package/pnpm $out/bin/pnpm
-          ln -s pnpm $out/bin/pn
-        '';
+    pkgs.runCommand "pnpm-${pnpmVersion}"
+      {
+        src = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/@pnpm/${pnpmBuild.name}/-/${pnpmBuild.name}-${pnpmVersion}.tgz";
+          inherit (pnpmBuild) hash;
+        };
+      }
+      ''
+        tar -xzf $src
+        install -Dm755 package/pnpm $out/bin/pnpm
+        ln -s pnpm $out/bin/pn
+      '';
 in
 pkgs.mkShell {
   buildInputs = [
