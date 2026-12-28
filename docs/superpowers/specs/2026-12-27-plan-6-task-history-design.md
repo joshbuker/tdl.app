@@ -1,6 +1,6 @@
 # Plan 6: Task history
 
-Date: 2026-12-27. Brainstormed on 2026-12-27. Calls the author didn't make are marked "builder's call".
+Date: 2026-12-27. Brainstormed on 2026-12-27. A builder check read it before the author; calls the author didn't make are marked "builder's call".
 
 ## Intent
 
@@ -54,9 +54,15 @@ Builder's call: **device names live in the user's private synced settings**, ove
 
 ## Design
 
+### One user action, one ID (`packages/sync`)
+
+- Every operation carries an `action` ID, shared by all the operations of one user action. The app already makes these IDs, to hold and undo an action as a whole, but drops them when it syncs. An edit made without one gets its own.
+- History groups by it (builder's call), replacing today's guess from the same author and millisecond, which misses actions made of several steps (creating a task with dates and a link) and merges two quick subtask moves.
+
 ### Naming the replaced edit (`packages/sync`)
 
-- A content change becomes `{ field, value, replaces }`. `replaces` is the ID of the operation that gave the field its value on the author's device when they made the edit (pending, held and storing edits included), or null if nothing had set it. It is required.
+- A content change becomes `{ field, value, replaces }`. `replaces` is the ID of the operation that gave the field the value the author was looking at (pending, held and storing edits included), or null if nothing had set it. It is required.
+- **Typing over a change that arrives meanwhile:** the notes box, the title field and open date pickers keep what the user is typing when someone else's edit comes in. So an editor notes which operation it started from, and its save replaces that one, not the unseen edit. The unseen edit is then Overridden, as it should be. Later saves of the same typing replace the editor's own previous save. Once the editor shows the incoming value, it starts from that. Edits made in one tap use the current operation.
 - `moveTask`, `trash` and `restore` carry `replaces` too. A task's moves form one chain, starting at null for the list it was created in. `trash` and `restore` share one chain.
 - The server checks only the shape and stores it. It never uses it to accept, refuse or merge. Merging stays newest-wins by clock.
 - **Folding a duplicate link** gives edits new IDs. The first re-issued edit of each field has `replaces: null`, since its author hadn't seen the other link's values. Later ones, including edits still held, point to the new IDs.
@@ -70,6 +76,7 @@ An operation X that is not current and that no operation replaced lost to a conc
 
 - **Different values:** X is **Overridden**, naming who made the kept edit and its value.
 - **Same value:** both X and the kept operation are marked **Completed twice** for completions, and **Made twice** otherwise. Values are compared by meaning: any two completion times are both "completed", and two outcomes match when their result and occurrence match, whatever their time.
+- **Recurring outcomes are matched by occurrence first.** Two completions of the same occurrence, neither made with knowledge of the other, are both **Completed twice**, wherever they sit in the order. So when alice completes Monday and Tuesday offline and bob completes Monday, both Monday completions are marked. An outcome marked this way isn't also Overridden.
 - **Can't tell:** if any later operation of the field replaced one this device doesn't hold (e.g. the server refused it), X gets no flag.
 
 Examples, which become unit tests:
@@ -89,8 +96,8 @@ Examples, which become unit tests:
 
 A framework-independent module turns a task's operations into display entries, newest first by clock. It builds on today's `historyOf`, `historyRows` and `subtaskHistoryLabels`.
 
-- **One user action, one entry.** Existing folding stays (completing an occurrence, setting a repeat, moving a subtask). Creating a task also absorbs the fields set with it, and creating a link its kind and reason.
-- **A flag on an absorbed change** shows on its entry, and the explanation names the field: completing an occurrence while bob reschedules says "bob's schedule, Fri 11 Dec, was kept". Flags on unchecked subtasks and on neighbours' positions are ignored.
+- **One user action, one entry,** where its parts only make sense together: completing an occurrence, setting a repeat, moving a subtask, creating a task with its fields, creating a link with its kind and reason, and converting a subtask (which absorbs the prerequisite link it adds to this task).
+- **Each entry shows at most one flag.** The main change's flag wins (the outcome, for completing an occurrence). Only if it has none can an absorbed change's Overridden show, and only when the edit kept over it was made on its own, not as part of a completion or a repeat. So completing an occurrence while bob reschedules says "bob's schedule, Fri 11 Dec, was kept", but two completions that worked out different next dates say only "Completed twice". Absorbed "Made twice" flags, and flags on unchecked subtasks and neighbours' positions, never show.
 - **Old and new values:** the old value is that of the replaced operation, i.e. what the author saw. With none, the entry says what was set ("Set the deadline: Mon 14 Dec"); cleared fields say what was cleared. If the replaced operation isn't on this device, only the new value shows. Dates and times follow the viewer's time zone and format.
 - **Moves** name both lists. A list the viewer can't see is "another list".
 - **Links** say "Added the prerequisite “Buy paint”" or "postrequisite", from this task's side, under the other task's current title.
@@ -100,7 +107,7 @@ A framework-independent module turns a task's operations into display entries, n
 
 ### Notes
 
-- Saves belong to one session when they have the same author and device, each replaced the one before, and less than 10 minutes passed between them (builder's call). Other changes in between don't split a session.
+- Saves have an action ID each. They belong to one session when they have the same author and device, each replaced the one before, and less than 10 minutes passed between them (builder's call). Other changes in between don't split a session.
 - A session sits at the time of its last save. It is flagged when its last save is.
 - Opened, it compares the text before the session with the text after it, by words, with removed and added text marked. **Copy the old text** copies the full text from before the session. On an overridden session it is **Copy this version**, and copies the text that lost.
 - The comparison runs only when an entry is opened. Notes can be 100,000 characters, so opening must not freeze the page: if the comparison takes too long, show the old and new text whole instead.
@@ -125,8 +132,8 @@ A framework-independent module turns a task's operations into display entries, n
 ## Testing
 
 - An acceptance test per scenario in the spec, named after it. The conflict scenarios use two devices offline.
-- Unit tests for the flag rules (the table above, plus refused and missing operations), the link folding, and entries: folding, sessions, links, conversion, moves to hidden lists.
-- The conformance suite covers `replaces` on every operation that carries it.
+- Unit tests for the flag rules (the table above, plus refused and missing operations, several occurrences completed offline, and a next date that differs), typing over an incoming edit, the link folding, and entries: folding, sessions, links, conversion, moves to hidden lists.
+- The conformance suite covers `action` and `replaces` on every operation that carries them.
 - Tests that a collaborator's device never receives a device name, and that a purged or hidden task's title never shows.
 - Screenshots of the built section beside the wireframe, desktop and phone, before it's called done.
 
