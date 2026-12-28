@@ -124,6 +124,7 @@ export class UndoController {
   /**
    * Runs one action's edits; holds them with `notice` if they produced any. If `run` throws (e.g.
    * the device's storage is full), those already made are taken back, so trying again repeats none.
+   * They stay if another edit started before the failure was known, because that applied them.
    */
   async edit<T>(notice: NoticeText, run: (options: EditOptions) => Promise<T>): Promise<T> {
     // A held request is made without waiting for the server; held edits are applied by the

@@ -164,8 +164,11 @@ Deferred review findings and questions from plan 7 of the v1 build order.
   - `app-controller.test.ts` is over 2,400 lines. Its logout tests could move to a file of their own.
 - **Speed and size on the server** (sharing, moving and permanent deletion hold up everybody's pushes while they run):
   - Every share, move and purge reads all `createTagging` and `createSubtask` operations. Index the metadata's `taskId`, and `feed.op_seq`.
-  - A purge works out each task's audience over the whole list: 2,500 tasks with 1,100 of them shared one by one took 154 s. Working out each user's visible tasks once per purge should fix it.
+  - A purge works out each task's audience over the whole list: 2,500 tasks with 1,100 of them shared one by one took 154 s. Working out each user's visible tasks once per purge should fix it. Purging 40,000 taggings adds about 0.9 s (4.0 s becomes 4.9 s).
   - A share or move with over 65,000 subtasks in scope fails, as it passes Postgres's limit on parameters (`parentTasks` and `conversionsWhere` in `apps/server/src/sync/visibility.ts`). Option: read them in chunks, as the other queries there do.
+- **An edit that fails partway stays half done if another edit starts first.** The later edit applies what was already stored, so a new task stays without its link or date, with no notice, and trying again makes a duplicate. It needs a storage failure at that moment.
+- **The server accepts a removed link's ID again** (`access-loader.ts`), unlike the ID of a subtask, tag or tagging, which it checks with `wasUsed`. Refusing it would remove the cause of the special case in `linksTouching`.
+- **Task detail differs from its wireframe:** "1 of 2 done · 1 next up" sits under the title, instead of "Next up" beside the title and the count in the Prerequisites heading, and badges are filled, not outlined.
 - **`useNavigationTags` builds the task graph and the next-up set again** beside `useNavigationLists`, also where the counts aren't shown. Option: work both out once, and only where they're needed.
 - **The conformance script's random edits** rarely unshare and then reshare a tagged task, so that order is covered mostly by `tags.test.ts`.
 - **Text that is too faint in the light theme** (under 4.5:1) remains outside task detail and the create dialog: `text-grey`, `text-grey-5` and `text-grey-6` in the date picker, search, the sharing dialog, the "blocked" and "edit reason" dialogs and the time zone setting. Use the `muted` class there too.
