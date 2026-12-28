@@ -2,10 +2,24 @@ import { onBeforeUnmount, onMounted } from 'vue';
 import { unsavedEdits } from '../forms/unsaved-edits.ts';
 
 /**
+ * Calls `save` before the user is logged out, while the component is mounted, so what's typed is
+ * saved or counted as a change that would be lost: `save` rejects if it couldn't be saved.
+ */
+export function useSaveBeforeLogOut(save: () => Promise<void>): void {
+  let unregister = (): void => undefined;
+  onMounted(() => {
+    unregister = unsavedEdits.add(save);
+  });
+  onBeforeUnmount(() => {
+    unregister();
+  });
+}
+
+/**
  * Calls `save` when the tab is hidden, closed or reloaded, while the component is mounted, so
  * typing that hasn't been saved yet isn't lost. It's best effort: the browser may end the page
- * before the device's storage has finished writing. Logging out calls it too, and waits for it:
- * `save` rejects if the text couldn't be saved.
+ * before the device's storage has finished writing. Logging out calls it too (see
+ * `useSaveBeforeLogOut`).
  */
 export function useSaveWhenHidden(save: () => Promise<void>): void {
   const run = (): void => {
@@ -16,14 +30,12 @@ export function useSaveWhenHidden(save: () => Promise<void>): void {
   const onVisibility = (): void => {
     if (document.visibilityState === 'hidden') run();
   };
-  let unregister = (): void => undefined;
+  useSaveBeforeLogOut(save);
   onMounted(() => {
-    unregister = unsavedEdits.add(save);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', run);
   });
   onBeforeUnmount(() => {
-    unregister();
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('pagehide', run);
   });

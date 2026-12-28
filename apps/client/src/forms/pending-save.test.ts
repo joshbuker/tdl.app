@@ -48,6 +48,46 @@ describe('createPendingSave', () => {
     error.mockRestore();
   });
 
+  test('a value that failed to save is tried again by the next flush, and saved once', async () => {
+    const saved: string[] = [];
+    const save = vi.fn((value: string) => {
+      saved.push(value);
+      return Promise.resolve();
+    });
+    save.mockRejectedValueOnce(new Error('store-full'));
+    const pending = createPendingSave(save, 1000);
+    pending.schedule('ab');
+    await expect(pending.flush()).rejects.toThrow('store-full');
+    await pending.flush();
+    await pending.flush();
+    expect(saved).toEqual(['ab']);
+  });
+
+  test('newer typing replaces a value that failed to save', async () => {
+    const saved: string[] = [];
+    let fail = (): void => undefined;
+    const save = vi.fn((value: string) => {
+      saved.push(value);
+      return Promise.resolve();
+    });
+    save.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = () => {
+            reject(new Error('store-full'));
+          };
+        }),
+    );
+    const pending = createPendingSave(save, 1000);
+    pending.schedule('ab');
+    const first = pending.flush();
+    pending.schedule('abc');
+    fail();
+    await expect(first).rejects.toThrow('store-full');
+    await pending.flush();
+    expect(saved).toEqual(['abc']);
+  });
+
   describe('busy', () => {
     test('is true while a value waits to be saved, and while it is being saved', async () => {
       let finish = (): void => undefined;
@@ -98,11 +138,11 @@ describe('createPendingSave', () => {
       expect(pending.busy((v) => v.taskId === 'fence')).toBe(false);
     });
 
-    test('is false again after a save fails', async () => {
+    test('stays true after a save fails: the value is still unsaved', async () => {
       const pending = createPendingSave(() => Promise.reject(new Error('boom')), 1000);
       pending.schedule('abc');
       await expect(pending.flush()).rejects.toThrow('boom');
-      expect(pending.busy()).toBe(false);
+      expect(pending.busy()).toBe(true);
     });
   });
 });

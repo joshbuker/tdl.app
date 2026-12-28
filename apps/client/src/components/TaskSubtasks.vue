@@ -78,6 +78,7 @@ import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SubtaskRow from '@/components/SubtaskRow.vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
+import { useSaveBeforeLogOut } from '@/composables/useSaveWhenHidden.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { subtasksView, type SubtaskRow as Row } from '@/display/subtasks-display.ts';
 import { NOT_SAVED_IN_TRASH_KEY } from '@/display/task-detail-display.ts';
@@ -227,6 +228,10 @@ async function addLine(): Promise<void> {
   }
   await save();
 }
+
+useSaveBeforeLogOut(async () => {
+  if (adding.value && !(await save())) throw new Error('subtask-not-added');
+});
 
 async function leaveLine(): Promise<void> {
   if (!adding.value) return;

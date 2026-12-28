@@ -408,7 +408,7 @@ import { EditBase } from '@/forms/edit-base.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { dialogOf, taskLinkUrl, taskShownOf } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
-import { notices } from '@/shell/notices.ts';
+import { errorNoticeOf, notices } from '@/shell/notices.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
 
 // Task detail, mounted once in the layout and opened by `?task=<id>` over any page (see
@@ -579,6 +579,7 @@ function typeNotes(value: string | number | null): void {
     replica.writer({ type: 'task', id: taskId }, 'notes'),
   );
   notes.value = String(value ?? '');
+  toldNotesUnsaved = false;
   pendingNotes.schedule({ taskId, value: notes.value, basedOn: notesBase.current });
 }
 
@@ -605,7 +606,20 @@ watch(
 async function savePending(): Promise<void> {
   await pendingNotes.flush();
 }
-onBeforeRouteUpdate(savePending);
+// Notes that can't be stored keep the dialog open once, saying so; leaving again leaves them.
+let toldNotesUnsaved = false;
+onBeforeRouteUpdate(async () => {
+  try {
+    await savePending();
+  } catch (failed) {
+    console.error(failed);
+    if (toldNotesUnsaved) return true;
+    toldNotesUnsaved = true;
+    showNotice.error(errorNoticeOf(failed));
+    return false;
+  }
+  return true;
+});
 useSaveWhenHidden(async () => {
   await savePending();
   // Refused (e.g. too long), so it's only on the screen.

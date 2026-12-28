@@ -49,6 +49,35 @@ describe('TitleEdit', () => {
     expect(edit.error).toBe('errors.invalid');
   });
 
+  test('committing a title already being saved waits for that save, and fails with it', async () => {
+    const edit = new TitleEdit('Paint fence', unset);
+    let fail = (): void => undefined;
+    const save = (): Promise<Validated<void>> =>
+      new Promise((_, reject) => {
+        fail = () => {
+          reject(new Error('store-full'));
+        };
+      });
+    edit.type('Stain fence');
+    const first = edit.commit(save);
+    const second = edit.commit(save);
+    fail();
+    await expect(first).rejects.toThrow('store-full');
+    await expect(second).rejects.toThrow('store-full');
+  });
+
+  test('commitOrFail rejects when the title is refused, and not once it is saved', async () => {
+    const edit = new TitleEdit('Paint fence', unset);
+    edit.type('x'.repeat(10));
+    await expect(
+      edit.commitOrFail(() =>
+        Promise.resolve({ ok: false, errors: [{ field: 'title', code: 'too-long' }] }),
+      ),
+    ).rejects.toThrow('errors.too-long');
+    await edit.commitOrFail(() => Promise.resolve(ok));
+    expect(edit.error).toBeNull();
+  });
+
   test('a read-only field with nothing typed saves nothing', async () => {
     const edit = new TitleEdit('Paint fence', unset);
     const { saves, save } = recorder();

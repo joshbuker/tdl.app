@@ -784,7 +784,8 @@ export class Replica {
   /**
    * A live sync failed on the device: it's tried again by itself, waiting longer each time, since
    * nothing else may come along to start one. A sync the server refused isn't: the same request
-   * would be refused again. One that couldn't reach it waits for the transport, which reconnects.
+   * would be refused again. One that couldn't reach it waits for the transport, which reconnects,
+   * unless it was itself such a retry.
    */
   private retryLater(): void {
     if (this.live === 0 || this.gate.closed) return;
@@ -812,6 +813,11 @@ export class Replica {
     } catch (error) {
       if (error instanceof NetworkError) {
         this.setStatus('offline');
+        // Retrying what the device failed: the live connection may be up, so no reconnect would sync it.
+        if (this.failures > 0) {
+          this.failures += 1;
+          this.retryLater();
+        }
       } else if (error instanceof VersionError) {
         const appOutdated = error.serverVersion !== null && compareProtocol(error.appVersion, error.serverVersion) === 'app-outdated';
         this.setStatus(appOutdated ? 'app-outdated' : 'server-outdated');
@@ -912,8 +918,11 @@ export class Replica {
     this.folding = true;
     try {
       for (;;) {
-        if (this.unfinishedFold !== null) await this.finishFold(this.unfinishedFold);
         // One whose removal is held waits until that is applied or undone, which decides what is kept of it.
+        if (this.unfinishedFold !== null) {
+          if (removes(this.held?.ops ?? [], this.unfinishedFold.localId)) return;
+          await this.finishFold(this.unfinishedFold);
+        }
         const next = this.outbox.find((op) => this.onFoldedLink(op) && !removes(this.held?.ops ?? [], op.record.id));
         const existingId = next === undefined ? undefined : this.folded.get(next.record.id);
         if (next === undefined || existingId === undefined) return;

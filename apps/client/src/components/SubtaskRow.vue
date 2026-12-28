@@ -134,7 +134,7 @@ watch(
 const commit = (): Promise<void> => edit.commit(props.rename);
 const blur = (): Promise<void> => edit.blur(props.rename);
 
-useSaveWhenHidden(commit);
+useSaveWhenHidden(() => edit.commitOrFail(props.rename));
 onBeforeUnmount(() => {
   commit().catch((failure: unknown) => {
     console.error(failure);

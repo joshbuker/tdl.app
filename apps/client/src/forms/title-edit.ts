@@ -22,6 +22,8 @@ export class TitleEdit {
   private dirty = false;
   /** The title being saved, so Enter then leaving the field saves it once. */
   private saving: string | null = null;
+  /** The save of `saving`. */
+  private running: Promise<void> = Promise.resolve();
   /** The last title `follow` gave while one was being saved, or null: a newer one may have been kept over it. */
   private followed: string | null = null;
   private readonly base = new EditBase();
@@ -64,7 +66,11 @@ export class TitleEdit {
    */
   async commit(save: SaveTitle): Promise<void> {
     const value = this.typed;
-    if (!this.dirty || value === this.saving) return;
+    if (!this.dirty) return;
+    if (value === this.saving) {
+      await this.running;
+      return;
+    }
     if (value === this.title) {
       this.dirty = false;
       this.error = null;
@@ -72,6 +78,17 @@ export class TitleEdit {
     }
     this.saving = value;
     this.followed = null;
+    this.running = this.store(value, save);
+    await this.running;
+  }
+
+  /** Commits, and rejects with the error's key if the title was refused, so it's only in the field. */
+  async commitOrFail(save: SaveTitle): Promise<void> {
+    await this.commit(save);
+    if (this.error !== null) throw new Error(this.error);
+  }
+
+  private async store(value: string, save: SaveTitle): Promise<void> {
     try {
       const result = await save(value, this.base.current);
       this.error = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');

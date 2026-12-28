@@ -2108,6 +2108,30 @@ describe('retrying a sync the device failed', () => {
     expect(errors).toHaveLength(2);
   });
 
+  test("a retry that can't reach the server keeps retrying, as no reconnect may come", async () => {
+    const { server, replica, net, disk, clock } = await liveDevice();
+    disk.full = true;
+    server.seed(milk);
+    await vi.waitFor(() => {
+      expect(clock.waits()).toEqual([5_000]);
+    });
+    disk.full = false;
+    net.use(failing(new NetworkError()));
+    clock.fire();
+    await vi.waitFor(() => {
+      expect(replica.status()).toBe('offline');
+    });
+    expect(clock.waits()).toEqual([10_000]);
+
+    net.use(server.transport(alice));
+    clock.fire();
+    await vi.waitFor(() => {
+      expect(replica.status()).toBe('ok');
+    });
+    expect(replica.state().tasks.has('milk')).toBe(true);
+    expect(clock.waits()).toEqual([]);
+  });
+
   test('nothing is retried once live updates stop or the replica closes', async () => {
     for (const how of ['stop', 'close'] as const) {
       const { server, replica, disk, clock, stop } = await liveDevice();
@@ -2706,6 +2730,22 @@ describe('what each edit replaced', () => {
         const { replica, kept } = await linkedByBob(store);
         const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
         if (!added.ok) throw new Error('expected ok');
+        await replica.removeLink(added.id, { action: replica.newAction() });
+        await replica.sync();
+        expect(kept).toEqual([]);
+        await replica.applyHeld();
+        await replica.sync();
+        await expectOnlyBobs(replica, store);
+        expect(kept).toEqual(['L0']);
+      });
+
+      test('held after a merge failed halfway: the existing link stays as it was once the removal is applied', async () => {
+        const store = new MemoryStore();
+        const { replica, kept } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        vi.spyOn(store, 'removePending').mockRejectedValueOnce(new Error('store-failed'));
+        await expect(replica.sync()).rejects.toThrow('store-failed');
         await replica.removeLink(added.id, { action: replica.newAction() });
         await replica.sync();
         expect(kept).toEqual([]);

@@ -2,7 +2,7 @@
 export interface PendingSave<T> {
   /** Replaces the pending value, and restarts the wait. */
   schedule(value: T): void;
-  /** Saves the pending value now, if there is one. */
+  /** Saves the pending value now, if there is one. If that fails, it rejects, and the value stays pending. */
   flush(): Promise<void>;
   /**
    * Whether a value (one that `match`es, if given) is waiting to be saved or being saved: while
@@ -28,6 +28,10 @@ export function createPendingSave<T>(
     saving.push(entry);
     try {
       await save(entry.value);
+    } catch (error) {
+      // Still unsaved: the next flush tries again, unless there's newer typing to save instead.
+      pending ??= entry;
+      throw error;
     } finally {
       saving.splice(saving.indexOf(entry), 1);
     }

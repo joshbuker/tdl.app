@@ -193,3 +193,24 @@ test("logging out says so while the server doesn't answer, and gives up waiting"
   await expect(page.getByRole('dialog', { name: 'Logging out…' })).toBeHidden();
   expect(asked).toBe(1);
 });
+
+test("a title that can't be saved counts as a change that logging out would lose", async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'pages-refused-logout');
+  await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
+  const title = page.getByRole('textbox', { name: 'Title' });
+  await title.fill('x'.repeat(5000));
+  await title.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('alert').first()).toBeVisible();
+  // Over the open task, as with the command palette.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('Log out');
+  await page.getByRole('option', { name: 'Log out', exact: true }).click();
+  const warning = page.getByRole('dialog', { name: 'Unsynced changes' });
+  await expect(warning).toContainText("1 change hasn't synced yet");
+  await warning.getByRole('button', { name: 'Stay logged in' }).click();
+  await expect(warning).toBeHidden();
+});
