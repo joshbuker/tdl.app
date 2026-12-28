@@ -268,6 +268,26 @@ describe('Replica', () => {
       expect((await slow.store.load())?.pending).toEqual(replica.pending());
     });
 
+    test('holdsEdits is true from the start of a held edit until it is applied or undone', async () => {
+      const slow = slowStore();
+      const { replica } = await device(world(), { store: slow.store });
+      expect(replica.holdsEdits()).toBe(false);
+
+      slow.slow();
+      const editing = replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() });
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.holdsEdits()).toBe(true);
+      slow.answer();
+      await editing;
+      expect(replica.holdsEdits()).toBe(true);
+      await replica.applyHeld();
+      expect(replica.holdsEdits()).toBe(false);
+
+      await replica.setTaskField('paint', 'title', 'Paint', { action: replica.newAction() });
+      await replica.undoHeld();
+      expect(replica.holdsEdits()).toBe(false);
+    });
+
     test('an edit whose applying of the held group fails is not kept, though its own write landed', async () => {
       const store = new MemoryStore();
       const { replica, net } = await device(world(), { store });

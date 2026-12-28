@@ -30,6 +30,13 @@ describe('SettingsStore', () => {
     expect(await keyValue.get('device-settings')).toBeNull();
   });
 
+  test("a device's own description can't be overridden", async () => {
+    const { store, keyValue } = await loaded();
+    const field = 'device.0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+    expect(await store.set(field, { kind: 'android' })).toEqual({ ok: false, errors: [{ field, code: 'forbidden' }] });
+    expect(await keyValue.get('device-settings')).toBeNull();
+  });
+
   test('overrides are stored, and a new store on the same key-value store loads them', async () => {
     const { store, keyValue } = await loaded();
     await store.set('theme', 'dark');

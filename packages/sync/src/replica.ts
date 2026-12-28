@@ -267,6 +267,14 @@ export class Replica {
     return this.held?.action ?? null;
   }
 
+  /**
+   * Whether an edit made now without an action would apply held edits before their Undo is over.
+   * Unlike `heldAction`, this counts edits still being stored.
+   */
+  holdsEdits(): boolean {
+    return this.holding !== null || this.held !== null;
+  }
+
   rejected(): RejectedOp[] {
     return [...this.refused];
   }

@@ -1,4 +1,4 @@
-import { ACCOUNT_ONLY_SETTINGS, deviceTimeZone as detectDeviceTimeZone, resolveSettings, resolveTimeZone, validateSetting, type Settings, type Validated } from '@tdl/domain';
+import { deviceTimeZone as detectDeviceTimeZone, isAccountOnly, resolveSettings, resolveTimeZone, validateSetting, type Settings, type Validated } from '@tdl/domain';
 import type { JsonValue } from '@tdl/sync';
 import type { KeyValue } from './platform.ts';
 
@@ -72,7 +72,7 @@ export class SettingsStore {
   }
 
   async set(field: string, value: unknown): Promise<Validated<void>> {
-    if (ACCOUNT_ONLY_SETTINGS.includes(field)) return { ok: false, errors: [{ field, code: 'forbidden' }] };
+    if (isAccountOnly(field)) return { ok: false, errors: [{ field, code: 'forbidden' }] };
     const valid = validateSetting(field, value);
     if (!valid.ok) return valid;
     await this.change((overrides) => overrides.set(field, valid.value));

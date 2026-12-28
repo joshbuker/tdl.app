@@ -1,6 +1,7 @@
 import type { Platform } from '@tdl/app-core';
 import { openDeviceStore } from '@tdl/device-store';
 import { createHttpTransport } from '@tdl/sync';
+import { deviceInfo } from '../device-info.ts';
 import type { TdlBridge } from './bridge.ts';
 
 /**
@@ -12,6 +13,7 @@ import type { TdlBridge } from './bridge.ts';
 export function electronPlatform(bridge: TdlBridge): Platform {
   return {
     auth: 'token',
+    device: deviceInfo('electron', navigator.userAgent),
     openStore: () => openDeviceStore(bridge.db),
     loadToken: () => bridge.token.load(),
     saveToken: (token) => bridge.token.save(token),

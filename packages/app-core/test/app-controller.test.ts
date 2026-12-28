@@ -1,5 +1,5 @@
-import { newId } from '@tdl/domain';
-import { MemoryStore, NetworkError, SessionError, type HttpTransportOptions, type PullPage, type Transport } from '@tdl/sync';
+import { deviceField, deviceInfos, newId, type DeviceInfo } from '@tdl/domain';
+import { deviceOf, MemoryStore, NetworkError, SessionError, type HttpTransportOptions, type Operation, type PullPage, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { AppController, type AppState } from '../src/app-controller.ts';
 import { MemoryKeyValue, type Platform } from '../src/platform.ts';
@@ -12,6 +12,8 @@ type Mode = 'offline' | 'ok' | 'session-expired' | 'session-revoked' | 'broken';
 /** A token platform in memory, whose transports answer according to `mode`. */
 class TestPlatform implements Platform {
   readonly auth = 'token' as const;
+  /** What this device is; null writes nothing, so most tests see only the operations they make. */
+  device: DeviceInfo | null = null;
   readonly store = new MemoryStore();
   readonly keyValue = new MemoryKeyValue();
   token: string | null = null;
@@ -19,6 +21,8 @@ class TestPlatform implements Platform {
   readonly transports: HttpTransportOptions[] = [];
   /** Push calls made by any transport. */
   pushes = 0;
+  /** The operations those pushes sent. */
+  readonly pushed: Operation[] = [];
   /** While set, pulls wait for it (and fail if it rejects). */
   pullGate: Promise<void> | null = null;
 
@@ -47,6 +51,7 @@ class TestPlatform implements Platform {
       push: (ops) => {
         this.pushes += 1;
         const error = fail();
+        if (error === null) this.pushed.push(...ops);
         return error === null ? Promise.resolve(ops.map((op, i) => ({ id: op.id, status: 'accepted' as const, seq: i + 1 }))) : Promise.reject(error);
       },
       pull: () => {
@@ -908,6 +913,221 @@ describe('AppController settings', () => {
       expect(restarted.person(carol.id)).toBeNull();
     },
   );
+});
+
+describe('AppController device', () => {
+  const FIREFOX: DeviceInfo = { kind: 'browser', browser: 'Firefox', os: 'Linux' };
+  const CHROME: DeviceInfo = { kind: 'browser', browser: 'Chrome', os: 'Linux' };
+  const NOTICE = { key: 'notices.created' };
+
+  /** The descriptions of devices sent to the server, in order. */
+  const sent = (platform: TestPlatform) => platform.pushed.flatMap((op) => (op.content?.field.startsWith('device.') === true ? [op.content] : []));
+  /** Long enough for a write that shouldn't happen to happen. */
+  const moment = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+  async function started(options: { device?: DeviceInfo | null; mode?: Mode } = {}) {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.device = options.device === undefined ? FIREFOX : options.device;
+    platform.mode = options.mode ?? 'ok';
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const errors: unknown[] = [];
+    const open = async (): Promise<AppController> => {
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch, onError: (error) => errors.push(error) });
+      await controller.start();
+      return controller;
+    };
+    return { platform, server, errors, open, controller: await open() };
+  }
+
+  test('is recorded once the first sync worked, under the ID its operations carry', async () => {
+    const { platform, controller } = await started();
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+    const { replica } = ready(controller);
+    await replica.createList('House');
+    const deviceId = deviceOf(platform.pushed.at(-1)?.hlc ?? '');
+    expect(sent(platform)).toMatchObject([{ field: deviceField(deviceId), value: FIREFOX }]);
+    expect(deviceInfos(replica.state().settings)).toEqual(new Map([[deviceId, FIREFOX]]));
+  });
+
+  test('waits for the first sync to end', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.device = FIREFOX;
+    platform.mode = 'ok';
+    let answer!: () => void;
+    platform.pullGate = new Promise((resolve) => (answer = resolve));
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    const starting = controller.start();
+    await vi.waitFor(() => {
+      expect(controller.state().kind).toBe('ready');
+    });
+    // An edit meanwhile changes the replica, whose status is still the 'ok' it opened with.
+    await ready(controller).replica.createList('House');
+    await moment();
+    expect(ready(controller).replica.state().settings.size).toBe(0);
+
+    answer();
+    await starting;
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+  });
+
+  test('is not written again when unchanged, whatever order its keys are stored in', async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.device = FIREFOX;
+    platform.mode = 'ok';
+    const deviceId = (await platform.store.load())?.deviceId ?? '';
+    // As the server's database gives it back: shorter keys first.
+    const value = { os: 'Linux', kind: 'browser', browser: 'Firefox' };
+    await platform.store.appendConfirmed(
+      [
+        {
+          id: newId(),
+          action: newId(),
+          hlc: `000000000000001:000000:${deviceId}`,
+          record: { type: 'settings', id: alice.userId },
+          meta: null,
+          content: { field: deviceField(deviceId), value, replaces: null },
+          seq: 1,
+          authorId: alice.userId,
+        },
+      ],
+      1,
+    );
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    await moment();
+    expect(ready(controller).replica.state().settings.get(deviceField(deviceId))).toEqual(value);
+    expect(platform.pushed).toEqual([]);
+    expect(ready(controller).replica.pending()).toEqual([]);
+  });
+
+  test('is written again when the browser or system changed', async () => {
+    const { platform, controller, open } = await started();
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+    controller.close();
+
+    platform.device = CHROME;
+    await open();
+    await vi.waitFor(() => {
+      expect(sent(platform).map((c) => c.value)).toEqual([FIREFOX, CHROME]);
+    });
+    expect(new Set(sent(platform).map((c) => c.field)).size).toBe(1);
+  });
+
+  test('is not recorded while offline, and is once a sync works', async () => {
+    const { platform, controller } = await started({ mode: 'offline' });
+    const { replica } = ready(controller);
+    await replica.createList('House');
+    await moment();
+    expect(replica.pending()).toHaveLength(2);
+
+    platform.mode = 'ok';
+    await replica.sync();
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+  });
+
+  test('is not recorded while logged out, and is after logging in again', async () => {
+    const { platform, server, controller } = await started({ mode: 'session-expired' });
+    expect(ready(controller).sessionEnded).toBe(true);
+    await ready(controller).replica.createList('House');
+    await moment();
+    expect(ready(controller).replica.pending()).toHaveLength(2);
+
+    server.on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'new-token' } });
+    platform.mode = 'ok';
+    let answer!: () => void;
+    platform.pullGate = new Promise((resolve) => (answer = resolve));
+    const loggingIn = controller.logInAgain('alice', 'secret');
+    await vi.waitFor(() => {
+      expect(ready(controller).sessionEnded).toBe(false);
+    });
+    await moment();
+    expect(ready(controller).replica.state().settings.size).toBe(0);
+
+    answer();
+    await loggingIn;
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+  });
+
+  test('waits until no action is held, so its Undo still works', async () => {
+    const { platform, controller } = await started({ mode: 'offline' });
+    const { replica, undo } = ready(controller);
+    await undo.edit(NOTICE, (options) => replica.createList('House', options));
+    platform.mode = 'ok';
+    await replica.sync();
+    await moment();
+    expect(undo.held()).not.toBeNull();
+    expect(platform.pushed).toEqual([]);
+
+    await undo.undo();
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+    expect(platform.pushed).toHaveLength(1);
+    expect(replica.state().lists.size).toBe(0);
+  });
+
+  test("waits for an action whose edit is still being stored, so it isn't applied early", async () => {
+    const { platform, controller } = await started({ mode: 'offline' });
+    const { replica, undo } = ready(controller);
+    let store!: () => void;
+    const stored = new Promise<void>((resolve) => (store = resolve));
+    const putHeld = platform.store.putHeld.bind(platform.store);
+    platform.store.putHeld = async (action, ops) => {
+      await stored;
+      await putHeld(action, ops);
+    };
+    const editing = undo.edit(NOTICE, (options) => replica.createList('House', options));
+    platform.mode = 'ok';
+    await replica.sync();
+    store();
+    await editing;
+    await moment();
+    expect(undo.held()).not.toBeNull();
+    expect(platform.pushed).toEqual([]);
+
+    await undo.apply();
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+  });
+
+  test('an unknown device records nothing', async () => {
+    const { platform, controller } = await started({ device: null });
+    await moment();
+    expect(platform.pushed).toEqual([]);
+    expect(ready(controller).replica.state().settings.size).toBe(0);
+  });
+
+  test('a write that fails is reported, and tried again at the next start', async () => {
+    const { platform, errors, controller, open } = await started({ mode: 'offline' });
+    vi.spyOn(platform.store, 'putPending').mockRejectedValueOnce(new Error('disk-full'));
+    platform.mode = 'ok';
+    await ready(controller).replica.sync();
+    await vi.waitFor(() => {
+      expect(errors).toMatchObject([{ message: 'disk-full' }]);
+    });
+    controller.close();
+
+    await open();
+    await vi.waitFor(() => {
+      expect(sent(platform)).toHaveLength(1);
+    });
+  });
 });
 
 describe('AppController search', () => {

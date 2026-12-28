@@ -10,6 +10,7 @@ function tokenPlatform(): Platform {
   let token: string | null = null;
   return {
     auth: 'token',
+    device: null,
     openStore: () => Promise.resolve({ replicaStore: store, keyValue }),
     loadToken: () => Promise.resolve(token),
     saveToken: (t) => {

@@ -1,5 +1,5 @@
-import { newId, type Id } from '@tdl/domain';
-import { createClock, createHttpTransport, MemoryStore, Replica, type FetchLike, type JsonValue, type Operation, type PushResult } from '@tdl/sync';
+import { deviceField, newId, type Id } from '@tdl/domain';
+import { createClock, createHttpTransport, MemoryStore, Replica, type FetchLike, type JsonValue, type Operation, type PullPage, type PushResult } from '@tdl/sync';
 import { sql, type SQL } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { writeServerOps } from '../src/sync/apply.ts';
@@ -399,6 +399,39 @@ describe('push', () => {
     const others = set('settings', bobId, 'theme', 'dark');
     expect(await push(alice, [others])).toEqual([{ id: others.id, status: 'rejected', code: 'not-found' }]);
     expect(await rows(sql`select 1 from operations where id = ${others.id}`)).toEqual([]);
+  });
+
+  test("a device's description reaches its user's feed, and no page of a collaborator's", async () => {
+    const list = newId();
+    const deviceId = newId();
+    const describeDevice = (os: string) => set('settings', aliceId, deviceField(deviceId), { kind: 'desktop', os });
+    // Before and after sharing, so both what bob catches up on and what reaches him later are checked.
+    await accepted(alice, [createList(list), set('list', list, 'title', 'Shared'), describeDevice('Linux')]);
+    await server.db.transaction(async (tx) => {
+      await writeServerOps(tx, aliceId, [
+        { id: newId(), record: { type: 'grant', id: newId() }, meta: { kind: 'grant', userId: bobId, target: { kind: 'list', id: list }, role: 'editor' }, content: null },
+      ], Date.now);
+    });
+    const latest = describeDevice('Windows');
+    const rename = set('list', list, 'title', 'Ours');
+    await accepted(alice, [latest, rename]);
+
+    const feedOf = async (token: string): Promise<Operation[]> => {
+      const ops: Operation[] = [];
+      let after = 0;
+      for (;;) {
+        const response = await server.app.inject({ url: `/api/sync/pull?after=${String(after)}&limit=10`, headers: auth(token) });
+        const page = response.json<PullPage>();
+        for (const entry of page.entries) if (entry.kind === 'op') ops.push(entry.op);
+        after = page.cursor;
+        if (!page.more) return ops;
+      }
+    };
+    expect((await feedOf(alice)).map((o) => o.id)).toContain(latest.id);
+    const bobs = await feedOf(bob);
+    expect(bobs.map((o) => o.id)).toContain(rename.id);
+    expect(bobs.filter((o) => o.record.type === 'settings' && o.record.id !== bobId)).toEqual([]);
+    expect(JSON.stringify(bobs)).not.toContain(deviceField(deviceId));
   });
 
   test('a setting value that is not valid is invalid, with its field error', async () => {

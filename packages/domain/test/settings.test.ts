@@ -4,6 +4,9 @@ import {
   ACCOUNT_ONLY_SETTINGS,
   DEFAULT_SETTINGS,
   defaultPresetView,
+  deviceField,
+  deviceInfos,
+  isAccountOnly,
   noticeDurationMs,
   openTarget,
   presetField,
@@ -247,6 +250,77 @@ describe('time zone and week start settings', () => {
     expect(validateSetting('preset.inbox.showLater', false)).toEqual({ ok: true, value: false });
     expect(validateSetting('preset.inbox.showLater', 'no').ok).toBe(false);
     expect(presetField('inbox', 'showLater')).toBe('preset.inbox.showLater');
+  });
+});
+
+describe('device fields', () => {
+  const DEVICE = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+  const OTHER = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c';
+  const field = deviceField(DEVICE);
+  const invalid = { ok: false, errors: [{ field, code: 'invalid' }] };
+
+  test('a device field is named after the device, and holds what it is', () => {
+    expect(field).toBe(`device.${DEVICE}`);
+    for (const info of [{ kind: 'android' }, { kind: 'desktop', os: 'Linux' }, { kind: 'browser', browser: 'Firefox', os: 'Linux' }]) {
+      expect(validateSetting(field, info)).toEqual({ ok: true, value: info });
+    }
+  });
+
+  test('other shapes are refused', () => {
+    const shapes = [
+      null,
+      'Firefox on Linux',
+      [],
+      {},
+      { kind: 'watch' },
+      { kind: 'desktop' },
+      { kind: 'desktop', os: 5 },
+      { kind: 'desktop', os: '' },
+      { kind: 'browser', browser: 'Firefox' },
+      { kind: 'browser', os: 'Linux' },
+      { kind: 'android', os: 'Android' },
+      { kind: 'browser', browser: 'Firefox', os: 'Linux', host: 'alice-laptop' },
+    ];
+    for (const shape of shapes) expect(validateSetting(field, shape)).toEqual(invalid);
+  });
+
+  test('strings may be 60 characters long, and no longer', () => {
+    expect(validateSetting(field, { kind: 'desktop', os: 'x'.repeat(60) }).ok).toBe(true);
+    expect(validateSetting(field, { kind: 'desktop', os: 'x'.repeat(61) })).toEqual(invalid);
+    expect(validateSetting(field, { kind: 'browser', browser: 'x'.repeat(61), os: 'Linux' })).toEqual(invalid);
+  });
+
+  test('a name that is not a device ID is an unknown field', () => {
+    for (const name of ['device.', 'device.laptop', `device.${DEVICE}.os`, `device.${DEVICE.toUpperCase()}`, 'device']) {
+      expect(validateSetting(name, { kind: 'android' })).toEqual({ ok: false, errors: [{ field: name, code: 'unknown-field' }] });
+    }
+  });
+
+  test('deviceInfos gives each device by ID, leaving out malformed ones and other settings', () => {
+    const account = new Map<string, unknown>([
+      ['theme', 'dark'],
+      [field, { os: 'Linux', browser: 'Firefox', kind: 'browser' }],
+      [deviceField(OTHER), { kind: 'watch' }],
+      ['device.laptop', { kind: 'android' }],
+    ]);
+    expect(deviceInfos(account)).toEqual(new Map([[DEVICE, { kind: 'browser', browser: 'Firefox', os: 'Linux' }]]));
+  });
+
+  test('they are account-only, and not part of the resolved settings', () => {
+    expect(isAccountOnly(field)).toBe(true);
+    expect(isAccountOnly('timeZone')).toBe(true);
+    expect(isAccountOnly('theme')).toBe(false);
+    expect(isAccountOnly('device.laptop')).toBe(false);
+    expect(resolve([[field, { kind: 'android' }]], [[field, { kind: 'desktop', os: 'Linux' }]])).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('showChanges', () => {
+  test('is a boolean, off by default, that a device can override', () => {
+    expect(resolve().showChanges).toBe(false);
+    expect(resolve([['showChanges', true]]).showChanges).toBe(true);
+    expect(resolve([['showChanges', true]], [['showChanges', false]]).showChanges).toBe(false);
+    expect(validateSetting('showChanges', 'yes').ok).toBe(false);
   });
 });
 

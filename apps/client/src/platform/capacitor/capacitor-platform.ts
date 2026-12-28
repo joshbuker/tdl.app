@@ -3,6 +3,7 @@ import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import type { Platform } from '@tdl/app-core';
 import { openDeviceStore } from '@tdl/device-store';
 import { createHttpTransport } from '@tdl/sync';
+import { deviceInfo } from '../device-info.ts';
 import { capacitorDriver, secureDelete } from './capacitor-driver.ts';
 import { secureTokenStore } from './capacitor-token.ts';
 
@@ -17,6 +18,7 @@ export function capacitorPlatform(): Promise<Platform> {
   const tokens = secureTokenStore(SecureStorage);
   return Promise.resolve({
     auth: 'token',
+    device: deviceInfo('capacitor', navigator.userAgent),
     openStore: async () => {
       sqlite ??= new SQLiteConnection(CapacitorSQLite);
       await sqlite.checkConnectionsConsistency();

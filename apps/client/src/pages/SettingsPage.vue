@@ -101,6 +101,7 @@ import {
   type SettingsCategoryKey,
   type SettingsMode,
 } from '@/display/settings-display.ts';
+import { deviceInfo } from '@/platform/device-info.ts';
 import { appMode } from '@/platform/select.ts';
 
 // Settings: categories, the Account | This device switch, and the chosen category's rows. Changes
@@ -132,7 +133,9 @@ const modeOptions = computed(() => [
 ]);
 
 const deviceName = computed(() => {
-  const { key, params } = deviceDescription(appMode(import.meta.env), navigator.userAgent);
+  const { key, params } = deviceDescription(
+    deviceInfo(appMode(import.meta.env), navigator.userAgent),
+  );
   return t(key, params);
 });
 </script>

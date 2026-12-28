@@ -10,6 +10,7 @@ function tokenPlatform(store: MemoryStore): Platform & { token: string | null } 
   const keyValue = new MemoryKeyValue();
   return {
     auth: 'token',
+    device: null,
     token: null,
     openStore: () => Promise.resolve({ replicaStore: store, keyValue }),
     loadToken() {
