@@ -20,6 +20,7 @@ import {
   type PickerResult,
   type PickerValue,
 } from './date-picker.ts';
+import { applyTagChanges, type TagChanges } from './tag-picker.ts';
 
 /** How a submit ended: the task was created, the box was refused as typed, or creating failed. */
 export type SubmitResult = 'created' | 'invalid' | 'failed';
@@ -97,6 +98,8 @@ export interface CreateTarget {
   link: { taskId: Id; side: LinkSide } | null;
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
+  /** Tags to put on it, new ones included, in the same action (`remove` is empty). */
+  tags?: TagChanges;
   /**
    * A repeat to set once the dates are, in the same action: from `start`, its first occurrence (see
    * `Replica.setRecurrence`), else from the schedule. A schedule other than `start` then moves this
@@ -113,7 +116,8 @@ export interface CreateTarget {
 /**
  * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
  * and linked as one action, so Undo removes both; if the link can't be made, neither is. Its dates
- * and its repeat are set in the same action, and likewise all or nothing.
+ * and its repeat are set in the same action, and likewise all or nothing. So are its tags, except
+ * that a tag deleted since it was chosen is left out.
  */
 export async function createTask(
   undo: UndoController,
@@ -152,6 +156,10 @@ export async function createTask(
         const moved = await replica.setTaskField(created.value, 'schedule', schedule, options);
         if (!moved.ok) return moved;
       }
+    }
+    if (target.tags !== undefined) {
+      const tagged = await applyTagChanges(replica, created.value, target.tags, options);
+      if (!tagged.ok) return tagged;
     }
     if (link === null) return created;
     const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);

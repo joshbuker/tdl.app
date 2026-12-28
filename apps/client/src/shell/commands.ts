@@ -5,6 +5,7 @@ import {
   presetField,
   presetView,
   shownPages,
+  tagIdOfPreset,
   tagPresetId,
   type Id,
   type Page,
@@ -65,7 +66,7 @@ export type CommandRun =
   /** Switches the preset's page, remembering it (see `pageChange`). */
   | { kind: 'page'; path: string; change: { field: string; value: Page } | null }
   | { kind: 'setting'; field: string; value: unknown }
-  | { kind: 'addTask'; presetListId: Id | null }
+  | { kind: 'addTask'; presetListId: Id | null; presetTagId: Id | null }
   | { kind: 'newList' }
   | { kind: 'newTag' }
   | { kind: 'task'; action: TaskAction; taskId: Id }
@@ -133,12 +134,13 @@ function goTo(context: CommandContext): Entry[] {
 function create(context: CommandContext): Entry[] {
   // Null for a tag's page too: its tasks go to the default list.
   const presetListId = context.presetId === null ? null : listIdOfPreset(context.presetId);
+  const presetTagId = context.presetId === null ? null : tagIdOfPreset(context.presetId);
   return [
     entry(
       'create',
       'create:task',
       'commands.addTask',
-      { kind: 'addTask', presetListId },
+      { kind: 'addTask', presetListId, presetTagId },
       {
         shortcut: 'q',
       },

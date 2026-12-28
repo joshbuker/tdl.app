@@ -40,7 +40,7 @@ import {
 import { recurrenceText } from './recurrence-text.ts';
 import { hasShareActions, peopleLabel, shareView } from './sharing-display.ts';
 import { TRASH_PEOPLE_KEYS } from './trash-display.ts';
-import type { ListChip } from './task-display.ts';
+import { tagChips, type ListChip, type TagChip, type ViewContext } from './task-display.ts';
 
 // What task detail shows, worked out from the replica's state: the task, its list and where it
 // can move, and its linked tasks. Only tasks the user can see are shown (Sharing spec).
@@ -136,6 +136,8 @@ export interface TaskDetailView {
   list: DetailList | null;
   /** The other lists the user may move the task to, by title. */
   moveTo: DetailList[];
+  /** Its tags, in the user's order. */
+  tags: TagChip[];
   /** How its prerequisites, directly or through others, have got; null when it has none. */
   progress: Progress | null;
   /** How many of its direct hard prerequisites are open (the "1 open prerequisite" badge). */
@@ -189,7 +191,7 @@ export function taskDetailView(
   me: Me,
   taskId: Id,
   people: ReadonlyMap<Id, Person>,
-  ctx: DateContext,
+  ctx: ViewContext,
 ): TaskDetailView | null {
   const access = accessData(state);
   const live = state.tasks.get(taskId);
@@ -248,6 +250,7 @@ export function taskDetailView(
     canDelete: !inTrash && can(access, me.userId, 'deleteTask', taskId),
     list: list === undefined ? null : detailList(list),
     moveTo,
+    tags: tagChips(state, taskId, ctx.tagOrder),
     progress: progress.total === 0 ? null : progress,
     openPrerequisites: openHardPrerequisites(graph, taskId).length,
     repeatsWithLinks:

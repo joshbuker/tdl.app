@@ -1,30 +1,29 @@
 import type { Page } from '@playwright/test';
 import {
+  activity,
+  activityEntries,
   addTask,
   closeTask,
   createList,
   createTag,
   expect,
+  openTagPicker,
   openTask,
-  openTaskId,
-  tagTask,
+  rowTags,
+  shareTask,
+  showChanges,
+  tagOption,
+  tagPicker,
+  tagSearch,
+  taskDialog,
   test,
+  toggleTags,
   undoNotice,
-  untilOnServer,
-  useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
 
 const sidebarOf = (page: Page) => page.getByRole('navigation', { name: 'Navigation' });
 const tagsOf = (page: Page) => sidebarOf(page).locator('[data-tag-id]').getByRole('link');
-
-/** The ID of a task on the page. */
-async function idOf(page: Page, title: string): Promise<string> {
-  await openTask(page, title);
-  const id = openTaskId(page);
-  await closeTask(page);
-  return id;
-}
 
 /** Chooses an item of a tag's ⋮ menu in the sidebar. */
 async function chooseFor(page: Page, title: string, item: string): Promise<void> {
@@ -48,24 +47,68 @@ test.describe('Tags', () => {
     expect(color).toMatch(/^rgb\(/);
   });
 
-  test("A tag's page shows its tasks", async ({ page, signUp, contentChanges }) => {
+  test('Tag a task', async ({ page, signUp }) => {
+    await signUp(page, 'tags-tag');
+    // Given a tag @Errands, and the task "Buy milk"
+    await createTag(page, 'Errands');
+    await page.goto('/presets/inbox/list');
+    await addTask(page, 'Buy milk');
+
+    // When the user ticks @Errands in the picker on "Buy milk" and closes it
+    await openTask(page, 'Buy milk');
+    await openTagPicker(page);
+    await tagOption(page, 'Errands').click();
+    await expect(tagOption(page, 'Errands')).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(tagPicker(page)).toBeHidden();
+
+    // Then "Buy milk" is tagged @Errands
+    await expect(taskDialog(page).getByRole('button', { name: 'Tags: Errands' })).toBeVisible();
+    await expect(undoNotice(page)).toContainText('Changed the tags of “Buy milk”');
+    await closeTask(page);
+    await expect(rowTags(page, 'Buy milk')).toHaveText('Errands');
+    await page.reload();
+    await expect(rowTags(page, 'Buy milk')).toHaveText('Errands');
+  });
+
+  test('Create a tag while tagging a task', async ({ page, signUp }) => {
+    await signUp(page, 'tags-create-tagging');
+    // Given no tag is called "garden"
+    await expect(tagsOf(page)).toHaveCount(0);
+    await addTask(page, 'Mow lawn');
+
+    // When the user types "garden" in the picker on "Mow lawn", chooses to create it and closes
+    // the picker
+    await openTask(page, 'Mow lawn');
+    await openTagPicker(page);
+    await tagSearch(page).fill('garden');
+    await tagPicker(page).getByRole('button', { name: 'Create “garden”' }).click();
+    await expect(tagOption(page, 'garden')).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(tagPicker(page)).toBeHidden();
+
+    // Then there is a tag @garden, and "Mow lawn" is tagged with it
+    await expect(taskDialog(page).getByRole('button', { name: 'Tags: garden' })).toBeVisible();
+    await closeTask(page);
+    await expect(tagsOf(page)).toHaveAccessibleName('garden 1 next up');
+    await tagsOf(page).click();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Mow lawn' })).toBeVisible();
+  });
+
+  test("A tag's page shows its tasks", async ({ page, signUp }) => {
     await signUp(page, 'tags-page');
-    await useFastNotices(page);
     // Given "Buy milk" in "Groceries" and "Post letter" in "Inbox" are tagged @Errands, and
     // "Paint fence" is not
+    await createTag(page, 'Errands');
+    await page.goto('/presets/inbox/list');
     await addTask(page, 'Post letter');
-    const letter = await idOf(page, 'Post letter');
+    await toggleTags(page, 'Post letter', ['Errands']);
     await addTask(page, 'Paint fence');
     await createList(page, 'Groceries');
     await addTask(page, 'Buy milk');
-    const milk = await idOf(page, 'Buy milk');
-    const errands = await createTag(page, 'Errands');
-    await untilOnServer(contentChanges, errands);
-    await tagTask(page, letter, errands);
-    await tagTask(page, milk, errands);
+    await toggleTags(page, 'Buy milk', ['Errands']);
 
     // When the user opens @Errands
-    await page.goto('/presets/inbox/list');
     await tagsOf(page).filter({ hasText: 'Errands' }).click();
 
     // Then "Buy milk" and "Post letter" are shown, and "Paint fence" is not
@@ -115,21 +158,21 @@ test.describe('Tags', () => {
     await expect(tagsOf(page)).toHaveText(['Someday']);
   });
 
-  test('Deleting a tag that tasks use asks first', async ({ page, signUp, contentChanges }) => {
+  test('Deleting a tag that tasks use asks first', async ({ page, signUp }) => {
     await signUp(page, 'tags-delete-used');
-    await useFastNotices(page);
     // Given "Buy milk" and "Post letter" are tagged @Errands
-    await addTask(page, 'Buy milk');
-    const milk = await idOf(page, 'Buy milk');
-    await addTask(page, 'Post letter');
-    const letter = await idOf(page, 'Post letter');
     const errands = await createTag(page, 'Errands');
-    await untilOnServer(contentChanges, errands);
-    await tagTask(page, milk, errands);
-    await tagTask(page, letter, errands);
+    await page.goto('/presets/inbox/list');
+    for (const title of ['Buy milk', 'Post letter']) {
+      await addTask(page, title);
+      await toggleTags(page, title, ['Errands']);
+      await expect(rowTags(page, title)).toHaveText('Errands');
+    }
     await expect(tagsOf(page)).toHaveAccessibleName('Errands 2 next up');
 
-    // When the user deletes @Errands
+    // When the user deletes @Errands, on its own page
+    await tagsOf(page).click();
+    await expect(page).toHaveURL(`/presets/tag-${errands}/list`);
     await chooseFor(page, 'Errands', 'Delete');
 
     // Then they are told 2 tasks have it, and asked to confirm
@@ -151,10 +194,55 @@ test.describe('Tags', () => {
     await expect(undoNotice(page)).toHaveCount(0);
     await page.goto(`/presets/tag-${errands}/list`);
     await expect(page.getByRole('main')).toContainText("This doesn't exist, or you can't see it.");
-    // The tasks themselves stay.
+    // The tasks themselves stay, with no tag left on either.
     await page.goto('/presets/inbox/list');
     for (const title of ['Buy milk', 'Post letter']) {
       await expect(page.getByRole('main').getByRole('link', { name: title })).toBeVisible();
+      await expect(rowTags(page, title)).toHaveCount(0);
     }
+    await expect(page.getByRole('main')).not.toContainText('Errands');
+  });
+
+  test("Others don't see your tags on a shared task", async ({ browser, page, signUp }) => {
+    // Given "alice" shared "Paint fence" with "bob"
+    const { bob } = await shareTask(browser, page, signUp, 'picks-shared');
+
+    // When "alice" tags it with her tag @Waiting-Bob
+    await openTagPicker(page);
+    await tagSearch(page).fill('Waiting-Bob');
+    await tagSearch(page).press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(taskDialog(page).getByRole('button', { name: 'Tags: Waiting-Bob' })).toBeVisible();
+    await waitForApplied(page);
+    // A later change that bob does get, so the tag would have reached him by then.
+    const title = taskDialog(page).getByRole('textbox', { name: 'Title' });
+    await title.fill('Paint the fence');
+    await title.press('Enter');
+    await waitForApplied(page);
+    await expect(taskDialog(bob).getByRole('textbox', { name: 'Title' })).toHaveValue(
+      'Paint the fence',
+      { timeout: 10_000 },
+    );
+
+    // Then "bob" sees no tag on "Paint fence", and nothing about it in its history
+    await expect(taskDialog(bob).getByRole('button', { name: 'Tags: not set' })).toBeVisible();
+    await showChanges(bob);
+    await expect(activityEntries(bob).first()).toContainText('Paint the fence');
+    await expect(activity(bob)).not.toContainText(/Waiting-Bob|tag/i);
+    await openTagPicker(bob);
+    await expect(tagPicker(bob).getByRole('checkbox')).toHaveCount(0);
+    await bob.keyboard.press('Escape');
+    await expect(tagPicker(bob)).toBeHidden();
+    await closeTask(bob);
+    await expect(
+      bob.getByRole('main').getByRole('link', { name: 'Paint the fence' }),
+    ).toBeVisible();
+    await expect(rowTags(bob, 'Paint the fence')).toHaveCount(0);
+    await expect(tagsOf(bob)).toHaveCount(0);
+    await expect(bob.locator('body')).not.toContainText('Waiting-Bob');
+    // Alice does see it there.
+    await closeTask(page);
+    await expect(rowTags(page, 'Paint the fence')).toHaveText('Waiting-Bob');
+    await bob.context().close();
   });
 });

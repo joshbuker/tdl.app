@@ -70,10 +70,14 @@
   ],
   "organization/tags.md": [
     "Create a tag",
+    "Tag a task",
+    "Create a tag while tagging a task",
     "A tag's page shows its tasks",
     "Reorder tags",
     "Undo deleting an unused tag",
-    "Deleting a tag that tasks use asks first"
+    "Deleting a tag that tasks use asks first",
+    "Others don't see your tags on a shared task",
+    "Tags added at the same time are all kept"
   ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",

@@ -61,6 +61,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         : taskDetailView(device.value, state.value.me, taskId, new Map(), {
             timeZone: timeZone.value,
             now: now.value,
+            tagOrder: settings.value.tagOrder,
           });
     return {
       route: route.path,
@@ -106,7 +107,11 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         await change([{ field: effect.field, value: effect.value }]);
         return;
       case 'addTask':
-        createDialog.open({ kind: 'plain', presetListId: effect.presetListId });
+        createDialog.open({
+          kind: 'plain',
+          presetListId: effect.presetListId,
+          presetTagId: effect.presetTagId,
+        });
         return;
       case 'newList':
       case 'newTag':

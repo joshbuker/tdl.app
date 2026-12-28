@@ -4,7 +4,6 @@ import {
   DEFAULT_LIST_ICON,
   listColor,
   parseDateValue,
-  type DateContext,
   type DateValue,
   type Id,
   type Person,
@@ -15,6 +14,7 @@ import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { listIcon } from '../shell/list-icons.ts';
 import type { DateTextOptions } from './date-text.ts';
+import type { ViewContext } from './task-display.ts';
 import {
   detailDateLines,
   overdueOn,
@@ -28,9 +28,10 @@ const me: Me = { userId: 'me', username: 'alice', defaultListId: 'inbox' };
 const bob: Person = { id: 'bob', username: 'bob', givenName: 'Bob', familyName: 'Builder' };
 const noPeople = new Map<Id, Person>();
 // Monday 2026-11-16, in London.
-const ctx: DateContext = {
+const ctx: ViewContext = {
   timeZone: 'Europe/London',
   now: Temporal.Instant.from('2026-11-16T12:00:00Z'),
+  tagOrder: [],
 };
 
 function syncedState(): DeviceState {
@@ -976,5 +977,44 @@ describe('a repeating task', () => {
     shareList(state, 'shed', 'viewer');
     addTask(state, 'oil', 'Oil hinges', 'shed');
     expect(taskDetailView(state, me, 'oil', noPeople, ctx)?.canAddLinks).toBe(false);
+  });
+});
+
+describe("taskDetailView's tags", () => {
+  test("the task's tags that the user can see, in their order, in the Trash too", () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    for (const [id, title] of [
+      ['house', 'House'],
+      ['weekend', 'Weekend'],
+    ] as const) {
+      state.tags.set(id, {
+        id,
+        ownerId: me.userId,
+        title,
+        color: '',
+        icon: '',
+        createdAt: at(0),
+      });
+    }
+    for (const tagId of ['house', 'weekend', 'hidden']) {
+      state.taggings.set(tagId, { id: tagId, taskId: 'fence', tagId });
+    }
+    const tagsOf = (): Id[] | undefined =>
+      taskDetailView(state, me, 'fence', noPeople, {
+        ...ctx,
+        tagOrder: ['weekend', 'house'],
+      })?.tags.map((tag) => tag.id);
+    expect(tagsOf()).toEqual(['weekend', 'house']);
+
+    const task = state.tasks.get('fence');
+    if (task === undefined) throw new Error('no task');
+    state.tasks.delete('fence');
+    state.trash.tasks.set('fence', { ...task, trashed: { at: at(1), by: me.userId } });
+    state.trash.taggings = state.taggings;
+    state.taggings = new Map();
+    // A new state, as the replica makes for each change.
+    const trashed = taskDetailView({ ...state }, me, 'fence', noPeople, ctx);
+    expect(trashed).toMatchObject({ editable: false, tags: [{ id: 'house' }, { id: 'weekend' }] });
   });
 });

@@ -1,9 +1,22 @@
-import { contrastText, listColor, orderLists, type DateValue, type Id } from '@tdl/domain';
+import {
+  contrastText,
+  listColor,
+  orderLists,
+  type DateContext,
+  type DateValue,
+  type Id,
+  type Tag,
+} from '@tdl/domain';
 import { HLC_PATTERN, tagIdsOf, type DeviceState } from '@tdl/sync';
 import { tagIcon } from '../shell/list-icons.ts';
 
 // What the list pages and task detail show, worked out from the replica's state. The rules come
 // from @tdl/domain; this module only picks and orders.
+
+/** What working out a view needs from the account: the clock and time zone, and the order of its tags. */
+export interface ViewContext extends DateContext {
+  tagOrder: readonly Id[];
+}
 
 export interface ListRow {
   id: Id;
@@ -28,6 +41,8 @@ export interface TaskRow {
   repeats: boolean;
   /** The task's list, shown as a chip when a page's tasks span several lists; otherwise null. */
   list: ListChip | null;
+  /** Its tags, in the user's order; a tag's page leaves out those with its title. */
+  tags: TagChip[];
 }
 
 /** A list's chip on a task row: its icon's SVG, on its colour, in the text colour that contrasts. */
@@ -48,15 +63,31 @@ export interface TagChip {
   textColor: string;
 }
 
+function tagChip(tag: Tag): TagChip {
+  const color = listColor(tag);
+  const { id, title } = tag;
+  return { id, title, icon: tagIcon(tag.icon), color, textColor: contrastText(color) };
+}
+
+/** Every tag the user can see, in their order (`order`), the rest by title. */
+export function allTagChips(state: DeviceState, order: readonly Id[]): TagChip[] {
+  return orderLists([...state.tags.values()].map(tagChip), order);
+}
+
+/** The first `limit` tags (null: all of them), and the titles of the rest, shown as "+N". */
+export function limitedChips(
+  tags: readonly TagChip[],
+  limit: number | null,
+): { shown: TagChip[]; hidden: string[] } {
+  const count = limit ?? tags.length;
+  return { shown: tags.slice(0, count), hidden: tags.slice(count).map((tag) => tag.title) };
+}
+
 /** A task's tags that the user can see, each once, in the user's order (`order`), the rest by title. */
 export function tagChips(state: DeviceState, taskId: Id, order: readonly Id[]): TagChip[] {
   const chips = [...tagIdsOf(state, taskId)].flatMap((id): TagChip[] => {
     const tag = state.tags.get(id);
-    if (tag === undefined) return [];
-    const color = listColor(tag);
-    return [
-      { id, title: tag.title, icon: tagIcon(tag.icon), color, textColor: contrastText(color) },
-    ];
+    return tag === undefined ? [] : [tagChip(tag)];
   });
   return orderLists(chips, order);
 }

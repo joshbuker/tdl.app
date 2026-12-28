@@ -40,7 +40,7 @@ export function useCreateDialog(): CreateDialog {
 
 /**
  * + Add task on the page showing: whether it's offered there (not on a list the user can't add
- * to, or a tag that's gone), and opening the create dialog for the page's list.
+ * to, or a tag that's gone), and opening the create dialog for the page's list and tag.
  */
 export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => boolean } {
   const { state } = useApp();
@@ -59,7 +59,11 @@ export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => b
     offered,
     open: () => {
       if (!offered.value) return false;
-      dialog.open({ kind: 'plain', presetListId: presetListId.value });
+      dialog.open({
+        kind: 'plain',
+        presetListId: presetListId.value,
+        presetTagId: presetTagId.value,
+      });
       return true;
     },
   };

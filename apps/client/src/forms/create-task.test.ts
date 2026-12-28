@@ -1,6 +1,6 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
 import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
-import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
+import { MemoryStore, NetworkError, Replica, tagIdsOf, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { CreateEntry, createTask, linkTask, pickCreate } from './create-task.ts';
 import { pickedDates } from './date-picker.ts';
@@ -371,6 +371,79 @@ describe('createTask', () => {
 
     expect(result).toEqual({ ok: false, errors: [{ field: 'link', code: 'recurring' }] });
     expect(titled(replica, 'Buy paint')).toEqual([]);
+  });
+});
+
+describe('createTask with tags', () => {
+  const tagsOf = (replica: Replica, title: string): string[] =>
+    [...tagIdsOf(replica.state(), titled(replica, title)[0]?.id ?? '')]
+      .map((id) => replica.state().tags.get(id)?.title ?? '?')
+      .sort();
+
+  test('tags the task, with a new tag too, in one action that Undo reverts whole', async () => {
+    const { replica, undo, listId } = await withFence();
+    const errands = await replica.createTag({ title: 'Errands' });
+    if (!errands.ok) expect.fail('no tag');
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: null, tags: { add: [errands.value], remove: [], create: ['garden'] } },
+      'Mow lawn',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['Errands', 'garden']);
+    expect(undo.held()).toMatchObject({ notice: { key: 'undo.taskCreated' } });
+
+    await undo.undo();
+
+    expect(titled(replica, 'Mow lawn')).toEqual([]);
+    expect(replica.state().taggings.size).toBe(0);
+    expect([...replica.state().tags.values()].map((tag) => tag.title)).toEqual(['Errands']);
+  });
+
+  test('a chosen tag that was deleted meanwhile is left out, and the task is still created', async () => {
+    const { replica, undo, listId } = await withFence();
+    const errands = await replica.createTag({ title: 'Errands' });
+    const phone = await replica.createTag({ title: 'Phone' });
+    if (!errands.ok || !phone.ok) expect.fail('no tag');
+    await replica.deleteTag(phone.value);
+
+    const result = await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: null,
+        tags: { add: [phone.value, errands.value], remove: [], create: [] },
+      },
+      'Buy milk',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(tagsOf(replica, 'Buy milk')).toEqual(['Errands']);
+  });
+
+  test("a link that can't be made cancels the new tag too", async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: { taskId: 'missing', side: 'prerequisite' },
+        tags: { add: [], remove: [], create: ['garden'] },
+      },
+      'Mow lawn',
+      '',
+    );
+
+    expect(result.ok).toBe(false);
+    expect(replica.state().tags.size).toBe(0);
   });
 });
 

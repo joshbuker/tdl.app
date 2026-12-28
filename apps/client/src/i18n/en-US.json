@@ -696,6 +696,19 @@
     "rejected": "1 change couldn't sync | {count} changes couldn't sync",
     "reload": "Reload"
   },
+  "tags": {
+    "create": "Create “{title}”",
+    "done": "Done",
+    "matches": "1 tag matches | {count} tags match",
+    "more": "+{count}",
+    "noMatch": "No tag matches. Creating it also adds it to this task.",
+    "none": "No tags yet. Type a name to create one.",
+    "remove": "Remove the tag “{title}”",
+    "search": "Search or create a tag",
+    "ticked": "Ticked “{title}”",
+    "title": "Tags",
+    "unticked": "Unticked “{title}”"
+  },
   "task": {
     "activity": "Activity",
     "addAttribute": "Add",
@@ -846,6 +859,7 @@
     "tagDeleted": "Deleted the tag “{title}”",
     "tagMoved": "Moved “{title}”",
     "tagRenamed": "Renamed the tag to “{title}”",
+    "tagsChanged": "Changed the tags of “{title}”",
     "tagStyled": "Changed how “{title}” looks",
     "taskCreated": "Added “{title}”",
     "taskDeleted": "Moved “{title}” to the Trash",

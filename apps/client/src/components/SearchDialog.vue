@@ -296,7 +296,12 @@ async function choose(row: SearchRow): Promise<void> {
       const effect = runOf('create:task');
       await close();
       if (effect?.kind !== 'addTask') return;
-      createDialog.open({ kind: 'plain', presetListId: effect.presetListId, title: row.text });
+      createDialog.open({
+        kind: 'plain',
+        presetListId: effect.presetListId,
+        presetTagId: effect.presetTagId,
+        title: row.text,
+      });
       void controller.noteRecentCommand('create:task').catch((error: unknown) => {
         console.error(error);
       });

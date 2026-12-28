@@ -163,7 +163,7 @@
             }}</span>
           </div>
 
-          <!-- Phones: the attributes as chips under the title. The list, and the dates that are set; "+ Add" offers the unset dates. -->
+          <!-- Phones: the attributes as chips under the title. The list, the tags, and the dates that are set; "+ Add" offers the unset dates. -->
           <div v-if="phone" class="row q-gutter-xs">
             <q-chip
               v-if="view.list !== null"
@@ -173,6 +173,13 @@
               :label="view.list.title"
               :aria-label="`${$t('task.list')}: ${view.list.title}`"
               @click="view.moveTo.length > 0 && (picking = true)"
+            />
+            <TaskTags
+              ref="tagsSection"
+              :tags="view.tags"
+              :editable="view.editable"
+              phone
+              @open="openTags"
             />
             <TaskDates
               ref="datesSection"
@@ -294,11 +301,11 @@
           <TaskActivity :key="view.id" :task-id="view.id" />
         </div>
 
-        <!-- Wide screens: the attributes on the right. The list, and the Dates. -->
+        <!-- Wide screens: the attributes on the right. The list, the tags and the Dates. -->
         <div v-if="!phone" class="task-detail-side">
           <h2 class="text-overline text-grey q-my-none">{{ $t('task.organize') }}</h2>
           <div class="row items-center no-wrap attribute">
-            <span class="col text-grey-5">{{ $t('task.list') }}</span>
+            <span class="col muted">{{ $t('task.list') }}</span>
             <q-btn
               v-if="view.list !== null"
               flat
@@ -316,6 +323,13 @@
               </q-menu>
             </q-btn>
           </div>
+          <TaskTags
+            ref="tagsSection"
+            :tags="view.tags"
+            :editable="view.editable"
+            :phone="false"
+            @open="openTags"
+          />
           <div class="q-mt-md">
             <TaskDates
               ref="datesSection"
@@ -346,6 +360,8 @@
         </q-list>
       </q-card>
     </q-dialog>
+
+    <TagPicker ref="tagPicker" align="right" @hidden="tagsHidden" />
 
     <EditReasonDialog
       v-model="editingReason"
@@ -383,14 +399,16 @@ import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import NoteText from '@/components/NoteText.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
+import TagPicker from '@/components/TagPicker.vue';
 import TaskActivity from '@/components/TaskActivity.vue';
 import TaskDates from '@/components/TaskDates.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TaskSubtasks from '@/components/TaskSubtasks.vue';
+import TaskTags from '@/components/TaskTags.vue';
 import TitleField from '@/components/TitleField.vue';
 import TrashNotice from '@/components/TrashNotice.vue';
-import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
+import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useCopy } from '@/composables/useCopy.ts';
@@ -400,6 +418,7 @@ import { useNotices } from '@/composables/useNotices.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
+import { useTagEditing } from '@/composables/useTagEditing.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
@@ -416,6 +435,7 @@ import { placeholderPath } from '@/shell/placeholders.ts';
 // history entry deeper; Back goes back one entry, and Close leaves every entry of the dialog.
 const { state, controller, serverUrl } = useApp();
 const device = useDevice();
+const settings = useSettings();
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
@@ -489,6 +509,7 @@ const view = computed(() =>
     : taskDetailView(device.value, ready.value.me, shownTaskId.value, people.value, {
         timeZone: timeZone.value,
         now: now.value,
+        tagOrder: settings.value.tagOrder,
       }),
 );
 const content = computed(() =>
@@ -707,6 +728,21 @@ async function deletePermanently(): Promise<void> {
 const picking = ref(false);
 const datesSection = ref<InstanceType<typeof TaskDates> | null>(null);
 const { changeDate, dateWriter } = useDateEditing(view, error);
+const { tagEdit } = useTagEditing(ready, view);
+const tagsSection = ref<InstanceType<typeof TaskTags> | null>(null);
+const tagPicker = ref<InstanceType<typeof TagPicker> | null>(null);
+
+function openTags(anchor: HTMLElement): void {
+  const edit = tagEdit();
+  if (edit !== null) tagPicker.value?.open(anchor, edit);
+}
+
+/** Focus went back to what opened the picker, unless that was the chip of a tag now unticked. */
+function tagsHidden(): void {
+  const active = document.activeElement;
+  if (active === null || active === document.body) tagsSection.value?.focus();
+}
+
 const sharing = ref(false);
 const {
   openAddLink,
@@ -805,6 +841,15 @@ watch(taskDetailRequest, (request) => {
 .attribute {
   border-bottom: 1px solid rgba(128, 128, 128, 0.2);
   padding: 2px 0;
+}
+
+/* 4.5:1 in either theme. */
+.muted {
+  color: #616161;
+}
+
+.body--dark .muted {
+  color: #e0e0e0;
 }
 
 /* Formatted notes, in a box like the text box they're edited in. */

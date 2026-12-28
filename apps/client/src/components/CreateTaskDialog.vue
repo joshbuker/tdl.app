@@ -64,8 +64,8 @@
           />
         </div>
 
-        <!-- The chips: the list, the date and the deadline (and the prioritize date once set), with
-        ⋯ for the rest. Phones: ⋯ on the left and ↑ on the right. -->
+        <!-- The chips: the list, the date, the tags and the deadline (and the prioritize date once
+        set), with ⋯ for the rest. Phones: ⋯ on the left and ↑ on the right. -->
         <div v-if="phone || entry.title !== ''" class="row items-center no-wrap q-gutter-x-xs">
           <q-btn
             v-if="phone"
@@ -128,21 +128,61 @@
                 </q-list>
               </q-menu>
             </q-btn>
-            <q-btn
-              v-for="chip in dateChipList"
-              :key="chip.kind"
-              outline
-              rounded
-              dense
-              no-caps
-              padding="2px 10px"
-              :aria-label="chip.ariaLabel"
-              @click="openPicker(chip.kind, $event.currentTarget as HTMLElement)"
-            >
-              <q-icon :name="chip.icon" size="18px" aria-hidden="true" />
-              <span class="q-ml-xs ellipsis">{{ chip.label }}</span>
-              <q-icon v-if="chip.repeats" name="repeat" size="16px" aria-hidden="true" />
-            </q-btn>
+            <template v-for="chip in dateChipList" :key="chip.kind">
+              <q-btn
+                outline
+                rounded
+                dense
+                no-caps
+                padding="2px 10px"
+                :aria-label="chip.ariaLabel"
+                @click="openPicker(chip.kind, $event.currentTarget as HTMLElement)"
+              >
+                <q-icon :name="chip.icon" size="18px" aria-hidden="true" />
+                <span class="q-ml-xs ellipsis">{{ chip.label }}</span>
+                <q-icon v-if="chip.repeats" name="repeat" size="16px" aria-hidden="true" />
+              </q-btn>
+              <!-- After the date: each chosen tag, with ✕ to take it off, then Tags for the picker. -->
+              <template v-if="chip.kind === 'schedule'">
+                <span
+                  v-for="tag in tagChipList"
+                  :key="tag.key"
+                  class="chosen-tag row items-center no-wrap"
+                  data-chosen-tag
+                >
+                  <q-icon
+                    :name="tag.icon"
+                    :style="{ color: tag.color }"
+                    size="18px"
+                    aria-hidden="true"
+                  />
+                  <span class="q-ml-xs ellipsis">{{ tag.title }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    icon="close"
+                    size="8px"
+                    class="remove-tag"
+                    :aria-label="$t('tags.remove', { title: tag.title })"
+                    @click="removeTag(tag)"
+                  />
+                </span>
+                <q-btn
+                  ref="tagsButton"
+                  outline
+                  rounded
+                  dense
+                  no-caps
+                  padding="2px 10px"
+                  aria-haspopup="dialog"
+                  @click="openTags($event.currentTarget as HTMLElement)"
+                >
+                  <q-icon name="add" size="18px" aria-hidden="true" />
+                  <span class="q-ml-xs">{{ $t('tags.title') }}</span>
+                </q-btn>
+              </template>
+            </template>
           </div>
           <q-btn
             v-if="!phone"
@@ -229,6 +269,8 @@
       @pick="pick"
     />
 
+    <TagPicker ref="tagPicker" />
+
     <!-- Phones: the list picker in a sheet from the bottom. -->
     <q-dialog v-model="picking" position="bottom" :aria-label="$t('create.pickList')">
       <q-card class="full-width">
@@ -250,6 +292,7 @@ import { useRoute, useRouter } from 'vue-router';
 import CreateMatches from '@/components/CreateMatches.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
+import TagPicker from '@/components/TagPicker.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
@@ -265,6 +308,7 @@ import {
   type LinkSide,
 } from '@/display/create-display.ts';
 import type { DetailList } from '@/display/task-detail-display.ts';
+import { allTagChips } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import {
   CreateEntry,
@@ -286,8 +330,10 @@ import {
 } from '@/forms/date-picker.ts';
 import { hour12Of } from '@/display/date-text.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
+import { ChosenTags } from '@/forms/tag-picker.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
+import { tagIcon } from '@/shell/list-icons.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
 // notice naming it; the dialog then stays open for the next, or closes, as the setting says.
@@ -372,6 +418,57 @@ function openPicker(kind: PickerKind, anchor: HTMLElement): void {
   void nextTick(() => picker.value?.open(anchor));
 }
 
+// The tags for the next task: they clear with the dates once it's added, but for the tag of the
+// page the dialog was opened from (forms/tag-picker.ts).
+const chosenTags = reactive(new ChosenTags());
+const tagPicker = ref<InstanceType<typeof TagPicker> | null>(null);
+// In a v-for, so an array.
+const tagsButton = ref<QBtn[]>([]);
+
+interface ChosenTagChip {
+  key: string;
+  title: string;
+  icon: string;
+  color: string | undefined;
+  /** Null for one that is made with the task. */
+  tagId: Id | null;
+}
+
+/** The chosen tags still on the device, in the user's order, then the new ones. */
+const tagChipList = computed<ChosenTagChip[]>(() => {
+  const changes = chosenTags.changes();
+  if (changes === null || device.value === null) return [];
+  return [
+    ...allTagChips(device.value, settings.value.tagOrder)
+      .filter((tag) => changes.add.includes(tag.id))
+      .map(({ id, title, icon, color }) => ({ key: id, title, icon, color, tagId: id })),
+    ...changes.create.map((title) => ({
+      key: `new:${title}`,
+      title,
+      icon: tagIcon(''),
+      color: undefined,
+      tagId: null,
+    })),
+  ];
+});
+
+function openTags(anchor: HTMLElement): void {
+  tagPicker.value?.open(anchor, {
+    selection: chosenTags.selection(),
+    save: (changes) => {
+      chosenTags.choose(changes);
+      return Promise.resolve(true);
+    },
+  });
+}
+
+/** Takes a tag off. Its ✕ goes with it, so focus moves to Tags. */
+function removeTag(tag: ChosenTagChip): void {
+  if (tag.tagId === null) chosenTags.drop(tag.title);
+  else chosenTags.remove(tag.tagId);
+  (tagsButton.value[0]?.$el as HTMLElement | undefined)?.focus();
+}
+
 // The list the next task goes to: the defaults each time the dialog opens, then as picked.
 const listId = ref<Id | null>(null);
 // What had focus when the dialog opened, to go back to when it closes.
@@ -390,14 +487,16 @@ watch(context, (opened) => {
   dateValues.value = emptyDates();
   repeat.value = null;
   entry.type(initialTitle(opened));
-  // Converting a subtask: its title and the original's dates, all still editable.
+  // Converting a subtask: its title and the original's dates and tags, all still editable.
   const prefill = subtaskPrefill(opened, device.value);
   if (prefill !== null) {
     entry.type(prefill.title);
     dateValues.value = pickerValuesOf(prefill.dates, timeZone.value);
   }
   settingError.value = null;
-  listId.value = createDefaults(opened, device.value, ready.value.me, settings.value).listId;
+  const defaults = createDefaults(opened, device.value, ready.value.me, settings.value);
+  listId.value = defaults.listId;
+  chosenTags.reset(defaults.tagIds, prefill?.tagIds ?? []);
 });
 
 // Shared lists say who owns them, by the names the app core knows (task detail asks for them).
@@ -518,12 +617,14 @@ async function submit(): Promise<void> {
   const dates = createDateFields(added, timeZone.value);
   dateValues.value = emptyDates();
   repeat.value = null;
+  const tags = chosenTags.take();
   const from = converted.value;
   const result = await entry.submit({
     listId: listId.value,
     // The new task is a prerequisite of the original.
     link: from === null ? link.value : { taskId: from.taskId, side: 'prerequisite' },
     dates,
+    ...(tags === null ? {} : { tags }),
     ...(addedRepeat === null
       ? {}
       : {
@@ -543,6 +644,7 @@ async function submit(): Promise<void> {
     dateValues.value = added;
     repeat.value = addedRepeat;
   }
+  if (result !== 'created') chosenTags.restore(tags);
   // Converting is one task: the dialog closes, whatever the keep-open setting says.
   if (result === 'created' && (!keepOpen.value || from !== null)) close();
 }
@@ -617,6 +719,25 @@ async function choose(taskId: Id): Promise<void> {
 
 .scroll-x {
   overflow-x: auto;
+}
+
+/* The chips keep their size, and scroll sideways when they don't fit. */
+.scroll-x > * {
+  flex: none;
+  max-width: 14rem;
+}
+
+/* As the outlined chips beside it, with room for its ✕. */
+.chosen-tag {
+  border: 1px solid currentColor;
+  border-radius: 28px;
+  padding: 0 2px 0 10px;
+}
+
+/* At least 24 px to tap (WCAG 2.2). */
+.remove-tag {
+  min-width: 24px;
+  min-height: 24px;
 }
 
 /* The line naming the task it links to, over the box, as in the wireframes. */

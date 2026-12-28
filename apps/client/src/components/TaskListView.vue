@@ -36,7 +36,12 @@
           </span>
         </q-item-label>
         <q-item-label
-          v-if="lines(task).schedule !== null || lines(task).deadline !== null || task.highPriority"
+          v-if="
+            lines(task).schedule !== null ||
+            lines(task).deadline !== null ||
+            task.highPriority ||
+            task.tags.length > 0
+          "
           caption
           class="row items-center q-gutter-x-sm row-dates"
         >
@@ -68,6 +73,7 @@
             <q-icon name="priority_high" size="16px" class="q-mr-xs" aria-hidden="true" />
             <span>{{ $t('list.highPriority') }}</span>
           </span>
+          <TagChips v-if="task.tags.length > 0" :tags="task.tags" :limit="tagLimit" />
         </q-item-label>
         <q-item-label v-if="task.completedAt !== null" caption>
           {{
@@ -107,11 +113,12 @@
 
 <script setup lang="ts">
 import type { Id } from '@tdl/domain';
-import type { QList } from 'quasar';
+import { useQuasar, type QList } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
+import TagChips from '@/components/TagChips.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { dateTime } from '@/display/date-display.ts';
@@ -123,12 +130,15 @@ import type { TaskRow } from '@/display/task-display.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
-// the tasks span several, whether it is next up, and when it was completed.
+// the tasks span several, its tags, whether it is next up, and when it was completed.
 const props = defineProps<{ rows: TaskRow[]; today: Temporal.PlainDate }>();
 const { state } = useApp();
 const { locale, t } = useI18n();
 const settings = useSettings();
 const device = useDevice();
+const $q = useQuasar();
+/** Phones show two of a task's tags, then "+N". */
+const tagLimit = computed(() => ($q.screen.lt.sm ? 2 : null));
 
 const editable = computed(() => {
   const current = device.value;

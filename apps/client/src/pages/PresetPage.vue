@@ -67,6 +67,7 @@ const view = computed(() => {
   return presetPageView(device.value, state.value.me, preset, presetView(settings.value, preset), {
     timeZone: timeZone.value,
     now: now.value,
+    tagOrder: settings.value.tagOrder,
   });
 });
 

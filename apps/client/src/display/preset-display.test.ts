@@ -14,7 +14,11 @@ import { describe, expect, test } from 'vitest';
 import { listIcon, tagIcon } from '../shell/list-icons.ts';
 import { presetHeaderView, presetPageView, presetTagIcon } from './preset-display.ts';
 
-const ctx = { timeZone: 'UTC', now: Temporal.Instant.from('2026-12-15T12:00:00Z') };
+const ctx = {
+  timeZone: 'UTC',
+  now: Temporal.Instant.from('2026-12-15T12:00:00Z'),
+  tagOrder: [] as Id[],
+};
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
 
@@ -171,6 +175,7 @@ describe('presetPageView', () => {
         highPriority: false,
         subtasks: null,
         repeats: false,
+        tags: [],
         list: {
           id: 'groceries',
           title: 'Groceries',
@@ -190,6 +195,7 @@ describe('presetPageView', () => {
         highPriority: false,
         subtasks: null,
         repeats: false,
+        tags: [],
         list: {
           id: 'house',
           title: 'House',
@@ -382,6 +388,24 @@ describe("a tag's page", () => {
     ];
     expect(titles(phone)).toEqual(both);
     expect(titles(tagPresetId('phone2'))).toEqual(both);
+  });
+
+  test("a row shows its task's tags in the user's order, except those with the page's title", () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+    addTag(state, 'phone2', 'phone');
+    addTag(state, 'errands', 'Errands');
+    addTag(state, 'weekend', 'Weekend');
+    addTask(state, 'plumber', 'Call plumber', 'inbox');
+    for (const tagId of ['phone', 'phone2', 'errands', 'weekend']) tagTask(state, 'plumber', tagId);
+    const order = { ...ctx, tagOrder: ['weekend', 'phone2'] };
+    const tagsOn = (preset: PresetId): Id[][] =>
+      presetPageView(state, me, preset, DEFAULT_PRESET_VIEW, order).rows.map((row) =>
+        row.tags.map((tag) => tag.id),
+      );
+
+    expect(tagsOn('inbox')).toEqual([['weekend', 'phone2', 'errands', 'phone']]);
+    expect(tagsOn(tagPresetId('phone'))).toEqual([['weekend', 'errands']]);
   });
 
   test("has no Share, and shows the tag's icon in its colour; other presets have no icon", () => {

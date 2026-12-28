@@ -3,9 +3,13 @@ import {
   closeTask,
   createDialog,
   createList,
+  createTag,
   expect,
   openNewTask,
+  openTagPicker,
+  rowTags,
   setTaskFields,
+  tagOption,
   taskDialog,
   test,
   undoNotice,
@@ -237,8 +241,9 @@ test.describe('Subtasks', () => {
 
   test('Converted subtask is prefilled', async ({ page, signUp, contentChanges }) => {
     await signUp(page, 'subtasks-prefill');
-    // Given "Pack for trip" is in "Travel", with a deadline, and has a subtask "Buy adapter"
-    // (the scenario also tags it @Errands: that assertion is added with Tags, plan 7)
+    // Given "Pack for trip" is in "Travel", tagged @Errands, with a deadline, and has a subtask
+    // "Buy adapter"
+    await createTag(page, 'Errands');
     await createList(page, 'Travel');
     const id = await openNewTask(page, 'Pack for trip');
     // The task must be on the server before fields are set there.
@@ -249,16 +254,21 @@ test.describe('Subtasks', () => {
         .getByRole('button', { name: /^Deadline: (?!not set)/ })
         .first(),
     ).toBeVisible();
+    await openTagPicker(page);
+    await tagOption(page, 'Errands').click();
+    await page.keyboard.press('Escape');
+    await expect(taskDialog(page).getByRole('button', { name: 'Tags: Errands' })).toBeVisible();
     await addSubtasks(page, ['Buy adapter']);
 
     // When the user converts "Buy adapter" into a task
     await fromMenu(page, 'Buy adapter', 'Convert to task');
 
-    // Then the new task's form shows the title, the list "Travel" and the deadline,
+    // Then the new task's form shows the title, the list "Travel", the tag @Errands and the deadline,
     const dialog = createDialog(page);
     await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('Buy adapter');
     await expect(dialog.getByRole('button', { name: 'List: Travel' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Deadline: (?!not set)/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Remove the tag “Errands”' })).toBeVisible();
     // and can be edited before saving
     await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy a travel adapter');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
@@ -268,5 +278,7 @@ test.describe('Subtasks', () => {
         .getByRole('region', { name: 'Prerequisites' })
         .getByRole('link', { name: 'Buy a travel adapter' }),
     ).toBeVisible();
+    await closeTask(page);
+    await expect(rowTags(page, 'Buy a travel adapter')).toHaveText('Errands');
   });
 });

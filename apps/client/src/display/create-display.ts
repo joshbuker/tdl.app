@@ -11,7 +11,7 @@ import {
   type Settings,
   type Task,
 } from '@tdl/domain';
-import { accessData, type DeviceState } from '@tdl/sync';
+import { accessData, tagIdsOf, type DeviceState } from '@tdl/sync';
 import { listControls } from './sharing-display.ts';
 import { byText, detailListOf, type DetailList } from './task-detail-display.ts';
 
@@ -20,12 +20,12 @@ import { byText, detailListOf, type DetailList } from './task-detail-display.ts'
 
 /**
  * Where the create dialog was opened from: anywhere (`plain`), on a preset whose own list is
- * `presetListId` (null for one without, such as Inbox or All tasks); or from task detail, to
- * create a prerequisite or postrequisite of `taskId` (`linked`); or to convert one of its subtasks
- * into a prerequisite task (`fromSubtask`).
+ * `presetListId` (null for one without, such as Inbox or All tasks), or whose tag is `presetTagId`;
+ * or from task detail, to create a prerequisite or postrequisite of `taskId` (`linked`); or to
+ * convert one of its subtasks into a prerequisite task (`fromSubtask`).
  */
 export type CreateContext =
-  | { kind: 'plain'; presetListId: Id | null; title?: string }
+  | { kind: 'plain'; presetListId: Id | null; presetTagId: Id | null; title?: string }
   | { kind: 'linked'; taskId: Id; side: LinkSide }
   | { kind: 'fromSubtask'; taskId: Id; subtaskId: Id };
 
@@ -34,10 +34,12 @@ export function initialTitle(context: CreateContext): string {
   return context.kind === 'plain' ? (context.title ?? '') : '';
 }
 
-/** What converting a subtask starts with: its title, and the original task's dates as stored. */
+/** What converting a subtask starts with: its title, and the original's dates, as stored, and tags. */
 export interface SubtaskPrefill {
   title: string;
   dates: Pick<Task, DateField>;
+  /** Those of the original's tags that the user can see. */
+  tagIds: Id[];
 }
 
 /** The prefill for converting the context's subtask, or null for other contexts or a gone subtask. */
@@ -47,7 +49,11 @@ export function subtaskPrefill(context: CreateContext, state: DeviceState): Subt
   const task = state.tasks.get(context.taskId);
   if (subtask === undefined || task === undefined) return null;
   const { schedule, duration, deadline, prioritizeDate } = task;
-  return { title: subtask.title, dates: { schedule, duration, deadline, prioritizeDate } };
+  return {
+    title: subtask.title,
+    dates: { schedule, duration, deadline, prioritizeDate },
+    tagIds: [...tagIdsOf(state, task.id)].filter((id) => state.tags.has(id)),
+  };
 }
 
 /** Which side of the linked task a new or chosen task goes: before it, or after it. */
@@ -70,22 +76,24 @@ function canAddTo(state: DeviceState, me: Me, listId: Id): boolean {
 
 /**
  * What a new task starts with: the preset's list, or the linked task's, when the user may add to
- * it; otherwise the default list.
+ * it, otherwise the default list; and the tag of a tag's page, unless it has been deleted.
  */
 export function createDefaults(
   context: CreateContext,
   state: DeviceState,
   me: Me,
   settings: Settings,
-): { listId: Id } {
+): { listId: Id; tagIds: Id[] } {
   // Later plans' defaults (a default date, say) come from the settings; the list doesn't.
   void settings;
   const wanted =
     context.kind === 'plain'
       ? context.presetListId
       : (state.tasks.get(context.taskId)?.listId ?? null);
+  const tagId = context.kind === 'plain' ? context.presetTagId : null;
   return {
     listId: wanted !== null && canAddTo(state, me, wanted) ? wanted : me.defaultListId,
+    tagIds: tagId !== null && state.tags.has(tagId) ? [tagId] : [],
   };
 }
 

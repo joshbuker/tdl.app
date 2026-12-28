@@ -2,7 +2,7 @@ import { contrastText, listColor, type Id } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { tagIcon } from '../shell/list-icons.ts';
-import { hlcTime, listRows, tagChips } from './task-display.ts';
+import { allTagChips, hlcTime, limitedChips, listRows, tagChips } from './task-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 13, 0, 0, n)).toISOString();
 
@@ -145,6 +145,43 @@ describe('tagChips', () => {
         textColor: contrastText(color),
       },
     ]);
+  });
+});
+
+describe('allTagChips', () => {
+  test("every tag on the device, in the user's order, with its look", () => {
+    const state = stateOf([]);
+    for (const [id, title] of [
+      ['phone', 'Phone'],
+      ['errands', 'Errands'],
+    ] as const) {
+      state.tags.set(id, { id, ownerId: 'u', title, color: '', icon: '', createdAt: at(0) });
+    }
+    expect(allTagChips(state, []).map((chip) => chip.title)).toEqual(['Errands', 'Phone']);
+    expect(allTagChips(state, ['phone']).map((chip) => chip.title)).toEqual(['Phone', 'Errands']);
+    expect(allTagChips(state, [])[0]?.color).toBe(listColor({ id: 'errands', color: '' }));
+  });
+});
+
+describe('limitedChips', () => {
+  const chips = ['Errands', 'Weekend', 'House', 'Phone'].map((title) => ({
+    id: title,
+    title,
+    icon: '',
+    color: '#000000',
+    textColor: '#ffffff',
+  }));
+
+  test('no limit shows them all', () => {
+    expect(limitedChips(chips, null)).toEqual({ shown: chips, hidden: [] });
+  });
+
+  test('past the limit, the rest are named', () => {
+    expect(limitedChips(chips, 2)).toEqual({
+      shown: chips.slice(0, 2),
+      hidden: ['House', 'Phone'],
+    });
+    expect(limitedChips(chips.slice(0, 2), 2)).toEqual({ shown: chips.slice(0, 2), hidden: [] });
   });
 });
 
