@@ -27,14 +27,22 @@ const props = defineProps<{ listId: Id; title: string }>();
 const emit = defineEmits<{ done: [] }>();
 const { state } = useApp();
 
-const edit = reactive(new TitleEdit(props.title));
+// It never follows changes made elsewhere, so it always starts from the title it opened with.
+const opened =
+  state.value.kind === 'ready'
+    ? state.value.replica.writer({ type: 'list', id: props.listId }, 'title')
+    : null;
+const edit = reactive(new TitleEdit(props.title, () => opened));
 let closed = false;
 
-async function save(title: string): Promise<Validated<unknown>> {
+async function save(title: string, basedOn: Id | null): Promise<Validated<unknown>> {
   const current = state.value;
   if (current.kind !== 'ready') return { ok: false, errors: [] };
   return current.undo.edit(notices.listRenamed(title.trim()), (options) =>
-    current.replica.setListField(props.listId, 'title', title, options),
+    current.replica.setListField(props.listId, 'title', title, {
+      ...options,
+      basedOn: { title: basedOn },
+    }),
   );
 }
 

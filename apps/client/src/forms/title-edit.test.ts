@@ -1,8 +1,11 @@
-import type { Validated } from '@tdl/domain';
+import type { Id, Validated } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import { TitleEdit } from './title-edit.ts';
 
 const ok: Validated<void> = { ok: true, value: undefined };
+
+/** For the tests that don't look at what a save replaces. */
+const unset = (): null => null;
 
 /** A save that records each title and resolves when told to. */
 function recorder(): {
@@ -32,7 +35,7 @@ function recorder(): {
 describe('TitleEdit', () => {
   test('typing from before the field turned read-only is still saved on leaving it', async () => {
     // The task was trashed on another device while its title was being typed (Review Focus 4).
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const saves: string[] = [];
     const refuse = (title: string): Promise<Validated<void>> => {
       saves.push(title);
@@ -47,14 +50,14 @@ describe('TitleEdit', () => {
   });
 
   test('a read-only field with nothing typed saves nothing', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save } = recorder();
     await edit.blur(save);
     expect(saves).toEqual([]);
   });
 
   test('Enter then leaving the field saves once', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save, finish } = recorder();
     edit.type('Stain fence');
     const enter = edit.commit(save);
@@ -66,7 +69,7 @@ describe('TitleEdit', () => {
   });
 
   test('nothing typed saves nothing', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save } = recorder();
     await edit.commit(save);
     await edit.blur(save);
@@ -74,7 +77,7 @@ describe('TitleEdit', () => {
   });
 
   test('a change made elsewhere while typing keeps the typing, which is then saved', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save, finish } = recorder();
     edit.type('Stain fence');
     edit.follow('Paint the fence');
@@ -86,13 +89,13 @@ describe('TitleEdit', () => {
   });
 
   test('without typing, the field follows changes made elsewhere', () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     edit.follow('Paint the fence');
     expect(edit.typed).toBe('Paint the fence');
   });
 
   test('after an Undo, the field follows the title back', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { save, finish } = recorder();
     edit.type('Stain fence');
     const done = edit.commit(save);
@@ -106,7 +109,7 @@ describe('TitleEdit', () => {
   });
 
   test('Enter again after an Undo saves the title again', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save, finish } = recorder();
     edit.type('Stain fence');
     let done = edit.commit(save);
@@ -122,7 +125,7 @@ describe('TitleEdit', () => {
   });
 
   test('Enter after typing back to the saved title saves nothing', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save, finish } = recorder();
     edit.type('Stain fence');
     const done = edit.commit(save);
@@ -138,7 +141,7 @@ describe('TitleEdit', () => {
   });
 
   test('a refused title stays, with its error', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     edit.type('');
     await edit.commit(() =>
       Promise.resolve({ ok: false, errors: [{ field: 'title', code: 'required' }] }),
@@ -149,7 +152,7 @@ describe('TitleEdit', () => {
   });
 
   test('typing on while saving keeps the newer typing unsaved', async () => {
-    const edit = new TitleEdit('Paint fence');
+    const edit = new TitleEdit('Paint fence', unset);
     const { saves, save, finish } = recorder();
     edit.type('Stain fence');
     const done = edit.commit(save);
@@ -165,7 +168,7 @@ describe('TitleEdit', () => {
   });
 
   test('cancelling drops the typing and its error, and leaving then saves nothing', async () => {
-    const edit = new TitleEdit('Charger');
+    const edit = new TitleEdit('Charger', unset);
     const { saves, save } = recorder();
     edit.type('');
     edit.error = 'errors.required';
@@ -174,5 +177,53 @@ describe('TitleEdit', () => {
     expect(edit.error).toBeNull();
     await edit.blur(save);
     expect(saves).toEqual([]);
+  });
+
+  describe('the operation a save is based on', () => {
+    /** Titles set by op-1, op-2 and so on, and an edit of the first; `arrives` sets the next. */
+    function editing(title: string) {
+      let count = 1;
+      const bases: (Id | null)[] = [];
+      const edit = new TitleEdit(title, () => `op-${String(count)}`);
+      return {
+        edit,
+        bases,
+        arrives: (next: string) => {
+          count += 1;
+          edit.follow(next);
+        },
+        save: (_title: string, basedOn: Id | null): Promise<Validated<void>> => {
+          bases.push(basedOn);
+          return Promise.resolve(ok);
+        },
+      };
+    }
+
+    test('is the one typed over, not one that arrived while typing', async () => {
+      const { edit, bases, arrives, save } = editing('Paint fence');
+      edit.type('Stain fence');
+      arrives('Paint the fence');
+      edit.type('Stain the fence');
+      await edit.commit(save);
+      expect(bases).toEqual(['op-1']);
+    });
+
+    test('is the one that arrived, typing after the field showed it', async () => {
+      const { edit, bases, arrives, save } = editing('Paint fence');
+      arrives('Paint the fence');
+      edit.type('Stain the fence');
+      await edit.commit(save);
+      expect(bases).toEqual(['op-2']);
+    });
+
+    test('is the one that arrived, typing again after Escape', async () => {
+      const { edit, bases, arrives, save } = editing('Paint fence');
+      edit.type('Stain fence');
+      arrives('Paint the fence');
+      edit.cancel();
+      edit.type('Stain the fence');
+      await edit.blur(save);
+      expect(bases).toEqual(['op-2']);
+    });
   });
 });

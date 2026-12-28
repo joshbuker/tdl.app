@@ -1,7 +1,9 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { newId, type Recurrence } from '@tdl/domain';
-import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
+import { newId, type Id, type Recurrence } from '@tdl/domain';
+import { MemoryStore, NetworkError, Replica, type JsonValue, type Transport } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
+import { createFakeServer } from '../../../../packages/sync/test/fake-transport.ts';
+import { at, setField } from '../../../../packages/sync/test/ops.ts';
 import { setDateFields, setRecurrenceHeld } from './date-edit.ts';
 
 const offline: Transport = {
@@ -12,10 +14,10 @@ const offline: Transport = {
 };
 const neverExpire: Timers = { set: () => 0, clear: () => undefined };
 
-async function withFence() {
+async function withFence(transport: Transport = offline) {
   const replica = await Replica.open({
     store: new MemoryStore(),
-    transport: offline,
+    transport,
     userId: newId(),
     deviceId: 'phone',
   });
@@ -34,6 +36,30 @@ async function withFence() {
     timers: neverExpire,
   });
   return { replica, undo, task: { id: created.value, title: 'Paint fence' } };
+}
+
+/** `withFence`, plus edits of the task made on another device. */
+async function withArrivals() {
+  const server = createFakeServer();
+  const fence = await withFence(server.transport(newId()));
+  const { replica, task } = fence;
+  await replica.sync();
+  let made = Date.now();
+  return {
+    ...fence,
+    /** Another device sets a field, and it syncs here. Returns the operation's ID. */
+    arrives: async (field: string, value: JsonValue): Promise<Id> => {
+      made += 1;
+      const op = setField('task', task.id, field, value, at(made, 'laptop'), newId());
+      server.seed(op);
+      await replica.sync();
+      return op.id;
+    },
+    /** The operation that the last edit of a field replaced. */
+    replaced: (field: string): Id | null | undefined =>
+      replica.history(task.id).findLast(({ change }) => 'field' in change && change.field === field)
+        ?.replaces,
+  };
 }
 
 describe('setDateFields', () => {
@@ -68,6 +94,30 @@ describe('setDateFields', () => {
     expect(result.ok).toBe(false);
     expect(replica.state().tasks.get(task.id)).toMatchObject({ schedule: null, duration: null });
     expect(undo.held()).toBeNull();
+  });
+
+  test('each field replaces the operation the picker showed it from', async () => {
+    const { replica, undo, task, arrives, replaced } = await withArrivals();
+    const schedule = await arrives('schedule', '2026-11-16');
+    const duration = await arrives('duration', 'PT1H');
+    await arrives('schedule', '2026-11-17');
+    await arrives('duration', 'PT3H');
+
+    await setDateFields(
+      undo,
+      replica,
+      task,
+      'schedule',
+      { schedule: '2026-11-19', duration: 'PT2H' },
+      { basedOn: { schedule, duration } },
+    );
+
+    expect(replica.state().tasks.get(task.id)).toMatchObject({
+      schedule: '2026-11-19',
+      duration: 'PT2H',
+    });
+    expect(replaced('schedule')).toBe(schedule);
+    expect(replaced('duration')).toBe(duration);
   });
 
   test('nothing to change holds nothing', async () => {
@@ -105,6 +155,22 @@ describe('setRecurrenceHeld', () => {
     });
     await undo.undo();
     expect(replica.state().tasks.get(task.id)).toMatchObject({ recurrence: null, schedule: null });
+  });
+
+  test('the rule and the date each replace the operation the picker showed them from', async () => {
+    const { replica, undo, task, arrives, replaced } = await withArrivals();
+    const recurrence = await arrives('recurrence', null);
+    const schedule = await arrives('schedule', '2026-12-25');
+    await arrives('recurrence', { ...everySaturday, every: 2 });
+    await arrives('schedule', '2026-12-26');
+
+    await setRecurrenceHeld(undo, replica, task, everySaturday, ctx, {
+      ruleText,
+      basedOn: { recurrence, schedule },
+    });
+
+    expect(replaced('recurrence')).toBe(recurrence);
+    expect(replaced('schedule')).toBe(schedule);
   });
 
   test('a typed start is saved as the first occurrence', async () => {
@@ -167,6 +233,23 @@ describe('setDateFields replacing the repeat', () => {
       recurrence: everySaturday,
       schedule: '2026-12-26',
     });
+  });
+
+  test('clearing the rule replaces the one the picker showed', async () => {
+    const { replica, undo, task, arrives, replaced } = await withArrivals();
+    const recurrence = await arrives('recurrence', { ...everySaturday });
+    await arrives('recurrence', { ...everySaturday, every: 2 });
+
+    await setDateFields(
+      undo,
+      replica,
+      task,
+      'schedule',
+      {},
+      { replaceRepeat: ctx, basedOn: { recurrence } },
+    );
+
+    expect(replaced('recurrence')).toBe(recurrence);
   });
 
   test('the same date typed again still replaces the repeat', async () => {

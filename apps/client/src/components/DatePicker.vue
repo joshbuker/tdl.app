@@ -66,7 +66,7 @@
           :phone="phone"
           @update:model-value="(value: CustomRepeat) => (custom = value)"
           @save="saveCustom"
-          @cancel="view = 'main'"
+          @cancel="closeCustom"
         />
       </div>
 
@@ -396,6 +396,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** A change to save: dates, or a repeat (see `PickerResult`). */
   pick: [result: PickerResult];
+  /** The Custom repeat form opened, with a copy of `repeat`, or closed. */
+  customRepeat: [open: boolean];
   error: ['time-needs-date'];
 }>();
 
@@ -440,7 +442,7 @@ function open(anchor: HTMLElement): void {
   section.value = null;
   otherTime.value = false;
   otherDuration.value = false;
-  view.value = 'main';
+  closeCustom();
   shown.value = true;
 }
 /**
@@ -607,6 +609,11 @@ function pickRepeat(rule: Recurrence | null): void {
 function openCustom(): void {
   custom.value = customRepeatOf(props.repeat, from.value);
   view.value = 'custom';
+  emit('customRepeat', true);
+}
+function closeCustom(): void {
+  view.value = 'main';
+  emit('customRepeat', false);
 }
 const customLines = computed(() => {
   if (custom.value === null) return { rule: null, next: null };

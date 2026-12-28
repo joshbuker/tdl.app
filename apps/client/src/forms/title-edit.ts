@@ -1,5 +1,9 @@
-import type { Validated } from '@tdl/domain';
+import type { Id, Validated } from '@tdl/domain';
 import { errorKey } from './account-forms.ts';
+import { EditBase } from './edit-base.ts';
+
+/** Saves a title; `basedOn` is the operation whose title the typing started from. */
+export type SaveTitle = (title: string, basedOn: Id | null) => Promise<Validated<unknown>>;
 
 /**
  * A task's or list's title being edited (TitleField). A rename is one change (Undo spec): what the
@@ -18,13 +22,18 @@ export class TitleEdit {
   private dirty = false;
   /** The title being saved, so Enter then leaving the field saves it once. */
   private saving: string | null = null;
+  private readonly base = new EditBase();
+  private readonly writer: () => Id | null;
 
-  constructor(title: string) {
+  /** `writer`: the operation behind the stored title now, or null (`Replica.writer`). */
+  constructor(title: string, writer: () => Id | null) {
     this.title = title;
+    this.writer = writer;
     this.typed = title;
   }
 
   type(value: string): void {
+    this.base.typing(this.typed, this.title, this.writer);
     this.typed = value;
     this.dirty = true;
   }
@@ -50,7 +59,7 @@ export class TitleEdit {
    * trashed elsewhere meanwhile): it's still saved, so a refusal shows rather than the typing
    * going silently.
    */
-  async commit(save: (title: string) => Promise<Validated<unknown>>): Promise<void> {
+  async commit(save: SaveTitle): Promise<void> {
     const value = this.typed;
     if (!this.dirty || value === this.saving) return;
     if (value === this.title) {
@@ -60,7 +69,7 @@ export class TitleEdit {
     }
     this.saving = value;
     try {
-      const result = await save(value);
+      const result = await save(value, this.base.current);
       this.error = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
       if (!result.ok) return;
       this.title = value;
@@ -72,7 +81,7 @@ export class TitleEdit {
   }
 
   /** Leaving the field commits it; with nothing unsaved, it shows the stored title. */
-  async blur(save: (title: string) => Promise<Validated<unknown>>): Promise<void> {
+  async blur(save: SaveTitle): Promise<void> {
     await this.commit(save);
     if (!this.dirty) this.typed = this.title;
   }

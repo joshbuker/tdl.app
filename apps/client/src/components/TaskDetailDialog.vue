@@ -147,6 +147,7 @@
               :title="view.title"
               :label="$t('task.title')"
               :readonly="!view.editable"
+              :writer="titleWriter"
               :save="renameTask"
             />
           </div>
@@ -179,6 +180,7 @@
               :editable="view.editable"
               phone
               :link-to="linkTo"
+              :writer="dateWriter"
               :save="changeDate"
             />
           </div>
@@ -187,14 +189,14 @@
           <q-input
             v-if="showEditor"
             ref="notesEditor"
-            v-model="notes"
+            :model-value="notes"
             type="textarea"
             autogrow
             outlined
             :label="$t('task.notes')"
             :error="notesError !== null"
             :error-message="notesError === null ? undefined : $t(notesError)"
-            @update:model-value="scheduleNotes"
+            @update:model-value="typeNotes"
             @focus="notesFocused"
             @blur="notesBlurred"
           />
@@ -325,6 +327,7 @@
               :editable="view.editable"
               :phone="false"
               :link-to="linkTo"
+              :writer="dateWriter"
               :save="changeDate"
             />
           </div>
@@ -405,6 +408,7 @@ import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { historyRows } from '@/display/task-display.ts';
 import { errorKey, failureKey } from '@/forms/account-forms.ts';
+import { EditBase } from '@/forms/edit-base.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { dialogOf, taskLinkUrl, taskShownOf } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
@@ -532,6 +536,12 @@ const { notesEditor, showEditor, editNotes, editNotesFromClick, notesFocused, no
     computed(() => view.value?.editable ?? false),
   );
 
+/** The operation behind the title of the task shown. */
+function titleWriter(): Id | null {
+  if (ready.value === null || shownTaskId.value === null) return null;
+  return ready.value.replica.writer({ type: 'task', id: shownTaskId.value }, 'title');
+}
+
 /**
  * Renames the task, held with an Undo notice (TitleField saves on Enter or leaving the field).
  * Fixed to the task shown when it was made, so a rename saved as the dialog switches tasks goes
@@ -539,29 +549,44 @@ const { notesEditor, showEditor, editNotes, editNotesFromClick, notesFocused, no
  */
 const renameTask = computed(() => {
   const taskId = shownTaskId.value;
-  return async (title: string): Promise<Validated<void>> => {
+  return async (title: string, basedOn: Id | null): Promise<Validated<void>> => {
     const current = ready.value;
     if (current === null || taskId === null) return { ok: true, value: undefined };
     return current.undo.edit(notices.renamed(title.trim()), (options) =>
-      current.replica.setTaskField(taskId, 'title', title, options),
+      current.replica.setTaskField(taskId, 'title', title, {
+        ...options,
+        basedOn: { title: basedOn },
+      }),
     );
   };
 });
 
 // Notes save once typing pauses for a second, with no Undo notice (Undo spec): the text box's
 // own undo works while typing. The task is fixed when the user types, so a save still pending
-// when they switch tasks goes to the task they typed in.
+// when they switch tasks goes to the task they typed in, and so is what the typing started from.
+const notesBase = new EditBase();
 const pendingNotes = createPendingSave(
-  async ({ taskId, value }: { taskId: string; value: string }) => {
+  async ({ taskId, value, basedOn }: { taskId: Id; value: string; basedOn: Id | null }) => {
     if (ready.value === null || value === device.value?.tasks.get(taskId)?.notes) return;
-    notesError.value = failureKey(await ready.value.replica.setTaskField(taskId, 'notes', value));
+    notesError.value = failureKey(
+      await ready.value.replica.setTaskField(taskId, 'notes', value, {
+        basedOn: { notes: basedOn },
+      }),
+    );
   },
   1000,
 );
 
-function scheduleNotes(value: string | number | null): void {
-  if (shownTaskId.value === null) return;
-  pendingNotes.schedule({ taskId: shownTaskId.value, value: String(value ?? '') });
+/** Typing in the notes: `notes` still holds the text from before it. */
+function typeNotes(value: string | number | null): void {
+  const taskId = shownTaskId.value;
+  if (ready.value === null || taskId === null) return;
+  const { replica } = ready.value;
+  notesBase.typing(notes.value, replica.state().tasks.get(taskId)?.notes ?? '', () =>
+    replica.writer({ type: 'task', id: taskId }, 'notes'),
+  );
+  notes.value = String(value ?? '');
+  pendingNotes.schedule({ taskId, value: notes.value, basedOn: notesBase.current });
 }
 
 // See notes above: they follow the task, except over typing not yet stored. Another task shows
@@ -670,7 +695,7 @@ async function deletePermanently(): Promise<void> {
 
 const picking = ref(false);
 const datesSection = ref<InstanceType<typeof TaskDates> | null>(null);
-const { changeDate } = useDateEditing(view, error);
+const { changeDate, dateWriter } = useDateEditing(view, error);
 const sharing = ref(false);
 const {
   openAddLink,

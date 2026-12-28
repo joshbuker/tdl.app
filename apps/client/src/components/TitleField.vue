@@ -13,10 +13,10 @@
 </template>
 
 <script setup lang="ts">
-import type { Validated } from '@tdl/domain';
+import type { Id } from '@tdl/domain';
 import { onBeforeUnmount, reactive, watch } from 'vue';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
-import { TitleEdit } from '@/forms/title-edit.ts';
+import { TitleEdit, type SaveTitle } from '@/forms/title-edit.ts';
 
 // A task's or list's title (see forms/title-edit.ts): typed here, and saved once, held with an
 // Undo notice, on Enter, on leaving the field, or when the page goes away: another page, or the
@@ -25,10 +25,12 @@ const props = defineProps<{
   title: string;
   label: string;
   readonly?: boolean;
-  save: (title: string) => Promise<Validated<unknown>>;
+  /** The operation behind the stored title now. */
+  writer: () => Id | null;
+  save: SaveTitle;
 }>();
 
-const edit = reactive(new TitleEdit(props.title));
+const edit = reactive(new TitleEdit(props.title, () => props.writer()));
 
 watch(
   () => props.title,

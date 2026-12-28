@@ -129,11 +129,13 @@
     :other-dates="otherDatesOf(values, active)"
     :repeat="active === 'schedule' && dates.recurring ? dates.recurrence : null"
     :occurrence="dates.occurrence"
+    @custom-repeat="(open: boolean) => base.customRepeat(open)"
     @pick="change"
   />
 </template>
 
 <script setup lang="ts">
+import type { Id } from '@tdl/domain';
 import type { ComponentPublicInstance } from 'vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -153,6 +155,7 @@ import {
   type PickerResult,
   type PickerValue,
 } from '@/forms/date-picker.ts';
+import { PickerBase, type PickerBasis, type PickerField } from '@/forms/edit-base.ts';
 
 // A task's dates in task detail (Edit a task and Schedule specs). The edits go up as `change`:
 // the dialog makes them, as held edits with an Undo notice.
@@ -162,8 +165,10 @@ const props = defineProps<{
   phone: boolean;
   /** Where choosing the task an implied date comes from goes. */
   linkTo: (taskId: string) => RouteLocationRaw;
+  /** The operation behind a field of the task now. */
+  writer: (field: PickerField) => Id | null;
   /** Makes the edit (dates, or the schedule's repeat); false when it was refused. */
-  save: (kind: PickerKind, result: PickerResult) => Promise<boolean>;
+  save: (kind: PickerKind, result: PickerResult, basedOn: PickerBasis) => Promise<boolean>;
 }>();
 
 const ICONS: Record<PickerKind, string> = {
@@ -189,16 +194,18 @@ watch(
   },
 );
 const values = computed(() => ({ ...pickerValuesOf(props.dates, timeZone.value), ...typed.value }));
+const base = new PickerBase((field) => props.writer(field));
 async function change(result: PickerResult): Promise<void> {
   const kind = active.value;
+  const basedOn = base.picking(typed.value[kind] !== undefined);
   // A repeat moves the schedule to its first occurrence: nothing to hold, the task shows it.
   if (result.kind === 'repeat') {
-    await props.save(kind, result);
+    await props.save(kind, result, basedOn);
     return;
   }
   typed.value = { ...typed.value, [kind]: result.value };
   inFlight += 1;
-  const saved = await props.save(kind, result);
+  const saved = await props.save(kind, result, basedOn);
   inFlight -= 1;
   typed.value = saved
     ? settleHeld(typed.value, shown(), inFlight > 0)
