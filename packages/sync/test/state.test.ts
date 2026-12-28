@@ -384,6 +384,32 @@ describe('historyOf', () => {
     expect(renames.map((e) => (e.change as { value: unknown }).value)).toEqual(['Paint the fence', 'Stain fence']);
   });
 
+  test("attaches each entry's flag, those of links and subtasks included", () => {
+    const ops = [
+      createTask('t1', 'l1', at(1), alice),
+      createLink('k1', 't1', 't2', at(2), alice),
+      createSubtask('s1', 't1', at(3), alice),
+      setField('task', 't1', 'title', 'Paint the fence', at(4, 'a'), alice),
+      setField('task', 't1', 'title', 'Stain fence', at(5, 'b'), bob),
+      setField('link', 'k1', 'reason', 'Dry first', at(6, 'a'), alice),
+      setField('link', 'k1', 'reason', 'Needs a day', at(7, 'b'), bob),
+      setField('subtask', 's1', 'checked', true, at(8, 'a'), alice),
+      setField('subtask', 's1', 'checked', true, at(9, 'b'), bob),
+    ];
+    const id = (i: number): string => ops[i]?.id ?? '';
+    expect(historyOf(ops, 't1').map((e) => e.flag)).toEqual([
+      null,
+      null,
+      null,
+      { kind: 'overridden', kept: id(4) },
+      null,
+      { kind: 'overridden', kept: id(6) },
+      null,
+      { kind: 'twice', with: id(8) },
+      { kind: 'twice', with: id(7) },
+    ]);
+  });
+
   test('says the action of each entry, and what it replaced: undefined for changes in no chain', () => {
     const create = createTask('t1', 'l1', at(1), alice, { action: 'creating' });
     const title = setField('task', 't1', 'title', 'Paint fence', at(2), alice, { action: 'creating' });

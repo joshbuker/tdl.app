@@ -1,6 +1,6 @@
 import type { FieldError, Id } from '@tdl/domain';
 import { z } from 'zod';
-import { HLC_PATTERN } from './hlc.ts';
+import { compareHlc, HLC_PATTERN } from './hlc.ts';
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -62,6 +62,11 @@ const exactlyOneMessage = { message: 'exactly one of meta and content must be se
 
 export const operationSchema = operationShape.refine(exactlyOne, exactlyOneMessage);
 export type Operation = z.infer<typeof operationSchema>;
+
+/** HLC order, with ties (which should not happen) broken by operation id. */
+export function byHlc(a: Pick<Operation, 'id' | 'hlc'>, b: Pick<Operation, 'id' | 'hlc'>): number {
+  return compareHlc(a.hlc, b.hlc) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
 
 /** What a chain of edits is about: `${type}:${id}:${field}`, where `field` is a content field, `@list` or `@trash`. */
 export type ChainKey = string;

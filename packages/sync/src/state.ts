@@ -1,6 +1,6 @@
 import { isPositionKey, validateField, type AccessData, type Grant, type Id, type Link, type List, type Outcome, type Recurrence, type Subtask, type Task, type TrashMark } from '@tdl/domain';
-import { compareHlc } from './hlc.ts';
-import { replacesOf, type ContentChange, type JsonValue, type MetaChange, type Operation, type RecordRef } from './operations.ts';
+import { flagsOf, type ConflictFlag } from './conflicts.ts';
+import { byHlc, replacesOf, type ContentChange, type JsonValue, type MetaChange, type Operation, type RecordRef } from './operations.ts';
 
 export type { TrashMark } from '@tdl/domain';
 
@@ -46,14 +46,11 @@ export interface HistoryEntry {
   action: Id;
   /** The operation this one replaced; null if nothing had set it before; undefined for a change in no chain (see `chainOf`). */
   replaces: Id | null | undefined;
+  /** Whether it lost to a concurrent change, or was made twice (see `flagsOf`); null if neither, or if that can't be told. */
+  flag: ConflictFlag | null;
   change: MetaChange | ContentChange;
   recordType: 'task' | 'link' | 'subtask';
   recordId: Id;
-}
-
-/** HLC order, with ties (which should not happen) broken by operation id. */
-export function byHlc(a: Pick<Operation, 'id' | 'hlc'>, b: Pick<Operation, 'id' | 'hlc'>): number {
-  return compareHlc(a.hlc, b.hlc) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 const createdAtOf = (hlc: string): string => new Date(Number(hlc.slice(0, 15))).toISOString();
@@ -293,7 +290,7 @@ export function recordTitle(state: DeviceState, { type, id }: RecordRef): string
 
 /**
  * The task's operations, and those of every link whose createLink names it and every subtask whose
- * createSubtask names it (removed ones too), in HLC order.
+ * createSubtask names it (removed ones too), in HLC order, each with its flag.
  */
 export function historyOf(ops: Iterable<AuthoredOperation>, taskId: Id): HistoryEntry[] {
   const all = [...ops].sort(byHlc);
@@ -307,14 +304,15 @@ export function historyOf(ops: Iterable<AuthoredOperation>, taskId: Id): History
       subtaskIds.add(op.record.id);
     }
   }
+  const gathered = all.filter(({ record: { type, id } }) =>
+    (type === 'task' && id === taskId) || (type === 'link' && linkIds.has(id)) || (type === 'subtask' && subtaskIds.has(id)));
+  const flags = flagsOf(gathered);
   const entries: HistoryEntry[] = [];
-  for (const op of all) {
+  for (const op of gathered) {
     const change = op.meta ?? op.content;
     if (change === null) continue;
     const { type, id } = op.record;
-    if ((type === 'task' && id === taskId) || (type === 'link' && linkIds.has(id)) || (type === 'subtask' && subtaskIds.has(id))) {
-      entries.push({ opId: op.id, hlc: op.hlc, authorId: op.authorId, action: op.action, replaces: replacesOf(op), change, recordType: type, recordId: id });
-    }
+    entries.push({ opId: op.id, hlc: op.hlc, authorId: op.authorId, action: op.action, replaces: replacesOf(op), flag: flags.get(op.id) ?? null, change, recordType: type as HistoryEntry['recordType'], recordId: id });
   }
   return entries;
 }

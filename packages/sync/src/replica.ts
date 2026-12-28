@@ -35,8 +35,8 @@ import {
   type Validated,
 } from '@tdl/domain';
 import { createClock, deviceOf, type Clock } from './hlc.ts';
-import { chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
-import { accessData, byHlc, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
+import { byHlc, chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
+import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
@@ -528,6 +528,17 @@ export class Replica {
     const refused = this.subtaskRefusal(subtaskId);
     if (refused !== null) return refused;
     await this.emit([this.meta({ type: 'subtask', id: subtaskId }, { kind: 'removeSubtask' })], options);
+    return done;
+  }
+
+  /** Removes a subtask that became the task `taskId`, which its history then names. */
+  async convertSubtask(subtaskId: Id, taskId: Id, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.subtaskRefusal(subtaskId);
+    if (refused !== null) return refused;
+    const valid = validateField('subtask', 'convertedTo', taskId);
+    if (!valid.ok) return valid;
+    const record: RecordRef = { type: 'subtask', id: subtaskId };
+    await this.emit([this.content(record, { field: 'convertedTo', value: taskId }), this.meta(record, { kind: 'removeSubtask' })], options);
     return done;
   }
 

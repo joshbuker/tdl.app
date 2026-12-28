@@ -143,6 +143,7 @@ describe('subtaskHistoryLabels', () => {
       authorId,
       action: `action${String(n)}`,
       replaces: null,
+      flag: null,
       change,
       recordType,
       recordId,

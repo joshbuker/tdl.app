@@ -8,6 +8,7 @@ import {
 import { pushResultSchema, type ReplicaStatus } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 
+import { ACTIVITY_KEYS } from '../display/activity/lines.ts';
 import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
@@ -180,6 +181,10 @@ describe('translation keys', () => {
   });
 
   test.each(SUBTASK_HISTORY_KEYS)('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(ACTIVITY_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

@@ -983,6 +983,26 @@ describe('Replica', () => {
       ]);
     });
 
+    test('convertSubtask says which task it became, then removes it, as one action', async () => {
+      const { replica } = await device(world());
+      const id = await added(replica, 'paint', 'Charger');
+      const taskId = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+      expect(await replica.convertSubtask(id, taskId)).toEqual({ ok: true, value: undefined });
+      expect(replica.state().subtasks.has(id)).toBe(false);
+      const [converted, removed] = replica.pending().slice(-2);
+      expect(converted).toMatchObject({ record: { type: 'subtask', id }, content: { field: 'convertedTo', value: taskId, replaces: null } });
+      expect(removed).toMatchObject({ record: { type: 'subtask', id }, meta: { kind: 'removeSubtask' }, action: converted?.action });
+    });
+
+    test('convertSubtask is refused for an unknown subtask, and for something that is no task ID', async () => {
+      const { replica } = await device(world());
+      const id = await added(replica, 'paint', 'Charger');
+      const before = replica.pending().length;
+      expect(await replica.convertSubtask('ghost', '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b')).toEqual({ ok: false, errors: [{ field: 'subtaskId', code: 'forbidden' }] });
+      expect(await replica.convertSubtask(id, 'paint')).toEqual({ ok: false, errors: [{ field: 'convertedTo', code: 'invalid' }] });
+      expect(replica.pending()).toHaveLength(before);
+    });
+
     test("subtask changes join the action's held group", async () => {
       const { replica } = await device(world());
       const action = replica.newAction();

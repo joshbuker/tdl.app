@@ -1,6 +1,6 @@
 import type { Id } from '@tdl/domain';
-import { chainOf, replacesOf, type ChainKey, type JsonValue } from './operations.ts';
-import { byHlc, type AuthoredOperation } from './state.ts';
+import { byHlc, chainOf, replacesOf, type ChainKey, type JsonValue } from './operations.ts';
+import type { AuthoredOperation } from './state.ts';
 
 export type ConflictFlag =
   /** `kept` is the operation whose change was kept over this one. */
