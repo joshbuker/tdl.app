@@ -14,6 +14,7 @@ import {
 
 const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const PAINTING = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
+const PHONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
 const FENCE = '0190a1b2-c3d4-7e5f-8a6b-0000000000a1';
 const PAINT = '0190a1b2-c3d4-7e5f-8a6b-0000000000a2';
 const BRUSHES = '0190a1b2-c3d4-7e5f-8a6b-0000000000a3';
@@ -61,7 +62,7 @@ const shape = (view: SearchView): [string, string[]][] =>
 
 describe('searchView', () => {
   test('tasks, then lists, then commands, then "Add task ‹text›" last', () => {
-    const view = searchView('paint', hits, lists, commands, noRecent, false, task);
+    const view = searchView('paint', hits, lists, [], commands, noRecent, false, task);
     expect(shape(view)).toEqual([
       ['tasks', [`task:${FENCE}`, `task:${PAINT}`, `task:${BRUSHES}`]],
       ['lists', [`list:${PAINTING}`]],
@@ -82,7 +83,7 @@ describe('searchView', () => {
   });
 
   test('a task row: its title with the typed words marked, its list, done, and a notes excerpt', () => {
-    const view = searchView('paint', hits, lists, commands, noRecent, false, task);
+    const view = searchView('paint', hits, lists, [], commands, noRecent, false, task);
     expect(view.rows[0]).toEqual({
       kind: 'task',
       key: `task:${FENCE}`,
@@ -98,7 +99,7 @@ describe('searchView', () => {
   });
 
   test('a list row: its title marked, and the preset it opens', () => {
-    const view = searchView('paint', hits, lists, commands, noRecent, false, task);
+    const view = searchView('paint', hits, lists, [], commands, noRecent, false, task);
     expect(view.rows[3]).toEqual({
       kind: 'list',
       key: `list:${PAINTING}`,
@@ -111,7 +112,7 @@ describe('searchView', () => {
   });
 
   test('matching commands, best first, with their shortcuts; Add task with the text, and its shortcut', () => {
-    const view = searchView('settings', [], lists, commands, noRecent, false, task);
+    const view = searchView('settings', [], lists, [], commands, noRecent, false, task);
     expect(shape(view)).toEqual([
       ['tasks', []],
       ['commands', ['command:go:settings', 'command:go:settings/notifications', 'addTask']],
@@ -123,7 +124,7 @@ describe('searchView', () => {
       text: 'settings',
       shortcut: 'q',
     });
-    expect(searchView('search', [], lists, commands, noRecent, false, task).rows[0]).toEqual({
+    expect(searchView('search', [], lists, [], commands, noRecent, false, task).rows[0]).toEqual({
       kind: 'command',
       key: 'command:app:search',
       commandId: 'app:search',
@@ -136,31 +137,63 @@ describe('searchView', () => {
 
   test("a list's Go to command isn't repeated under Commands when the list is shown", () => {
     const goPainting = command(`go:list-${PAINTING}`, 'Go to Painting projects');
-    const view = searchView('paint', [], lists, [goPainting, ...commands], noRecent, false, task);
+    const view = searchView(
+      'paint',
+      [],
+      lists,
+      [],
+      [goPainting, ...commands],
+      noRecent,
+      false,
+      task,
+    );
     expect(view.rows.map((row) => row.key)).toEqual([`list:${PAINTING}`, 'addTask']);
   });
 
+  test('matching tags come after lists, each once, without its Go to command', () => {
+    const phone = { id: PHONE, title: 'Phone painters', icon: 'phone-icon', color: '#ab47bc' };
+    const goPhone = command(`go:tag-${PHONE}`, 'Go to tag Phone painters');
+    const all = [goPhone, ...commands];
+    const view = searchView('paint', [], lists, [phone], all, noRecent, false, task);
+    expect(shape(view)).toEqual([
+      ['tasks', []],
+      ['lists', [`list:${PAINTING}`]],
+      ['tags', [`tag:${PHONE}`]],
+      ['commands', ['addTask']],
+    ]);
+    expect(view.groups[2]?.labelKey).toBe('search.tags');
+    expect(view.rows[1]).toEqual({
+      kind: 'tag',
+      key: `tag:${PHONE}`,
+      presetId: `tag-${PHONE}`,
+      title: 'Phone painters',
+      titleRanges: [[6, 11]],
+      icon: 'phone-icon',
+      color: '#ab47bc',
+    });
+  });
+
   test('typos are tolerated in commands and lists, as in search', () => {
-    const view = searchView('setings', [], lists, commands, noRecent, false, task);
+    const view = searchView('setings', [], lists, [], commands, noRecent, false, task);
     expect(view.rows.map((row) => row.key)).toContain('command:go:settings');
-    const housing = searchView('huose', [], lists, commands, noRecent, false, task);
+    const housing = searchView('huose', [], lists, [], commands, noRecent, false, task);
     expect(housing.rows.map((row) => row.key)).toContain(`list:${HOUSE}`);
   });
 
   test('Add task takes the text without surrounding whitespace', () => {
-    const view = searchView('  call plumber ', [], lists, commands, noRecent, false, task);
+    const view = searchView('  call plumber ', [], lists, [], commands, noRecent, false, task);
     expect(view.rows.at(-1)).toMatchObject({ kind: 'addTask', text: 'call plumber' });
   });
 
   test('a hit whose task has gone is left out', () => {
     const gone: TaskHit = { taskId: GONE, titleMatch: true, excerpt: null, done: false };
-    const view = searchView('paint', [gone, ...hits], lists, commands, noRecent, false, task);
+    const view = searchView('paint', [gone, ...hits], lists, [], commands, noRecent, false, task);
     expect(view.rows[0]?.key).toBe(`task:${FENCE}`);
   });
 
   test('opened empty on desktop: recent tasks, then recent commands', () => {
     const recent = { taskIds: [BRUSHES, GONE, FENCE], commandIds: ['create:task', 'gone:command'] };
-    const view = searchView('', [], lists, commands, recent, false, task);
+    const view = searchView('', [], lists, [], commands, recent, false, task);
     expect(shape(view)).toEqual([
       ['recentTasks', [`task:${BRUSHES}`, `task:${FENCE}`]],
       ['recentCommands', ['command:create:task']],
@@ -170,15 +203,15 @@ describe('searchView', () => {
   });
 
   test('opened empty with nothing recent: no groups', () => {
-    expect(searchView(' ', [], lists, commands, noRecent, false, task).groups).toEqual([]);
+    expect(searchView(' ', [], lists, [], commands, noRecent, false, task).groups).toEqual([]);
   });
 
   test('on phones: recent tasks only, commands only when matched, and no shortcuts', () => {
     const recent = { taskIds: [FENCE], commandIds: ['create:task'] };
-    expect(shape(searchView('', [], lists, commands, recent, true, task))).toEqual([
+    expect(shape(searchView('', [], lists, [], commands, recent, true, task))).toEqual([
       ['recent', [`task:${FENCE}`]],
     ]);
-    const typed = searchView('settings', [], lists, commands, recent, true, task);
+    const typed = searchView('settings', [], lists, [], commands, recent, true, task);
     expect(typed.rows.filter((row) => row.kind === 'command').map((row) => row.key)).toEqual([
       'command:go:settings',
       'command:go:settings/notifications',
@@ -237,10 +270,11 @@ describe('search translation keys', () => {
   test("every group's heading and empty line is translated", () => {
     const recent = { taskIds: [FENCE], commandIds: ['create:task'] };
     const views = [
-      searchView('paint', hits, lists, commands, noRecent, false, task),
-      searchView('settings', [], lists, commands, noRecent, false, task),
-      searchView('', [], lists, commands, recent, false, task),
-      searchView('', [], lists, commands, recent, true, task),
+      searchView('paint', hits, lists, [], commands, noRecent, false, task),
+      searchView('settings', [], lists, [], commands, noRecent, false, task),
+      searchView('house', [], [], lists, commands, noRecent, false, task),
+      searchView('', [], lists, [], commands, recent, false, task),
+      searchView('', [], lists, [], commands, recent, true, task),
     ];
     const keys = views.flatMap((view) =>
       view.groups.flatMap((group) => [

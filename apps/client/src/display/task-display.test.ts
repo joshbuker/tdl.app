@@ -1,7 +1,8 @@
-import type { Id } from '@tdl/domain';
+import { contrastText, listColor, type Id } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { hlcTime, listRows } from './task-display.ts';
+import { tagIcon } from '../shell/list-icons.ts';
+import { hlcTime, listRows, tagChips } from './task-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 13, 0, 0, n)).toISOString();
 
@@ -78,6 +79,71 @@ describe('listRows', () => {
     expect(listRows(state)).toEqual([
       { id: 'l2', title: 'Inbox' },
       { id: 'l1', title: 'Shed' },
+    ]);
+  });
+});
+
+describe('tagChips', () => {
+  function tagged(taggings: [id: Id, taskId: Id, tagId: Id][]): DeviceState {
+    const state = stateOf([
+      { id: 'call', title: 'Call plumber' },
+      { id: 'milk', title: 'Buy milk' },
+    ]);
+    for (const [id, title, color, icon] of [
+      ['phone', 'Phone', '#ffee58', 'bell'],
+      ['errands', 'Errands', '', ''],
+      ['weekend', 'Weekend', '', ''],
+    ] as const) {
+      state.tags.set(id, { id, ownerId: 'u', title, color, icon, createdAt: at(0) });
+    }
+    for (const [id, taskId, tagId] of taggings) state.taggings.set(id, { id, taskId, tagId });
+    return state;
+  }
+
+  const titles = (state: DeviceState, order: Id[]) =>
+    tagChips(state, 'call', order).map((chip) => chip.title);
+
+  test("a task's tags in the user's order, the rest by title", () => {
+    const state = tagged([
+      ['g1', 'call', 'phone'],
+      ['g2', 'call', 'weekend'],
+      ['g3', 'call', 'errands'],
+      ['g4', 'milk', 'phone'],
+    ]);
+    expect(titles(state, [])).toEqual(['Errands', 'Phone', 'Weekend']);
+    expect(titles(state, ['weekend'])).toEqual(['Weekend', 'Errands', 'Phone']);
+    expect(tagChips(state, 'none', [])).toEqual([]);
+  });
+
+  test('each tag once, however many times it was added', () => {
+    const state = tagged([
+      ['g1', 'call', 'phone'],
+      ['g2', 'call', 'phone'],
+    ]);
+    expect(titles(state, [])).toEqual(['Phone']);
+  });
+
+  test('with its icon on its colour, in the text colour that contrasts', () => {
+    const state = tagged([
+      ['g1', 'call', 'phone'],
+      ['g2', 'call', 'errands'],
+    ]);
+    const color = listColor({ id: 'errands', color: '' });
+    expect(tagChips(state, 'call', ['phone'])).toEqual([
+      {
+        id: 'phone',
+        title: 'Phone',
+        icon: tagIcon('bell'),
+        color: '#ffee58',
+        textColor: '#000000',
+      },
+      {
+        id: 'errands',
+        title: 'Errands',
+        icon: tagIcon(''),
+        color,
+        textColor: contrastText(color),
+      },
     ]);
   });
 });

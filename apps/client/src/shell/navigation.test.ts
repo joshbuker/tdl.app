@@ -2,18 +2,21 @@ import type { AppController, AppState } from '@tdl/app-core';
 import {
   DEFAULT_LIST_ICON,
   DEFAULT_SETTINGS,
+  DEFAULT_TAG_ICON,
   listColor,
+  type PresetId,
   type Settings,
   type Tab,
 } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
-import { listIcon } from './list-icons.ts';
+import { listIcon, tagIcon } from './list-icons.ts';
 import {
   browseEntries,
   homePath,
   movedListOrder,
   navigationLists,
+  navigationTags,
   parsePresetRoute,
   presetLabel,
   pageChange,
@@ -30,6 +33,8 @@ import {
 const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
+const PHONE = '0190a1b2-c3d4-7e5f-8a6b-000000000004';
+const ERRANDS = '0190a1b2-c3d4-7e5f-8a6b-000000000005';
 
 const house = { id: HOUSE, title: 'House', icon: 'house-icon', color: '#26a69a', count: 2 };
 const work = { id: WORK, title: 'Work', icon: 'work-icon', color: '#5c6bc0', count: 0 };
@@ -37,6 +42,13 @@ const lists = new Map([
   [house.id, house],
   [work.id, work],
 ]);
+const phone = { id: PHONE, title: 'Phone', icon: 'phone-icon', color: '#ab47bc', count: 1 };
+const errands = { id: ERRANDS, title: 'Errands', icon: 'cart-icon', color: '#ffa726', count: 0 };
+const tags = new Map([
+  [phone.id, phone],
+  [errands.id, errands],
+]);
+const names = { lists, tags };
 
 function settingsWith(changes: Partial<Settings>): Settings {
   return { ...DEFAULT_SETTINGS, ...changes };
@@ -135,51 +147,69 @@ describe('rememberedPath', () => {
 
 describe('startPath', () => {
   test('by default opens Today', () => {
-    expect(startPath(DEFAULT_SETTINGS, lists)).toBe('/presets/today/list');
+    expect(startPath(DEFAULT_SETTINGS, names)).toBe('/presets/today/list');
   });
 
   test('opens a list that is on the device', () => {
     const settings = settingsWith({ start: { preset: `list-${HOUSE}`, page: null } });
-    expect(startPath(settings, lists)).toBe(`/presets/list-${HOUSE}/list`);
+    expect(startPath(settings, names)).toBe(`/presets/list-${HOUSE}/list`);
   });
 
   test('a list that is gone opens Inbox', () => {
     const settings = settingsWith({ start: { preset: `list-${GONE}`, page: null } });
-    expect(startPath(settings, lists)).toBe('/presets/inbox/list');
+    expect(startPath(settings, names)).toBe('/presets/inbox/list');
+  });
+
+  test('opens a tag that is on the device; a deleted tag opens Inbox', () => {
+    const start = (id: string) => settingsWith({ start: { preset: `tag-${id}`, page: null } });
+    expect(startPath(start(PHONE), names)).toBe(`/presets/tag-${PHONE}/list`);
+    expect(startPath(start(GONE), names)).toBe('/presets/inbox/list');
+  });
+
+  test("a list isn't found among the tags, nor a tag among the lists", () => {
+    const start = (preset: PresetId) => settingsWith({ start: { preset, page: null } });
+    expect(startPath(start(`tag-${HOUSE}`), names)).toBe('/presets/inbox/list');
+    expect(startPath(start(`list-${PHONE}`), names)).toBe('/presets/inbox/list');
   });
 
   test('a fixed page is used', () => {
     const settings = settingsWith({ start: { preset: 'all', page: 'tree' } });
-    expect(startPath(settings, lists)).toBe('/presets/all/tree');
+    expect(startPath(settings, names)).toBe('/presets/all/tree');
   });
 });
 
 describe('tabPath', () => {
   test('the default Today tab opens its List page', () => {
-    expect(tabPath(DEFAULT_SETTINGS.tabs[0] as Tab, DEFAULT_SETTINGS, lists)).toBe(
+    expect(tabPath(DEFAULT_SETTINGS.tabs[0] as Tab, DEFAULT_SETTINGS, names)).toBe(
       '/presets/today/list',
     );
   });
 
   test('Upcoming fixed on Calendar opens there', () => {
     const tab: Tab = { kind: 'preset', preset: 'upcoming', page: 'calendar' };
-    expect(tabPath(tab, DEFAULT_SETTINGS, lists)).toBe('/presets/upcoming/calendar');
+    expect(tabPath(tab, DEFAULT_SETTINGS, names)).toBe('/presets/upcoming/calendar');
   });
 
   test('a tab on a gone list opens Inbox', () => {
     const tab: Tab = { kind: 'preset', preset: `list-${GONE}`, page: null };
-    expect(tabPath(tab, DEFAULT_SETTINGS, lists)).toBe('/presets/inbox/list');
+    expect(tabPath(tab, DEFAULT_SETTINGS, names)).toBe('/presets/inbox/list');
+  });
+
+  test('a tab on a tag opens it, and one on a deleted tag opens Inbox', () => {
+    const tab = (id: string): Tab => ({ kind: 'preset', preset: `tag-${id}`, page: null });
+    expect(tabPath(tab(PHONE), DEFAULT_SETTINGS, names)).toBe(`/presets/tag-${PHONE}/list`);
+    expect(tabPath(tab(GONE), DEFAULT_SETTINGS, names)).toBe('/presets/inbox/list');
   });
 
   test('the Search tab opens search over the page', () => {
-    expect(tabPath({ kind: 'search' }, DEFAULT_SETTINGS, lists)).toBe('?search=');
+    expect(tabPath({ kind: 'search' }, DEFAULT_SETTINGS, names)).toBe('?search=');
   });
 });
 
 describe('homePath', () => {
-  test('reads the lists from the controller when called', () => {
+  test('reads the lists and tags from the controller when called', () => {
     let state: AppState = { kind: 'starting' };
-    const settings = settingsWith({ start: { preset: `list-${HOUSE}`, page: null } });
+    let settings = settingsWith({ start: { preset: `list-${HOUSE}`, page: null } });
     const controller = {
       settings: () => settings,
       state: () => state,
@@ -188,20 +218,67 @@ describe('homePath', () => {
 
     state = {
       kind: 'ready',
-      replica: { state: () => ({ lists }) },
+      replica: { state: () => ({ lists, tags }) },
     } as unknown as AppState;
     expect(homePath(controller)).toBe(`/presets/list-${HOUSE}/list`);
+
+    settings = settingsWith({ start: { preset: `tag-${PHONE}`, page: null } });
+    expect(homePath(controller)).toBe(`/presets/tag-${PHONE}/list`);
   });
 });
 
 describe('presetLabel', () => {
   test('a built-in preset has a translation key', () => {
-    expect(presetLabel('shared', lists)).toEqual({ labelKey: 'presets.shared', label: null });
+    expect(presetLabel('shared', names)).toEqual({ labelKey: 'presets.shared', label: null });
   });
 
   test("a list preset has the list's title, or nothing until it is on the device", () => {
-    expect(presetLabel(`list-${HOUSE}`, lists)).toEqual({ labelKey: null, label: 'House' });
-    expect(presetLabel(`list-${GONE}`, lists)).toEqual({ labelKey: null, label: null });
+    expect(presetLabel(`list-${HOUSE}`, names)).toEqual({ labelKey: null, label: 'House' });
+    expect(presetLabel(`list-${GONE}`, names)).toEqual({ labelKey: null, label: null });
+  });
+});
+
+describe('presetLabel of a tag', () => {
+  test("a tag preset has the tag's title, or nothing while it isn't on the device", () => {
+    expect(presetLabel(`tag-${PHONE}`, names)).toEqual({ labelKey: null, label: 'Phone' });
+    expect(presetLabel(`tag-${GONE}`, names)).toEqual({ labelKey: null, label: null });
+  });
+});
+
+describe('navigationTags', () => {
+  const one = { id: PHONE, title: 'Phone', color: '#ab47bc', icon: 'bell' };
+  const two = { id: ERRANDS, title: 'Errands', color: '', icon: '' };
+  const all = new Map([
+    [one.id, one],
+    [two.id, two],
+  ]);
+
+  test("in the user's order, the rest by title", () => {
+    const ids = (order: string[]) => navigationTags(all, order, new Map()).map((t) => t.id);
+    expect(ids([PHONE, ERRANDS])).toEqual([PHONE, ERRANDS]);
+    expect(ids([PHONE])).toEqual([PHONE, ERRANDS]);
+    expect(ids([])).toEqual([ERRANDS, PHONE]);
+  });
+
+  test('each with its icon, or the tag icon, its colour and its count of next-up tasks', () => {
+    expect(navigationTags(all, [], new Map([[PHONE, 3]]))).toEqual([
+      {
+        id: ERRANDS,
+        title: 'Errands',
+        icon: tagIcon(DEFAULT_TAG_ICON),
+        color: listColor(two),
+        count: 0,
+      },
+      { id: PHONE, title: 'Phone', icon: tagIcon('bell'), color: '#ab47bc', count: 3 },
+    ]);
+  });
+
+  test('two tags with the same title both show', () => {
+    const same = new Map([
+      [one.id, one],
+      [two.id, { ...two, title: 'phone' }],
+    ]);
+    expect(navigationTags(same, [], new Map()).map((t) => t.id)).toHaveLength(2);
   });
 });
 
@@ -270,7 +347,7 @@ describe('movedListOrder', () => {
 });
 
 describe('sidebarSections', () => {
-  const sections = sidebarSections(DEFAULT_SETTINGS, [work, house]);
+  const sections = sidebarSections(DEFAULT_SETTINGS, [work, house], []);
 
   test('lists the built-in presets in order, none a placeholder', () => {
     expect(keys(sections.presets)).toEqual(['inbox', 'today', 'upcoming', 'shared', 'all']);
@@ -285,22 +362,39 @@ describe('sidebarSections', () => {
     });
   });
 
-  test("saved filters and tags have none yet; their headings' + are placeholders", () => {
+  test("saved filters have none yet; their heading's + is a placeholder", () => {
     expect(sections.savedFilters).toEqual([]);
-    expect(sections.tags).toEqual([]);
-    expect(sections.add.savedFilters).toEqual({
-      key: 'savedFilters',
-      labelKey: 'nav.newSavedFilter',
-      label: null,
-      path: '/placeholder/savedFilters',
-      placeholder: true,
-      icon: 'add',
+    expect(sections.add).toEqual({
+      savedFilters: {
+        key: 'savedFilters',
+        labelKey: 'nav.newSavedFilter',
+        label: null,
+        path: '/placeholder/savedFilters',
+        placeholder: true,
+        icon: 'add',
+      },
     });
-    expect([sections.add.tags.key, sections.add.tags.path, sections.add.tags.placeholder]).toEqual([
-      'tags',
-      '/placeholder/tags',
-      true,
-    ]);
+  });
+
+  test('tags in the order given, each with its icon, colour and count, on its remembered page', () => {
+    const settings = settingsWith({
+      presets: {
+        [`tag-${PHONE}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+      },
+    });
+    const shown = sidebarSections(settings, [], [phone, errands]).tags;
+    expect(shown[0]).toEqual({
+      key: `tag-${PHONE}`,
+      labelKey: null,
+      label: 'Phone',
+      path: `/presets/tag-${PHONE}/tree`,
+      placeholder: false,
+      icon: 'phone-icon',
+      tagId: PHONE,
+      color: '#ab47bc',
+      count: 1,
+    });
+    expect(shown[1]?.path).toBe(`/presets/tag-${ERRANDS}/list`);
   });
 
   test('lists in the order given, each with its icon, colour and count, on its remembered page', () => {
@@ -309,7 +403,7 @@ describe('sidebarSections', () => {
         [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
       },
     });
-    expect(sidebarSections(settings, [work, house]).lists).toEqual([
+    expect(sidebarSections(settings, [work, house], []).lists).toEqual([
       {
         key: `list-${WORK}`,
         labelKey: null,
@@ -346,7 +440,7 @@ describe('sidebarSections', () => {
 
 describe('tabEntries', () => {
   test('the default tabs, then Browse', () => {
-    const entries = tabEntries(DEFAULT_SETTINGS, lists);
+    const entries = tabEntries(DEFAULT_SETTINGS, names);
     expect(entries.map((e) => [e.labelKey, e.path, e.placeholder, e.icon])).toEqual([
       ['presets.today', '/presets/today/list', false, 'today'],
       ['presets.inbox', '/presets/inbox/list', false, 'inbox'],
@@ -363,9 +457,23 @@ describe('tabEntries', () => {
         { kind: 'preset', preset: `list-${GONE}`, page: null },
       ],
     });
-    const entries = tabEntries(settings, lists);
+    const entries = tabEntries(settings, names);
     expect(entries.map((e) => [e.labelKey, e.label, e.path])).toEqual([
       [null, 'House', `/presets/list-${HOUSE}/list`],
+      ['presets.inbox', null, '/presets/inbox/list'],
+      ['nav.browse', null, '/browse'],
+    ]);
+  });
+
+  test("a tag tab has the tag's title, and a deleted tag's tab is Inbox", () => {
+    const settings = settingsWith({
+      tabs: [
+        { kind: 'preset', preset: `tag-${PHONE}`, page: null },
+        { kind: 'preset', preset: `tag-${GONE}`, page: null },
+      ],
+    });
+    expect(tabEntries(settings, names).map((e) => [e.labelKey, e.label, e.path])).toEqual([
+      [null, 'Phone', `/presets/tag-${PHONE}/list`],
       ['presets.inbox', null, '/presets/inbox/list'],
       ['nav.browse', null, '/browse'],
     ]);
@@ -378,17 +486,18 @@ describe('tabEntries', () => {
         { kind: 'preset', preset: 'inbox', page: 'tree' },
       ],
     });
-    const entries = tabEntries(settings, lists);
+    const entries = tabEntries(settings, names);
     expect(new Set(keys(entries)).size).toBe(entries.length);
   });
 });
 
 describe('browseEntries', () => {
   test('leaves out the presets that are tabs, and always ends with Settings', () => {
-    expect(keys(browseEntries(DEFAULT_SETTINGS, [house]))).toEqual([
+    expect(keys(browseEntries(DEFAULT_SETTINGS, [house], [phone]))).toEqual([
       'shared',
       'all',
       `list-${HOUSE}`,
+      `tag-${PHONE}`,
       'invitations',
       'trash',
       'editTabs',
@@ -398,26 +507,26 @@ describe('browseEntries', () => {
 
   test('a preset that is no longer a tab is listed', () => {
     const settings = settingsWith({ tabs: [{ kind: 'search' }] });
-    expect(keys(browseEntries(settings, [])).slice(0, 5)).toEqual([
+    expect(keys(browseEntries(settings, [], [])).slice(0, 5)).toEqual([
       'inbox',
       'today',
       'upcoming',
       'shared',
       'all',
     ]);
-    expect(keys(browseEntries(settings, [])).at(-1)).toBe('settings');
+    expect(keys(browseEntries(settings, [], [])).at(-1)).toBe('settings');
   });
 });
 
 describe('labels', () => {
   test('every translated label exists', () => {
     const settings = settingsWith({ tabs: [...DEFAULT_SETTINGS.tabs] });
-    const { add, ...sections } = sidebarSections(settings, [house]);
+    const { add, ...sections } = sidebarSections(settings, [house], [phone]);
     const entries = [
       ...Object.values(sections).flat(),
       ...Object.values(add),
-      ...browseEntries(settingsWith({ tabs: [] }), [house]),
-      ...tabEntries(settings, lists),
+      ...browseEntries(settingsWith({ tabs: [] }), [house], [phone]),
+      ...tabEntries(settings, names),
     ];
     const nav: Record<string, string> = enUS.nav;
     const presets: Record<string, string> = enUS.presets;

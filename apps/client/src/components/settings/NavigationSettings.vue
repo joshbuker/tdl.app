@@ -93,7 +93,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SettingRow from '@/components/settings/SettingRow.vue';
 import TabEditor from '@/components/settings/TabEditor.vue';
-import { useApp, useDevice, useNavigationLists } from '@/composables/useApp.ts';
+import {
+  useApp,
+  useNavigationLists,
+  useNavigationTags,
+  usePresetNames,
+} from '@/composables/useApp.ts';
 import {
   fixedPageFromValue,
   fixedPageOptions,
@@ -101,6 +106,7 @@ import {
   presetOptions,
   settingsInMode,
   shownFixedPage,
+  unknownPresetKey,
   usedPresets,
   withPageShown,
   type FixedPageValue,
@@ -114,8 +120,9 @@ const props = defineProps<{ mode: SettingsMode }>();
 
 const { t } = useI18n();
 const { state, controller } = useApp();
-const device = useDevice();
+const names = usePresetNames();
 const lists = useNavigationLists();
+const tags = useNavigationTags();
 
 /** The settings as this mode edits them (see settingsInMode); read again on every change. */
 const modeSettings = computed((): Settings => {
@@ -124,13 +131,13 @@ const modeSettings = computed((): Settings => {
 });
 
 function presetName(preset: PresetId): string {
-  const label = presetLabel(preset, device.value?.lists ?? new Map<string, { title: string }>());
+  const label = presetLabel(preset, names.value);
   if (label.labelKey !== null) return t(label.labelKey);
-  return label.label ?? t('settings.navigation.unknownList');
+  return label.label ?? t(unknownPresetKey(preset));
 }
 
 const presetItems = computed(() =>
-  presetOptions(lists.value, usedPresets(modeSettings.value)).map((preset) => ({
+  presetOptions(lists.value, tags.value, usedPresets(modeSettings.value)).map((preset) => ({
     value: preset,
     label: presetName(preset),
   })),

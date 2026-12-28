@@ -115,7 +115,13 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import SearchResultRow from '@/components/SearchResultRow.vue';
-import { useApp, useDevice, useNavigationLists, useSettings } from '@/composables/useApp.ts';
+import {
+  useApp,
+  useDevice,
+  useNavigationLists,
+  useNavigationTags,
+  useSettings,
+} from '@/composables/useApp.ts';
 import { useCommands } from '@/composables/useCommands.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { useSearchDialog } from '@/composables/useSearchDialog.ts';
@@ -133,6 +139,7 @@ const { state, controller } = useApp();
 const device = useDevice();
 const settings = useSettings();
 const lists = useNavigationLists();
+const tags = useNavigationTags();
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
@@ -209,6 +216,7 @@ const view = computed(() =>
     typed.value,
     hits.value,
     lists.value,
+    tags.value,
     commands.value,
     recent.value,
     phone.value,
@@ -280,6 +288,7 @@ async function choose(row: SearchRow): Promise<void> {
       await chooseTask(row.taskId);
       return;
     case 'list':
+    case 'tag':
       await close();
       await router.push(rememberedPath(row.presetId, settings.value));
       return;

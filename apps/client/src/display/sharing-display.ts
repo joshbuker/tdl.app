@@ -1,5 +1,6 @@
 import {
   can,
+  canEditTag,
   listRole,
   mayRemoveGrant,
   mayShare,
@@ -119,6 +120,16 @@ export function listControls(state: DeviceState, userId: Id, listId: Id): ListCo
     delete: role === 'owner',
     share: true,
   };
+}
+
+/** What a tag's ⋮ offers: only its owner changes or deletes it. Sharing tags is built by plan 17. */
+export function tagControls(
+  state: DeviceState,
+  userId: Id,
+  tagId: Id,
+): Omit<ListControls, 'addTasks'> {
+  const owned = canEditTag(accessData(state), userId, tagId);
+  return { edit: owned, delete: owned, share: false };
 }
 
 /** Whether the user may edit, complete and link the task. */

@@ -257,6 +257,11 @@
     "subtitle": "The link with “{title}”",
     "title": "Edit reason"
   },
+  "deleteTag": {
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "message": "1 task has “{title}”. Deleting it removes it from that task. This can't be undone. | {count} tasks have “{title}”. Deleting it removes it from all of them. This can't be undone."
+  },
   "empty": {
     "all": "You have no tasks yet. Tasks from all your lists show up here.",
     "filtered": "1 task here is hidden. | {count} tasks here are hidden.",
@@ -264,6 +269,7 @@
     "list": "This list has no tasks yet.",
     "reset": "Reset",
     "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here.",
+    "tag": "No tasks have this tag yet.",
     "today": "Nothing is planned or due today. Tasks scheduled for today, overdue or high priority show up here.",
     "upcoming": "Nothing is coming up. Tasks scheduled or due after today show up here."
   },
@@ -623,7 +629,8 @@
       "tab": "Tab {n}",
       "tabPage": "Tab {n} page",
       "tabs": "Phone tabs",
-      "unknownList": "A list that isn't on this device"
+      "unknownList": "A list that isn't on this device",
+      "unknownTag": "A tag that isn't on this device"
     },
     "notFound": "There's no such settings category.",
     "row": {
@@ -834,6 +841,11 @@
     "subtaskMoved": "Moved “{title}”",
     "subtaskRenamed": "Renamed the subtask to “{title}”",
     "subtaskUnchecked": "Unchecked “{title}”",
+    "tagCreated": "Created the tag “{title}”",
+    "tagDeleted": "Deleted the tag “{title}”",
+    "tagMoved": "Moved “{title}”",
+    "tagRenamed": "Renamed the tag to “{title}”",
+    "tagStyled": "Changed how “{title}” looks",
     "taskCreated": "Added “{title}”",
     "taskDeleted": "Moved “{title}” to the Trash",
     "taskMoved": "Moved “{title}” to {list}",
@@ -853,6 +865,7 @@
       "devices": "Devices"
     },
     "goToList": "Go to {name}",
+    "goToTag": "Go to tag {name}",
     "settingsCategory": {
       "account": "Account settings",
       "language": "Language and region settings",
@@ -868,6 +881,7 @@
     },
     "addTask": "Add task",
     "newList": "New list",
+    "newTag": "New tag",
     "newSavedFilter": "New saved filter",
     "showAs": {
       "list": "Show as List",
@@ -898,7 +912,7 @@
   },
   "search": {
     "dialog": "Search and commands",
-    "field": "Search tasks, lists and commands",
+    "field": "Search tasks, lists, tags and commands",
     "fieldShort": "Search",
     "results": "Results",
     "includeDone": "Include done",
@@ -908,6 +922,7 @@
     "tasks": "Tasks",
     "tasksCount": "Tasks · {count}",
     "lists": "Lists",
+    "tags": "Tags",
     "commands": "Commands",
     "noTasks": "No matching tasks",
     "nothingRecent": "Nothing opened recently. Type to search.",

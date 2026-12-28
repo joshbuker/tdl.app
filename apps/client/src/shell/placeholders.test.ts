@@ -2,7 +2,10 @@ import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import { isAvailablePreset, PLACEHOLDERS, QUICK_FILTER_CHIPS } from './placeholders.ts';
 
-const lists = new Map([['house-id', { title: 'House' }]]);
+const names = {
+  lists: new Map([['house-id', { title: 'House' }]]),
+  tags: new Map([['phone-id', { title: 'Phone' }]]),
+};
 
 /** Looks up a dotted i18n key in the English messages. */
 function message(key: string): unknown {
@@ -26,7 +29,6 @@ describe('PLACEHOLDERS', () => {
         "tree",
         "graph",
         "savedFilters",
-        "tags",
         "showInGraph",
         "comments",
         "notifications",
@@ -55,16 +57,22 @@ describe('PLACEHOLDERS', () => {
 
 describe('isAvailablePreset', () => {
   test('Inbox, Today, Upcoming, Shared with me and All tasks are', () => {
-    expect(isAvailablePreset('today', lists)).toBe(true);
-    expect(isAvailablePreset('upcoming', lists)).toBe(true);
-    expect(isAvailablePreset('inbox', lists)).toBe(true);
-    expect(isAvailablePreset('shared', lists)).toBe(true);
-    expect(isAvailablePreset('all', lists)).toBe(true);
+    expect(isAvailablePreset('today', names)).toBe(true);
+    expect(isAvailablePreset('upcoming', names)).toBe(true);
+    expect(isAvailablePreset('inbox', names)).toBe(true);
+    expect(isAvailablePreset('shared', names)).toBe(true);
+    expect(isAvailablePreset('all', names)).toBe(true);
   });
 
   test('a list is available while it is on the device', () => {
-    expect(isAvailablePreset('list-house-id', lists)).toBe(true);
-    expect(isAvailablePreset('list-gone-id', lists)).toBe(false);
+    expect(isAvailablePreset('list-house-id', names)).toBe(true);
+    expect(isAvailablePreset('list-gone-id', names)).toBe(false);
+  });
+
+  test('a tag is available while it is on the device, not once deleted', () => {
+    expect(isAvailablePreset('tag-phone-id', names)).toBe(true);
+    expect(isAvailablePreset('tag-gone-id', names)).toBe(false);
+    expect(isAvailablePreset('tag-house-id', names)).toBe(false);
   });
 });
 

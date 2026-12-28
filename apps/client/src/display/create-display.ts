@@ -88,7 +88,10 @@ export function createDefaults(
   };
 }
 
-/** The list of the preset in a page's address (`presetId`), or null when it has none. */
+/**
+ * The list of the preset in a page's address (`presetId`), or null when it has none, as on a tag's
+ * page: new tasks then go to the default list.
+ */
 export function presetListIdOf(presetId: unknown): Id | null {
   return typeof presetId === 'string' ? listIdOfPreset(presetId as PresetId) : null;
 }

@@ -5,13 +5,20 @@ import {
   presetField,
   presetView,
   shownPages,
+  tagPresetId,
   type Id,
   type Page,
   type PresetId,
   type Settings,
 } from '@tdl/domain';
 import { SETTINGS_CATEGORIES } from '../display/settings-display.ts';
-import { pageChange, presetPath, rememberedPath, type ListName } from './navigation.ts';
+import {
+  pageChange,
+  presetPath,
+  rememberedPath,
+  type ListName,
+  type TagName,
+} from './navigation.ts';
 import { placeholderPath } from './placeholders.ts';
 
 // The command palette's commands (Keyboard shortcuts spec; the set agreed for plan 1b in the
@@ -25,6 +32,7 @@ export interface CommandContext {
   page: Page | null;
   openTaskId: Id | null;
   lists: ListName[];
+  tags: TagName[];
   settings: Settings;
   /** The open task, if known: whether it's done, and whether the user may change and move it. */
   openTask?: { done: boolean; editable: boolean; canMove: boolean };
@@ -59,6 +67,7 @@ export type CommandRun =
   | { kind: 'setting'; field: string; value: unknown }
   | { kind: 'addTask'; presetListId: Id | null }
   | { kind: 'newList' }
+  | { kind: 'newTag' }
   | { kind: 'task'; action: TaskAction; taskId: Id }
   | { kind: 'search' }
   | { kind: 'theme' }
@@ -93,22 +102,16 @@ const go = (path: string): CommandRun => ({ kind: 'navigate', path });
 
 function goTo(context: CommandContext): Entry[] {
   const { settings } = context;
+  const goToNamed = (preset: PresetId, labelKey: string, { title }: { title: string }): Entry =>
+    entry('go', `go:${preset}`, labelKey, go(rememberedPath(preset, settings)), {
+      labelParams: { name: title },
+    });
   const entries = [
     ...BUILT_IN.map((preset) =>
       entry('go', `go:${preset}`, `commands.go.${preset}`, go(rememberedPath(preset, settings))),
     ),
-    ...context.lists.map((list) => {
-      const preset = listPresetId(list.id);
-      return entry(
-        'go',
-        `go:${preset}`,
-        'commands.goToList',
-        go(rememberedPath(preset, settings)),
-        {
-          labelParams: { name: list.title },
-        },
-      );
-    }),
+    ...context.lists.map((list) => goToNamed(listPresetId(list.id), 'commands.goToList', list)),
+    ...context.tags.map((tag) => goToNamed(tagPresetId(tag.id), 'commands.goToTag', tag)),
     entry('go', 'go:invitations', 'commands.go.invitations', go('/invitations')),
     entry('go', 'go:trash', 'commands.go.trash', go('/trash')),
     entry('go', 'go:settings', 'commands.go.settings', go('/settings')),
@@ -128,6 +131,7 @@ function goTo(context: CommandContext): Entry[] {
 }
 
 function create(context: CommandContext): Entry[] {
+  // Null for a tag's page too: its tasks go to the default list.
   const presetListId = context.presetId === null ? null : listIdOfPreset(context.presetId);
   return [
     entry(
@@ -140,6 +144,7 @@ function create(context: CommandContext): Entry[] {
       },
     ),
     entry('create', 'create:list', 'commands.newList', { kind: 'newList' }),
+    entry('create', 'create:tag', 'commands.newTag', { kind: 'newTag' }),
     entry(
       'create',
       'create:savedFilter',

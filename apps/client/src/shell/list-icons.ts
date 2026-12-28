@@ -41,7 +41,7 @@ import {
   mdiMapMarker,
   mdiTag,
 } from '@quasar/extras/mdi-v7';
-import { DEFAULT_LIST_ICON } from '@tdl/domain';
+import { DEFAULT_LIST_ICON, DEFAULT_TAG_ICON } from '@tdl/domain';
 
 // The drawings of the list and tag icons (LIST_ICONS in @tdl/domain stores their names): MDI's SVG paths,
 // which q-icon's `name` takes as they are. Imported one by one, so the build keeps only these.
@@ -93,6 +93,11 @@ const ICONS: Record<string, string> = {
 /** A list icon's SVG, for q-icon's `name`: the default icon for '' (none chosen) or a name not in the set. */
 export function listIcon(name: string): string {
   return ICONS[name] ?? (ICONS[DEFAULT_LIST_ICON] as string);
+}
+
+/** A tag icon's SVG: as `listIcon`, with the tag icon as the default. */
+export function tagIcon(name: string): string {
+  return ICONS[name] ?? (ICONS[DEFAULT_TAG_ICON] as string);
 }
 
 /** An icon's name for people, e.g. 'heart pulse' for 'heart-pulse'. */

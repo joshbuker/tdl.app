@@ -68,6 +68,13 @@
     "Cannot delete the default list",
     "Restoring a task restores its list"
   ],
+  "organization/tags.md": [
+    "Create a tag",
+    "A tag's page shows its tasks",
+    "Reorder tags",
+    "Undo deleting an unused tag",
+    "Deleting a tag that tasks use asks first"
+  ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",
     "Blocked task is not next up",

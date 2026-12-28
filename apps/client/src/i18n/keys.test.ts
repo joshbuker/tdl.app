@@ -12,7 +12,11 @@ import { ACTIVITY_KEYS } from '../display/activity/lines.ts';
 import { SECTION_KEYS } from '../display/activity/section.ts';
 import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
-import { SETTING_CHOICES, SETTINGS_CATEGORIES } from '../display/settings-display.ts';
+import {
+  SETTING_CHOICES,
+  SETTINGS_CATEGORIES,
+  unknownPresetKey,
+} from '../display/settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-display.ts';
 import { RECURRENCE_KEYS } from '../display/recurrence-text.ts';
 import { TYPED_REPEAT_KEY } from '../forms/date-picker.ts';
@@ -218,6 +222,10 @@ describe('translation keys', () => {
 
   test.each(SETTINGS_CATEGORIES.map((c) => c.labelKey))('%s exists', (key) => {
     expect(categoryNames[key.replace(/^settings\.categories\./, '')]).toBeTypeOf('string');
+  });
+
+  test.each([unknownPresetKey('list-gone'), unknownPresetKey('tag-gone')])('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
   });
 
   // The keys deviceDescription gives.

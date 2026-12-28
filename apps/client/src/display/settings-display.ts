@@ -2,6 +2,8 @@ import type { AppController } from '@tdl/app-core';
 import {
   DEFAULT_SETTINGS,
   listPresetId,
+  tagIdOfPreset,
+  tagPresetId,
   PAGES,
   shownPages,
   validateSetting,
@@ -239,15 +241,28 @@ export function shownFixedPage(page: Page | null, settings: Settings): Page | nu
 const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 
 /**
- * The presets to open on or put in a tab: the built-in ones, then the lists given, then any preset
- * in `used` that isn't among them (e.g. a list no longer on the device), so a select can name it.
+ * The presets to open on or put in a tab: the built-in ones, then the lists and the tags given,
+ * then any preset in `used` that isn't among them (e.g. a list no longer on the device), so a
+ * select can name it.
  */
 export function presetOptions(
   lists: readonly { id: Id }[],
+  tags: readonly { id: Id }[],
   used: readonly PresetId[] = [],
 ): PresetId[] {
-  const options: PresetId[] = [...BUILT_IN_PRESETS, ...lists.map((l) => listPresetId(l.id))];
+  const options: PresetId[] = [
+    ...BUILT_IN_PRESETS,
+    ...lists.map((l) => listPresetId(l.id)),
+    ...tags.map((tag) => tagPresetId(tag.id)),
+  ];
   return [...options, ...new Set(used.filter((p) => !options.includes(p)))];
+}
+
+/** What a list's or tag's preset is called when it isn't on this device (an i18n key). */
+export function unknownPresetKey(preset: PresetId): string {
+  return tagIdOfPreset(preset) === null
+    ? 'settings.navigation.unknownList'
+    : 'settings.navigation.unknownTag';
 }
 
 /** The presets what the app opens on and the tabs use. */

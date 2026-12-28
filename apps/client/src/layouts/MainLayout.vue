@@ -5,7 +5,7 @@
     <q-header bordered :style="{ backgroundColor: bar }">
       <AppHeader
         :ready="ready !== null"
-        :lists="listsById"
+        :names="names"
         @toggle-sidebar="sidebarOpen = !sidebarOpen"
         @log-out="startLogOut"
       />
@@ -26,7 +26,7 @@
 
     <!-- Phones: the tab bar, and + above it. -->
     <q-footer v-if="ready !== null && phone" bordered :style="{ backgroundColor: bar }">
-      <AppTabBar :lists="listsById" />
+      <AppTabBar :names="names" />
       <q-resize-observer @resize="(size) => (footerHeight = size.height)" />
     </q-footer>
 
@@ -71,13 +71,13 @@ import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import AppHeader from '@/components/shell/AppHeader.vue';
 import AppSidebar from '@/components/shell/AppSidebar.vue';
 import AppTabBar from '@/components/shell/AppTabBar.vue';
-import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { useApp, usePresetNames, useSettings } from '@/composables/useApp.ts';
 import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { useSearchDialog } from '@/composables/useSearchDialog.ts';
-import { newListRequest } from '@/composables/useShellRequests.ts';
+import { newEntryRequest } from '@/composables/useShellRequests.ts';
 import { useShortcuts } from '@/composables/useShortcuts.ts';
 import { useCloseWarning, useHeld } from '@/composables/useUndo.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
@@ -96,12 +96,11 @@ const $q = useQuasar();
 
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
 const phone = computed(() => $q.screen.lt.sm);
-const device = useDevice();
-const listsById = computed(() => device.value?.lists ?? new Map<string, { title: string }>());
+const names = usePresetNames();
 
 const sidebarOpen = ref(true);
-// The palette's New list opens its field in the sidebar, so the sidebar shows.
-watch(newListRequest, (request) => {
+// The palette's New list and New tag open their field in the sidebar, so the sidebar shows.
+watch(newEntryRequest, (request) => {
   if (request !== null) sidebarOpen.value = true;
 });
 

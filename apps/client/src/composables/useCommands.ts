@@ -13,12 +13,12 @@ import {
   type CommandRun,
 } from '../shell/commands.ts';
 import { parsePresetRoute } from '../shell/navigation.ts';
-import { useApp, useDevice, useNavigationLists, useSettings } from './useApp.ts';
+import { useApp, useDevice, useNavigationLists, useNavigationTags, useSettings } from './useApp.ts';
 import { useClock } from './useClock.ts';
 import { useCreateDialog } from './useCreateDialog.ts';
 import { useLogOut } from './useLogOut.ts';
 import { useNotices } from './useNotices.ts';
-import { newListRequest, taskDetailRequest } from './useShellRequests.ts';
+import { newEntryRequest, taskDetailRequest } from './useShellRequests.ts';
 
 export interface Commands {
   /** The commands that apply where the user is, with their labels translated. */
@@ -38,6 +38,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
   const device = useDevice();
   const settings = useSettings();
   const lists = useNavigationLists();
+  const tags = useNavigationTags();
   const route = useRoute();
   const router = useRouter();
   const $q = useQuasar();
@@ -67,6 +68,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
       page: preset?.page ?? null,
       openTaskId: view === null ? null : taskId,
       lists: lists.value,
+      tags: tags.value,
       settings: settings.value,
       ...(view === null
         ? {}
@@ -107,9 +109,13 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         createDialog.open({ kind: 'plain', presetListId: effect.presetListId });
         return;
       case 'newList':
+      case 'newTag':
         // On phones the field is in Browse.
         if ($q.screen.lt.sm && route.path !== '/browse') await router.push('/browse');
-        newListRequest.value = { at: Date.now() };
+        newEntryRequest.value = {
+          kind: effect.kind === 'newList' ? 'list' : 'tag',
+          at: Date.now(),
+        };
         return;
       case 'task':
         taskDetailRequest.value = { action: effect.action, taskId: effect.taskId };

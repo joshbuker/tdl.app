@@ -1,5 +1,6 @@
-import type { DateValue, Id } from '@tdl/domain';
-import { HLC_PATTERN, type DeviceState } from '@tdl/sync';
+import { contrastText, listColor, orderLists, type DateValue, type Id } from '@tdl/domain';
+import { HLC_PATTERN, tagIdsOf, type DeviceState } from '@tdl/sync';
+import { tagIcon } from '../shell/list-icons.ts';
 
 // What the list pages and task detail show, worked out from the replica's state. The rules come
 // from @tdl/domain; this module only picks and orders.
@@ -36,6 +37,28 @@ export interface ListChip {
   icon: string;
   color: string;
   textColor: string;
+}
+
+/** A tag's chip on a task: as a list's. */
+export interface TagChip {
+  id: Id;
+  title: string;
+  icon: string;
+  color: string;
+  textColor: string;
+}
+
+/** A task's tags that the user can see, each once, in the user's order (`order`), the rest by title. */
+export function tagChips(state: DeviceState, taskId: Id, order: readonly Id[]): TagChip[] {
+  const chips = [...tagIdsOf(state, taskId)].flatMap((id): TagChip[] => {
+    const tag = state.tags.get(id);
+    if (tag === undefined) return [];
+    const color = listColor(tag);
+    return [
+      { id, title: tag.title, icon: tagIcon(tag.icon), color, textColor: contrastText(color) },
+    ];
+  });
+  return orderLists(chips, order);
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

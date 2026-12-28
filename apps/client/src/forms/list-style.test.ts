@@ -1,4 +1,4 @@
-import { DEFAULT_LIST_ICON, listColor, type Validated } from '@tdl/domain';
+import { DEFAULT_LIST_ICON, DEFAULT_TAG_ICON, listColor, type Validated } from '@tdl/domain';
 import { describe, expect, test, vi } from 'vitest';
 import { colorError, initialStyle, previewColor, saveStyle, styleChanges } from './list-style.ts';
 
@@ -78,5 +78,16 @@ describe('saveStyle', () => {
     ] as const;
     expect(await saveStyle(changes, write)).toEqual(refused);
     expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a tag's style", () => {
+  test('starts from the tag icon when none is chosen, and choosing it changes nothing', () => {
+    const style = initialStyle(unchosen, DEFAULT_TAG_ICON);
+    expect(style.icon).toBe('tag');
+    expect(styleChanges(unchosen, style, DEFAULT_TAG_ICON)).toEqual([]);
+    expect(styleChanges(unchosen, { ...style, icon: DEFAULT_LIST_ICON }, DEFAULT_TAG_ICON)).toEqual(
+      [{ field: 'icon', value: DEFAULT_LIST_ICON }],
+    );
   });
 });

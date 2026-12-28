@@ -362,10 +362,10 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 - There's no way back to "no colour chosen" or the default icon once one is picked.
 - The [Lists](features/organization/lists.md) spec says a new list gets a random colour; it's derived from the list's ID. Say so in the spec.
 - A partly saved colour or icon can be held for Undo while the dialog shows an error.
-- The style dialog goes blank if the list disappears while it's open.
+- The style dialog goes blank if the list or tag disappears while it's open.
 - The drop line flickers as the pointer crosses rows, and pressing ⋮ then moving starts a drag.
 - A palette test's name promises a contrast check that it doesn't make.
-- Two long lines to tidy: a comment in `NewListInput.vue`, and the `byTitle` line in `lists.ts`.
+- A long line to tidy: the `byTitle` line in `lists.ts`.
 
 ### Task detail
 
