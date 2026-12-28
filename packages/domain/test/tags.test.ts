@@ -19,6 +19,12 @@ describe('sameTitle', () => {
     expect(sameTitle('Caf\u00e9', 'CAFE\u0301')).toBe(true);
     expect(sameTitle('Errand', 'Errands')).toBe(false);
   });
+
+  test('composes again what lower-casing leaves apart', () => {
+    const greek = '\u03c4\u03b1\u0390\u03b6\u03c9';
+    expect(sameTitle(greek, greek.toUpperCase())).toBe(true);
+    expect(sameTitle('\u01f0', 'J\u030c')).toBe(true);
+  });
 });
 
 describe('tag fields', () => {

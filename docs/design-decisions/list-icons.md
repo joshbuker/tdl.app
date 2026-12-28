@@ -10,6 +10,7 @@ Plan 1b compared seven sets, each drawing the same 28 list-style icons, on 2026-
 
 - **List icons come from Material Design Icons (MDI)** (chosen by the author on 2026-12-22, "fine for now"). They're used as SVG through `@quasar/extras/mdi-v7`, which the app already depends on, so this adds no dependency.
 - **A curated set of about 40 icons**, chosen for what lists hold (home, work, shopping, travel and so on), plus one default icon. Lists store the icon's name, not its drawing, so changing the set later only needs a mapping from old names to new ones.
+- **Tags use the same set** (see [Tags](../features/organization/tags.md)), so there is one icon picker and one mapping of names to drawings. `tag` is the icon of a tag that has none chosen, and lists can choose it too.
 - **No brand icons.** MDI's icons are Apache-2.0, but its licence notes that some are redistributed under their own licences. The curated set leaves out logos and brand marks.
 
 ## Alternatives considered

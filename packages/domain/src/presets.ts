@@ -2,14 +2,13 @@ import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts'
 import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
 import type { Id, Link, Tag, Tagging, Task } from './model.ts';
 import { nextUpTaskIds } from './next-up.ts';
+import { LIST_PREFIX } from './preset-prefixes.ts';
 import { taskDates, type TaskDates } from './scheduling.ts';
 import type { PresetId, PresetView } from './settings.ts';
 import { tagIdOfPreset, taskIdsWithTagTitle } from './tags.ts';
 import { userGraph } from './view.ts';
 
 export type CreatedTask = Task & { createdAt: string };
-
-const LIST_PREFIX = 'list-';
 
 /** The preset that shows one list. */
 export function listPresetId(listId: Id): PresetId {

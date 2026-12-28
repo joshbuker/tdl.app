@@ -1,20 +1,19 @@
 import type { Graph } from './graph/graph.ts';
 import type { Id, Tag, Tagging } from './model.ts';
 import { nextUpTaskIds } from './next-up.ts';
+import { TAG_PREFIX } from './preset-prefixes.ts';
 import type { PresetId } from './settings.ts';
 
 /** The icon of a tag that has none chosen: one of LIST_ICONS, which tags share with lists. */
 export const DEFAULT_TAG_ICON = 'tag';
 
 /** What two titles that are the same have in common. */
-const titleKey = (title: string): string => title.normalize('NFC').toLowerCase();
+const titleKey = (title: string): string => title.normalize('NFC').toLowerCase().normalize('NFC');
 
 /** Whether two tag titles are the same: ignoring case, and however their letters were composed. */
 export function sameTitle(a: string, b: string): boolean {
   return titleKey(a) === titleKey(b);
 }
-
-const TAG_PREFIX = 'tag-';
 
 /** The preset that shows one tag's tasks. */
 export function tagPresetId(tagId: Id): PresetId {

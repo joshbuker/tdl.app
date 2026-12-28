@@ -1,6 +1,7 @@
 import type { Id } from './model.ts';
 import { canonicalTimeZone, isTimeZone, isZoneNameForm } from './dates.ts';
 import { isId } from './ids.ts';
+import { LIST_PREFIX, TAG_PREFIX } from './preset-prefixes.ts';
 import { exceedsLength, type FieldError, type Validated } from './validation.ts';
 
 export const PAGES = ['list', 'calendar', 'tree', 'graph'] as const;
@@ -110,7 +111,7 @@ const bad: Parsed = { ok: false };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
-const RECORD_PRESET_PREFIXES = ['list-', 'tag-'];
+const RECORD_PRESET_PREFIXES = [LIST_PREFIX, TAG_PREFIX];
 
 /** Whether `v` names a preset: a built-in one, or `list-` and a list's ID, or `tag-` and a tag's. */
 export const isPresetId = (v: unknown): v is PresetId =>
@@ -129,7 +130,7 @@ function parsePagesShown(v: unknown): Parsed {
   return good(PAGES.filter((p) => v.includes(p)));
 }
 
-function parseListOrder(v: unknown): Parsed {
+function parseIdOrder(v: unknown): Parsed {
   if (!Array.isArray(v) || !v.every(isId) || new Set(v).size !== v.length) return bad;
   return good(v);
 }
@@ -191,8 +192,8 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => 
   background: oneOf(['default', 'black', 'dark-red', 'photo']),
   noticeDuration: oneOf(['slow', 'medium', 'fast']),
   sounds: parseBoolean,
-  listOrder: parseListOrder,
-  tagOrder: parseListOrder,
+  listOrder: parseIdOrder,
+  tagOrder: parseIdOrder,
   keepCreateOpen: parseBoolean,
   timeZone: parseTimeZone,
   weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),
