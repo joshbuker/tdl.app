@@ -158,7 +158,8 @@ export function movePick(index: number, count: number, key: string): number | nu
 
 /**
  * Makes the changes to a task's tags as part of the action in `options`. A tag that was deleted, or
- * that the user can no longer see, is skipped. Every change starts at once, so its write is under way
+ * that the user can no longer see, is skipped. A new tag whose title another has by now (one that
+ * synced meanwhile, or made for a task just before) is that one. Every change starts at once, so its write is under way
  * even if the page is about to go.
  */
 export async function applyTagChanges(
@@ -171,6 +172,8 @@ export async function applyTagChanges(
     ...changes.add.map((tagId) => replica.addTag(taskId, tagId, options)),
     ...changes.remove.map((tagId) => replica.removeTag(taskId, tagId, options)),
     ...changes.create.flatMap((title): Promise<Validated<unknown>>[] => {
+      const existing = replica.tagTitled(title);
+      if (existing !== null) return [replica.addTag(taskId, existing, options)];
       const id = newId();
       return [
         replica.createTag({ title }, { ...options, id }),

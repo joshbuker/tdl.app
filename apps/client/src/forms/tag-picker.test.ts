@@ -331,6 +331,38 @@ describe('saveTags', () => {
   });
 });
 
+describe('a new tag whose title another tag has by the time it is saved', () => {
+  const garden = { add: [], remove: [], create: ['garden'] };
+
+  test('is that tag, ignoring case, and none is made', async () => {
+    const { replica, undo, taskId } = await setUp();
+    // Chosen as new, and then another device's arrives.
+    const synced = await replica.createTag({ title: 'Garden' });
+    if (!synced.ok) expect.fail('no tag');
+
+    await saveTags(undo, replica, taskId, garden);
+
+    expect([...tagIdsOf(replica.state(), taskId)]).toEqual([synced.value]);
+    expect(replica.state().tags.size).toBe(3);
+    await undo.undo();
+    expect(titlesOn(replica, taskId)).toEqual([]);
+    expect(replica.state().tags.has(synced.value)).toBe(true);
+  });
+
+  test('is made anew when the one there is just being undone', async () => {
+    const { replica, undo, taskId } = await setUp();
+    await saveTags(undo, replica, taskId, garden);
+
+    // Not awaited: the first tag is still in the state.
+    const undoing = undo.undo();
+    await saveTags(undo, replica, taskId, garden);
+    await undoing;
+
+    expect(titlesOn(replica, taskId)).toEqual(['garden']);
+    expect(replica.state().tags.size).toBe(3);
+  });
+});
+
 describe('saveTags when device storage fails partway', () => {
   test('puts none of the ticks on the task, and trying again creates the new tag once', async () => {
     const { store, replica, undo, taskId, errandsId } = await setUp();

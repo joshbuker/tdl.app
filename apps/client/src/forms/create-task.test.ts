@@ -480,6 +480,30 @@ describe('createTask with tags', () => {
     expect([...replica.state().tags.values()].map((tag) => tag.title)).toEqual(['Errands']);
   });
 
+  test('two tasks added at once with the same new tag share it, and Undo takes back only the second task', async () => {
+    const { replica, undo, listId } = await withFence();
+    const target = { listId, link: null, tags: { add: [], remove: [], create: ['garden'] } };
+
+    // The second before the first is stored.
+    const results = await Promise.all([
+      createTask(undo, replica, target, 'Mow lawn', ''),
+      createTask(undo, replica, target, 'Trim hedge', ''),
+    ]);
+
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(replica.state().tags.size).toBe(1);
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['garden']);
+    expect(tagsOf(replica, 'Trim hedge')).toEqual(['garden']);
+
+    // Adding the second applied the first, so the tag the first made stays, on its own task.
+    await undo.undo();
+
+    expect(titled(replica, 'Trim hedge')).toEqual([]);
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['garden']);
+    expect(replica.state().tags.size).toBe(1);
+    expect(replica.state().taggings.size).toBe(1);
+  });
+
   test('a chosen tag that was deleted meanwhile is left out, and the task is still created', async () => {
     const { replica, undo, listId } = await withFence();
     const errands = await replica.createTag({ title: 'Errands' });

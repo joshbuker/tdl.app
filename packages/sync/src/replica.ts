@@ -12,6 +12,7 @@ import {
   isOccurrence,
   isRecurring,
   listRole,
+  sameTitle,
   type DateField,
   newId as domainNewId,
   nextOccurrence,
@@ -618,6 +619,16 @@ export class Replica {
     if (errors.length > 0) return { ok: false, errors };
     await this.emit(ops, options);
     return { ok: true, value: id };
+  }
+
+  /**
+   * The tag with this title, ignoring case, or null: for a new tag, so that none is made twice.
+   * Unlike `state`, it knows of edits still being stored, and leaves out those being undone.
+   */
+  tagTitled(title: string): Id | null {
+    const { tags } = this.undoing.length === 0 ? this.latest : this.materialize(this.storing, (op) => !this.undone.has(op.id));
+    for (const tag of tags.values()) if (sameTitle(tag.title, title)) return tag.id;
+    return null;
   }
 
   /** Needs to be the tag's owner, as deleting it does. A tag the user can't see is refused as one that doesn't exist. */
@@ -1426,9 +1437,9 @@ export class Replica {
     this.notify();
   }
 
-  /** The state from confirmed, pending and held operations, plus `extra` local ones. */
-  private materialize(extra: Operation[]): DeviceState {
-    const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))];
+  /** The state from confirmed, pending and held operations, plus `extra` local ones; only those that `counts`. */
+  private materialize(extra: Operation[], counts: (op: Operation) => boolean = () => true): DeviceState {
+    const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))].filter(counts);
     // Settings are private to their user: a settings operation on any other ID is ignored.
     return materialize(ops.filter((op) => op.record.type !== 'settings' || op.record.id === this.userId));
   }

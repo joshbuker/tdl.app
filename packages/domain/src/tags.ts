@@ -30,26 +30,25 @@ export function taskIdsWithTagTitle(tagId: Id, tags: ReadonlyMap<Id, Pick<Tag, '
   const result = new Set<Id>();
   const title = tags.get(tagId)?.title;
   if (title === undefined) return result;
-  for (const tagging of taggings) {
-    const other = tags.get(tagging.tagId)?.title;
-    if (other !== undefined && sameTitle(title, other)) result.add(tagging.taskId);
-  }
+  const key = titleKey(title);
+  const same = new Set([...tags].filter(([, tag]) => titleKey(tag.title) === key).map(([id]) => id));
+  for (const tagging of taggings) if (same.has(tagging.tagId)) result.add(tagging.taskId);
   return result;
 }
 
 /** How many next-up tasks each tag's page has (the count beside each tag); tags with none are absent. */
 export function nextUpCountByTag(g: Graph, tags: ReadonlyMap<Id, Pick<Tag, 'title'>>, taggings: Iterable<Tagging>): Map<Id, number> {
   const nextUp = nextUpTaskIds(g);
+  const keys = new Map([...tags].map(([id, tag]) => [id, titleKey(tag.title)]));
   const byTitle = new Map<string, Set<Id>>();
   for (const { taskId, tagId } of taggings) {
-    const tag = tags.get(tagId);
-    if (tag === undefined || !nextUp.has(taskId)) continue;
-    const key = titleKey(tag.title);
+    const key = keys.get(tagId);
+    if (key === undefined || !nextUp.has(taskId)) continue;
     byTitle.set(key, (byTitle.get(key) ?? new Set()).add(taskId));
   }
   const counts = new Map<Id, number>();
-  for (const [id, tag] of tags) {
-    const tasks = byTitle.get(titleKey(tag.title));
+  for (const [id, key] of keys) {
+    const tasks = byTitle.get(key);
     if (tasks !== undefined) counts.set(id, tasks.size);
   }
   return counts;
