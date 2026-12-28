@@ -2,6 +2,7 @@ import type { Me, TaskHit } from '@tdl/app-core';
 import {
   linkCheckerFor,
   listIdOfPreset,
+  tagIdOfPreset,
   type DateField,
   type Id,
   type LinkRejection,
@@ -96,11 +97,23 @@ export function presetListIdOf(presetId: unknown): Id | null {
   return typeof presetId === 'string' ? listIdOfPreset(presetId as PresetId) : null;
 }
 
+/** The tag of the preset in a page's address (`presetId`), or null when it has none. */
+export function presetTagIdOf(presetId: unknown): Id | null {
+  return typeof presetId === 'string' ? tagIdOfPreset(presetId as PresetId) : null;
+}
+
 /**
- * Whether + Add task is offered on a page: anywhere tasks go to the default list, and on a list
- * only if the user may add to it (not, say, a list they only view).
+ * Whether + Add task is offered on a page: anywhere tasks go to the default list; on a list only
+ * if the user may add to it (not, say, a list they only view); and on a tag only if it's on the
+ * device (not one deleted, or not loaded yet).
  */
-export function canAddHere(state: DeviceState, me: Me, presetListId: Id | null): boolean {
+export function canAddHere(
+  state: DeviceState,
+  me: Me,
+  presetListId: Id | null,
+  presetTagId: Id | null,
+): boolean {
+  if (presetTagId !== null) return state.tags.has(presetTagId);
   return presetListId === null || canAddTo(state, me, presetListId);
 }
 

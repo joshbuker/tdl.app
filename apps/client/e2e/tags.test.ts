@@ -1,4 +1,5 @@
 import {
+  createDialog,
   createList,
   createTag,
   expect,
@@ -7,6 +8,7 @@ import {
   searchResults,
   test,
   undoNotice,
+  waitForApplied,
 } from './fixtures.ts';
 
 // Tags in the sidebar and Browse beyond the spec's scenarios: they share the lists' section, so
@@ -27,10 +29,47 @@ test('Drag a tag to a new place, among the tags only', async ({ page, signUp }) 
   await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
   await expect(tags).toHaveText(['Errands', 'Phone']);
 
-  // A list has no place among the tags.
+  // A list has no place among the tags. The order is right before the drop too, so give a wrong
+  // move time to show its notice.
+  await expect(undoNotice(page)).toHaveCount(0);
   await lists.dragTo(tags.filter({ hasText: 'Errands' }));
+  await page.waitForTimeout(1000);
+  await expect(undoNotice(page)).toHaveCount(0);
   await expect(tags).toHaveText(['Errands', 'Phone']);
   await expect(lists).toHaveText(['Groceries']);
+});
+
+test("A deleted tag's address offers no way to add a task", async ({ page, signUp }) => {
+  await signUp(page, 'tags-deleted-add');
+  const tag = await createTag(page, 'Phone');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  // Every one on the page: the sidebar's, an empty page's own, and the phone's +.
+  const add = page.getByRole('button', { name: 'Add task' });
+
+  await sidebar.getByRole('button', { name: 'More for Phone' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(page).toHaveURL('/presets/today/list');
+  await waitForApplied(page);
+  await expect(add.first()).toBeVisible();
+  // The shortcut works here, so its silence below means something.
+  await page.keyboard.press('q');
+  await expect(createDialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.goto(`/presets/tag-${tag}/list`);
+  await expect(page.getByRole('main')).toContainText("This doesn't exist, or you can't see it.");
+  await expect(add).toHaveCount(0);
+  await page.keyboard.press('q');
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Nor does the phone's +.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeVisible();
+  await expect(add).toHaveCount(0);
+  await page.goto('/presets/today/list');
+  await expect(add.first()).toBeVisible();
 });
 
 test("A tag's menu renames it and changes its look, and has no Share", async ({ page, signUp }) => {

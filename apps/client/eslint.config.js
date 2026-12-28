@@ -89,7 +89,7 @@ export default defineConfigWithVueTs(
       // pages.<page>, empty.<preset> named by preset-display.ts, and couldntSync.setting, named by
       // sync-display.ts as SETTING_TITLE_KEY) are checked by
       // src/i18n/keys.test.ts; the nav.*, layout.lists, layout.newList and placeholders.* keys named only in src/shell/*.ts by its tests;
-      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), and settings.navigation.unknown*, named by
+      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), and settings.navigation.unknown* and tagName, named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
       // history.byOther, named by sharing-display.ts, by keys.test.ts; activity.* and the other history.*
       // keys, named by display/activity/ (ACTIVITY_KEYS, SECTION_KEYS), by keys.test.ts; the rule texts'
@@ -136,7 +136,7 @@ export default defineConfigWithVueTs(
             '/^create\\.cantLink\\./',
             '/^quickFilters\\./',
             '/^settings\\.(categories|device)\\./',
-            '/^settings\\.navigation\\.unknown(List|Tag)$/',
+            '/^settings\\.navigation\\.(tagName|unknownList|unknownTag)$/',
             '/^undo\\./',
             '/^history\\.subtask/',
             '/^history\\.(createTask|notes|completed|uncompleted|completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped|linkChanged|other)$/',

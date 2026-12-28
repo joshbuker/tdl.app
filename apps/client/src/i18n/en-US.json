@@ -629,6 +629,7 @@
       "tab": "Tab {n}",
       "tabPage": "Tab {n} page",
       "tabs": "Phone tabs",
+      "tagName": "Tag {name}",
       "unknownList": "A list that isn't on this device",
       "unknownTag": "A tag that isn't on this device"
     },

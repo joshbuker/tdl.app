@@ -15,6 +15,7 @@ import {
   type Settings,
   type Tab,
 } from '@tdl/domain';
+import { presetLabel, type PresetNames } from '../shell/navigation.ts';
 import type { PlaceholderKey } from '../shell/placeholders.ts';
 import { regionWeekStart } from './week-start.ts';
 
@@ -263,6 +264,20 @@ export function unknownPresetKey(preset: PresetId): string {
   return tagIdOfPreset(preset) === null
     ? 'settings.navigation.unknownList'
     : 'settings.navigation.unknownTag';
+}
+
+/**
+ * A preset as the start and tab selects name it: a list by its title, and the rest by an i18n key
+ * with what to fill in. A tag is named as a tag, since a list may have the same title.
+ */
+export function presetChoiceLabel(
+  preset: PresetId,
+  names: PresetNames,
+): { text: string } | { key: string; params: Record<string, string> } {
+  const { labelKey, label } = presetLabel(preset, names);
+  if (label === null) return { key: labelKey ?? unknownPresetKey(preset), params: {} };
+  if (tagIdOfPreset(preset) === null) return { text: label };
+  return { key: 'settings.navigation.tagName', params: { name: label } };
 }
 
 /** The presets what the app opens on and the tabs use. */

@@ -224,7 +224,12 @@ describe('translation keys', () => {
     expect(categoryNames[key.replace(/^settings\.categories\./, '')]).toBeTypeOf('string');
   });
 
-  test.each([unknownPresetKey('list-gone'), unknownPresetKey('tag-gone')])('%s exists', (key) => {
+  test.each([
+    unknownPresetKey('list-gone'),
+    unknownPresetKey('tag-gone'),
+    // The key presetChoiceLabel gives a tag's name.
+    'settings.navigation.tagName',
+  ])('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

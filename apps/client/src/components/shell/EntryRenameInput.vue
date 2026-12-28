@@ -22,8 +22,8 @@ import { useSaveBeforeLogOut } from '@/composables/useSaveWhenHidden.ts';
 import { TitleEdit } from '@/forms/title-edit.ts';
 import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
 
-// A list's or tag's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's Rename):
-// Enter or leaving the field saves it, held with an Undo notice; Escape leaves it as it was.
+// A list's or tag's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's
+// Rename): Enter or leaving the field saves it, held with an Undo notice; Escape leaves it as it was.
 const props = defineProps<{ kind: EntryKindName; entryId: Id; title: string }>();
 const emit = defineEmits<{ done: [] }>();
 const { state } = useApp();

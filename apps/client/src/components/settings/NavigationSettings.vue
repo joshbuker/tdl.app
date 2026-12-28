@@ -103,17 +103,16 @@ import {
   fixedPageFromValue,
   fixedPageOptions,
   fixedPageValue,
+  presetChoiceLabel,
   presetOptions,
   settingsInMode,
   shownFixedPage,
-  unknownPresetKey,
   usedPresets,
   withPageShown,
   type FixedPageValue,
   type SettingsMode,
 } from '@/display/settings-display.ts';
 import { resetNavigationChanges, saveSettings } from '@/forms/setting-changes.ts';
-import { presetLabel } from '@/shell/navigation.ts';
 
 // Navigation settings: the pages shown, what the app opens on, the phone's tabs, and Reset.
 const props = defineProps<{ mode: SettingsMode }>();
@@ -131,9 +130,8 @@ const modeSettings = computed((): Settings => {
 });
 
 function presetName(preset: PresetId): string {
-  const label = presetLabel(preset, names.value);
-  if (label.labelKey !== null) return t(label.labelKey);
-  return label.label ?? t(unknownPresetKey(preset));
+  const label = presetChoiceLabel(preset, names.value);
+  return 'text' in label ? label.text : t(label.key, label.params);
 }
 
 const presetItems = computed(() =>

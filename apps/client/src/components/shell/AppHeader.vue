@@ -252,9 +252,9 @@ import {
 import { placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (with a tag's icon, and who
-// shares it, for a list), the page switcher (List, Calendar, Tree, Graph, as shown in the settings), Share for a
-// list, Sort, and in ⋯ whether to show completed and blocked tasks, with the quick filters
-// beneath; everywhere, the sync status, ⋯ and the bell.
+// shares it, for a list), the page switcher (List, Calendar, Tree, Graph, as shown in the
+// settings), Share for a list, Sort, and in ⋯ whether to show completed and blocked tasks, with
+// the quick filters beneath; everywhere, the sync status, ⋯ and the bell.
 const props = defineProps<{ ready: boolean; names: PresetNames }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
 

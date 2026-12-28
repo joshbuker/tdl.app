@@ -16,6 +16,7 @@ import {
   fixedPageFromValue,
   fixedPageValue,
   fixedPageOptions,
+  presetChoiceLabel,
   presetOptions,
   SETTINGS_CATEGORIES,
   settingRowView,
@@ -175,6 +176,33 @@ describe('presetOptions with presets in use', () => {
       `list-${HOME}`,
       `list-${GONE}`,
     ]);
+  });
+});
+
+describe('presetChoiceLabel', () => {
+  const names = {
+    lists: new Map([[HOME, { title: 'Home' }]]),
+    tags: new Map([[PHONE, { title: 'Home' }]]),
+  };
+
+  test('a list by its title, and a tag as a tag, so the same title tells them apart', () => {
+    expect(presetChoiceLabel(`list-${HOME}`, names)).toEqual({ text: 'Home' });
+    expect(presetChoiceLabel(`tag-${PHONE}`, names)).toEqual({
+      key: 'settings.navigation.tagName',
+      params: { name: 'Home' },
+    });
+  });
+
+  test("a built-in preset by its name's key, and one not on the device as missing", () => {
+    expect(presetChoiceLabel('inbox', names)).toEqual({ key: 'presets.inbox', params: {} });
+    expect(presetChoiceLabel(`list-${GONE}`, names)).toEqual({
+      key: 'settings.navigation.unknownList',
+      params: {},
+    });
+    expect(presetChoiceLabel(`tag-${GONE}`, names)).toEqual({
+      key: 'settings.navigation.unknownTag',
+      params: {},
+    });
   });
 });
 

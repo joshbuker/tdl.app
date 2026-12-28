@@ -6,8 +6,9 @@ import {
   type Validated,
 } from '@tdl/domain';
 
-// A list's or tag's colour and icon being chosen (EntryStyleDialog): a palette swatch or a typed hex code,
-// and an icon from the set. Saving writes what changed as one change, held with an Undo notice.
+// A list's or tag's colour and icon being chosen (EntryStyleDialog): a palette swatch or a typed
+// hex code, and an icon from the set. Saving writes what changed as one change, held with an Undo
+// notice.
 
 export interface ListStyle {
   /** The hex box: a palette colour, or what the user typed. */
