@@ -43,7 +43,7 @@ watch(
 const commit = (): Promise<void> => edit.commit(props.save);
 const blur = (): Promise<void> => edit.blur(props.save);
 
-useSaveWhenHidden(commit);
+useSaveWhenHidden(() => edit.commitOrFail(props.save));
 onBeforeUnmount(() => {
   commit().catch((failure: unknown) => {
     console.error(failure);

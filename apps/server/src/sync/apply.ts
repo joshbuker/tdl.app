@@ -72,7 +72,7 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
   if (scope !== null && scopeBefore !== null) {
     const scopeAfter = await collect(tx, scope);
     const affected = affectedUsers(op, scopeBefore, scopeAfter, scope.links);
-    await applyVisibilityChange(tx, op, scopeBefore, scopeAfter, { seq: stored.seq, links: scope.links, affected });
+    await applyVisibilityChange(tx, op, scopeBefore, scopeAfter, { seq: stored.seq, links: scope.links, conversions: scope.conversions, affected });
   }
 
   const after = afterState(before, op, actor.userId, moved);
@@ -83,12 +83,24 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
       ? new Set([op.record.id])
       : op.record.type === 'list' && (op.meta?.kind === 'trash' || op.meta?.kind === 'restore')
         ? trashMarkAudienceOf(after.access, op.record.id)
-        : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
+        : await withoutHiddenConversion(tx, op, actor.userId, audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id }));
   await insertFeed(
     tx,
     [...audience].map((userId) => ({ userId, kind: 'op', opSeq: stored.seq, recordType: op.record.type, recordId: op.record.id })),
   );
   return stored.seq;
+}
+
+/**
+ * The audience of a subtask's operation, less those who can't see the task it says the subtask
+ * became: nothing may tell them that task exists. Its author stays. Whoever gains the task later is
+ * sent the operation then (see `applyVisibilityChange`).
+ */
+async function withoutHiddenConversion(tx: Tx, op: Operation, authorId: Id, audience: Set<Id>): Promise<Set<Id>> {
+  if (op.record.type !== 'subtask' || op.content?.field !== 'convertedTo' || typeof op.content.value !== 'string') return audience;
+  const taskId = op.content.value;
+  const seesTask = audienceOf(await collect(tx, { taskIds: [taskId] }), [], { type: 'task', id: taskId });
+  return new Set([...audience].filter((userId) => userId === authorId || seesTask.has(userId)));
 }
 
 /** A server-made operation, before `writeServerOps` stamps it. */
@@ -148,7 +160,7 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
       return false;
     case undefined:
       if (op.record.type === 'list' && op.content?.field === 'editorsCanShare' && typeof op.content.value === 'boolean') {
-        await tx.update(lists).set({ editorsCanShare: op.content.value }).where(eq(lists.id, id));
+        await setEditorsCanShare(tx, op, op.content.value);
       }
       return false;
   }
@@ -163,6 +175,16 @@ async function moveTask(tx: Tx, op: Operation, listId: Id): Promise<boolean> {
   if (row === undefined || compareHlc(op.hlc, row.listHlc) <= 0) return false;
   await tx.update(tasks).set({ listId, listHlc: op.hlc }).where(eq(tasks.id, op.record.id));
   return true;
+}
+
+/**
+ * Sets whether a list's editors may share it, unless a later operation (by HLC) already did: devices
+ * apply edits in HLC order, so an older one arriving late must not change who may share here either.
+ */
+async function setEditorsCanShare(tx: Tx, op: Operation, editorsCanShare: boolean): Promise<void> {
+  const [row] = await tx.select({ setHlc: lists.editorsCanShareHlc }).from(lists).where(eq(lists.id, op.record.id));
+  if (row === undefined || (row.setHlc !== null && compareHlc(op.hlc, row.setHlc) <= 0)) return;
+  await tx.update(lists).set({ editorsCanShare, editorsCanShareHlc: op.hlc }).where(eq(lists.id, op.record.id));
 }
 
 /**

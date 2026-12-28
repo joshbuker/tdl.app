@@ -32,6 +32,8 @@ export interface AppControllerOptions {
    * an unhandled rejection, so they are not hidden.
    */
   onError?: (error: unknown) => void;
+  /** Hears of a link the server already had, kept though the user removed theirs (see `ReplicaOptions`). */
+  onLinkKept?: () => void;
   /**
    * Runs search-indexing steps when the app is idle (see `TaskSearch`). Defaults to
    * `requestIdleCallback`, or a zero timeout; tests pass one they run by hand.
@@ -48,6 +50,12 @@ const rethrow = (error: unknown): void => {
 /** The KeyValue key of the cached `GET /api/me`, so the app can start offline. */
 const ME_KEY = 'me';
 
+/** How long logging out waits for the server to end the session, before it goes on without. */
+const SIGN_OUT_TIMEOUT_MS = 5_000;
+
+/** How long it waits, before that, for the server to answer a held sharing request. */
+const APPLY_TIMEOUT_MS = 5_000;
+
 const NO_SETTINGS: ReadonlyMap<string, unknown> = new Map();
 
 /**
@@ -59,6 +67,7 @@ export class AppController {
   private readonly platform: Platform;
   private readonly fetch: FetchLike | undefined;
   private readonly onError: (error: unknown) => void;
+  private readonly onLinkKept: () => void;
   private readonly idle: ((fn: () => void) => void) | undefined;
   private readonly deviceTimeZone: () => string;
 
@@ -74,6 +83,10 @@ export class AppController {
   private unrecordedDevice: string | null = null;
   /** Whether a sync has ended since the open replica last went live: until then its status says nothing. */
   private syncTried = false;
+  /** The logout under way, once it's certain: asking again joins it (see `logOut`). */
+  private leaving: Promise<void> | null = null;
+  /** Storing the session of a new login by the same user (see `logInAgain`): a logout waits for it. */
+  private returning: Promise<void> | null = null;
   private readonly settingsStore: SettingsStore;
   private readonly recentItems = new RecentItems();
   private readonly zoneOffer = new TimeZoneOffer();
@@ -91,6 +104,7 @@ export class AppController {
       // Work the app does by itself (recording the device, a notice running out) that logging out cut short.
       if (!(error instanceof ReplicaClosedError)) report(error);
     };
+    this.onLinkKept = options.onLinkKept ?? (() => undefined);
     this.idle = options.idle;
     this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
     this.settingsStore = new SettingsStore(this.deviceTimeZone);
@@ -295,26 +309,48 @@ export class AppController {
 
   /**
    * After the session ended, logs in again as the same user and syncs the queued changes. Another
-   * account is refused with `ApiError(403, 'different-user')`, and nothing changes.
+   * account is refused with `ApiError(403, 'different-user')`, and nothing changes. If a logout had
+   * failed to delete the device's data, that is finished first, and a fresh replica opened: the
+   * user chose to let go of what the old one held, so it must not sync now.
    */
   async logInAgain(identifier: string, password: string): Promise<void> {
+    await this.left();
     const state = this.current;
     if (state.kind !== 'ready' || !state.sessionEnded) throw new Error('session-not-ended');
     const { token } = await this.api(null).logIn(identifier, password);
     const api = this.api(token);
     const me = await this.meOrEndSession(api);
+    await this.left();
     if (me.userId !== state.me.userId || this.current !== state) {
       // End the session just made, so it isn't left behind. Failing to is harmless.
       await api.logOut().catch(() => undefined);
       if (me.userId !== state.me.userId) throw new ApiError(403, 'different-user');
       return; // Logged out meanwhile.
     }
-    await this.useTokenOrEndSession(token, api);
-    // The same user's replica stays open, so edits made meanwhile stay in it; it syncs with the new session.
-    state.replica.useTransport(this.transport());
-    const { keyValue } = await this.openStorage();
-    await keyValue.set(ME_KEY, { ...me });
-    this.setState({ ...state, me, sessionEnded: false });
+    if (state.replica.closed()) {
+      try {
+        await this.wipe();
+      } catch (error) {
+        await api.logOut().catch(() => undefined);
+        throw error;
+      }
+      await this.useTokenOrEndSession(token, api);
+      await this.enter(me);
+      return;
+    }
+    const store = async (): Promise<void> => {
+      await this.useTokenOrEndSession(token, api);
+      // The same user's replica stays open, so edits made meanwhile stay in it; it syncs with the new session.
+      state.replica.useTransport(this.transport());
+      const { keyValue } = await this.openStorage();
+      await keyValue.set(ME_KEY, { ...me });
+      this.setState({ ...state, me, sessionEnded: false });
+    };
+    // A logout asked for now waits for this, so nothing is stored after it deleted the data.
+    this.returning = store().finally(() => {
+      this.returning = null;
+    });
+    await this.returning;
     await this.goLive();
   }
 
@@ -322,26 +358,66 @@ export class AppController {
    * Logs out: ends the session on the server if it can, and deletes the device's data either way. With
    * unsynced changes and no `choice`, changes nothing and reports them, so the user can choose. If
    * deleting fails it rejects, and the state stays `ready` with a closed replica: edits reject,
-   * and logging out again tries again.
+   * and logging out again tries again. Asked for more than once, it's one logout: a second one
+   * ending later would delete the data of whoever had logged in since.
    */
   async logOut(choice?: 'discard'): Promise<LogOutResult> {
     const state = this.current;
-    // A held change is applied first, so it's counted, and synced if it can be.
-    if (state.kind === 'ready') await state.undo.apply();
-    if (state.kind === 'ready' && choice === undefined) {
+    if (state.kind === 'ready') {
+      // A held change is applied first, so it's counted, and synced if it can be.
+      await this.applyHeldChange(state, choice);
+      // Logged out meanwhile, and perhaps someone else is in.
+      if (this.current.kind !== 'ready' || this.current.replica !== state.replica) return { kind: 'done' };
       const count = state.replica.userPending().length;
-      if (count > 0) return { kind: 'unsynced', count, sessionEnded: state.sessionEnded };
+      if (this.leaving === null && choice === undefined && count > 0) {
+        return { kind: 'unsynced', count, sessionEnded: this.current.sessionEnded };
+      }
     }
+    this.leaving ??= this.leave().finally(() => {
+      this.leaving = null;
+    });
+    await this.leaving;
+    return { kind: 'done' };
+  }
+
+  /**
+   * Applies a held change before logging out. A sharing request the server doesn't answer in time
+   * is left to itself, as when offline. An edit that can't be applied rejects, so it isn't lost
+   * without a word, unless the user chose to discard.
+   */
+  private async applyHeldChange(state: Extract<AppState, { kind: 'ready' }>, choice?: 'discard'): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, APPLY_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([state.undo.apply(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+    // An edit still being stored isn't under its notice yet, and one that failed to apply no longer is.
+    const { replica } = state;
+    if (choice === 'discard' || replica.closed() || !replica.holdsEdits()) return;
+    await replica.applyHeld();
+  }
+
+  /** Resolves once no logout is under way, whether it worked or not. */
+  private async left(): Promise<void> {
+    while (this.leaving !== null) await this.leaving.catch(() => undefined);
+  }
+
+  /** Ends the session and deletes the device's data (see `logOut`). */
+  private async leave(): Promise<void> {
+    await this.returning?.catch(() => undefined);
     // Before the session ends: a sync still running would go on under the next user's, and in their data.
     await this.closeReplica();
     try {
-      await this.api().logOut();
+      await this.api().logOut(SIGN_OUT_TIMEOUT_MS);
     } catch {
       // The data goes whatever sign-out answers: the server may be unreachable or failing, or the session already ended.
     }
     await this.wipe();
     this.setState({ kind: 'logged-out' });
-    return { kind: 'done' };
   }
 
   /** The server's API (sharing, invitations, sessions) with the current session. */
@@ -476,6 +552,7 @@ export class AppController {
       userId: me.userId,
       deviceId,
       onError: this.onError,
+      onLinkKept: this.onLinkKept,
     });
     await this.settingsStore.load(keyValue);
     await this.peopleCache.load(keyValue);
@@ -604,7 +681,7 @@ export class AppController {
    */
   private undoServer(replica: Replica): ServerApi {
     const state = this.current;
-    if (state.kind !== 'ready' || state.replica !== replica || state.sessionEnded) throw new ApiError(401, 'session-ended');
+    if (state.kind !== 'ready' || state.replica !== replica || replica.closed() || state.sessionEnded) throw new ApiError(401, 'session-ended');
     return this.api();
   }
 

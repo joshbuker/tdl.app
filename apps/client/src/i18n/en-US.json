@@ -389,6 +389,7 @@
   },
   "logOut": {
     "discard": "Discard and log out",
+    "inProgress": "Logging out…",
     "logInAgain": "Log in again",
     "message": "1 change hasn't synced yet. Logging out deletes it. | {count} changes haven't synced yet. Logging out deletes them.",
     "stay": "Stay logged in",
@@ -424,6 +425,7 @@
   "notices": {
     "defaultListNotDeleted": "{title} is your default list, so it can't be deleted.",
     "dismiss": "Dismiss",
+    "linkKept": "That link already existed, so it wasn’t removed. You can remove it now.",
     "noAccount": "No account with that username.",
     "notCopied": "It couldn’t be copied. Please try again.",
     "restored": "Restored “{title}”",

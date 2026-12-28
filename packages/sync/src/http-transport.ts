@@ -11,6 +11,8 @@ interface RequestInit {
   method: 'GET' | 'POST' | 'DELETE';
   headers: Record<string, string>;
   body?: string;
+  /** Cancels the request: an `AbortSignal`. */
+  signal?: { readonly aborted: boolean };
   credentials?: 'include' | 'omit';
 }
 
@@ -66,7 +68,8 @@ interface Platform {
 }
 const platform = globalThis as unknown as Platform;
 
-const platformSchedule: Schedule = (fn, ms) => {
+/** `Schedule` with the platform's own timers. */
+export const platformSchedule: Schedule = (fn, ms) => {
   const handle = platform.setTimeout(fn, ms);
   return () => {
     platform.clearTimeout(handle);

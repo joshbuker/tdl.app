@@ -152,3 +152,65 @@ test('logging out with unsynced changes warns first', async ({
   await expect(page).toHaveURL('/login');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('notes typed just before logging out count as unsynced, so the app asks first', async ({
+  page,
+  signUp,
+  expireSession,
+  contentChanges,
+}) => {
+  await signUp(page, 'pages-typed-logout');
+  const taskId = await openNewTask(page, 'Paint fence');
+  await untilOnServer(contentChanges, taskId);
+  await expireSession('pages-typed-logout');
+  await page.reload();
+  const session = page.getByRole('dialog', { name: 'Log in again' });
+  await expect(session).toBeVisible();
+
+  // The page stays usable, and the notes wait a second before they're saved.
+  await page.getByRole('textbox', { name: 'Notes' }).fill('Use the blue paint');
+  await session.getByRole('button', { name: 'Log out' }).click();
+  const warning = page.getByRole('dialog', { name: 'Unsynced changes' });
+  await expect(warning).toContainText("1 change hasn't synced yet");
+  await warning.getByRole('button', { name: 'Log in again' }).click();
+  await expect(page.getByText('Use the blue paint')).toBeVisible();
+});
+
+test("logging out says so while the server doesn't answer, and gives up waiting", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'pages-slow-logout');
+  await expect(page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
+  let asked = 0;
+  await page.route('**/api/auth/sign-out', () => {
+    asked += 1; // Never answered.
+  });
+  await page.goto('/settings/account');
+  await page.getByRole('main').getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('dialog', { name: 'Logging out…' })).toBeVisible();
+  await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+  await expect(page.getByRole('dialog', { name: 'Logging out…' })).toBeHidden();
+  expect(asked).toBe(1);
+});
+
+test("a title that can't be saved counts as a change that logging out would lose", async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'pages-refused-logout');
+  await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
+  const title = page.getByRole('textbox', { name: 'Title' });
+  await title.fill('x'.repeat(5000));
+  await title.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('alert').first()).toBeVisible();
+  // Over the open task, as with the command palette.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('Log out');
+  await page.getByRole('option', { name: 'Log out', exact: true }).click();
+  const warning = page.getByRole('dialog', { name: 'Unsynced changes' });
+  await expect(warning).toContainText("1 change hasn't synced yet");
+  await warning.getByRole('button', { name: 'Stay logged in' }).click();
+  await expect(warning).toBeHidden();
+});

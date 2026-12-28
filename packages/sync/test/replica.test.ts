@@ -3,7 +3,7 @@ import { compareHlc } from '../src/hlc.ts';
 import { ReplicaClosedError } from '../src/gate.ts';
 import { Replica } from '../src/replica.ts';
 import { MemoryStore, type ReplicaStore } from '../src/store.ts';
-import { InvalidReplyError, RefusedError, SessionError, VersionError, type Transport } from '../src/transport.ts';
+import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from '../src/transport.ts';
 import {
   createFakeServer,
   failing,
@@ -39,7 +39,7 @@ function world(): FakeServer {
 
 async function device(
   server: FakeServer,
-  opts: { transport?: Transport; store?: ReplicaStore; onError?: (error: unknown) => void; newId?: () => string } = {},
+  opts: { transport?: Transport; store?: ReplicaStore; onError?: (error: unknown) => void; newId?: () => string; onLinkKept?: (linkId: string) => void } = {},
 ) {
   const store = opts.store ?? new MemoryStore();
   const net = switchable(opts.transport ?? server.transport(alice));
@@ -52,6 +52,7 @@ async function device(
     now: () => (time += 1_000),
     ...(opts.onError === undefined ? {} : { onError: opts.onError }),
     ...(opts.newId === undefined ? {} : { newId: opts.newId }),
+    ...(opts.onLinkKept === undefined ? {} : { onLinkKept: opts.onLinkKept }),
   });
   await replica.sync();
   return { replica, store, net };
@@ -2011,6 +2012,154 @@ describe('a store write that fails during a sync', () => {
   });
 });
 
+describe('retrying a sync the device failed', () => {
+  /** Timers the test runs by hand: those waiting, with how long each waits. */
+  function timers() {
+    const waiting: { fn: () => void; ms: number }[] = [];
+    return {
+      waits: () => waiting.map(({ ms }) => ms),
+      schedule: (fn: () => void, ms: number) => {
+        const timer = { fn, ms };
+        waiting.push(timer);
+        return () => {
+          if (waiting.includes(timer)) waiting.splice(waiting.indexOf(timer), 1);
+        };
+      },
+      fire: () => {
+        waiting.shift()?.fn();
+      },
+    };
+  }
+
+  /** A live device whose store refuses what syncs bring it while `full` is on. */
+  async function liveDevice() {
+    const server = world();
+    const store = new MemoryStore();
+    const disk = { full: false };
+    const append = store.appendConfirmed.bind(store);
+    store.appendConfirmed = (ops, cursor) => (disk.full ? Promise.reject(new Error('store-full')) : append(ops, cursor));
+    const net = switchable(server.transport(alice));
+    const clock = timers();
+    const errors: unknown[] = [];
+    const replica = await Replica.open({
+      store,
+      transport: net,
+      userId: alice,
+      deviceId: 'phone',
+      schedule: clock.schedule,
+      onError: (error) => errors.push(error),
+    });
+    await replica.sync();
+    const stop = replica.startLive();
+    /** Runs the waiting timer, and waits for the sync it starts to end. */
+    const retry = async (): Promise<void> => {
+      clock.fire();
+      await replica.sync().catch(() => undefined);
+    };
+    return { server, replica, net, disk, clock, errors, stop, retry };
+  }
+  const milk = createTask('milk', 'inbox', at(20), alice);
+
+  test('it tries again by itself, and catches up once the store works', async () => {
+    const { server, replica, disk, clock, errors } = await liveDevice();
+    disk.full = true;
+    server.seed(milk);
+    await vi.waitFor(() => {
+      expect(clock.waits()).toEqual([5_000]);
+    });
+    expect([replica.status(), replica.statusReason()]).toEqual(['stuck', 'unknown']);
+    expect(errors).toHaveLength(1);
+
+    disk.full = false;
+    clock.fire();
+    await vi.waitFor(() => {
+      expect(replica.status()).toBe('ok');
+    });
+    expect(replica.state().tasks.has('milk')).toBe(true);
+    expect(clock.waits()).toEqual([]);
+  });
+
+  test('it waits longer after each failure, at most 5 minutes, reports the run of failures once, and starts over after a success', async () => {
+    const { server, replica, disk, clock, errors } = await liveDevice();
+    disk.full = true;
+    server.seed(milk);
+    const waits: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      await vi.waitFor(() => {
+        expect(clock.waits()).toHaveLength(1);
+      });
+      waits.push(...clock.waits());
+      clock.fire();
+    }
+    expect(waits).toEqual([5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000]);
+    expect(errors).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(clock.waits()).toHaveLength(1);
+    });
+
+    disk.full = false;
+    await replica.sync();
+    expect(clock.waits()).toEqual([]);
+    disk.full = true;
+    server.seed(createTask('eggs', 'inbox', at(30), alice));
+    await vi.waitFor(() => {
+      expect(clock.waits()).toEqual([5_000]);
+    });
+    expect(errors).toHaveLength(2);
+  });
+
+  test("a retry that can't reach the server keeps retrying, as no reconnect may come", async () => {
+    const { server, replica, net, disk, clock } = await liveDevice();
+    disk.full = true;
+    server.seed(milk);
+    await vi.waitFor(() => {
+      expect(clock.waits()).toEqual([5_000]);
+    });
+    disk.full = false;
+    net.use(failing(new NetworkError()));
+    clock.fire();
+    await vi.waitFor(() => {
+      expect(replica.status()).toBe('offline');
+    });
+    expect(clock.waits()).toEqual([10_000]);
+
+    net.use(server.transport(alice));
+    clock.fire();
+    await vi.waitFor(() => {
+      expect(replica.status()).toBe('ok');
+    });
+    expect(replica.state().tasks.has('milk')).toBe(true);
+    expect(clock.waits()).toEqual([]);
+  });
+
+  test('nothing is retried once live updates stop or the replica closes', async () => {
+    for (const how of ['stop', 'close'] as const) {
+      const { server, replica, disk, clock, stop } = await liveDevice();
+      disk.full = true;
+      server.seed(milk);
+      await vi.waitFor(() => {
+        expect(clock.waits()).toHaveLength(1);
+      });
+      if (how === 'stop') stop();
+      else await replica.close();
+      expect(clock.waits(), how).toEqual([]);
+      if (how === 'stop') await expect(replica.sync()).rejects.toThrow('store-full');
+      expect(clock.waits(), how).toEqual([]);
+    }
+  });
+
+  test.each([
+    ['refused', new RefusedError(400, 'bad-request')],
+    ['unreadable', new InvalidReplyError(new Error('bad entry'))],
+    ['offline', new NetworkError()],
+  ])('a sync that ends %s is not retried by this timer', async (_, error) => {
+    const { net, clock, retry } = await liveDevice();
+    net.use(failing(error));
+    await retry();
+    expect(clock.waits()).toEqual([]);
+  });
+});
+
 describe('push batching', () => {
   test('large operations are pushed in batches that stay within the size bound', async () => {
     const server = world();
@@ -2499,7 +2648,9 @@ describe('what each edit replaced', () => {
     /** Bob already linked the tasks as L0; the server refuses alice's `localId` for it. */
     async function linkedByBob(store?: ReplicaStore) {
       const server = world();
-      const { replica, net } = await device(server, store === undefined ? {} : { store });
+      /** The links the replica said it kept, though the user had removed theirs. */
+      const kept: string[] = [];
+      const { replica, net } = await device(server, { ...(store === undefined ? {} : { store }), onLinkKept: (id) => kept.push(id) });
       server.seed(createLink('L0', 'paint', 'fence', at(10, 'b'), bob), setField('link', 'L0', 'reason', 'Old reason', at(11, 'b'), bob));
       server.reject = (op) =>
         op.record.type !== 'link' || op.record.id === 'L0'
@@ -2507,7 +2658,7 @@ describe('what each edit replaced', () => {
           : op.meta?.kind === 'createLink'
             ? { code: 'duplicate-link', existingLinkId: 'L0' }
             : { code: 'not-found' };
-      return { server, replica, net };
+      return { server, replica, net, kept };
     }
     const mine = (replica: Replica, field: string): HistoryEntry[] =>
       changes(replica, 'paint', field).filter((e) => e.authorId === alice && e.recordId === 'L0');
@@ -2529,6 +2680,100 @@ describe('what each edit replaced', () => {
       // What came before the fold is known by its new ID.
       await replica.setLinkField('L0', 'reason', 'typed', { basedOn: { reason: before.at(-1)?.id ?? null } });
       expect(last(mine(replica, 'reason')).replaces).toBe(reasons[1]?.opId);
+    });
+
+    describe("removing one's own link", () => {
+      /** Checks that bob's link is there as he made it, and nothing of alice's is left. */
+      async function expectOnlyBobs(replica: Replica, store: ReplicaStore) {
+        expect([...replica.state().links.values()].map((l) => [l.id, l.reason])).toEqual([['L0', 'Old reason']]);
+        expect(mine(replica, 'reason')).toEqual([]);
+        expect(mine(replica, 'kind')).toEqual([]);
+        expect(replica.pending()).toEqual([]);
+        expect(replica.rejected()).toEqual([]);
+        expect((await store.load())?.pending).toEqual([]);
+      }
+
+      test('before the sync that would merge it: the existing link stays as it was, and is reported kept', async () => {
+        const store = new MemoryStore();
+        const { replica, kept } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        await replica.removeLink(added.id);
+        await replica.sync();
+        await expectOnlyBobs(replica, store);
+        expect(kept).toEqual(['L0']);
+      });
+
+      test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('during %s of the merge: likewise', async (method) => {
+        const store = new MemoryStore();
+        const { replica, kept } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        const write = (store[method] as (arg: unknown) => Promise<void>).bind(store);
+        let removed: Promise<unknown> | null = null;
+        (store as unknown as Record<string, (arg: unknown) => Promise<void>>)[method] = async (arg) => {
+          if (removed === null) {
+            removed = Promise.resolve(); // The removal's own write mustn't start another.
+            removed = replica.removeLink(added.id);
+            await removed;
+          }
+          await write(arg);
+        };
+        await replica.sync();
+        await replica.sync();
+        await expectOnlyBobs(replica, store);
+        expect(kept).toEqual(['L0']);
+      });
+
+      test('held for Undo while it merges: the existing link stays as it was once the removal is applied', async () => {
+        const store = new MemoryStore();
+        const { replica, kept } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        await replica.removeLink(added.id, { action: replica.newAction() });
+        await replica.sync();
+        expect(kept).toEqual([]);
+        await replica.applyHeld();
+        await replica.sync();
+        await expectOnlyBobs(replica, store);
+        expect(kept).toEqual(['L0']);
+      });
+
+      test('held after a merge failed halfway: the existing link stays as it was once the removal is applied', async () => {
+        const store = new MemoryStore();
+        const { replica, kept } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        vi.spyOn(store, 'removePending').mockRejectedValueOnce(new Error('store-failed'));
+        await expect(replica.sync()).rejects.toThrow('store-failed');
+        await replica.removeLink(added.id, { action: replica.newAction() });
+        await replica.sync();
+        expect(kept).toEqual([]);
+        await replica.applyHeld();
+        await replica.sync();
+        await expectOnlyBobs(replica, store);
+        expect(kept).toEqual(['L0']);
+      });
+
+      test('held, then undone: the link is merged with its kind and reason, and nothing is reported', async () => {
+        const store = new MemoryStore();
+        const { server, replica, kept } = await linkedByBob(store);
+        const stop = replica.startLive();
+        const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        await replica.removeLink(added.id, { action: replica.newAction() });
+        await replica.sync();
+        await replica.undoHeld();
+        // Without anything else to start a sync.
+        await vi.waitFor(() => {
+          expect(server.entries.some((e) => e.kind === 'op' && e.op.record.id === 'L0' && e.op.content?.value === 'Need color')).toBe(true);
+        });
+        await replica.sync();
+        expect([...replica.state().links.values()].map((l) => [l.id, l.kind, l.reason])).toEqual([['L0', 'soft', 'Need color']]);
+        expect(replica.pending()).toEqual([]);
+        expect(kept).toEqual([]);
+        stop();
+      });
     });
 
     test('an edit held during the fold names the re-issued operation', async () => {
@@ -2854,5 +3099,30 @@ describe('what each edit replaced', () => {
     await replica.sync();
     await replica.moveTask('paint', 'inbox');
     expect(last(changes(replica, 'paint', 'moveTask')).replaces).toBe(theirs.id);
+  });
+});
+
+describe('userPending', () => {
+  test('counts an edit still being stored, but not a held one', async () => {
+    const store = new MemoryStore();
+    const { replica } = await device(world(), { store, transport: offline() });
+    const putPending = store.putPending.bind(store);
+    let land!: () => void;
+    const landing = new Promise<void>((resolve) => (land = resolve));
+    store.putPending = async (ops) => {
+      await landing;
+      await putPending(ops);
+    };
+    const saving = replica.createList('House');
+    expect(replica.userPending()).toHaveLength(2);
+    expect(replica.pending()).toEqual([]);
+    land();
+    await saving;
+    expect(replica.userPending()).toHaveLength(2);
+
+    const holding = replica.createList('Garden', { action: replica.newAction() });
+    expect(replica.userPending()).toHaveLength(2);
+    await holding;
+    expect(replica.userPending()).toHaveLength(2);
   });
 });

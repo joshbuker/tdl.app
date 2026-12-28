@@ -51,6 +51,7 @@
     <NoticeHost :bottom="noticeBottom" />
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
     <LogOutDialog :warning="warning" @close="warning = null" @discard="discard" />
+    <LoggingOutDialog :model-value="loggingOut" />
   </q-layout>
 </template>
 
@@ -59,6 +60,7 @@ import { useQuasar } from 'quasar';
 import { computed, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import CreateTaskDialog from '@/components/CreateTaskDialog.vue';
+import LoggingOutDialog from '@/components/LoggingOutDialog.vue';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import NoticeHost from '@/components/NoticeHost.vue';
 import SearchDialog from '@/components/SearchDialog.vue';
@@ -79,6 +81,7 @@ import { newListRequest } from '@/composables/useShellRequests.ts';
 import { useShortcuts } from '@/composables/useShortcuts.ts';
 import { useCloseWarning, useHeld } from '@/composables/useUndo.ts';
 import { logOut, showSessionEnded, type UnsyncedWarning } from '@/forms/log-out.ts';
+import { unsavedEdits } from '@/forms/unsaved-edits.ts';
 import { barColour, contentSurface } from '@/shell/appearance.ts';
 import { dialogOf } from '@/shell/dialogs.ts';
 import { errorNoticeOf } from '@/shell/notices.ts';
@@ -161,15 +164,32 @@ watch(
 // out, the app moves to the login page (followState, in boot/app.ts).
 const warning = ref<UnsyncedWarning | null>(null);
 
-async function startLogOut(): Promise<void> {
-  warning.value = await logOut(controller);
+// While it takes a moment (the server may not answer at once), a dialog says so and keeps the
+// user from making changes, which would be refused. A quick logout doesn't flash it.
+const LOGGING_OUT_DELAY_MS = 300;
+const loggingOut = ref(false);
+
+async function runLogOut(choice?: 'discard'): Promise<void> {
+  const showing = setTimeout(() => {
+    loggingOut.value = true;
+  }, LOGGING_OUT_DELAY_MS);
+  try {
+    warning.value = await logOut(controller, unsavedEdits, choice);
+  } catch (error) {
+    // E.g. the device's data couldn't be deleted: still logged in, and logging out again retries.
+    console.error(error);
+    notices.error(errorNoticeOf(error));
+  } finally {
+    clearTimeout(showing);
+    loggingOut.value = false;
+  }
 }
+
+const startLogOut = (): Promise<void> => runLogOut();
 
 provide(logOutKey, startLogOut);
 
-async function discard(): Promise<void> {
-  warning.value = await logOut(controller, 'discard');
-}
+const discard = (): Promise<void> => runLogOut('discard');
 </script>
 
 <style scoped>

@@ -52,14 +52,20 @@ async function setup({ durationMs = 1500, keyValue = new MemoryKeyValue() }: { d
     .on('POST /api/invitations', { status: 201, body: { id: newId() } });
   const errors: unknown[] = [];
   const api = { current: new ServerApi({ baseUrl: BASE_URL, token: 'tok', fetch: server.fetch }) };
+  /** The session ends once the server API has been asked for this many times. */
+  const session = { asked: 0, endAfter: Infinity };
   const undo = new UndoController({
     replica,
-    server: () => api.current,
+    server: () => {
+      if (session.asked >= session.endAfter) throw new ApiError(401, 'session-ended');
+      session.asked += 1;
+      return api.current;
+    },
     keyValue,
     durationMs: () => durationMs,
     onError: (error) => errors.push(error),
   });
-  return { replica, store, mode, list: listId.value, server, api, errors, undo, keyValue };
+  return { replica, store, mode, list: listId.value, server, api, errors, undo, keyValue, session };
 }
 
 const title = (replica: Replica, id: Id): string | undefined => replica.state().tasks.get(id)?.title;
@@ -301,6 +307,25 @@ describe('UndoController', () => {
     await undo.apply();
     expect(server.callsTo(`DELETE /api/grants/${other}`)).toHaveLength(1);
     expect(errors).toEqual([]);
+    expect(await keyValue.get('undo.request')).toBeNull();
+  });
+
+  test('removing several people stops when the session ends in between, and the rest waits', async () => {
+    const { undo, server, errors, keyValue, session } = await setup();
+    const other = newId();
+    server.on(`DELETE /api/grants/${other}`, { status: 204 });
+    session.endAfter = 1;
+    await undo.request({ kind: 'removeGrants', grantIds: [GRANT_ID, other] }, REMOVED);
+    await undo.apply();
+    expect(server.callsTo(`DELETE /api/grants/${GRANT_ID}`)).toHaveLength(1);
+    expect(server.callsTo(`DELETE /api/grants/${other}`)).toEqual([]);
+    expect(errors).toEqual([]);
+
+    // Logged in again: the first is already gone, and the second is removed.
+    session.endAfter = Infinity;
+    server.on(`DELETE /api/grants/${GRANT_ID}`, { status: 404, body: { code: 'not-found' } });
+    await undo.resume();
+    expect(server.callsTo(`DELETE /api/grants/${other}`)).toHaveLength(1);
     expect(await keyValue.get('undo.request')).toBeNull();
   });
 

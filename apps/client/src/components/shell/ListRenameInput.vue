@@ -18,6 +18,7 @@
 import type { Id, Validated } from '@tdl/domain';
 import { reactive } from 'vue';
 import { useApp } from '@/composables/useApp.ts';
+import { useSaveBeforeLogOut } from '@/composables/useSaveWhenHidden.ts';
 import { TitleEdit } from '@/forms/title-edit.ts';
 import { notices } from '@/shell/notices.ts';
 
@@ -62,4 +63,5 @@ function cancel(): void {
 
 const submit = (): Promise<void> => finish(() => edit.commit(save));
 const leave = (): Promise<void> => finish(() => edit.blur(save));
+useSaveBeforeLogOut(() => edit.commitOrFail(save));
 </script>

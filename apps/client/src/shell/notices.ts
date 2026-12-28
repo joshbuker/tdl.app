@@ -106,6 +106,8 @@ export const notices = {
     key: 'notices.defaultListNotDeleted',
     params: { title },
   }),
+  /** An error notice: a link the user removed was already there from someone else (or another device), and stays. */
+  linkKept: (): NoticeText => ({ key: 'notices.linkKept' }),
   /** An error notice: the browser refused to copy. */
   notCopied: (): NoticeText => ({ key: 'notices.notCopied' }),
   /** A plain notice: `title` restored from the Trash (no Undo). */
@@ -169,6 +171,7 @@ export const NOTICE_KEYS = [
   'undo.listDeleted',
   'notices.undo',
   'notices.defaultListNotDeleted',
+  'notices.linkKept',
   'notices.notCopied',
   'notices.restored',
   'notices.restoredCount',

@@ -110,6 +110,8 @@ export const lists = pgTable('lists', {
     .notNull()
     .references(() => user.id),
   editorsCanShare: boolean('editors_can_share').notNull().default(false),
+  // The HLC of the operation that last set `editorsCanShare` (null until one does), so an older one arriving late is ignored.
+  editorsCanShareHlc: text('editors_can_share_hlc'),
   ...trashColumns(),
 });
 

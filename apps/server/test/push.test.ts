@@ -370,6 +370,20 @@ describe('push', () => {
     });
   });
 
+  test('whether editors may share follows the newest change, whichever order the changes arrive in', async () => {
+    const list = newId();
+    const editorsCanShare = async () => (await rows(sql`select editors_can_share from lists where id = ${list}`))[0]?.editors_can_share;
+    await accepted(alice, [createList(list)]);
+    const older = set('list', list, 'editorsCanShare', true);
+    const newer = set('list', list, 'editorsCanShare', false);
+    await accepted(alice, [newer, older]);
+    expect(await editorsCanShare()).toBe(false);
+    expect(await feedUsers(older.id)).toEqual([aliceId]);
+
+    await accepted(alice, [set('list', list, 'editorsCanShare', true)]);
+    expect(await editorsCanShare()).toBe(true);
+  });
+
   test('moving a task bob cannot see is not found', async () => {
     const ops = [moveTask(paintFence, inbox)];
     expect(await push(bob, ops)).toEqual([{ id: ops[0]?.id, status: 'rejected', code: 'not-found' }]);

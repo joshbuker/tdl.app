@@ -1,4 +1,4 @@
-import { audienceOf, trashMarkChange, visibilityChange, type AccessData, type Id, type RecordKey } from '@tdl/domain';
+import { audienceOf, trashMarkChange, visibilityChange, visibleRecords, type AccessData, type Id, type RecordKey } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { feed, grants, operations, tasks } from '../db/schema.ts';
@@ -16,6 +16,17 @@ export interface VisibilityScope {
   taskIds: Id[];
   links: LinkEnds[];
   subtasks: SubtaskRef[];
+  /** The conversions of those subtasks, and into the tasks `op` is about. Both of their tasks are in `taskIds`. */
+  conversions: Conversion[];
+}
+
+/** An operation that says a subtask became a task (its content field `convertedTo`). */
+export interface Conversion {
+  seq: number;
+  authorId: Id;
+  subtaskId: Id;
+  /** The task it became. */
+  taskId: Id;
 }
 
 /** The scope of `op` if it can change who sees which records (`moveTask`, `grant`, `revokeGrant`); null otherwise. Load it before applying `op`. */
@@ -45,8 +56,14 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
 
   const links = await linksTouching(tx, target.taskIds);
   const ends = links.flatMap((l) => [l.prerequisiteId, l.postrequisiteId]);
-  const taskIds = [...new Set([...target.taskIds, ...ends])];
-  return { listIds: target.listIds, taskIds, links, subtasks: await subtasksOf(tx, taskIds) };
+  // A subtask that became one of these tasks can belong to a task elsewhere: whoever gains the new one is told then.
+  const into = await conversionsWhere(tx, 'taskId', target.taskIds);
+  const parents = await parentTasks(tx, into.map((c) => c.subtaskId));
+  const taskIds = [...new Set([...target.taskIds, ...ends, ...parents])];
+  const scopeSubtasks = await subtasksOf(tx, taskIds);
+  const conversions = await conversionsWhere(tx, 'subtaskId', scopeSubtasks.map((s) => s.id));
+  // The tasks they became, so the access data says who sees those.
+  return { listIds: target.listIds, taskIds: [...new Set([...taskIds, ...conversions.map((c) => c.taskId)])], links, subtasks: scopeSubtasks, conversions };
 }
 
 /** The users whose view `op` can change: a moved task's audiences before and after, or a grant's grantee. */
@@ -71,12 +88,14 @@ export interface VisibilityChange {
   /** The operation's sequence number; only earlier operations are history. */
   seq: number;
   links: readonly LinkEnds[];
+  conversions: readonly Conversion[];
   affected: readonly Id[];
 }
 
 /**
  * Appends to each affected user's feed the earlier operations of records they gained, in `seq`
- * order, then `forget` rows for records they lost, in forget order. A grant's own record is left
+ * order, then `forget` rows for records they lost, in forget order. A subtask's conversion is among
+ * them only for those who see the task it became, so it also comes when they gain that task. A grant's own record is left
  * out: the `grant` or `revokeGrant` itself, fanned out next, tells the grantee. Then the trash
  * marks of lists they now hold marks for alone (see `trashMarkChange`): `forget` rows for those
  * they lost, and the earlier `trash` and `restore` of those they gained, after any `forget` of the
@@ -87,15 +106,34 @@ export async function applyVisibilityChange(tx: Tx, op: Operation, before: Acces
   for (const userId of change.affected) {
     const { gained, lost } = visibilityChange(before, after, change.links, userId);
     const history = await historyOf(tx, gained.filter(isOther), change.seq);
+    const { told, hidden } = conversionsFor(userId, after, change, new Set(gained.map((r) => `${r.type}:${r.id}`)));
+    const earlier = [
+      ...history.filter((h) => !hidden.has(h.seq)),
+      ...told.map((c) => ({ seq: c.seq, recordType: 'subtask', recordId: c.subtaskId })),
+    ].sort((a, b) => a.seq - b.seq);
     const marks = trashMarkChange(before, after, userId);
     const markHistory = await trashMarksOf(tx, marks.gained, change.seq);
     await insertFeed(tx, [
-      ...history.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: h.recordType, recordId: h.recordId })),
+      ...earlier.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: h.recordType, recordId: h.recordId })),
       ...lost.filter(isOther).map((r) => ({ userId, kind: 'forget', opSeq: null, recordType: r.type, recordId: r.id })),
       ...marks.lost.map((id) => ({ userId, kind: 'forget', opSeq: null, recordType: 'list', recordId: id })),
       ...markHistory.map((h) => ({ userId, kind: 'op', opSeq: h.seq, recordType: 'list', recordId: h.recordId })),
     ]);
   }
+}
+
+/**
+ * Which conversions a visibility change sends a user. `hidden`: the task the subtask became is one
+ * they can't see, so nothing may tell them of it, not even its ID (its author knows it already).
+ * `told`: they gained that task, and could already see the subtask, whose history isn't sent again.
+ */
+function conversionsFor(userId: Id, after: AccessData, change: VisibilityChange, gained: ReadonlySet<string>): { told: Conversion[]; hidden: Set<number> } {
+  if (change.conversions.length === 0) return { told: [], hidden: new Set() };
+  const visible = visibleRecords(after, change.links, userId);
+  return {
+    told: change.conversions.filter((c) => gained.has(`task:${c.taskId}`) && visible.subtasks.has(c.subtaskId) && !gained.has(`subtask:${c.subtaskId}`)),
+    hidden: new Set(change.conversions.filter((c) => c.authorId !== userId && !visible.tasks.has(c.taskId)).map((c) => c.seq)),
+  };
 }
 
 /** The lists' `trash` and `restore` operations before `seq`, in `seq` order. */
@@ -144,6 +182,32 @@ export async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
     .select({ id: operations.recordId, taskId })
     .from(operations)
     .where(and(sql`${operations.meta}->>'kind' = 'createSubtask'`, inArray(taskId, taskIds)));
+}
+
+/** The task each of these subtasks was made on, removed subtasks included. */
+async function parentTasks(tx: Tx, subtaskIds: Id[]): Promise<Id[]> {
+  if (subtaskIds.length === 0) return [];
+  const rows = await tx
+    .select({ taskId: sql<string>`${operations.meta}->>'taskId'` })
+    .from(operations)
+    .where(and(eq(operations.recordType, 'subtask'), inArray(operations.recordId, subtaskIds), sql`${operations.meta}->>'kind' = 'createSubtask'`));
+  return rows.map((r) => r.taskId);
+}
+
+/** The conversions of these subtasks, or into these tasks. */
+async function conversionsWhere(tx: Tx, by: 'subtaskId' | 'taskId', ids: Id[]): Promise<Conversion[]> {
+  if (ids.length === 0) return [];
+  const taskId = sql<string>`${operations.content}->>'value'`;
+  return tx
+    .select({ seq: operations.seq, authorId: operations.authorId, subtaskId: operations.recordId, taskId })
+    .from(operations)
+    .where(
+      and(
+        eq(operations.recordType, 'subtask'),
+        sql`${operations.content}->>'field' = 'convertedTo'`,
+        by === 'taskId' ? inArray(taskId, ids) : inArray(operations.recordId, ids),
+      ),
+    );
 }
 
 type FeedRow = typeof feed.$inferInsert;
