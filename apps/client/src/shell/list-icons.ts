@@ -39,10 +39,11 @@ import {
   mdiPill,
   mdiBankOutline,
   mdiMapMarker,
+  mdiTag,
 } from '@quasar/extras/mdi-v7';
 import { DEFAULT_LIST_ICON } from '@tdl/domain';
 
-// The drawings of the list icons (LIST_ICONS in @tdl/domain stores their names): MDI's SVG paths,
+// The drawings of the list and tag icons (LIST_ICONS in @tdl/domain stores their names): MDI's SVG paths,
 // which q-icon's `name` takes as they are. Imported one by one, so the build keeps only these.
 
 const ICONS: Record<string, string> = {
@@ -86,6 +87,7 @@ const ICONS: Record<string, string> = {
   pill: mdiPill,
   'bank-outline': mdiBankOutline,
   'map-marker': mdiMapMarker,
+  tag: mdiTag,
 };
 
 /** A list icon's SVG, for q-icon's `name`: the default icon for '' (none chosen) or a name not in the set. */

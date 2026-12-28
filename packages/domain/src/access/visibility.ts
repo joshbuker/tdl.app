@@ -1,9 +1,9 @@
 import type { Id, Link } from '../model.ts';
-import { listRole, visibleTaskIds, type AccessData } from './resolver.ts';
+import { canSeeTag, listRole, visibleTaskIds, type AccessData } from './resolver.ts';
 
 type LinkEnds = Pick<Link, 'id' | 'prerequisiteId' | 'postrequisiteId'>;
 
-const SET_OF = { list: 'lists', task: 'tasks', link: 'links', grant: 'grants', subtask: 'subtasks' } as const;
+const SET_OF = { list: 'lists', task: 'tasks', link: 'links', grant: 'grants', subtask: 'subtasks', tag: 'tags', tagging: 'taggings' } as const;
 
 export interface VisibleRecords {
   lists: Set<Id>;
@@ -11,11 +11,14 @@ export interface VisibleRecords {
   links: Set<Id>;
   grants: Set<Id>;
   subtasks: Set<Id>;
+  tags: Set<Id>;
+  taggings: Set<Id>;
 }
 
 /**
  * Every record the user may see: lists they have a role on, visible tasks, links between visible
- * tasks, the subtasks of visible tasks, and relevant grants.
+ * tasks, the subtasks of visible tasks, relevant grants, the tags they can see, and the taggings of
+ * those tags on visible tasks.
  */
 export function visibleRecords(data: AccessData, links: Iterable<LinkEnds>, userId: Id): VisibleRecords {
   const lists = new Set<Id>();
@@ -37,10 +40,18 @@ export function visibleRecords(data: AccessData, links: Iterable<LinkEnds>, user
   for (const [id, subtask] of data.subtasks ?? []) {
     if (tasks.has(subtask.taskId)) subtasks.add(id);
   }
-  return { lists, tasks, links: visibleLinks, grants, subtasks };
+  const tags = new Set<Id>();
+  for (const id of data.tags?.keys() ?? []) {
+    if (canSeeTag(data, userId, id)) tags.add(id);
+  }
+  const taggings = new Set<Id>();
+  for (const [id, tagging] of data.taggings ?? []) {
+    if (tasks.has(tagging.taskId) && tags.has(tagging.tagId)) taggings.add(id);
+  }
+  return { lists, tasks, links: visibleLinks, grants, subtasks, tags, taggings };
 }
 
-/** The users for whom `visibleRecords` contains the record. Candidates are the owners and grantees in `data`. */
+/** The users for whom `visibleRecords` contains the record. Candidates are the owners of lists and tags, and the grantees, in `data`. */
 export function audienceOf(
   data: AccessData,
   links: Iterable<LinkEnds>,
@@ -49,6 +60,7 @@ export function audienceOf(
   const candidates = new Set<Id>();
   for (const list of data.lists.values()) candidates.add(list.ownerId);
   for (const grant of data.grants) candidates.add(grant.userId);
+  for (const tag of data.tags?.values() ?? []) candidates.add(tag.ownerId);
   const linkList = [...links];
   const audience = new Set<Id>();
   for (const userId of candidates) {
@@ -59,16 +71,16 @@ export function audienceOf(
 
 /** A record by type and ID. */
 export interface RecordKey {
-  type: 'list' | 'task' | 'link' | 'grant' | 'subtask';
+  type: 'list' | 'task' | 'link' | 'grant' | 'subtask' | 'tag' | 'tagging';
   id: Id;
 }
 
 // Forget order: what refers to a record goes before it.
-const FORGET_ORDER = ['grant', 'link', 'subtask', 'task', 'list'] as const;
+const FORGET_ORDER = ['grant', 'link', 'subtask', 'tagging', 'task', 'tag', 'list'] as const;
 
 /**
  * What the user gains and loses between two states. `lost` is in forget order: grants, links,
- * subtasks, tasks, lists, each by ID. `gained` is unordered (its history is merged by sequence number).
+ * subtasks, taggings, tasks, tags, lists, each by ID. `gained` is unordered (its history is merged by sequence number).
  */
 export function visibilityChange(before: AccessData, after: AccessData, links: Iterable<LinkEnds>, userId: Id): { gained: RecordKey[]; lost: RecordKey[] } {
   const linkList = [...links];

@@ -2,6 +2,7 @@
 export * from './model.ts';
 export * from './ids.ts';
 export * from './lists.ts';
+export * from './tags.ts';
 export * from './validation.ts';
 export * from './graph/graph.ts';
 export { hasPath, type PathOptions } from './graph/paths.ts';

@@ -1,12 +1,17 @@
 import type { Grant, Id, List, Role, Task } from '../model.ts';
 import { atLeast, roleAllows, type Action } from './roles.ts';
 
-/** What the resolver needs to know about lists, tasks and grants, and for visibility, which task each subtask belongs to. */
+/**
+ * What the resolver needs to know about lists, tasks, grants and tags, and for visibility, which task
+ * each subtask and tagging belongs to.
+ */
 export interface AccessData {
   lists: ReadonlyMap<Id, List>;
   tasks: ReadonlyMap<Id, Pick<Task, 'id' | 'listId'>>;
   grants: readonly Grant[];
   subtasks?: ReadonlyMap<Id, { taskId: Id }>;
+  tags?: ReadonlyMap<Id, { ownerId: Id }>;
+  taggings?: ReadonlyMap<Id, { taskId: Id; tagId: Id }>;
   /** Lists in the Trash: no task can be moved into one. */
   trashedLists?: ReadonlySet<Id>;
 }
@@ -57,6 +62,21 @@ export function can(data: AccessData, userId: Id, action: Action, taskId: Id): b
   const task = data.tasks.get(taskId);
   const list = task === undefined ? undefined : data.lists.get(task.listId);
   return roleAllows(access.role, action, access.via, list ?? { editorsCanShare: false });
+}
+
+/** Whether the user can see a tag: only its owner, until tags are shared. */
+export function canSeeTag(data: AccessData, userId: Id, tagId: Id): boolean {
+  return data.tags?.get(tagId)?.ownerId === userId;
+}
+
+/** Whether the user may rename, restyle or delete a tag: only its owner. */
+export function canEditTag(data: AccessData, userId: Id, tagId: Id): boolean {
+  return data.tags?.get(tagId)?.ownerId === userId;
+}
+
+/** Whether the user may add a tag to a task or remove it: they can edit the task and see the tag. */
+export function canTag(data: AccessData, userId: Id, taskId: Id, tagId: Id): boolean {
+  return can(data, userId, 'edit', taskId) && canSeeTag(data, userId, tagId);
 }
 
 /** Every task the user can see. */

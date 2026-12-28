@@ -1,6 +1,6 @@
 # Tags
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Lists](lists.md), [Sharing](../app/sharing.md), [Filtering and sorting](../views/filtering-and-sorting.md)
 
@@ -28,12 +28,71 @@ Sharing tags is built with the rest of [Sharing](../app/sharing.md) (plan 17 of 
 - When the user adds a tag to a task that other people can see, they are asked whether to share the tag with them.
 - The user's answer is remembered for each tag and person, so they aren't asked about the same tag and person again.
 - A tag can be shared or unshared at any time from its menu (e.g. right-click or long-press), including after declining earlier.
+- The tag picker lists each tag once. Tags with the same title all show, told apart by color and icon, and it offers to create a tag when no title matches what was typed, ignoring case (decided 2026-12-28).
+- Ticks in the picker are saved when it closes, as one change with one Undo, including a tag created there (decided 2026-12-28).
+- A task created from a tag's page starts with that tag (decided 2026-12-28).
+- A tag's page matches by title, like a tag filter. Its count is of the next-up tasks there.
+- Removing a tag that is already gone from a task, or has been deleted, does nothing and reports nothing (decided 2026-12-28).
 - Tags have a color (random by default), an optional icon from the same set as lists, and an order. The icon means a tag doesn't rely on color alone (see [Lists](lists.md)).
 - Filtering by tags can require all selected tags, any of them, or none of them.
 - Tag filters match by title, ignoring case, so filtering by @Errands matches the user's own "Errands" tag and any "errands" tag shared with them alike.
 - A "no tags" filter shows untagged tasks.
 
 ## Scenarios
+
+### Create a tag
+
+- When the user creates a tag "Phone"
+- Then "Phone" appears among their tags, with a color
+
+### Tag a task
+
+- Given a tag @Errands, and the task "Buy milk"
+- When the user ticks @Errands in the picker on "Buy milk" and closes it
+- Then "Buy milk" is tagged @Errands
+
+### Create a tag while tagging a task
+
+- Given no tag is called "garden"
+- When the user types "garden" in the picker on "Mow lawn", chooses to create it and closes the picker
+- Then there is a tag @garden, and "Mow lawn" is tagged with it
+
+### A tag's page shows its tasks
+
+- Given "Buy milk" in "Groceries" and "Post letter" in "Inbox" are tagged @Errands, and "Paint fence" is not
+- When the user opens @Errands
+- Then "Buy milk" and "Post letter" are shown, and "Paint fence" is not
+
+### Reorder tags
+
+- Given tags @Home then @Phone
+- When the user moves @Phone above @Home
+- Then @Phone is shown first
+
+### Undo deleting an unused tag
+
+- Given a tag @Someday that no task has
+- When the user deletes it and chooses Undo
+- Then @Someday is still among their tags
+
+### Deleting a tag that tasks use asks first
+
+- Given "Buy milk" and "Post letter" are tagged @Errands
+- When the user deletes @Errands
+- Then they are told 2 tasks have it, and asked to confirm
+- And once they confirm, the tag is gone and neither task is tagged with it
+
+### A deleted tag stays in history
+
+- Given "Buy milk" was tagged @Errands, and the user then deleted @Errands
+- When the user looks at the history of "Buy milk"
+- Then it shows that "Errands" was added, and removed because the tag was deleted
+
+### Others don't see your tags on a shared task
+
+- Given "alice" shared "Paint fence" with "bob"
+- When "alice" tags it with her tag @Waiting-Bob
+- Then "bob" sees no tag on "Paint fence", and nothing about it in its history
 
 ### Tags added at the same time are all kept
 
