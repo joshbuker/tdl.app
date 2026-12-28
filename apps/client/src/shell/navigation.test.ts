@@ -14,6 +14,7 @@ import { listIcon, tagIcon } from './list-icons.ts';
 import {
   browseEntries,
   homePath,
+  entryAfterDeleting,
   movedListOrder,
   navigationLists,
   navigationTags,
@@ -325,6 +326,18 @@ describe('navigationLists', () => {
     expect(
       navigationLists(all, 'inbox-id', [], new Map(), new Set([HOUSE])).map((l) => l.id),
     ).toEqual([WORK]);
+  });
+});
+
+describe('entryAfterDeleting', () => {
+  test('the next one, or the one before the last, or none when it was the only one', () => {
+    expect(entryAfterDeleting(['a', 'b', 'c'], 'b')).toBe('c');
+    expect(entryAfterDeleting(['a', 'b', 'c'], 'c')).toBe('b');
+    expect(entryAfterDeleting(['a'], 'a')).toBeNull();
+  });
+
+  test('none for one that is not shown', () => {
+    expect(entryAfterDeleting(['a', 'b'], 'x')).toBeNull();
   });
 });
 

@@ -1,5 +1,6 @@
 <template>
   <SectionHeading
+    :data-section="kind"
     :label="$t(kinds.headingKey)"
     :add-label="$t(kinds.newKey)"
     :expanded="adding"

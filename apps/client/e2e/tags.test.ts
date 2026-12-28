@@ -1,13 +1,19 @@
 import {
+  closeTask,
   createDialog,
   createList,
   createTag,
+  deleteByKeyboard,
   expect,
+  openNewTask,
+  rowTags,
   searchDialog,
   searchField,
   searchResults,
+  tagTask,
   test,
   undoNotice,
+  untilOnServer,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -165,4 +171,62 @@ test('On a phone, tags are created and reordered from Browse', async ({ page, si
   );
   await page.getByRole('menuitem', { name: 'Move up' }).click();
   await expect(tags).toHaveText(['Phone', 'Errands']);
+});
+
+// Lists do the same, in lists.test.ts.
+test('Deleting a tag from its menu moves focus on, also when it asks first', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'tags-delete-focus');
+  const ids: string[] = [];
+  for (const title of ['Errands', 'Phone', 'Weekend']) ids.push(await createTag(page, title));
+  await page.goto('/presets/inbox/list');
+  const task = await openNewTask(page, 'Call plumber');
+  for (const id of [task, ...ids]) await untilOnServer(contentChanges, id);
+  await tagTask(page, task, ids[1] as string);
+  await closeTask(page);
+  await expect(rowTags(page, 'Call plumber')).toHaveText('Phone');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+
+  // One a task has, so it asks first: focus goes to the next.
+  await deleteByKeyboard(page, 'Phone');
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Phone' });
+  // Read out as what it asks, starting on Cancel; Escape leaves the tag, with focus back on its ⋮.
+  await expect(dialog).toHaveAccessibleName(/^1 task has “Phone”/);
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(sidebar.getByRole('button', { name: 'More for Phone' })).toBeFocused();
+  await deleteByKeyboard(page, 'Phone');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Delete' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(sidebar.getByRole('link', { name: 'Weekend' })).toBeFocused();
+
+  // The last: to the one before.
+  await deleteByKeyboard(page, 'Weekend');
+  await expect(sidebar.getByRole('link', { name: 'Errands' })).toBeFocused();
+
+  // The only one: to the section's +.
+  await deleteByKeyboard(page, 'Errands');
+  await expect(sidebar.getByRole('button', { name: 'New tag' })).toBeFocused();
+});
+
+test("Deleting the open tag moves focus to Today's entry, where the app goes", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'tags-delete-open');
+  await createTag(page, 'Errands');
+  await createTag(page, 'Phone');
+
+  await deleteByKeyboard(page, 'Phone');
+
+  await expect(page).toHaveURL('/presets/today/list');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  await expect(sidebar.getByRole('link', { name: 'Today' })).toBeFocused();
 });

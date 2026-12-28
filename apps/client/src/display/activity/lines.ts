@@ -17,6 +17,7 @@ import {
   type DateTextOptions,
   type Text,
 } from '../date-text.ts';
+import { listFormat } from '../list-format.ts';
 import { recurrenceText } from '../recurrence-text.ts';
 import { outcomeIn } from './grouping.ts';
 import { fieldOf, kindOf, valueOf, type HistoryIndex } from './history-index.ts';
@@ -76,7 +77,10 @@ export function lineContext(ctx: ActivityContext): LineContext {
   };
 }
 
-/** A text that names tags, whose words depend on how many: each list is their names and the words between. */
+/**
+ * A text that names tags, whose words depend on how many: each list is their names and the words
+ * between. `count` is of all of them: for `activity.tagsChanged`, those added and those removed.
+ */
 export interface TagsText {
   key: (typeof ACTIVITY_KEYS)[number];
   count: number;
@@ -344,17 +348,10 @@ function taggingLine(
   return line({ key: 'activity.tagsChanged', count, lists });
 }
 
-const listFormats = new Map<string, Intl.ListFormat>();
-
 /** Names with the words a locale puts between them: "“Phone”", " and ", "“Errands”". */
 function joined(names: readonly Text[], locale: string): Text[] {
-  let format = listFormats.get(locale);
-  if (format === undefined) {
-    format = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' });
-    listFormats.set(locale, format);
-  }
   // Formats their indexes, as the names are texts still to be rendered.
-  return format
+  return listFormat(locale)
     .formatToParts(names.map((_, index) => String(index)))
     .map(
       ({ type, value }) => (type === 'element' ? names[Number(value)] : null) ?? { text: value },

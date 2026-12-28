@@ -27,12 +27,12 @@
         <!-- From task detail: one line says what the new task will be linked to. -->
         <div
           v-if="linkedTo !== null"
-          class="linked-to text-grey-4 ellipsis"
+          class="linked-to muted ellipsis"
           :class="phone ? 'text-caption' : 'text-subtitle2'"
         >
           {{ phone ? linkedTo.line : linkedTo.heading }}
         </div>
-        <div v-if="converting !== null" class="linked-to text-grey-4 ellipsis text-caption">
+        <div v-if="converting !== null" class="linked-to muted ellipsis text-caption">
           {{ converting }}
         </div>
         <div v-if="link !== null">
@@ -251,7 +251,7 @@
               dense
               :model-value="keepOpen"
               :label="$t('create.keepOpen')"
-              class="text-grey-5"
+              class="muted"
               @update:model-value="setKeepOpen"
             />
             <q-space />
@@ -279,9 +279,10 @@
       :repeat="pickerKind === 'schedule' ? (repeat?.rule ?? null) : null"
       :repeatable="link === null && converted === null"
       @pick="pick"
+      @hidden="pickerHidden"
     />
 
-    <TagPicker ref="tagPicker" @hidden="tagsHidden" />
+    <TagPicker ref="tagPicker" @hidden="pickerHidden" />
 
     <!-- Phones: the list picker in a sheet from the bottom. -->
     <q-dialog v-model="picking" position="bottom" :aria-label="$t('create.pickList')">
@@ -427,6 +428,7 @@ const dateChipList = computed(() =>
 
 /** Opens the picker for `kind` next to `anchor`. */
 function openPicker(kind: PickerKind, anchor: HTMLElement): void {
+  pickerOpener = anchor;
   pickerKind.value = kind;
   void nextTick(() => picker.value?.open(anchor));
 }
@@ -487,13 +489,19 @@ function showFocused(event: FocusEvent): void {
   if (!pressed.value) showChip(event.target as Element);
 }
 
-/** The picker closed and gave focus back to Tags, which the chosen tags may have pushed out of view. */
-function tagsHidden(): void {
-  const opener = tagsButton.value[0]?.$el as HTMLElement | undefined;
-  if (opener?.contains(document.activeElement)) showChip(opener);
+/** The chip, or ⋯, that opened the date or tag picker last. */
+let pickerOpener: HTMLElement | null = null;
+
+/**
+ * The picker closed and gave focus back to its chip: that may have been pressed while cut off, or
+ * pushed out of view by the tags chosen.
+ */
+function pickerHidden(): void {
+  if (pickerOpener?.contains(document.activeElement) === true) showChip(pickerOpener);
 }
 
 function openTags(anchor: HTMLElement): void {
+  pickerOpener = anchor;
   tagPicker.value?.open(anchor, {
     selection: chosenTags.selection(),
     save: (changes) => {

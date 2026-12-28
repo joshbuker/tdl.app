@@ -310,6 +310,15 @@ export async function createTag(page: Page, title: string): Promise<string> {
   return new URL(page.url()).pathname.split('/')[2]?.replace(/^tag-/, '') ?? '';
 }
 
+/** Chooses Delete in a list's or tag's ⋮ menu in the sidebar, by keyboard. */
+export async function deleteByKeyboard(page: Page, title: string): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Navigation' })
+    .getByRole('button', { name: `More for ${title}` })
+    .press('Enter');
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).press('Enter');
+}
+
 /** Makes one record change straight on the server, as another device would. */
 async function pushMeta(
   page: Page,

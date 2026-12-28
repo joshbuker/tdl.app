@@ -557,6 +557,39 @@ test.describe('on a phone', () => {
     });
   }
 
+  test('a cut-off Date chip shows whole once the picker it opened closes', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'picker-phone-date');
+    const titles = ['Errands', 'Phone', 'Weekend'];
+    for (const title of titles) await createTag(page, title);
+    await page.goto('/presets/inbox/list');
+    await openCreateDialog(page);
+    await createDialog(page).getByRole('button', { name: 'Tags', exact: true }).click();
+    for (const title of titles) await tagOption(page, title).click();
+    await tagPicker(page).getByRole('button', { name: 'Done' }).click();
+    await expect(tagPicker(page)).toBeHidden();
+
+    const chip = createDialog(page).getByRole('button', { name: /^Date/ });
+    // Its left side scrolled off.
+    await chip.evaluate((element) => {
+      const row = element.parentElement as HTMLElement;
+      row.scrollLeft +=
+        element.getBoundingClientRect().left - row.getBoundingClientRect().left + 30;
+    });
+    await expect(chip).not.toBeInViewport({ ratio: 0.9 });
+    const box = await chip.boundingBox();
+    if (box === null) throw new Error('no chip');
+    await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+    await expect(page.locator('.date-picker')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await expect(page.locator('.date-picker')).toBeHidden();
+    await expect(chip.or(chip.locator(':focus')).and(page.locator(':focus'))).toHaveCount(1);
+    await expect(chip).toBeInViewport({ ratio: 0.99 });
+  });
+
   test("the browser's back button saves the ticks", async ({ page, signUp }) => {
     await signUp(page, 'picker-phone-back');
     await createTag(page, 'Errands');

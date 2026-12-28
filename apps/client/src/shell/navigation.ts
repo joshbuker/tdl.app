@@ -275,6 +275,13 @@ export function movedListOrder(
   return moveInOrder(order, ids, id, to);
 }
 
+/** Which of the entries shown, `ids`, has focus once `id` is deleted: the next, else the one before; null for none. */
+export function entryAfterDeleting(ids: readonly Id[], id: Id): Id | null {
+  const index = ids.indexOf(id);
+  if (index === -1) return null;
+  return ids[index + 1] ?? ids[index - 1] ?? null;
+}
+
 function placeholderEntry(key: PlaceholderKey, labelKey: string): AddEntry {
   return {
     key,

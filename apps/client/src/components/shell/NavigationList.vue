@@ -1,6 +1,11 @@
 <template>
-  <q-list dense>
-    <NavigationEntry v-for="entry in sections.presets" :key="entry.key" :entry="entry" />
+  <q-list ref="list" dense>
+    <NavigationEntry
+      v-for="entry in sections.presets"
+      :key="entry.key"
+      :entry="entry"
+      :data-entry="entry.key"
+    />
 
     <SectionHeading
       :label="$t('nav.savedFilters')"
@@ -27,12 +32,14 @@
     :title="tagToDelete.title"
     :count="tagToDelete.count"
     @delete="deleteUsedTag(tagToDelete.id)"
+    @hidden="moveFocusOn"
   />
 </template>
 
 <script setup lang="ts">
 import { listPresetId, tagPresetId, type Id, type PresetId, type ShareTarget } from '@tdl/domain';
-import { ref } from 'vue';
+import { QList } from 'quasar';
+import { nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import DeleteTagDialog from '@/components/DeleteTagDialog.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
@@ -44,12 +51,18 @@ import { useInvitations } from '@/composables/useInvitations.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { listDeletion, tagDeletion } from '@/display/delete-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
-import { rememberedPath, type SidebarSections } from '@/shell/navigation.ts';
+import {
+  entryAfterDeleting,
+  entryId,
+  rememberedPath,
+  type SidebarSections,
+} from '@/shell/navigation.ts';
+import type { EntryKindName } from '@/shell/entry-kinds.ts';
 import { notices } from '@/shell/notices.ts';
 
 // The sidebar's entries, also shown by Browse on phones: each section under a small heading with
 // + to add one, as in the navigation wireframe. Lists and tags share EntrySection.
-defineProps<{ sections: SidebarSections }>();
+const props = defineProps<{ sections: SidebarSections }>();
 const { state, controller } = useApp();
 const router = useRouter();
 const route = useRoute();
@@ -69,6 +82,35 @@ function openShare(listId: Id): void {
   sharing.value = true;
 }
 
+// Deleting one from its ⋮ takes the ⋮, and focus with it: focus moves to another entry of its
+// section, or the section's +, or, where the app goes to Today, to Today's entry, as when going
+// there from here.
+
+const list = ref<QList | null>(null);
+/** The entry being deleted, and what gets focus once it's gone. */
+let deleting: { entry: string; next: string } | null = null;
+
+function noteDeleting(kind: EntryKindName, id: Id): void {
+  const { lists, tags } = props.sections;
+  const next = entryAfterDeleting((kind === 'list' ? lists : tags).map(entryId), id);
+  deleting = {
+    entry: `[data-${kind}-id="${id}"]`,
+    next: next === null ? `[data-section="${kind}"] button` : `[data-${kind}-id="${next}"] a`,
+  };
+}
+
+/** Once the entry has gone, and focus with it: a dialog that asked first holds it until it has closed. */
+async function moveFocusOn(): Promise<void> {
+  await nextTick();
+  const shown = list.value?.$el as HTMLElement | undefined;
+  const active = document.activeElement;
+  if (deleting === null || shown === undefined || shown.querySelector(deleting.entry) !== null)
+    return;
+  if (active !== null && active !== document.body) return;
+  shown.querySelector<HTMLElement>(deleting.next)?.focus();
+  deleting = null;
+}
+
 // Delete: the list goes to the Trash with its tasks, held with an Undo notice. The default list
 // isn't deleted, and the notice says why. On the list's own page, the app goes to Today first.
 
@@ -81,18 +123,21 @@ async function deleteList(listId: Id): Promise<void> {
     showNotice.error(notices.defaultListNotDeleted(deletion.title));
     return;
   }
+  noteDeleting('list', listId);
   await leavePage(listPresetId(listId));
   const result = await current.undo.edit(
     notices.listDeleted(deletion.title, deletion.count),
     (options) => current.replica.trashList(listId, options),
   );
   if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  await moveFocusOn();
 }
 
 /** On the preset's own page, goes to Today, before what the page shows is deleted. */
 async function leavePage(preset: PresetId): Promise<void> {
   if (route.params.presetId !== preset) return;
   await router.push(rememberedPath('today', controller.settings()));
+  if (deleting !== null) deleting.next = '[data-entry="today"]';
 }
 
 // Delete a tag: one that no task has is held with an Undo notice. One that tasks have asks first,
@@ -112,20 +157,24 @@ async function deleteTag(tagId: Id): Promise<void> {
     confirmingTag.value = true;
     return;
   }
+  noteDeleting('tag', tagId);
   await leavePage(tagPresetId(tagId));
   const result = await current.undo.edit(notices.tagDeleted(deletion.title), (options) =>
     current.replica.deleteTag(tagId, options),
   );
   if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  await moveFocusOn();
 }
 
 /** Confirmed: deleted at once, without Undo. */
 async function deleteUsedTag(tagId: Id): Promise<void> {
   const current = state.value;
   if (current.kind !== 'ready') return;
+  noteDeleting('tag', tagId);
   await leavePage(tagPresetId(tagId));
   const result = await current.replica.deleteTag(tagId);
   if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  await moveFocusOn();
 }
 
 /** After leaving the list, it is gone from the device: go to the user's own tasks. */

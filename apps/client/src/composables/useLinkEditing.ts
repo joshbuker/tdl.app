@@ -3,6 +3,7 @@ import { ref, type ComputedRef, type Ref } from 'vue';
 import type { LinkSide } from '../display/create-display.ts';
 import type { LinkedTask } from '../display/task-detail-display.ts';
 import { failureKey } from '../forms/account-forms.ts';
+import { setLinkKind as storeLinkKind } from '../forms/link-kind.ts';
 import { removeLinksOf, stopRepeating as stopRepeatingTask } from '../forms/recurring-links.ts';
 import { notices } from '../shell/notices.ts';
 import type { ReadyState } from './useApp.ts';
@@ -39,27 +40,11 @@ export function useLinkEditing(
     );
   }
 
-  /** Links whose kind is being stored: until it is, the state still shows the old one. */
-  const settingKind = new Set<Id>();
-
-  /**
-   * Makes a link hard or soft. One that already is, or is being changed, is left alone: a second
-   * click would otherwise be a second action, and Undo would revert only that one.
-   */
+  /** Makes a link hard or soft, as one action even after a double click. */
   async function setLinkKind(linkId: Id, kind: LinkKind): Promise<void> {
     const current = ready.value;
-    if (current === null || settingKind.has(linkId)) return;
-    if (current.replica.state().links.get(linkId)?.kind === kind) return;
-    settingKind.add(linkId);
-    try {
-      error.value = failureKey(
-        await current.undo.edit(notices.linkKindChanged(kind), (options) =>
-          current.replica.setLinkField(linkId, 'kind', kind, options),
-        ),
-      );
-    } finally {
-      settingKind.delete(linkId);
-    }
+    if (current === null) return;
+    error.value = failureKey(await storeLinkKind(current.undo, current.replica, linkId, kind));
   }
 
   /** The flag on a repeating task with links: "Remove links", one held action. */
