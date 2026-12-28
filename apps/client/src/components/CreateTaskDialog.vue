@@ -12,7 +12,11 @@
     @show="focusTitle"
     @hide="onHidden"
   >
-    <div class="create column no-wrap" :class="phone ? 'phone full-width' : 'wide'">
+    <div
+      class="create column no-wrap"
+      :class="phone ? 'phone full-width' : 'wide'"
+      @keydown.capture="pressed = false"
+    >
       <!-- The whole sheet, the matches above it included, so notices sit above both. -->
       <q-resize-observer v-if="phone" @resize="(size) => (sheetHeight = size.height)" />
       <q-card v-if="phone && duplicates.total > 0" flat bordered class="q-mb-sm">
@@ -109,7 +113,12 @@
               </q-list>
             </q-menu>
           </q-btn>
-          <div ref="chipRow" class="col row no-wrap q-gutter-x-xs scroll-x" @focusin="showFocused">
+          <div
+            ref="chipRow"
+            class="col row no-wrap q-gutter-x-xs scroll-x"
+            @pointerdown="pressed = true"
+            @focusin="showFocused"
+          >
             <q-btn
               v-if="list !== null"
               outline
@@ -269,7 +278,7 @@
       @pick="pick"
     />
 
-    <TagPicker ref="tagPicker" />
+    <TagPicker ref="tagPicker" @hidden="tagsHidden" />
 
     <!-- Phones: the list picker in a sheet from the bottom. -->
     <q-dialog v-model="picking" position="bottom" :aria-label="$t('create.pickList')">
@@ -454,13 +463,30 @@ const tagChipList = computed<ChosenTagChip[]>(() => {
 
 const chipRow = ref<HTMLElement | null>(null);
 
-/** Focus coming back from a picker doesn't scroll the chip it lands on into view, so this does. */
-function showFocused(event: FocusEvent): void {
+/** Scrolls the whole chip that `element` is in, or is, into view. */
+function showChip(element: Element): void {
   void nextTick(() => {
     [...(chipRow.value?.children ?? [])]
-      .find((chip) => chip.contains(event.target as Node))
+      .find((chip) => chip.contains(element))
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
+}
+
+/**
+ * Whether a chip was pressed since the last key. A press focuses too, and scrolling then would move
+ * what's pressed out from under the finger, losing the click. `:focus-visible` can't tell: after
+ * typing, a tapped button matches it.
+ */
+const pressed = ref(false);
+
+function showFocused(event: FocusEvent): void {
+  if (!pressed.value) showChip(event.target as Element);
+}
+
+/** The picker closed and gave focus back to Tags, which the chosen tags may have pushed out of view. */
+function tagsHidden(): void {
+  const opener = tagsButton.value[0]?.$el as HTMLElement | undefined;
+  if (opener?.contains(document.activeElement)) showChip(opener);
 }
 
 function openTags(anchor: HTMLElement): void {

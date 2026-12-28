@@ -504,6 +504,59 @@ test.describe('on a phone', () => {
     await expect(opener).toBeInViewport({ ratio: 0.99 });
   });
 
+  for (const press of ['mouse', 'touch'] as const) {
+    test(`the first press on the ✕ of a cut-off tag chip takes the tag off, by ${press}`, async ({
+      browser,
+      signUp,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        hasTouch: press === 'touch',
+      });
+      const page = await context.newPage();
+      await signUp(page, `picker-cut-${press}`);
+      const titles = ['Errands', 'Phone', 'Weekend'];
+      for (const title of titles) await createTag(page, title);
+      await page.goto('/presets/inbox/list');
+      await openCreateDialog(page);
+      await createDialog(page).getByRole('button', { name: 'Tags', exact: true }).click();
+      for (const title of titles) await tagOption(page, title).click();
+      await tagPicker(page).getByRole('button', { name: 'Done' }).click();
+      await expect(tagPicker(page)).toBeHidden();
+      await expect(chosenTags(page)).toHaveText(titles);
+
+      const chip = createDialog(page).locator('[data-chosen-tag]').first();
+      const remove = chip.getByRole('button', { name: 'Remove the tag “Errands”' });
+      // By keyboard, the chip that has focus shows whole.
+      await createDialog(page).getByRole('button', { name: 'Tags', exact: true }).focus();
+      for (const title of [...titles].reverse()) {
+        await page.keyboard.press('Shift+Tab');
+        await expect(
+          createDialog(page).getByRole('button', { name: `Remove the tag “${title}”` }),
+        ).toBeFocused();
+      }
+      await expect(chip).toBeInViewport({ ratio: 0.99 });
+      await createDialog(page).getByRole('textbox', { name: 'Task name' }).focus();
+
+      // Its left side scrolled off, with the ✕ still showing.
+      await chip.evaluate((element) => {
+        const row = element.parentElement as HTMLElement;
+        row.scrollLeft +=
+          element.getBoundingClientRect().left - row.getBoundingClientRect().left + 30;
+      });
+      await expect(chip).not.toBeInViewport({ ratio: 0.9 });
+      await expect(remove).toBeInViewport({ ratio: 0.99 });
+      const box = await remove.boundingBox();
+      if (box === null) throw new Error('no ✕');
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      if (press === 'mouse') await page.mouse.click(x, y, { delay: 80 });
+      else await page.touchscreen.tap(x, y);
+
+      await expect(chosenTags(page)).toHaveText(['Phone', 'Weekend']);
+      await context.close();
+    });
+  }
+
   test("the browser's back button saves the ticks", async ({ page, signUp }) => {
     await signUp(page, 'picker-phone-back');
     await createTag(page, 'Errands');
