@@ -16,9 +16,11 @@ Tags are shared the same way as lists and tasks (see [Container and item grants]
 
 ## Rules
 
+Sharing tags is built with the rest of [Sharing](../app/sharing.md) (plan 17 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md), decided 2026-12-28). Until then, each user sees only their own tags, also on shared tasks.
+
 - Tag titles don't have to be unique. Typing a title that matches several tags offers a choice (see [IDs, not titles](../../design-decisions/ids-not-titles.md)).
 - Each tag has one owner: the user who created it.
-- A task's tags are one field on the task, holding the IDs of its tags. Changes to it are recorded in the task's history. If two people change a task's tags at the same time while offline, the newest change wins, so one person's added or removed tag is lost. History shows both changes, so it can be redone by hand.
+- Each tag on a task is a record of its own, so adding or removing one is its own change, recorded in the task's history. Two people tagging the same task at the same time both keep their tags. If both add the same tag, the task has it once. Someone who can't see a tag is never sent that the task has it, so they can't remove it by accident either (decided 2026-12-28; #1 and #2 stored tags this way too).
 - When the owner deletes a tag, after confirming if any tasks use it, the tag is removed from every task at once. There is no Trash for tags. The tasks' history still shows the tag being added and removed, under its last title (see [Current state and history](../../design-decisions/current-state-and-history.md)).
 - A tag is shown on a task only to people who have access to both the task and the tag. Tags the user can't see are not shown, and don't count for their filters.
 - The owner can share a tag with other users. They can then see it on tasks they have access to, add it to or remove it from tasks they can edit, and use it on their own tasks. Only the owner can rename, recolor or delete it.
@@ -32,6 +34,12 @@ Tags are shared the same way as lists and tasks (see [Container and item grants]
 - A "no tags" filter shows untagged tasks.
 
 ## Scenarios
+
+### Tags added at the same time are all kept
+
+- Given "alice" has two devices, both offline, and "Paint fence" has no tags
+- When she tags it @House on one and @Weekend on the other, and both sync
+- Then "Paint fence" is tagged @House and @Weekend
 
 ### Filter by any of several tags
 
