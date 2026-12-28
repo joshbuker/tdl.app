@@ -168,6 +168,9 @@ Deferred review findings and questions from plan 7 of the v1 build order.
   - A share or move with over 65,000 subtasks in scope fails, as it passes Postgres's limit on parameters (`parentTasks` and `conversionsWhere` in `apps/server/src/sync/visibility.ts`). Option: read them in chunks, as the other queries there do.
 - **An edit that fails partway stays half done if another edit starts first.** The later edit applies what was already stored, so a new task stays without its link or date, with no notice, and trying again makes a duplicate. It needs a storage failure at that moment.
 - **The server accepts a removed link's ID again** (`access-loader.ts`), unlike the ID of a subtask, tag or tagging, which it checks with `wasUsed`. Refusing it would remove the cause of the special case in `linksTouching`.
+- **A new tag chosen just as an Undo is being stored** can be left off its task. It happens when the Undo brings back a tag with the same title: `tagTitled` finds that tag, and `addTag` still takes it for deleted. The window is one write to the device. Option: have `tagTitled` return only a tag that is in `latest` too.
+- **When "Color and icon" closes because its list or tag was deleted elsewhere,** keyboard focus isn't moved to another entry.
+- **For plan 17:** a new tag typed on a task uses any tag the user can see with that title. Decide whether that may be a tag someone else shared.
 - **Task detail differs from its wireframe:** "1 of 2 done · 1 next up" sits under the title, instead of "Next up" beside the title and the count in the Prerequisites heading, and badges are filled, not outlined.
 - **`useNavigationTags` builds the task graph and the next-up set again** beside `useNavigationLists`, also where the counts aren't shown. Option: work both out once, and only where they're needed.
 - **The conformance script's random edits** rarely unshare and then reshare a tagged task, so that order is covered mostly by `tags.test.ts`.
@@ -229,7 +232,6 @@ Deferred review findings and questions from plan 4 of the v1 build order.
 - **Subtasks UI:** the drop highlight can flicker (`dragleave` on children); queued saves on the add line all fail if one throws; the read-only checklist and the "wasn't saved" message for a subtask have no browser test.
 - **Trash page:** the error alert can't be dismissed; Empty Trash's confirmation says items others deleted stay, but tasks others deleted inside the user's own list go with it; the expand button is exactly 24 px; `ErrorNotices` now also holds plain notices (rename); the two row ⋮ menus and the single-item confirmation are duplicated between the page and task detail.
 - **Time zone (from Task 1):** the settings cache ignores a device zone change while the account zone is unknown; a dismissed "out of date" notice stays dismissed across logging out and in.
-- **`createLink` accepts re-creating a removed link's ID** on the server (subtasks now refuse it). Predates plan 4; refuse it the same way.
 - **Tidiness:** duplicate i18n keys (`task.moveUp` and `listMenu.moveUp`, `task.subtaskMenu` and `task.linkMenu`); `positionsForMove` accepts a non-integer index; plural forms of the list-deleted notice are untested for 0 and 1; a deep link opened on an empty preset never focuses its empty state.
 
 ## Follow-ups from plan 3 (Dates)
