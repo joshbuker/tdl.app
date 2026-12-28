@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 // Acceptance tests are the `*.acceptance.test.ts` files; check:scenarios reads their results
-// from the JSON report. `pnpm test:e2e` builds the app first.
+// from the JSON report. `pnpm test:e2e` builds the app first if it changed.
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.test.ts',

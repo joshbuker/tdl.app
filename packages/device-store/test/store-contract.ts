@@ -5,7 +5,7 @@ let counter = 0;
 
 const operation = (record: RecordRef, meta: Operation['meta'], content: Operation['content'] = null): Operation => {
   counter += 1;
-  return { id: `op-${String(counter)}`, hlc: `${String(counter).padStart(15, '0')}:000000:a`, record, meta, content };
+  return { id: `op-${String(counter)}`, action: `action-${String(counter)}`, hlc: `${String(counter).padStart(15, '0')}:000000:a`, record, meta, content };
 };
 
 const confirmed = (op: Operation, seq: number): FeedOp => ({ ...op, seq, authorId: 'author' });
@@ -18,7 +18,7 @@ export const ops = {
   createSubtask: (id: string, taskId: string): Operation => operation({ type: 'subtask', id }, { kind: 'createSubtask', taskId }),
   removeSubtask: (id: string): Operation => operation({ type: 'subtask', id }, { kind: 'removeSubtask' }),
   setTitle: (type: RecordRef['type'], id: string, title: string): Operation =>
-    operation({ type, id }, null, { field: 'title', value: title }),
+    operation({ type, id }, null, { field: 'title', value: title, replaces: null }),
   confirmed,
 };
 
@@ -182,6 +182,15 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect((await store.load())?.rejected).toEqual([withErrors, without]);
       await store.removeRejected(withErrors.op.id);
       expect((await store.load())?.rejected).toEqual([without]);
+    });
+
+    test('putRejected again replaces what was kept for that operation', async () => {
+      const store = await initialized();
+      const op = ops.createTask('t', 'gone');
+      await store.putRejected({ op, code: 'not-found', at: '2026-11-13T10:00:00.000Z' });
+      const again: RejectedOp = { op, code: 'forbidden', at: '2026-11-13T10:01:00.000Z' };
+      await store.putRejected(again);
+      expect((await store.load())?.rejected).toEqual([again]);
     });
 
     test('unknown entries round-trip, skipping IDs already stored', async () => {

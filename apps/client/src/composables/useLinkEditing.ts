@@ -62,12 +62,15 @@ export function useLinkEditing(
   // Edit reason: one held edit, saved from a small dialog.
   const editingReason = ref(false);
   const reasonLink = ref<LinkedTask | null>(null);
+  /** The operation behind the reason the dialog opened with: it doesn't follow later changes. */
+  let reasonBase: Id | null = null;
   const reasonError = ref<string | null>(null);
   /** A save is under way, so a second Save (a double click, or Enter then a click) does nothing. */
   const savingReason = ref(false);
 
   function openEditReason(link: LinkedTask): void {
     reasonLink.value = link;
+    reasonBase = ready.value?.replica.writer({ type: 'link', id: link.linkId }, 'reason') ?? null;
     reasonError.value = null;
     editingReason.value = true;
   }
@@ -80,11 +83,12 @@ export function useLinkEditing(
       editingReason.value = false;
       return;
     }
+    const basedOn = { reason: reasonBase };
     savingReason.value = true;
     try {
       reasonError.value = failureKey(
         await current.undo.edit(notices.reasonEdited(), (options) =>
-          current.replica.setLinkField(link.linkId, 'reason', reason, options),
+          current.replica.setLinkField(link.linkId, 'reason', reason, { ...options, basedOn }),
         ),
       );
     } finally {

@@ -1,7 +1,7 @@
 import type { Id } from './model.ts';
 import { canonicalTimeZone, isTimeZone, isZoneNameForm } from './dates.ts';
 import { isId } from './ids.ts';
-import type { FieldError, Validated } from './validation.ts';
+import { exceedsLength, type FieldError, type Validated } from './validation.ts';
 
 export const PAGES = ['list', 'calendar', 'tree', 'graph'] as const;
 export type Page = (typeof PAGES)[number];
@@ -36,6 +36,8 @@ export interface Settings {
   timeZone: string;
   /** The first day of the week: 'region' follows the device's region, or an ISO weekday (1 = Monday). */
   weekStart: 'region' | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  /** Whether a task's Activity section shows its changes (Task history). */
+  showChanges: boolean;
   /** Keyed by PresetId; stored as the fields `preset.<PresetId>.page`, `.showCompleted`, `.showBlocked` and `.showLater`. */
   presets: Record<string, PresetView>;
 }
@@ -64,8 +66,11 @@ export function defaultPresetView(preset: PresetId): PresetView {
   return preset === 'today' ? { ...DEFAULT_PRESET_VIEW, showBlocked: false } : DEFAULT_PRESET_VIEW;
 }
 
-/** Settings that are always the account's: a device can't override them. */
+/** Settings that are always the account's: a device can't override them. Device fields are too (see `isAccountOnly`). */
 export const ACCOUNT_ONLY_SETTINGS: readonly string[] = ['timeZone'];
+
+/** What a device is, which its user's own history entries name it by. Not a finished text, so it can be translated. */
+export type DeviceInfo = { kind: 'android' } | { kind: 'desktop'; os: string } | { kind: 'browser'; browser: string; os: string };
 
 export const DEFAULT_SETTINGS: Settings = deepFreeze({
   pagesShown: [...PAGES],
@@ -86,11 +91,14 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   keepCreateOpen: true,
   timeZone: 'UTC',
   weekStart: 'region',
+  showChanges: false,
   presets: {},
 });
 
 const BUILT_IN_PRESETS: readonly string[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 const MAX_TABS = 4;
+const DEVICE_PREFIX = 'device.';
+const MAX_DEVICE_TEXT_LENGTH = 60;
 const PRESET_FIELD = /^preset\.(.+)\.([^.]+)$/;
 
 type Parsed = { ok: true; value: JsonValue } | { ok: false };
@@ -145,6 +153,28 @@ function parseTabs(v: unknown): Parsed {
   return good(tabs);
 }
 
+/** The properties each kind of device has beside its kind, all text. */
+const DEVICE_PROPERTIES: Record<DeviceInfo['kind'], readonly string[]> = {
+  android: [],
+  desktop: ['os'],
+  browser: ['browser', 'os'],
+};
+
+const isDeviceText = (v: unknown): v is string => typeof v === 'string' && v !== '' && !exceedsLength(v, MAX_DEVICE_TEXT_LENGTH);
+
+function parseDeviceInfo(v: unknown): Parsed {
+  if (!isObject(v) || typeof v.kind !== 'string' || !Object.hasOwn(DEVICE_PROPERTIES, v.kind)) return bad;
+  const properties = DEVICE_PROPERTIES[v.kind as DeviceInfo['kind']];
+  if (Object.keys(v).length !== properties.length + 1) return bad;
+  const info: { [key: string]: JsonValue } = { kind: v.kind };
+  for (const property of properties) {
+    const text = v[property];
+    if (!isDeviceText(text)) return bad;
+    info[property] = text;
+  }
+  return good(info);
+}
+
 const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => Parsed> = {
   pagesShown: parsePagesShown,
   start: parseChoice,
@@ -159,6 +189,7 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => 
   keepCreateOpen: parseBoolean,
   timeZone: parseTimeZone,
   weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),
+  showChanges: parseBoolean,
 };
 
 const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
@@ -186,12 +217,39 @@ function parsePresetField(field: string): { preset: PresetId; property: keyof Pr
   return { preset, property: property as keyof PresetView };
 }
 
+/** The stored field of what a device is: `device.<deviceId>`. Each device writes only its own. */
+export const deviceField = (deviceId: Id): string => `${DEVICE_PREFIX}${deviceId}`;
+
+/** The device ID in `device.<deviceId>`, or null if the field is not a device field. */
+function parseDeviceField(field: string): Id | null {
+  const deviceId = field.slice(DEVICE_PREFIX.length);
+  return field.startsWith(DEVICE_PREFIX) && isId(deviceId) ? deviceId : null;
+}
+
+/** What each of the account's devices is, by device ID; malformed ones are left out. */
+export function deviceInfos(account: ReadonlyMap<string, unknown>): Map<Id, DeviceInfo> {
+  const infos = new Map<Id, DeviceInfo>();
+  for (const [field, value] of account) {
+    const deviceId = parseDeviceField(field);
+    if (deviceId === null) continue;
+    const valid = validateSetting(field, value);
+    if (valid.ok) infos.set(deviceId, valid.value as DeviceInfo);
+  }
+  return infos;
+}
+
+/** Whether a setting is always the account's, so a device can't override it. */
+export function isAccountOnly(field: string): boolean {
+  return ACCOUNT_ONLY_SETTINGS.includes(field) || parseDeviceField(field) !== null;
+}
+
 const failWith = (field: string, code: FieldError['code']): Validated<JsonValue> => ({ ok: false, errors: [{ field, code }] });
 
 /** Validates one setting field and returns its normalized value. */
 export function validateSetting(field: string, value: unknown): Validated<JsonValue> {
   let parse: ((v: unknown) => Parsed) | undefined;
   if (isSimpleField(field)) parse = SIMPLE_FIELDS[field];
+  else if (parseDeviceField(field) !== null) parse = parseDeviceInfo;
   else {
     const preset = parsePresetField(field);
     if (preset) parse = PRESET_PROPERTIES[preset.property];
@@ -225,7 +283,7 @@ export function resolveTimeZone(raw: unknown, deviceZone: string): { zone: strin
 export function resolveSettings(account: ReadonlyMap<string, unknown>, overrides: ReadonlyMap<string, unknown>): Settings {
   const resolved: Record<string, unknown> = { ...DEFAULT_SETTINGS };
   for (const field of Object.keys(SIMPLE_FIELDS)) {
-    const found = ACCOUNT_ONLY_SETTINGS.includes(field) ? firstValid(field, account) : firstValid(field, overrides, account);
+    const found = isAccountOnly(field) ? firstValid(field, account) : firstValid(field, overrides, account);
     if (found.found) resolved[field] = found.value;
   }
   const presets: Record<string, PresetView> = {};

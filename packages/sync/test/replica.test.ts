@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { compareHlc } from '../src/hlc.ts';
+import { ReplicaClosedError } from '../src/gate.ts';
 import { Replica } from '../src/replica.ts';
 import { MemoryStore, type ReplicaStore } from '../src/store.ts';
 import { InvalidReplyError, RefusedError, SessionError, VersionError, type Transport } from '../src/transport.ts';
@@ -11,10 +12,10 @@ import {
   switchable,
   type FakeServer,
 } from './fake-transport.ts';
-import { accessData } from '../src/state.ts';
-import { buildGraph, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
-import type { JsonValue } from '../src/operations.ts';
-import { at, createLink, createList, createSubtask, createTask, grant, setField, trash } from './ops.ts';
+import { accessData, type HistoryEntry } from '../src/state.ts';
+import { buildGraph, deviceField, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
+import type { JsonValue, Operation } from '../src/operations.ts';
+import { at, createLink, createList, createSubtask, createTask, grant, moveTask, setField, trash } from './ops.ts';
 
 const alice = 'alice';
 const bob = 'bob';
@@ -109,6 +110,11 @@ function crashingStore(): {
     },
   };
 }
+
+/** Lets whatever is ready to run do so. */
+const ticks = async (): Promise<void> => {
+  for (let tick = 0; tick < 50; tick += 1) await Promise.resolve();
+};
 
 const titles = (replica: Replica): string[] => [...replica.state().tasks.values()].map((t) => t.title);
 
@@ -266,6 +272,26 @@ describe('Replica', () => {
       // The typing applied the task first, so Undo finds nothing held.
       expect(replica.pending().map((op) => op.content?.field ?? op.meta?.kind)).toEqual(['createTask', 'title', 'notes']);
       expect((await slow.store.load())?.pending).toEqual(replica.pending());
+    });
+
+    test('holdsEdits is true from the start of a held edit until it is applied or undone', async () => {
+      const slow = slowStore();
+      const { replica } = await device(world(), { store: slow.store });
+      expect(replica.holdsEdits()).toBe(false);
+
+      slow.slow();
+      const editing = replica.setTaskField('paint', 'title', 'Stain fence', { action: replica.newAction() });
+      expect(replica.heldAction()).toBeNull();
+      expect(replica.holdsEdits()).toBe(true);
+      slow.answer();
+      await editing;
+      expect(replica.holdsEdits()).toBe(true);
+      await replica.applyHeld();
+      expect(replica.holdsEdits()).toBe(false);
+
+      await replica.setTaskField('paint', 'title', 'Paint', { action: replica.newAction() });
+      await replica.undoHeld();
+      expect(replica.holdsEdits()).toBe(false);
     });
 
     test('an edit whose applying of the held group fails is not kept, though its own write landed', async () => {
@@ -791,7 +817,7 @@ describe('Replica', () => {
       gated.gate();
       gated.failNext();
       const creating = replica.createTask('inbox', 'Milk');
-      const milk = `id-${String(n - 2)}`; // The task's ID comes before its two operations' IDs.
+      const milk = `id-${String(n - 3)}`; // The task's ID comes before its two operations' IDs and their action's.
       const renaming = replica.setTaskField(milk, 'title', 'Oat milk');
       gated.release();
 
@@ -981,6 +1007,26 @@ describe('Replica', () => {
         'position',
         'removeSubtask',
       ]);
+    });
+
+    test('convertSubtask says which task it became, then removes it, as one action', async () => {
+      const { replica } = await device(world());
+      const id = await added(replica, 'paint', 'Charger');
+      const taskId = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+      expect(await replica.convertSubtask(id, taskId)).toEqual({ ok: true, value: undefined });
+      expect(replica.state().subtasks.has(id)).toBe(false);
+      const [converted, removed] = replica.pending().slice(-2);
+      expect(converted).toMatchObject({ record: { type: 'subtask', id }, content: { field: 'convertedTo', value: taskId, replaces: null } });
+      expect(removed).toMatchObject({ record: { type: 'subtask', id }, meta: { kind: 'removeSubtask' }, action: converted?.action });
+    });
+
+    test('convertSubtask is refused for an unknown subtask, and for something that is no task ID', async () => {
+      const { replica } = await device(world());
+      const id = await added(replica, 'paint', 'Charger');
+      const before = replica.pending().length;
+      expect(await replica.convertSubtask('ghost', '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b')).toEqual({ ok: false, errors: [{ field: 'subtaskId', code: 'forbidden' }] });
+      expect(await replica.convertSubtask(id, 'paint')).toEqual({ ok: false, errors: [{ field: 'convertedTo', code: 'invalid' }] });
+      expect(replica.pending()).toHaveLength(before);
     });
 
     test("subtask changes join the action's held group", async () => {
@@ -1354,6 +1400,49 @@ describe('Replica', () => {
       expect(replica.status()).toBe('ok');
       expect(replica.pending()).toEqual([]);
     });
+
+    test('a sync asked for while the session is found expired sends nothing more', async () => {
+      const { replica, net } = await device(world());
+      await replica.createTask('inbox', 'Buy milk');
+      let pushes = 0;
+      net.use({
+        ...failing(new SessionError('session-expired')),
+        push: () => {
+          pushes += 1;
+          if (pushes === 1) void replica.sync();
+          return Promise.reject(new SessionError('session-expired'));
+        },
+      });
+
+      await replica.sync();
+
+      expect(replica.status()).toBe('logged-out');
+      expect(pushes).toBe(1);
+    });
+
+    test("the old session's late session-expired doesn't stop the sync after logging in again", async () => {
+      const server = world();
+      const { replica, net } = await device(server);
+      await replica.createTask('inbox', 'Buy milk');
+      let expire = (): void => undefined;
+      net.use({
+        ...failing(new SessionError('session-expired')),
+        push: () => new Promise((_resolve, reject) => {
+          expire = () => { reject(new SessionError('session-expired')); };
+        }),
+      });
+      const syncing = replica.sync();
+      await ticks();
+
+      replica.useTransport(server.transport(alice));
+      const again = replica.sync();
+      expire();
+      await syncing;
+      await again;
+
+      expect(replica.status()).toBe('ok');
+      expect(replica.pending()).toEqual([]);
+    });
   });
 
   describe('refused syncs', () => {
@@ -1574,6 +1663,7 @@ describe('Replica', () => {
         kind: 'op',
         op: {
           id,
+          action: id,
           hlc: '000001700000000:000000:node-a',
           record: { type: 'list', id: '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c' },
           meta: { kind: 'createList' },
@@ -1591,6 +1681,333 @@ describe('Replica', () => {
       expect((await store.load())?.unknown).toEqual([stillUnknown]);
       expect((await store.load())?.cursor).toBe(101);
     });
+  });
+});
+
+describe('close', () => {
+  /** A transport whose next push or pull waits until `answer` is called; the requests made are counted. */
+  function waiting(inner: Transport, kind: 'push' | 'pull') {
+    const calls = { push: 0, pull: 0 };
+    let answer = (): void => undefined;
+    let gate: Promise<void> | null = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const through = async <T>(of: 'push' | 'pull', call: () => Promise<T>): Promise<T> => {
+      calls[of] += 1;
+      const wait = of === kind ? gate : null;
+      if (wait !== null) gate = null;
+      const reply = call();
+      reply.catch(() => undefined);
+      await wait;
+      return reply;
+    };
+    const transport: Transport = {
+      ...inner,
+      push: (ops) => through('push', () => inner.push(ops)),
+      pull: (after, limit) => through('pull', () => inner.pull(after, limit)),
+    };
+    return { transport, calls, answer: () => { answer(); } };
+  }
+
+  /** The store's state, for comparing before and after. */
+  const stored = async (store: ReplicaStore) => JSON.stringify(await store.load());
+
+  test('a push answered after closing changes nothing, and nothing more is sent', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    const slow = waiting(server.transport(alice), 'push');
+    net.use(slow.transport);
+    await replica.createTask('inbox', 'Buy milk');
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(slow.calls.push).toBe(1); });
+    await replica.createList('Private');
+    const before = await stored(store);
+    const listener = vi.fn();
+    replica.onChange(listener);
+
+    // It doesn't wait for the server's answer.
+    await replica.close();
+    slow.answer();
+    await syncing;
+
+    expect(slow.calls).toEqual({ push: 1, pull: 0 });
+    expect(await stored(store)).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('a page pulled after closing is not stored, and the cursor stays', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    const slow = waiting(server.transport(alice), 'pull');
+    net.use(slow.transport);
+    server.seed(createTask('milk', 'inbox', at(20, 'b'), bob));
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(slow.calls.pull).toBe(1); });
+    const before = await stored(store);
+
+    await replica.close();
+    slow.answer();
+    await syncing;
+
+    expect(await stored(store)).toBe(before);
+    expect(replica.status()).toBe('ok');
+  });
+
+  test.each(['session-revoked', 'session-expired'] as const)('a late %s neither wipes nor changes the status', async (code) => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    const slow = waiting(failing(new SessionError(code)), 'pull');
+    net.use(slow.transport);
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(slow.calls.pull).toBe(1); });
+    const before = await stored(store);
+
+    await replica.close();
+    slow.answer();
+    await syncing;
+
+    expect(await stored(store)).toBe(before);
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('waits for the store writes already made, and makes no more', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    let land = (): void => undefined;
+    const landing = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    const append = store.appendConfirmed.bind(store);
+    const appending = vi.fn(async (...args: Parameters<typeof append>) => {
+      await landing;
+      await append(...args);
+    });
+    store.appendConfirmed = appending;
+    const removing = vi.spyOn(store, 'removePending');
+    net.use(server.transport(alice));
+    await replica.createTask('inbox', 'Buy milk');
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(appending).toHaveBeenCalledTimes(1); });
+
+    let closed = false;
+    const closing = replica.close().then(() => {
+      closed = true;
+    });
+    await ticks();
+    expect(closed).toBe(false);
+    land();
+    await closing;
+    await syncing;
+
+    expect(appending).toHaveBeenCalledTimes(1);
+    expect(removing).not.toHaveBeenCalled();
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('a store write that fails after closing goes nowhere', async () => {
+    const onError = vi.fn();
+    const server = world();
+    const { replica, store } = await device(server, { onError });
+    let fail = (): void => undefined;
+    const appending = vi.fn(() => new Promise<void>((_resolve, reject) => {
+      fail = () => { reject(new Error('store-full')); };
+    }));
+    store.appendConfirmed = appending;
+    replica.startLive();
+    await replica.createTask('inbox', 'Buy milk');
+    await vi.waitFor(() => { expect(appending).toHaveBeenCalledTimes(1); });
+
+    const closing = replica.close();
+    fail();
+    await closing;
+    await replica.sync();
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('edits, Undo and discarding reject once closed, and change nothing', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    server.reject = () => ({ code: 'forbidden' });
+    await replica.createList('Refused');
+    await replica.sync();
+    net.use(offline());
+    const [refused] = replica.rejected();
+    const action = replica.newAction();
+    await replica.createList('Held', { action });
+    const before = await stored(store);
+    const shown = replica.state();
+
+    await replica.close();
+
+    await expect(replica.createList('House')).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.setTaskField('paint', 'title', 'Paint')).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.undoHeld()).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.applyHeld()).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.discardRejected(refused?.op.id ?? '')).rejects.toBeInstanceOf(ReplicaClosedError);
+    expect(replica.rejected()).toContain(refused);
+    expect(replica.state()).toBe(shown);
+    expect(await stored(store)).toBe(before);
+    // Closing again is fine.
+    await replica.close();
+  });
+
+  test('a closed replica starts no live updates and no sync', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    await replica.close();
+    const transport = { ...server.transport(alice), subscribe: vi.fn(() => () => undefined), pull: vi.fn() };
+    replica.useTransport(transport);
+    replica.startLive()();
+    await replica.sync();
+    expect(transport.subscribe).not.toHaveBeenCalled();
+    expect(transport.pull).not.toHaveBeenCalled();
+  });
+});
+
+test('a device description refused earlier that the store cannot drop does not stop the replica from opening', async () => {
+  const server = world();
+  const { replica, store } = await device(server);
+  server.reject = () => ({ code: 'forbidden' });
+  await replica.createList('Refused');
+  await replica.sync();
+  const description: Operation = {
+    id: 'described',
+    action: 'described',
+    hlc: at(1, 'phone'),
+    record: { type: 'settings', id: alice },
+    meta: null,
+    content: { field: deviceField('phone'), value: { kind: 'android' }, replaces: null },
+  };
+  await store.putRejected({ op: description, code: 'invalid', at: '2026-11-13T10:00:00.000Z' });
+  vi.spyOn(store, 'removeRejected').mockRejectedValueOnce(new Error('store-full'));
+  const onError = vi.fn();
+
+  const reopened = (await device(server, { store, onError })).replica;
+
+  expect(onError.mock.calls).toEqual([[new Error('store-full')]]);
+  expect(reopened.rejected().map((r) => r.op.record.type)).toEqual(['list', 'list']);
+  expect(titles(reopened)).toContain('Paint fence');
+});
+
+describe('a store write that fails during a sync', () => {
+  /** Makes the store refuse the next call of `method`. */
+  function failNext(store: ReplicaStore, method: Mutation): void {
+    vi.spyOn(store, method).mockImplementationOnce(() => Promise.reject(new Error('store-full')));
+  }
+
+  /** What a device shows and would send, whatever order its operations came in. */
+  const shown = (replica: Replica) => {
+    const { lists, tasks, links, subtasks, trash } = replica.state();
+    const sorted = <T>(map: ReadonlyMap<string, T>) => [...map].sort(([a], [b]) => a.localeCompare(b));
+    return {
+      lists: sorted(lists),
+      tasks: sorted(tasks),
+      links: sorted(links),
+      subtasks: sorted(subtasks),
+      trash: sorted(trash.tasks),
+      history: sorted(tasks).map(([id]) => replica.history(id)),
+      pending: replica.pending(),
+      rejected: replica.rejected(),
+    };
+  };
+
+  /** Checks that the device, and one reopened from its store, are as one that starts afresh. */
+  async function expectLikeFresh(server: FakeServer, { replica, store }: { replica: Replica; store: ReplicaStore }): Promise<void> {
+    const reopened = (await device(server, { store, transport: offline() })).replica;
+    const fresh = (await device(server)).replica;
+    expect(shown(replica)).toEqual(shown(fresh));
+    expect(shown(reopened)).toEqual(shown(fresh));
+    expect((await store.load())?.cursor).toBe(server.entries.length);
+  }
+
+  const milk = [createTask('milk', 'inbox', at(20), alice), setField('task', 'milk', 'title', 'Milk', at(21), alice)] as const;
+  const eggs = [createTask('eggs', 'inbox', at(30), alice), setField('task', 'eggs', 'title', 'Eggs', at(31), alice)] as const;
+
+  test('pulled operations that were not stored come again', async () => {
+    const server = world();
+    const phone = await device(server);
+    server.seed(...milk);
+    failNext(phone.store, 'appendConfirmed');
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    expect(phone.replica.status()).toBe('stuck');
+    await phone.replica.sync();
+    server.seed(...eggs);
+    await phone.replica.sync();
+
+    expect(phone.replica.status()).toBe('ok');
+    expect(titles(phone.replica)).toEqual(expect.arrayContaining(['Milk', 'Eggs']));
+    await expectLikeFresh(server, phone);
+  });
+
+  test.each([
+    ['forget', 'forget'],
+    ['forget', 'appendConfirmed'],
+    ['purge', 'purge'],
+    ['purge', 'appendConfirmed'],
+  ] as const)('a page with a %s comes again when %s fails', async (kind, method) => {
+    const server = world();
+    const phone = await device(server);
+    server.seed(...milk);
+    server[kind]({ type: 'task', id: 'fence' });
+    server.seed(...eggs);
+    failNext(phone.store, method);
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    await phone.replica.sync();
+
+    expect(titles(phone.replica)).not.toContain('Paint fence');
+    // The fake server's feed keeps what was forgotten, so a fresh device is told to forget it too.
+    await expectLikeFresh(server, phone);
+  });
+
+  test('entries it does not know that were not stored come again', async () => {
+    const server = world();
+    const phone = await device(server);
+    server.seedUnknown({ kind: 'merge' });
+    server.seed(...milk);
+    failNext(phone.store, 'putUnknown');
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    await phone.replica.sync();
+
+    expect((await phone.store.load())?.unknown).toHaveLength(1);
+    await expectLikeFresh(server, phone);
+  });
+
+  test.each(['appendConfirmed', 'removePending'] as const)('an accepted change is kept when %s fails, and sent once', async (method) => {
+    const server = world();
+    const phone = await device(server);
+    await phone.replica.setTaskField('paint', 'title', 'Buy white paint');
+    failNext(phone.store, method);
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    expect(titles(phone.replica)).toContain('Buy white paint');
+    await phone.replica.sync();
+
+    expect(phone.replica.pending()).toEqual([]);
+    expect((await phone.store.load())?.pending).toEqual([]);
+    await expectLikeFresh(server, phone);
+  });
+
+  test.each(['putRejected', 'removePending'] as const)('a refused change is listed once when %s fails', async (method) => {
+    const server = world();
+    const phone = await device(server);
+    server.reject = () => ({ code: 'forbidden' });
+    await phone.replica.setTaskField('paint', 'title', 'Buy white paint');
+    failNext(phone.store, method);
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    await phone.replica.sync();
+
+    expect(phone.replica.rejected()).toHaveLength(1);
+    expect(phone.replica.pending()).toEqual([]);
+    const stored = await phone.store.load();
+    expect(stored?.rejected).toHaveLength(1);
+    expect(stored?.pending).toEqual([]);
   });
 });
 
@@ -1893,5 +2310,549 @@ describe('the Trash', () => {
     const state = replica.state();
     expect(state.tasks.has('paint')).toBe(false);
     expect(state.trash.tasks.get('paint')).toMatchObject({ title: 'Buy blue paint', trashed: { by: alice } });
+  });
+});
+
+describe('what each edit replaced', () => {
+  const kindOf = (change: HistoryEntry['change']): string => ('kind' in change ? change.kind : change.field);
+  /** The changes to a field, or of these kinds, in the task's history (its links and subtasks included), oldest first. */
+  const changes = (replica: Replica, taskId: string, ...kinds: string[]): HistoryEntry[] =>
+    replica.history(taskId).filter((entry) => kinds.includes(kindOf(entry.change)));
+  const last = (entries: HistoryEntry[]): HistoryEntry => {
+    const entry = entries.at(-1);
+    if (entry === undefined) throw new Error('expected a change');
+    return entry;
+  };
+  /** Each one replaced the one before, and the first replaced `first`. */
+  const expectChain = (entries: HistoryEntry[], first: string | null = null): void => {
+    expect(entries.map((e) => e.replaces)).toEqual([first, ...entries.slice(0, -1).map((e) => e.opId)]);
+  };
+
+  test("the first rename replaces the creation's title, and the first notes replace nothing", async () => {
+    const { replica } = await device(world());
+    const id = unwrap(await replica.createTask('inbox', 'Buy milk'));
+    await replica.setTaskField(id, 'title', 'Buy oat milk');
+    await replica.setTaskField(id, 'notes', 'Two');
+    expectChain(changes(replica, id, 'title'));
+    expect(changes(replica, id, 'title')).toHaveLength(2);
+    expect(last(changes(replica, id, 'notes')).replaces).toBeNull();
+  });
+
+  test('each edit replaces the one before, confirmed, pending, held or still being stored', async () => {
+    const { replica, net } = await device(world());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    await replica.setTaskField('paint', 'title', 'confirmed');
+    await replica.sync();
+    expect(replica.pending()).toEqual([]);
+    net.use(offline());
+    await replica.setTaskField('paint', 'title', 'pending');
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    const storing = replica.setTaskField('paint', 'title', 'storing');
+    await Promise.all([storing, replica.setTaskField('paint', 'title', 'last')]);
+
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['confirmed', 'pending', 'held', 'storing', 'last']);
+    expectChain(titles, seeded);
+  });
+
+  test('writer gives the operation with the highest clock, not the latest to arrive', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    const newer = setField('task', 'paint', 'notes', 'newer', at(20, 'b'), bob);
+    server.seed(newer, setField('task', 'paint', 'notes', 'older', at(19, 'c'), bob));
+    await replica.sync();
+    expect(replica.writer({ type: 'task', id: 'paint' }, 'notes')).toBe(newer.id);
+    expect(replica.writer({ type: 'task', id: 'paint' }, 'deadline')).toBeNull();
+    await replica.setTaskField('paint', 'notes', 'mine');
+    expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(newer.id);
+  });
+
+  test("a task's moves are a chain that starts at null for the list it was created in", async () => {
+    const { replica } = await device(world());
+    const garden = unwrap(await replica.createList('Garden'));
+    await replica.moveTask('paint', garden);
+    await replica.moveTask('paint', 'inbox');
+    expect(changes(replica, 'paint', 'moveTask')).toHaveLength(2);
+    expectChain(changes(replica, 'paint', 'moveTask'));
+  });
+
+  test("trash and restore share a chain, a list's apart from its task's", async () => {
+    const { replica, net } = await device(world());
+    net.use(offline());
+    const garden = unwrap(await replica.createList('Garden'));
+    const rake = unwrap(await replica.createTask(garden, 'Buy rake'));
+    await replica.trashTask(rake);
+    await replica.restoreTask(rake);
+    await replica.trashTask(rake);
+    await replica.trashList(garden);
+    // Restores the list and the task, in one action.
+    await replica.restoreTask(rake);
+
+    expectChain(changes(replica, rake, 'trash', 'restore'));
+    const onList = replica.pending().filter((op) => op.record.id === garden && (op.meta?.kind === 'trash' || op.meta?.kind === 'restore'));
+    expect(onList.map((op) => op.meta)).toEqual([
+      { kind: 'trash', replaces: null },
+      { kind: 'restore', replaces: onList[0]?.id },
+    ]);
+    expect(last(changes(replica, rake, 'restore')).action).toBe(onList[1]?.action);
+  });
+
+  describe('basedOn', () => {
+    /** Alice's notes box was opened on bob's `seen`; his `unseen` arrived since. */
+    async function openEditor() {
+      const server = world();
+      const { replica } = await device(server);
+      const seen = setField('task', 'paint', 'notes', 'seen', at(20, 'b'), bob);
+      const unseen = setField('task', 'paint', 'notes', 'unseen', at(21, 'b'), bob, { replaces: seen.id });
+      server.seed(seen, unseen);
+      await replica.sync();
+      return { replica, seen, unseen };
+    }
+
+    test('an edit replaces the version its editor started from, not one that arrived since', async () => {
+      const { replica, seen, unseen } = await openEditor();
+      await replica.setTaskField('paint', 'notes', 'typed', { basedOn: { notes: seen.id } });
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(seen.id);
+      // Fields left out use the current operation.
+      await replica.setTaskField('paint', 'notes', 'tapped', { basedOn: { title: null } });
+      expect(last(changes(replica, 'paint', 'notes')).replaces).not.toBe(unseen.id);
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(changes(replica, 'paint', 'notes').at(-2)?.opId);
+    });
+
+    test('later saves of the same typing replace the one before, even before it is stored', async () => {
+      const { replica, seen } = await openEditor();
+      const options = { basedOn: { notes: seen.id } };
+      await Promise.all([replica.setTaskField('paint', 'notes', 'typed', options), replica.setTaskField('paint', 'notes', 'typed more', options)]);
+      await replica.setTaskField('paint', 'notes', 'typed even more', options);
+      expectChain(changes(replica, 'paint', 'notes').slice(2), seen.id);
+    });
+
+    test('null: nothing had set the field when the editor opened', async () => {
+      const { replica } = await openEditor();
+      const options = { basedOn: { notes: null } };
+      await replica.setTaskField('paint', 'notes', 'typed', options);
+      await replica.setTaskField('paint', 'notes', 'typed more', options);
+      expectChain(changes(replica, 'paint', 'notes').slice(2), null);
+    });
+
+    test("another device's edit of the same version isn't followed", async () => {
+      const { replica, seen, unseen } = await openEditor();
+      await replica.setTaskField('paint', 'notes', 'one tap');
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(unseen.id);
+      await replica.setTaskField('paint', 'notes', 'typed', { basedOn: { notes: seen.id } });
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(seen.id);
+    });
+  });
+
+  describe('actions', () => {
+    const ctx = { now: Temporal.Instant.from('2026-12-21T08:00:00Z'), timeZone: 'Europe/Paris' };
+    const everyMonday: Recurrence = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2026-12-21' };
+    const pushedOps = (server: FakeServer): Operation[] => server.entries.flatMap((e) => (e.kind === 'op' && e.op.hlc.endsWith(':phone') ? [e.op] : []));
+
+    test("one action's edits share its ID once pushed; edits without one each get their own", async () => {
+      const server = world();
+      const { replica } = await device(server);
+      const action = replica.newAction();
+      const milk = unwrap(await replica.createTask('inbox', 'Buy milk', 'Two', { action }));
+      await replica.setTaskField(milk, 'deadline', '2026-12-24', { action });
+      await replica.addLink('paint', milk, 'soft', 'On the way', { action });
+      await replica.setTaskField('paint', 'title', 'Buy red paint');
+      await replica.setTaskField('paint', 'notes', 'One tin');
+      await replica.sync();
+
+      const actions = pushedOps(server).map((op) => op.action);
+      expect(actions).toHaveLength(9);
+      expect(actions.slice(0, 7)).toEqual(Array(7).fill(action));
+      expect(new Set(actions).size).toBe(3);
+    });
+
+    test.each<[string, number, (replica: Replica) => Promise<unknown>]>([
+      ['createTask', 3, (replica) => replica.createTask('inbox', 'Buy milk', 'Two')],
+      ['setRecurrence', 3, (replica) => replica.setRecurrence('paint', everyMonday, ctx)],
+      ['addSubtask', 3, (replica) => replica.addSubtask('paint', 'Brush')],
+    ])('%s writes its operations as one action', async (_, count, edit) => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      await edit(replica);
+      expect(replica.pending()).toHaveLength(count);
+      expect(new Set(replica.pending().map((op) => op.action)).size).toBe(1);
+    });
+
+    test('completeOccurrence writes one action, its unchecked subtasks included', async () => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      unwrap(await replica.setRecurrence('paint', everyMonday, ctx));
+      const brush = await replica.addSubtask('paint', 'Brush');
+      if (!brush.ok) throw new Error('expected ok');
+      await replica.setSubtaskField(brush.id, 'checked', true);
+      const before = replica.pending().length;
+      unwrap(await replica.completeOccurrence('paint', 'completed', ctx));
+      const ops = replica.pending().slice(before);
+      expect(ops.map((op) => op.content?.field)).toEqual(['schedule', 'occurrence', 'outcome', 'checked']);
+      expect(new Set(ops.map((op) => op.action)).size).toBe(1);
+      expectChain(changes(replica, 'paint', 'checked'));
+      expectChain(changes(replica, 'paint', 'schedule'));
+    });
+  });
+
+  describe('folding a duplicate link', () => {
+    /** Bob already linked the tasks as L0; the server refuses alice's `localId` for it. */
+    async function linkedByBob(store?: ReplicaStore) {
+      const server = world();
+      const { replica, net } = await device(server, store === undefined ? {} : { store });
+      server.seed(createLink('L0', 'paint', 'fence', at(10, 'b'), bob), setField('link', 'L0', 'reason', 'Old reason', at(11, 'b'), bob));
+      server.reject = (op) =>
+        op.record.type !== 'link' || op.record.id === 'L0'
+          ? undefined
+          : op.meta?.kind === 'createLink'
+            ? { code: 'duplicate-link', existingLinkId: 'L0' }
+            : { code: 'not-found' };
+      return { server, replica, net };
+    }
+    const mine = (replica: Replica, field: string): HistoryEntry[] =>
+      changes(replica, 'paint', field).filter((e) => e.authorId === alice && e.recordId === 'L0');
+
+    test('re-issued values keep their action, and only the first of each field replaces nothing', async () => {
+      const { replica } = await linkedByBob();
+      const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      await replica.setLinkField(added.id, 'reason', 'Need the color');
+      const before = replica.pending();
+      await replica.sync();
+
+      const reasons = mine(replica, 'reason');
+      expectChain(reasons);
+      expectChain(mine(replica, 'kind'));
+      expect(reasons.map((e) => e.action)).toEqual([before[0]?.action, before.at(-1)?.action]);
+      expect(mine(replica, 'kind').map((e) => e.action)).toEqual([before[0]?.action]);
+      expect(before.map((op) => op.id)).not.toContain(reasons[0]?.opId);
+      // What came before the fold is known by its new ID.
+      await replica.setLinkField('L0', 'reason', 'typed', { basedOn: { reason: before.at(-1)?.id ?? null } });
+      expect(last(mine(replica, 'reason')).replaces).toBe(reasons[1]?.opId);
+    });
+
+    test('an edit held during the fold names the re-issued operation', async () => {
+      const { replica } = await linkedByBob();
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const action = replica.newAction();
+      await replica.setLinkField(added.id, 'reason', 'Need the color', { action });
+      await replica.sync();
+      await replica.applyHeld();
+
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+      expect(last(mine(replica, 'reason')).action).toBe(action);
+    });
+
+    test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('a save made during %s of the fold replaces the held save of the same typing', async (method) => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const options = { action: replica.newAction(), basedOn: { reason: replica.writer({ type: 'link', id: added.id }, 'reason') } };
+      await replica.setLinkField(added.id, 'reason', 'save 1', options);
+      const edits: Promise<unknown>[] = [];
+      const write = (store[method] as (arg: unknown) => Promise<void>).bind(store);
+      (store as unknown as Record<string, (arg: unknown) => Promise<void>>)[method] = (arg) => {
+        if (edits.length === 0) {
+          edits.push(Promise.resolve()); // The edit's own write mustn't start another.
+          edits.push(replica.setLinkField(added.id, 'reason', 'save 2', options));
+        }
+        return write(arg);
+      };
+      await replica.sync();
+      expect((await Promise.all(edits))[1]).toEqual({ ok: true, value: undefined });
+      await replica.applyHeld();
+
+      const reasons = mine(replica, 'reason');
+      expect(reasons.map((e) => (e.change as { value: unknown }).value)).toEqual(['Need color', 'save 1', 'save 2']);
+      expectChain(reasons);
+    });
+
+    /** Makes the next call of a store write fail, once. */
+    const failOnce = (store: MemoryStore, method: 'putPending' | 'removePending'): void => {
+      const write = store[method].bind(store);
+      (store as unknown as Record<string, () => Promise<void>>)[method] = () => {
+        (store as unknown as Record<string, unknown>)[method] = write;
+        return Promise.reject(new Error('store-full'));
+      };
+    };
+
+    test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])("a fold whose %s failed once doesn't bring the link back after it's removed", async (method) => {
+      const store = new MemoryStore();
+      const { server, replica } = await linkedByBob(store);
+      // Refused only while L0 is there, as the real server decides.
+      const refuse = server.reject;
+      server.reject = (op) =>
+        op.meta?.kind === 'createLink' && server.entries.some((e) => e.kind === 'op' && e.op.record.id === 'L0' && e.op.meta?.kind === 'removeLink') ? undefined : refuse?.(op);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      failOnce(store, method);
+      await expect(replica.sync()).rejects.toThrow('store-full');
+
+      await replica.sync();
+      expect(mine(replica, 'reason')).toHaveLength(1);
+      expect(await replica.removeLink('L0')).toEqual({ ok: true, value: undefined });
+      await replica.sync();
+
+      const restarted = await Replica.open({ store, transport: server.transport(alice), userId: alice, deviceId: 'phone' });
+      await restarted.sync();
+      expect([...restarted.state().links.keys()]).toEqual([]);
+      expect(restarted.rejected()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
+    describe.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('while a fold keeps failing at %s', (method) => {
+      /** A sync has failed to fold alice's link; `recover` makes the store work again. `held` is made before that. */
+      async function failingFold(held?: (replica: Replica) => Promise<unknown>) {
+        const store = new MemoryStore();
+        const { server, replica } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        await held?.(replica);
+        const removePending = store.removePending.bind(store);
+        const putPending = store.putPending.bind(store);
+        const originals = new Set(replica.pending().map((op) => op.id));
+        if (method === 'putPending') store.putPending = (ops) => (ops.some((op) => op.record.id === 'L0') ? Promise.reject(new Error('store-full')) : putPending(ops));
+        else store.removePending = (id) => (originals.has(id) ? Promise.reject(new Error('store-full')) : removePending(id));
+        await expect(replica.sync()).rejects.toThrow('store-full');
+        let calls = 0;
+        replica.onChange(() => (calls += 1));
+        return {
+          server,
+          replica,
+          linkId: added.id,
+          calls: () => calls,
+          /** The store works again: the fold completes, and nothing is left or refused. */
+          recover: async () => {
+            await expect(replica.sync()).rejects.toThrow('store-full');
+            expect([replica.status(), replica.statusReason()]).toEqual(['stuck', 'unknown']);
+            store.putPending = putPending;
+            store.removePending = removePending;
+            await replica.sync();
+            expect(replica.status()).toBe('ok');
+            expect([...replica.state().links.keys()]).toEqual(['L0']);
+            expect(replica.pending()).toEqual([]);
+            expect(replica.rejected()).toEqual([]);
+            expect((await store.load())?.pending).toEqual([]);
+            expectChain(mine(replica, 'reason'));
+          },
+        };
+      }
+      const sentTitles = (server: FakeServer, title: string) => server.entries.filter((e) => e.kind === 'op' && e.op.content?.value === title);
+
+      test('an unrelated edit is kept and shown, and syncs once', async () => {
+        const { server, replica, calls, recover } = await failingFold();
+        unwrap(await replica.createTask('inbox', 'Milk'));
+        expect(titles(replica).filter((title) => title === 'Milk')).toHaveLength(1);
+        expect(calls()).toBe(1);
+        await recover();
+        expect(sentTitles(server, 'Milk')).toHaveLength(1);
+      });
+
+      test('applying the held group works and tells listeners', async () => {
+        const { server, replica, calls, recover } = await failingFold((r) => r.createTask('inbox', 'Milk', '', { action: r.newAction() }));
+        await replica.applyHeld();
+        expect(replica.heldAction()).toBeNull();
+        expect(calls()).toBe(1);
+        expect(titles(replica).filter((title) => title === 'Milk')).toHaveLength(1);
+        await recover();
+        expect(sentTitles(server, 'Milk')).toHaveLength(1);
+      });
+
+      test('an edit that applies the held group first is kept, and so is the group', async () => {
+        const { server, replica, calls, recover } = await failingFold((r) => r.createTask('inbox', 'Milk', '', { action: r.newAction() }));
+        unwrap(await replica.createTask('inbox', 'Bread'));
+        expect(calls()).toBe(1);
+        expect(titles(replica).filter((title) => title === 'Milk' || title === 'Bread')).toEqual(['Milk', 'Bread']);
+        await recover();
+        expect(sentTitles(server, 'Milk')).toHaveLength(1);
+        expect(sentTitles(server, 'Bread')).toHaveLength(1);
+      });
+
+      test('an edit of the folded link itself is kept, and folded with the rest', async () => {
+        const { server, replica, linkId, recover } = await failingFold();
+        unwrap(await replica.setLinkField(linkId, 'reason', 'Need the color'));
+        expect(replica.state().links.get(linkId)?.reason).toBe('Need the color');
+        await recover();
+        expect(mine(replica, 'reason')).toHaveLength(2);
+        expect(sentTitles(server, 'Need the color')).toHaveLength(1);
+      });
+    });
+
+    test('an edit made after a fold failed to store its copies names one that was stored', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const base = replica.writer({ type: 'link', id: added.id }, 'reason');
+      failOnce(store, 'putPending');
+      await expect(replica.sync()).rejects.toThrow('store-full');
+
+      await replica.setLinkField(added.id, 'reason', 'Need the color', { basedOn: { reason: base } });
+      await replica.sync();
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+      expect(replica.pending()).toEqual([]);
+      expect(replica.rejected()).toEqual([]);
+    });
+
+    test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('the link can still be edited while the fold waits on %s, with another edit being stored', async (method) => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const write = (store[method] as (arg: unknown) => Promise<void>).bind(store);
+      const edits: Promise<unknown>[] = [];
+      (store as unknown as Record<string, (arg: unknown) => Promise<void>>)[method] = (arg) => {
+        (store as unknown as Record<string, unknown>)[method] = write;
+        edits.push(replica.setTaskField('paint', 'notes', 'unrelated'), replica.setLinkField(added.id, 'reason', 'Need the color'));
+        return write(arg);
+      };
+      await replica.sync();
+      expect(await Promise.all(edits)).toEqual([{ ok: true, value: undefined }, { ok: true, value: undefined }]);
+      await replica.sync();
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+      expect(replica.rejected()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
+    test('an edit stored while the fold is storing the copies is folded without copying the others again', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const putPending = store.putPending.bind(store);
+      let editing = false;
+      store.putPending = async (ops) => {
+        await putPending(ops);
+        if (editing) return;
+        editing = true;
+        // Finishes while the fold waits for this write.
+        await replica.setLinkField(added.id, 'reason', 'Need the color');
+      };
+      await replica.sync();
+      await replica.sync();
+
+      const reasons = mine(replica, 'reason');
+      expect(reasons.map((e) => (e.change as { value: unknown }).value)).toEqual(['Need color', 'Need the color']);
+      expectChain(reasons);
+      expect(replica.pending()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
+    test('an edit made while the fold is dropping the originals names the re-issued operation', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const removePending = store.removePending.bind(store);
+      const edits: Promise<unknown>[] = [];
+      store.removePending = (id) => {
+        // The link still shows, so it can still be edited.
+        if (edits.length === 0) edits.push(replica.setLinkField(added.id, 'reason', 'Need the color'));
+        return removePending(id);
+      };
+      await replica.sync();
+      expect(await Promise.all(edits)).toEqual([{ ok: true, value: undefined }]);
+
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+    });
+  });
+
+  test("an edit made right after Undo doesn't name an operation being undone", async () => {
+    const { replica, net } = await device(world());
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    const action = replica.newAction();
+    await replica.setTaskField('paint', 'title', 'undone', { action });
+    const undone = replica.writer({ type: 'task', id: 'paint' }, 'title');
+    const storing = replica.setTaskField('paint', 'title', 'undone while being stored', { action });
+    const undoing = replica.undoHeld();
+    const editing = replica.setTaskField('paint', 'title', 'kept');
+    // An editor that started from the undone value replaces what that value had replaced.
+    const typing = replica.setTaskField('paint', 'title', 'typed', { basedOn: { title: undone } });
+    await Promise.all([storing, undoing, editing, typing]);
+
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['kept', 'typed']);
+    expectChain(titles, seeded);
+  });
+
+  test('an edit after an Undo that failed names the operation that is still held', async () => {
+    const store = new MemoryStore();
+    const { replica } = await device(world(), { store });
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    store.dropHeld = () => Promise.reject(new Error('store-full'));
+    await expect(replica.undoHeld()).rejects.toThrow('store-full');
+    await replica.setTaskField('paint', 'title', 'next');
+    expectChain(changes(replica, 'paint', 'title').slice(1), changes(replica, 'paint', 'title')[0]?.opId ?? null);
+  });
+
+  test.each([
+    ['both fail, and a third works', [false, false], true],
+    ['only the first fails', [false, true], false],
+    ['only the second fails', [true, false], false],
+  ])("Undo asked for twice at once: %s; an edit after doesn't name what was undone", async (_, answers, third) => {
+    const store = new MemoryStore();
+    const { replica, net } = await device(world(), { store });
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    const dropHeld = store.dropHeld.bind(store);
+    const left = [...answers];
+    store.dropHeld = () => (left.shift() === false ? Promise.reject(new Error('store-full')) : dropHeld());
+    const undos = await Promise.allSettled([replica.undoHeld(), replica.undoHeld()]);
+    expect(undos.map((undo) => undo.status === 'fulfilled')).toEqual(answers);
+
+    await Promise.all([...(third ? [replica.undoHeld()] : []), replica.setTaskField('paint', 'title', 'kept')]);
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['kept']);
+    expectChain(titles, seeded);
+  });
+
+  test("an edit right after retrying an Undo that failed doesn't name the operation being undone", async () => {
+    const store = new MemoryStore();
+    const { replica, net } = await device(world(), { store });
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    const dropHeld = store.dropHeld.bind(store);
+    store.dropHeld = () => Promise.reject(new Error('store-full'));
+    await expect(replica.undoHeld()).rejects.toThrow('store-full');
+    store.dropHeld = dropHeld;
+
+    await Promise.all([replica.undoHeld(), replica.setTaskField('paint', 'title', 'kept')]);
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['kept']);
+    expectChain(titles, seeded);
+  });
+
+  test("edits an Undo doesn't take back are still named", async () => {
+    const { replica, net } = await device(world());
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    // The plain edit applies the held one, so there's nothing left to undo.
+    const held = replica.setTaskField('paint', 'title', 'applied', { action: replica.newAction() });
+    const plain = replica.setTaskField('paint', 'title', 'plain');
+    const undoing = replica.undoHeld();
+    await Promise.all([held, plain, undoing, replica.setTaskField('paint', 'title', 'last')]);
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles).toHaveLength(3);
+    expectChain(titles, seeded);
+  });
+
+  test('a move someone else made is the one the next move replaces', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    const garden = unwrap(await replica.createList('Garden'));
+    const theirs = moveTask('paint', garden, at(30, 'b'), bob);
+    server.seed(theirs);
+    await replica.sync();
+    await replica.moveTask('paint', 'inbox');
+    expect(last(changes(replica, 'paint', 'moveTask')).replaces).toBe(theirs.id);
   });
 });

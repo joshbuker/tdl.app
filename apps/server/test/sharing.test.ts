@@ -9,6 +9,7 @@ const clock = createClock('device', () => Date.now());
 
 const op = (record: Operation['record'], change: { meta: Operation['meta'] } | { content: Operation['content'] }): Operation => ({
   id: newId(),
+  action: newId(),
   hlc: clock.tick(),
   record,
   meta: 'meta' in change ? change.meta : null,
@@ -16,7 +17,7 @@ const op = (record: Operation['record'], change: { meta: Operation['meta'] } | {
 });
 const createList = (listId: Id) => op({ type: 'list', id: listId }, { meta: { kind: 'createList' } });
 const createTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'createTask', listId } });
-const set = (type: 'list' | 'task' | 'link', id: Id, field: string, value: JsonValue) => op({ type, id }, { content: { field, value } });
+const set = (type: 'list' | 'task' | 'link', id: Id, field: string, value: JsonValue) => op({ type, id }, { content: { field, value, replaces: null } });
 
 const forget = (record: RecordRef) => `forget ${record.type} ${record.id}`;
 const describeEntry = (entry: FeedEntry): string => (entry.kind === 'op' ? `op ${entry.op.id}` : forget(entry.record));

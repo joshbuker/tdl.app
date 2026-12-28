@@ -6,3 +6,15 @@
 body .q-notifications__list--bottom {
   bottom: var(--tdl-notice-bottom, 0px);
 }
+
+/* Read out by screen readers, not shown. It's placed against its nearest positioned ancestor: in
+   something that scrolls, give one near it `position: relative`, or it can stretch the page. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+}

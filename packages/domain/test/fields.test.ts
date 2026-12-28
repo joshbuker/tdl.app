@@ -149,6 +149,13 @@ describe('validateField, recurring tasks', () => {
     expect(validateField('task', 'occurrence', 'monday')).toEqual(invalid('occurrence'));
   });
 
+  test('convertedTo is the ID of the task a subtask became', () => {
+    const id = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+    expect(validateField('subtask', 'convertedTo', id)).toEqual({ ok: true, value: id });
+    for (const bad of [null, '', 'paint', 5]) expect(validateField('subtask', 'convertedTo', bad)).toEqual(invalid('convertedTo'));
+    expect(validateField('task', 'convertedTo', id)).toEqual({ ok: false, errors: [{ field: 'convertedTo', code: 'unknown-field' }] });
+  });
+
   test('outcome is a result for an occurrence at an instant, or null', () => {
     for (const outcome of [
       { result: 'completed', occurrence: '2026-12-21', at: '2026-12-23T10:00:00Z' },

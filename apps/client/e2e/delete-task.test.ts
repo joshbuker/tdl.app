@@ -1,4 +1,5 @@
 import {
+  activity,
   addTask,
   closeTask,
   createList,
@@ -9,6 +10,7 @@ import {
   openNewTask,
   openTask,
   openTrash,
+  showChanges,
   taskDialog,
   test,
   trashOnServer,
@@ -82,7 +84,7 @@ test('A task trashed on another device while open switches to read-only, and a t
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect
     .poll(() => contentChanges(taskId), { timeout: 10_000 })
-    .toContainEqual({ field: 'title', value: 'Buy oat milk' });
+    .toContainEqual(expect.objectContaining({ field: 'title', value: 'Buy oat milk' }));
 
   // It's still in the Trash, by its new name.
   await closeTask(page);
@@ -110,9 +112,8 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
     'In the Trash · 30 days left',
   );
   // Its history says it was moved to the Trash.
-  await expect(dialog.getByRole('region', { name: 'Activity' })).toContainText(
-    'Moved to the Trash',
-  );
+  await showChanges(page);
+  await expect(activity(page)).toContainText('Moved it to the Trash');
 
   await dialog.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Delete permanently' }).click();

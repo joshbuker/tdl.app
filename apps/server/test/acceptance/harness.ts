@@ -199,12 +199,12 @@ export class TestServer {
 
   /** Pushes one content change to a task straight to the server, bypassing the Replica's own checks. */
   pushEdit(user: User, taskId: Id, field: string, value: string | null): Promise<PushResult> {
-    return this.push(user, { type: 'task', id: taskId }, { meta: null, content: { field, value } });
+    return this.push(user, { type: 'task', id: taskId }, { meta: null, content: { field, value, replaces: null } });
   }
 
   /** Pushes one operation straight to the server, bypassing the Replica's own checks. */
   async push(user: User, record: RecordRef, change: Pick<Operation, 'meta' | 'content'>): Promise<PushResult> {
-    const op: Operation = { id: newId(), hlc: this.clock.tick(), record, ...change };
+    const op: Operation = { id: newId(), action: newId(), hlc: this.clock.tick(), record, ...change };
     const reply = await this.request('POST', '/api/sync/push', { token: user.token, body: { ops: [op] } });
     expect(reply.status).toBe(200);
     const [result] = (reply.body as { results: PushResult[] }).results;

@@ -1,13 +1,4 @@
-import {
-  parseDateValue,
-  dayOf,
-  WEEKDAYS,
-  validateField,
-  type MonthlyOn,
-  type Outcome,
-  type Recurrence,
-  type Weekday,
-} from '@tdl/domain';
+import { WEEKDAYS, type MonthlyOn, type Recurrence, type Weekday } from '@tdl/domain';
 import type { DateTextOptions, Text } from './date-text.ts';
 
 // How a repeat rule reads (Recurring tasks spec): "Every Sat", "Every 2 weeks on Mon and Thu",
@@ -45,12 +36,6 @@ export const RECURRENCE_KEYS = [
   'repeat.yearly',
   'repeat.after',
   'repeat.atTime',
-  'history.completedOccurrence',
-  'history.completedOccurrenceAt',
-  'history.skipped',
-  'history.completedForever',
-  'history.repeatSet',
-  'history.repeatStopped',
 ] as const;
 
 function weekdayName(day: Weekday, o: DateTextOptions, width: 'short' | 'long'): string {
@@ -170,50 +155,10 @@ function ruleText(rule: Recurrence, every: Text, o: DateTextOptions): Text {
   }
 }
 
-/** What a change to a task's fields says in its history, or null when it isn't an outcome or recurrence change. */
-export function historyLine(
-  change: { field: string; value: unknown },
-  o: DateTextOptions,
-): Text | null {
-  if (change.field !== 'recurrence' && change.field !== 'outcome') return null;
-  // Values come from the feed: only valid ones have a line (a malformed one is ignored, as in state).
-  const valid = validateField('task', change.field, change.value);
-  if (!valid.ok) return null;
-  if (change.field === 'recurrence') {
-    const rule = valid.value as Recurrence | null;
-    if (rule === null) return { key: 'history.repeatStopped' };
-    return { key: 'history.repeatSet', params: { rule: recurrenceText(rule, o, 'inline') } };
-  }
-  const outcome = valid.value as Outcome | null;
-  if (outcome === null) return null;
-  const { result, occurrence } = outcome;
-  if (result === 'completedForever') return { key: 'history.completedForever' };
-  if (result === 'skipped') return { key: 'history.skipped' };
-  const slot = occurrence === null ? null : parseDateValue(occurrence);
-  if (slot === null) return { key: 'history.completed' };
-  const day = dayText(dayOf(slot, o.timeZone), o);
-  // A timed occurrence says its time, in the viewer's zone.
-  if (slot.kind === 'dateTime') {
-    const time = timeText(slot.at.withTimeZone(o.timeZone).toPlainTime(), o);
-    return { key: 'history.completedOccurrenceAt', params: { day, time } };
-  }
-  return { key: 'history.completedOccurrence', params: { day } };
-}
-
 function timeText(time: Temporal.PlainTime, o: DateTextOptions): string {
   return time.toLocaleString(o.locale, {
     hour: 'numeric',
     minute: '2-digit',
     ...(o.hour12 === undefined ? {} : { hour12: o.hour12 }),
-  });
-}
-
-/** "Mon, Dec 28", with the year when it isn't this year's. */
-function dayText(day: Temporal.PlainDate, o: DateTextOptions): string {
-  return day.toLocaleString(o.locale, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(day.year === o.today.year ? {} : { year: 'numeric' }),
   });
 }

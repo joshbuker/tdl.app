@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "8b218116-61e1-4c62-a6d7-a7b886e68a29",
+  "prevIds": [
+    "d2c451ae-0d12-4750-9095-6a5f86c874bb"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "tasks",
+        "list_hlc"
+      ],
+      "writes": [
+        "s|col|public.tasks.list_hlc",
+        "n|col|public.tasks.list_hlc",
+        "e|col|public.tasks.list_hlc"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "list_hlc",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

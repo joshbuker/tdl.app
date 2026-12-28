@@ -7,8 +7,8 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "lint": "prettier --write \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore --ignore-path .prettierignore && eslint --fix -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" \"./e2e-electron/**/*.ts\" playwright.config.ts",
-    "lint:check": "prettier --check \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore --ignore-path .prettierignore && eslint -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" \"./e2e-electron/**/*.ts\" playwright.config.ts",
+    "lint": "prettier --write \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore --ignore-path .prettierignore && eslint --fix -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" \"./e2e-electron/**/*.ts\" \"./tools/**/*.ts\" playwright.config.ts",
+    "lint:check": "prettier --check \"**/*.{js,ts,vue,css,html,md,json}\" --ignore-path .gitignore --ignore-path .prettierignore && eslint -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue,json}\" \"./e2e/**/*.ts\" \"./e2e-electron/**/*.ts\" \"./tools/**/*.ts\" playwright.config.ts",
     "dev": "quasar dev",
     "build": "quasar build",
     "typecheck": "vue-tsc --noEmit",
@@ -23,6 +23,7 @@
     "@tdl/device-store": "workspace:*",
     "@tdl/domain": "workspace:*",
     "@tdl/sync": "workspace:*",
+    "diff": "9.0.0",
     "markdown-it": "15.2.1",
     "pinia": "^4.0.2",
     "quasar": "^2.35.4",

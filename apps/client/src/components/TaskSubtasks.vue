@@ -33,7 +33,8 @@
           :editable="view.editable"
           :phone="phone"
           :refused-key="inTrash ? NOT_SAVED_IN_TRASH_KEY : null"
-          :rename="(title: string) => rename(row.id, title)"
+          :writer="() => titleWriter(row.id)"
+          :rename="(title: string, basedOn: Id | null) => rename(row.id, title, basedOn)"
           @check="(checked) => check(row, checked)"
           @move="(by) => move(row, index + by)"
           @delete="remove(row)"
@@ -115,11 +116,19 @@ const heading = computed(() => {
 const error = ref<string | null>(null);
 const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
 
-async function rename(id: Id, title: string): Promise<Validated<void>> {
+/** The operation behind a subtask's title. */
+function titleWriter(id: Id): Id | null {
+  return ready.value?.replica.writer({ type: 'subtask', id }, 'title') ?? null;
+}
+
+async function rename(id: Id, title: string, basedOn: Id | null): Promise<Validated<void>> {
   const current = ready.value;
   if (current === null) return { ok: true, value: undefined };
   return current.undo.edit(notices.subtaskRenamed(title.trim()), (options) =>
-    current.replica.setSubtaskField(id, 'title', title, options),
+    current.replica.setSubtaskField(id, 'title', title, {
+      ...options,
+      basedOn: { title: basedOn },
+    }),
   );
 }
 

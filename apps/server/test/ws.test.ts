@@ -8,7 +8,7 @@ import { auth, bearerOf, logIn, signUp } from './auth-helpers.ts';
 import { testApp } from './db.ts';
 
 const clock = createClock('device', () => Date.now());
-const op = (record: Operation['record'], change: Pick<Operation, 'meta' | 'content'>): Operation => ({ id: newId(), hlc: clock.tick(), record, ...change });
+const op = (record: Operation['record'], change: Pick<Operation, 'meta' | 'content'>): Operation => ({ id: newId(), action: newId(), hlc: clock.tick(), record, ...change });
 
 interface LiveSocket {
   /** Resolves once the socket is open. */
@@ -160,7 +160,7 @@ describe('live updates', () => {
     const first = (await socket.next()) as { type: string; id: number };
     expect(first).toEqual({ type: 'feed', id: expect.any(Number) as number });
 
-    await push(bob, [op({ type: 'task', id: paintFence }, { meta: null, content: { field: 'title', value: 'Paint the fence' } })]);
+    await push(bob, [op({ type: 'task', id: paintFence }, { meta: null, content: { field: 'title', value: 'Paint the fence', replaces: null } })]);
     const notification = (await socket.next(1000)) as { type: string; id: number };
     expect(notification.type).toBe('feed');
     expect(notification.id).toBeGreaterThan(first.id);

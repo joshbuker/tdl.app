@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { compareHlc, createClock } from '../src/hlc.ts';
+import { compareHlc, createClock, deviceOf } from '../src/hlc.ts';
 
 describe('createClock', () => {
   test('ticks with a frozen clock are strictly increasing', () => {
@@ -93,4 +93,9 @@ describe('createClock', () => {
     const next = clock.tick();
     expect(next).toBe('000000000001001:000000:node-a');
   });
+});
+
+test('deviceOf gives the node ID, colons in it included', () => {
+  expect(deviceOf(createClock('0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b', () => 42).tick())).toBe('0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b');
+  expect(deviceOf(createClock('a:b', () => 42).tick())).toBe('a:b');
 });

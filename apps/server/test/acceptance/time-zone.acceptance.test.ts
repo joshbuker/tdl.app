@@ -10,6 +10,7 @@ function tokenPlatform(): Platform {
   let token: string | null = null;
   return {
     auth: 'token',
+    device: null,
     openStore: () => Promise.resolve({ replicaStore: store, keyValue }),
     loadToken: () => Promise.resolve(token),
     saveToken: (t) => {
@@ -48,7 +49,7 @@ describe('Time zone', () => {
 
     // Then it is rejected, by the app and by the server
     expect(result).toEqual({ ok: false, errors: [{ field: 'timeZone', code: 'invalid' }] });
-    const pushed = await server.push(alice, { type: 'settings', id: alice.userId }, { meta: null, content: { field: 'timeZone', value: 'Mars/Olympus' } });
+    const pushed = await server.push(alice, { type: 'settings', id: alice.userId }, { meta: null, content: { field: 'timeZone', value: 'Mars/Olympus', replaces: null } });
     expect(pushed.status).toBe('rejected');
   });
 

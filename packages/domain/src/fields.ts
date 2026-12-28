@@ -1,4 +1,5 @@
 import { dateValueText, parseDateValue, parseDuration } from './dates.ts';
+import { isId } from './ids.ts';
 import { LIST_ICONS } from './lists.ts';
 import type { LinkKind, Outcome } from './model.ts';
 import { WEEKDAYS, type MonthlyOn, type Recurrence, type Weekday } from './recurrence.ts';
@@ -159,6 +160,9 @@ export function validateField(type: 'list' | 'task' | 'link' | 'subtask', field:
       return isPositionKey(value) ? ok(value) : fail(field, 'invalid');
     case 'subtask.checked':
       return typeof value === 'boolean' ? ok(value) : fail(field, 'invalid');
+    // The task it became, written just before it's removed: only its history reads it.
+    case 'subtask.convertedTo':
+      return isId(value) ? ok(value) : fail(field, 'invalid');
     default:
       return fail(field, 'unknown-field');
   }

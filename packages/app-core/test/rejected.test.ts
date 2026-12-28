@@ -7,9 +7,9 @@ const taskId = newId();
 const at = '2026-11-26T00:00:00.000Z';
 
 function rejected(op: Pick<Operation, 'record' | 'meta' | 'content'>, title?: string): RejectedOp {
-  return { op: { id: newId(), hlc: '001800000000000-0000-phone', ...op }, code: 'not-found', at, ...(title === undefined ? {} : { title }) };
+  return { op: { id: newId(), action: newId(), hlc: '001800000000000-0000-phone', ...op }, code: 'not-found', at, ...(title === undefined ? {} : { title }) };
 }
-const content = (field: string, value: string, title?: string) => rejected({ record: { type: 'task', id: taskId }, meta: null, content: { field, value } }, title);
+const content = (field: string, value: string, title?: string) => rejected({ record: { type: 'task', id: taskId }, meta: null, content: { field, value, replaces: null } }, title);
 
 describe('rejectedTaskContent', () => {
   test('a title change gives its title', () => {
@@ -28,12 +28,12 @@ describe('rejectedTaskContent', () => {
   test('nothing to copy without a title, or for something other than a task', () => {
     expect(rejectedTaskContent(content('notes', 'Use oil paint'))).toBeNull();
     expect(rejectedTaskContent(content('notes', 'Use oil paint', ''))).toBeNull();
-    const list = rejected({ record: { type: 'list', id: newId() }, meta: null, content: { field: 'title', value: 'House' } }, 'House');
+    const list = rejected({ record: { type: 'list', id: newId() }, meta: null, content: { field: 'title', value: 'House', replaces: null } }, 'House');
     expect(rejectedTaskContent(list)).toBeNull();
   });
 
   test('a change that is neither title nor notes gives the title last known', () => {
-    const op = rejected({ record: { type: 'task', id: taskId }, meta: null, content: { field: 'completedAt', value: at } }, 'Paint fence');
+    const op = rejected({ record: { type: 'task', id: taskId }, meta: null, content: { field: 'completedAt', value: at, replaces: null } }, 'Paint fence');
     expect(rejectedTaskContent(op)).toEqual({ title: 'Paint fence', notes: '' });
   });
 });

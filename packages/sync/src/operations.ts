@@ -1,6 +1,6 @@
 import type { FieldError, Id } from '@tdl/domain';
 import { z } from 'zod';
-import { HLC_PATTERN } from './hlc.ts';
+import { compareHlc, HLC_PATTERN } from './hlc.ts';
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -19,10 +19,13 @@ export const recordRefSchema = z.object({
 });
 export type RecordRef = z.infer<typeof recordRefSchema>;
 
+/** The operation that gave what this one changes the value its author was looking at; null if nothing had. */
+const replacesSchema = uuidSchema.nullable();
+
 export const metaChangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('createList') }),
   z.object({ kind: z.literal('createTask'), listId: uuidSchema }),
-  z.object({ kind: z.literal('moveTask'), listId: uuidSchema }),
+  z.object({ kind: z.literal('moveTask'), listId: uuidSchema, replaces: replacesSchema }),
   z.object({ kind: z.literal('createLink'), prerequisiteId: uuidSchema, postrequisiteId: uuidSchema }),
   z.object({ kind: z.literal('removeLink') }),
   z.object({ kind: z.literal('createSubtask'), taskId: uuidSchema }),
@@ -35,17 +38,19 @@ export const metaChangeSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('revokeGrant') }),
   // On a task or a list. Who and when come from the operation's author and HLC.
-  z.object({ kind: z.literal('trash') }),
-  z.object({ kind: z.literal('restore') }),
+  z.object({ kind: z.literal('trash'), replaces: replacesSchema }),
+  z.object({ kind: z.literal('restore'), replaces: replacesSchema }),
   z.object({ kind: z.literal('deletePermanently') }),
 ]);
 export type MetaChange = z.infer<typeof metaChangeSchema>;
 
-export const contentChangeSchema = z.object({ field: z.string(), value: jsonValueSchema });
+export const contentChangeSchema = z.object({ field: z.string(), value: jsonValueSchema, replaces: replacesSchema });
 export type ContentChange = z.infer<typeof contentChangeSchema>;
 
 const operationShape = z.object({
   id: uuidSchema,
+  /** Shared by all the operations of one user action. */
+  action: uuidSchema,
   hlc: hlcSchema,
   record: recordRefSchema,
   meta: metaChangeSchema.nullable(),
@@ -57,6 +62,28 @@ const exactlyOneMessage = { message: 'exactly one of meta and content must be se
 
 export const operationSchema = operationShape.refine(exactlyOne, exactlyOneMessage);
 export type Operation = z.infer<typeof operationSchema>;
+
+/** HLC order, with ties (which should not happen) broken by operation id. */
+export function byHlc(a: Pick<Operation, 'id' | 'hlc'>, b: Pick<Operation, 'id' | 'hlc'>): number {
+  return compareHlc(a.hlc, b.hlc) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** What a chain of edits is about: `${type}:${id}:${field}`, where `field` is a content field, `@list` or `@trash`. */
+export type ChainKey = string;
+
+/** The chain an operation belongs to, in which each edit replaces an earlier one; null for changes that replace nothing. */
+export function chainOf({ record, meta, content }: Pick<Operation, 'record' | 'meta' | 'content'>): ChainKey | null {
+  const field = content !== null ? content.field : meta?.kind === 'moveTask' ? '@list' : meta?.kind === 'trash' || meta?.kind === 'restore' ? '@trash' : null;
+  return field === null ? null : chainKey(record, field);
+}
+
+export const chainKey = ({ type, id }: RecordRef, field: string): ChainKey => `${type}:${id}:${field}`;
+
+/** The operation this one replaced, null if nothing was there to replace, or undefined for one in no chain. */
+export function replacesOf({ meta, content }: Pick<Operation, 'meta' | 'content'>): Id | null | undefined {
+  if (content !== null) return content.replaces;
+  return meta !== null && 'replaces' in meta ? meta.replaces : undefined;
+}
 
 /** Elements are parsed one by one with `operationSchema`, so one malformed operation doesn't fail the others. */
 export const pushRequestSchema = z.object({ ops: z.array(z.unknown()).max(500) });

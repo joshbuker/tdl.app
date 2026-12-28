@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  chainOf,
   errorBodySchema,
   feedNotificationSchema,
   operationSchema,
@@ -13,8 +14,11 @@ const id = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
 const otherId = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c';
 const hlc = '000001700000000:000000:node-a';
 
+const action = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2d';
+
 const createTask = {
   id,
+  action,
   hlc,
   record: { type: 'task', id: otherId },
   meta: { kind: 'createTask', listId: id },
@@ -27,12 +31,12 @@ describe('operationSchema', () => {
   });
 
   test('a content operation parses', () => {
-    const op = { ...createTask, meta: null, content: { field: 'title', value: { nested: [1, 'a', null, true] } } };
+    const op = { ...createTask, meta: null, content: { field: 'title', value: { nested: [1, 'a', null, true] }, replaces: null } };
     expect(operationSchema.safeParse(op).success).toBe(true);
   });
 
   test('both meta and content fails', () => {
-    const op = { ...createTask, content: { field: 'title', value: 'x' } };
+    const op = { ...createTask, content: { field: 'title', value: 'x', replaces: null } };
     expect(operationSchema.safeParse(op).success).toBe(false);
   });
 
@@ -68,6 +72,49 @@ describe('operationSchema', () => {
     expect(operationSchema.safeParse(grant).success).toBe(true);
     expect(operationSchema.safeParse(link).success).toBe(true);
     expect(operationSchema.safeParse({ ...grant, meta: { ...grant.meta, role: 'owner' } }).success).toBe(false);
+  });
+
+  test('an operation without a UUID action fails', () => {
+    expect(operationSchema.safeParse({ ...createTask, action: undefined }).success).toBe(false);
+    expect(operationSchema.safeParse({ ...createTask, action: 'nope' }).success).toBe(false);
+  });
+
+  test.each([
+    ['content', { meta: null, content: { field: 'title', value: 'x' } }],
+    ['moveTask', { meta: { kind: 'moveTask', listId: id }, content: null }],
+    ['trash', { meta: { kind: 'trash' }, content: null }],
+    ['restore', { meta: { kind: 'restore' }, content: null }],
+  ])('%s says what it replaced: an operation or null', (_, change) => {
+    const withReplaces = (replaces: unknown) => ({
+      ...createTask,
+      meta: change.meta === null ? null : { ...change.meta, replaces },
+      content: change.content === null ? null : { ...change.content, replaces },
+    });
+    expect(operationSchema.safeParse({ ...createTask, ...change }).success).toBe(false);
+    expect(operationSchema.safeParse(withReplaces('nope')).success).toBe(false);
+    for (const replaces of [null, otherId]) {
+      const op = withReplaces(replaces);
+      expect(operationSchema.parse(op)).toEqual(op);
+    }
+  });
+});
+
+describe('chainOf', () => {
+  const operation = (type: string, change: object) => operationSchema.parse({ ...createTask, record: { type, id: otherId }, meta: null, content: null, ...change });
+
+  test('a content change is about its field', () => {
+    expect(chainOf(operation('task', { content: { field: 'notes', value: '', replaces: null } }))).toBe(`task:${otherId}:notes`);
+  });
+
+  test("a move is about the task's list; trash and restore are about the Trash", () => {
+    expect(chainOf(operation('task', { meta: { kind: 'moveTask', listId: id, replaces: null } }))).toBe(`task:${otherId}:@list`);
+    expect(chainOf(operation('task', { meta: { kind: 'trash', replaces: null } }))).toBe(`task:${otherId}:@trash`);
+    expect(chainOf(operation('list', { meta: { kind: 'restore', replaces: null } }))).toBe(`list:${otherId}:@trash`);
+  });
+
+  test('other metadata changes are in no chain', () => {
+    expect(chainOf(operation('task', { meta: { kind: 'createTask', listId: id } }))).toBeNull();
+    expect(chainOf(operation('task', { meta: { kind: 'deletePermanently' } }))).toBeNull();
   });
 });
 
@@ -127,7 +174,7 @@ describe('parseFeedEntry', () => {
     const entry = {
       id: 5,
       kind: 'op',
-      op: { ...known.op, record: { type: 'settings', id }, meta: null, content: { field: 'theme', value: 'dark' } },
+      op: { ...known.op, record: { type: 'settings', id }, meta: null, content: { field: 'theme', value: 'dark', replaces: null } },
     };
     expect(parseFeedEntry(entry)).toEqual(entry);
   });

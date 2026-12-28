@@ -44,22 +44,47 @@ export function relativeDay(day: Temporal.PlainDate, o: DateTextOptions): Text {
   return { text: shortDay(day, o) };
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** A formatter made on first use and kept: a task's history formats thousands of dates, and `toLocaleString` makes one each time. */
+function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = JSON.stringify([locale, options]);
+  let made = formatters.get(key);
+  if (made === undefined) {
+    made = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, made);
+  }
+  return made;
+}
+
 /** "Thu 19 Nov", however near, with the year if it isn't this one. */
 export function shortDay(day: Temporal.PlainDate, o: DateTextOptions): string {
-  return day.toLocaleString(o.locale, {
+  const format = formatter(o.locale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     ...(day.year === o.today.year ? {} : { year: 'numeric' }),
   });
+  return format.format(day);
 }
 
-function timeText(at: Temporal.ZonedDateTime, o: DateTextOptions): string {
-  return at.withTimeZone(o.timeZone).toLocaleString(o.locale, {
+/** "15:00", in the viewer's zone. */
+export function timeText(at: Temporal.ZonedDateTime, o: DateTextOptions): string {
+  const format = formatter(o.locale, {
     hour: 'numeric',
     minute: '2-digit',
     ...(o.hour12 === undefined ? {} : { hour12: o.hour12 }),
+    timeZone: o.timeZone,
   });
+  // The instant itself: from a number, V8 writes some locales' hours in another form ("9:30", not "09:30").
+  return format.format(at.toInstant());
+}
+
+/** "Thu 19 Nov", or "Thu 19 Nov 15:00" in the viewer's zone, however near. */
+export function absoluteDate(value: DateValue, o: DateTextOptions): Text {
+  const day = shortDay(dayOf(value, o.timeZone), o);
+  if (value.kind === 'date') return { text: day };
+  return { key: 'dates.dayAt', params: { day, start: timeText(value.at, o) } };
 }
 
 const AT_KEYS: Record<string, [string, string]> = {

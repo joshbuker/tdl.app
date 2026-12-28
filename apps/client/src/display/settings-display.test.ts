@@ -337,50 +337,22 @@ describe('weekStart choices', () => {
 });
 
 describe('deviceDescription', () => {
-  const firefoxOnLinux = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
-  const chromeOnAndroid =
-    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
-  const edgeOnWindows =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0';
-  const safariOnIphone =
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-  const electronOnMac =
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) tdl-client/0.0.1 Chrome/140.0.0.0 Electron/45.4.1 Safari/537.36';
-
-  test('a browser names itself and its system', () => {
-    expect(deviceDescription('web', firefoxOnLinux)).toEqual({
+  test('each kind of device has its own text', () => {
+    expect(deviceDescription({ kind: 'browser', browser: 'Firefox', os: 'Linux' })).toEqual({
       key: 'settings.device.browser',
       params: { browser: 'Firefox', os: 'Linux' },
     });
-    expect(deviceDescription('web', chromeOnAndroid).params).toEqual({
-      browser: 'Chrome',
-      os: 'Android',
-    });
-    expect(deviceDescription('web', edgeOnWindows).params).toEqual({
-      browser: 'Edge',
-      os: 'Windows',
-    });
-    expect(deviceDescription('web', safariOnIphone).params).toEqual({
-      browser: 'Safari',
-      os: 'iOS',
-    });
-  });
-
-  test('the desktop and Android apps give their platform', () => {
-    expect(deviceDescription('electron', electronOnMac)).toEqual({
+    expect(deviceDescription({ kind: 'desktop', os: 'macOS' })).toEqual({
       key: 'settings.device.desktop',
       params: { os: 'macOS' },
     });
-    expect(deviceDescription('capacitor', chromeOnAndroid)).toEqual({
+    expect(deviceDescription({ kind: 'android' })).toEqual({
       key: 'settings.device.android',
       params: {},
     });
   });
 
-  test("a browser it doesn't know", () => {
-    expect(deviceDescription('web', 'curl/8.0')).toEqual({
-      key: 'settings.device.unknown',
-      params: {},
-    });
+  test("a device it doesn't know", () => {
+    expect(deviceDescription(null)).toEqual({ key: 'settings.device.unknown', params: {} });
   });
 });

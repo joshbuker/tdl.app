@@ -161,8 +161,8 @@ export async function createTask(
       return { ok: false, errors: [{ field: 'link', code }] };
     }
     if (target.fromSubtask === undefined) return created;
-    const removed = await replica.removeSubtask(target.fromSubtask, options);
-    return removed.ok ? created : removed;
+    const converted = await replica.convertSubtask(target.fromSubtask, created.value, options);
+    return converted.ok ? created : converted;
   });
   // The task was created before its link was refused: cancel it, so none of it happens.
   const held = undo.held();

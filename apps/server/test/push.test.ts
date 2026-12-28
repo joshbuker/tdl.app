@@ -1,5 +1,5 @@
-import { newId, type Id } from '@tdl/domain';
-import { createClock, createHttpTransport, MemoryStore, Replica, type FetchLike, type JsonValue, type Operation, type PushResult } from '@tdl/sync';
+import { deviceField, newId, type Id } from '@tdl/domain';
+import { createClock, createHttpTransport, MemoryStore, Replica, type FetchLike, type JsonValue, type Operation, type PullPage, type PushResult } from '@tdl/sync';
 import { sql, type SQL } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { writeServerOps } from '../src/sync/apply.ts';
@@ -10,6 +10,7 @@ const clock = createClock('device', () => Date.now());
 
 const op = (record: Operation['record'], change: { meta: Operation['meta'] } | { content: Operation['content'] }): Operation => ({
   id: newId(),
+  action: newId(),
   hlc: clock.tick(),
   record,
   meta: 'meta' in change ? change.meta : null,
@@ -17,12 +18,12 @@ const op = (record: Operation['record'], change: { meta: Operation['meta'] } | {
 });
 const createList = (listId: Id) => op({ type: 'list', id: listId }, { meta: { kind: 'createList' } });
 const createTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'createTask', listId } });
-const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'moveTask', listId } });
+const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'moveTask', listId, replaces: null } });
 const createLink = (linkId: Id, prerequisiteId: Id, postrequisiteId: Id) =>
   op({ type: 'link', id: linkId }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId } });
 const removeLink = (linkId: Id) => op({ type: 'link', id: linkId }, { meta: { kind: 'removeLink' } });
 const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) =>
-  op({ type, id }, { content: { field, value } });
+  op({ type, id }, { content: { field, value, replaces: null } });
 
 describe('push', () => {
   let server: Awaited<ReturnType<typeof testApp>>;
@@ -140,6 +141,15 @@ describe('push', () => {
     expect(results[1]).toHaveProperty('errors', expect.arrayContaining([{ field: 'hlc', code: 'invalid' }]));
   });
 
+  test('an operation without its action, or without what it replaced, is invalid on its own', async () => {
+    const task = newId();
+    const noAction = { ...set('task', task, 'title', 'x'), action: undefined };
+    const noReplaces = { ...set('task', task, 'title', 'x'), content: { field: 'title', value: 'x' } };
+    const moveWithout = { ...moveTask(task, house), meta: { kind: 'moveTask', listId: house } };
+    const results = await push(alice, [createTask(task, inbox), noAction, noReplaces, moveWithout, set('task', task, 'title', 'Fine')] as Operation[]);
+    expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['accepted', 'invalid', 'invalid', 'invalid', 'accepted']);
+  });
+
   test('a push element without an operation ID makes the whole request invalid', async () => {
     const response = await server.app.inject({ method: 'POST', url: '/api/sync/push', headers: auth(alice), payload: { ops: [{ foo: 1 }] } });
     expect(response.statusCode).toBe(422);
@@ -197,7 +207,7 @@ describe('push', () => {
       op({ type: 'task', id }, { meta: { kind: 'createList' } }),
       op({ type: 'list', id: house }, { meta: { kind: 'removeLink' } }),
       op({ type: 'task', id: paintFence }, { meta: { kind: 'grant', userId: bobId, target: { kind: 'list', id: house }, role: 'viewer' } }),
-      op({ type: 'grant', id }, { content: { field: 'title', value: 'x' } }),
+      op({ type: 'grant', id }, { content: { field: 'title', value: 'x', replaces: null } }),
     ];
     const results = await push(alice, ops);
     expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['invalid', 'invalid', 'invalid', 'invalid', 'invalid']);
@@ -257,6 +267,107 @@ describe('push', () => {
     await accepted(alice, ops);
     expect((await rows(sql`select list_id from tasks where id = ${task}`))).toEqual([{ list_id: house }]);
     expect(await feedUsers(ops[0]?.id ?? '')).toEqual([aliceId]);
+  });
+
+  describe('moves arriving out of clock order', () => {
+    const garden = newId();
+    const work = newId();
+    let carolId: Id;
+    const view = (userId: Id, listId: Id) =>
+      server.db.execute(sql`insert into grants (id, user_id, target_kind, target_id, role) values (${newId()}, ${userId}, 'list', ${listId}, 'viewer')`);
+    const listOf = (task: Id) => rows(sql`select list_id, list_hlc from tasks where id = ${task}`);
+    /** The user's feed about the task: the ID of each operation, or the kind of any other entry. */
+    const feedOf = async (userId: Id, task: Id) =>
+      (
+        await rows(sql`
+          select f.kind, o.id from feed f left join operations o on o.seq = f.op_seq
+          where f.user_id = ${userId} and f.record_id = ${task} order by f.id`)
+      ).map((row) => row.id ?? row.kind);
+
+    beforeAll(async () => {
+      ({ userId: carolId } = await me(await signUp(server.app, 'carol')));
+      await accepted(alice, [createList(garden), createList(work)]);
+      await view(bobId, garden);
+      await view(carolId, work);
+    });
+
+    test('a move older than the one that set the list is stored, but changes neither the list nor who sees the task', async () => {
+      const task = newId();
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      await accepted(alice, [create, newer, older]);
+      expect(await listOf(task)).toEqual([{ list_id: work, list_hlc: newer.hlc }]);
+      expect(await feedOf(aliceId, task)).toEqual([create.id, newer.id, older.id]);
+      expect(await feedOf(carolId, task)).toEqual([create.id, newer.id, older.id]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+    });
+
+    test("a move older than the task's creation is stored, but changes neither the list nor who sees the task", async () => {
+      const task = newId();
+      const older = moveTask(task, garden);
+      const create = createTask(task, work);
+      await accepted(alice, [create, older]);
+      expect(await listOf(task)).toEqual([{ list_id: work, list_hlc: create.hlc }]);
+      expect(await feedOf(aliceId, task)).toEqual([create.id, older.id]);
+      expect(await feedOf(carolId, task)).toEqual([create.id, older.id]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+    });
+
+    test('someone the task itself is shared with keeps it, whichever order its moves arrive in', async () => {
+      const task = newId();
+      const dave = await signUp(server.app, 'dave');
+      const { userId: daveId } = await me(dave);
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      await accepted(alice, [create]);
+      await server.db.execute(sql`insert into grants (id, user_id, target_kind, target_id, role) values (${newId()}, ${daveId}, 'task', ${task}, 'viewer')`);
+      await accepted(alice, [newer, older]);
+      expect(await listOf(task)).toEqual([{ list_id: work, list_hlc: newer.hlc }]);
+      // Granted straight in the database, so his feed starts with the moves.
+      expect(await feedOf(daveId, task)).toEqual([newer.id, older.id]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+    });
+
+    test("an ignored move brings nobody the task's links or subtasks, nor takes them away", async () => {
+      const [task, linked, link, subtask] = [newId(), newId(), newId(), newId()];
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      const linkOp = createLink(link, task, linked);
+      const subtaskOp = op({ type: 'subtask', id: subtask }, { meta: { kind: 'createSubtask', taskId: task } });
+      // Bob sees one end of the link in the garden, and carol the other at work.
+      await accepted(alice, [create, createTask(linked, garden), linkOp, subtaskOp, newer]);
+      const before = await Promise.all([bobId, carolId].flatMap((user) => [link, subtask, linked].map((id) => feedOf(user, id))));
+      await accepted(alice, [older]);
+      const after = await Promise.all([bobId, carolId].flatMap((user) => [link, subtask, linked].map((id) => feedOf(user, id))));
+
+      expect(after).toEqual(before);
+      expect(await feedOf(carolId, subtask)).toEqual([subtaskOp.id]);
+      expect(await feedOf(bobId, subtask)).toEqual([]);
+      expect(await feedOf(bobId, link)).toEqual([]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+
+      // A newer move does bring them.
+      const newest = moveTask(task, garden);
+      await accepted(alice, [newest]);
+      expect(await feedOf(bobId, link)).toEqual([linkOp.id]);
+      expect(await feedOf(bobId, subtask)).toEqual([subtaskOp.id]);
+      expect(await feedOf(carolId, subtask)).toEqual([subtaskOp.id, 'forget']);
+    });
+
+    test('a newer move after an ignored one still moves the task, and who sees it', async () => {
+      const task = newId();
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      const newest = moveTask(task, garden);
+      await accepted(alice, [create, newer, older, newest]);
+      expect(await listOf(task)).toEqual([{ list_id: garden, list_hlc: newest.hlc }]);
+      expect(await feedOf(carolId, task)).toEqual([create.id, newer.id, older.id, 'forget']);
+      expect(await feedOf(bobId, task)).toEqual([create.id, newer.id, older.id, newest.id]);
+    });
   });
 
   test('moving a task bob cannot see is not found', async () => {
@@ -331,6 +442,39 @@ describe('push', () => {
     const others = set('settings', bobId, 'theme', 'dark');
     expect(await push(alice, [others])).toEqual([{ id: others.id, status: 'rejected', code: 'not-found' }]);
     expect(await rows(sql`select 1 from operations where id = ${others.id}`)).toEqual([]);
+  });
+
+  test("a device's description reaches its user's feed, and no page of a collaborator's", async () => {
+    const list = newId();
+    const deviceId = newId();
+    const describeDevice = (os: string) => set('settings', aliceId, deviceField(deviceId), { kind: 'desktop', os });
+    // Before and after sharing, so both what bob catches up on and what reaches him later are checked.
+    await accepted(alice, [createList(list), set('list', list, 'title', 'Shared'), describeDevice('Linux')]);
+    await server.db.transaction(async (tx) => {
+      await writeServerOps(tx, aliceId, [
+        { id: newId(), record: { type: 'grant', id: newId() }, meta: { kind: 'grant', userId: bobId, target: { kind: 'list', id: list }, role: 'editor' }, content: null },
+      ], Date.now);
+    });
+    const latest = describeDevice('Windows');
+    const rename = set('list', list, 'title', 'Ours');
+    await accepted(alice, [latest, rename]);
+
+    const feedOf = async (token: string): Promise<Operation[]> => {
+      const ops: Operation[] = [];
+      let after = 0;
+      for (;;) {
+        const response = await server.app.inject({ url: `/api/sync/pull?after=${String(after)}&limit=10`, headers: auth(token) });
+        const page = response.json<PullPage>();
+        for (const entry of page.entries) if (entry.kind === 'op') ops.push(entry.op);
+        after = page.cursor;
+        if (!page.more) return ops;
+      }
+    };
+    expect((await feedOf(alice)).map((o) => o.id)).toContain(latest.id);
+    const bobs = await feedOf(bob);
+    expect(bobs.map((o) => o.id)).toContain(rename.id);
+    expect(bobs.filter((o) => o.record.type === 'settings' && o.record.id !== bobId)).toEqual([]);
+    expect(JSON.stringify(bobs)).not.toContain(deviceField(deviceId));
   });
 
   test('a setting value that is not valid is invalid, with its field error', async () => {

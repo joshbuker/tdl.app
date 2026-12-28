@@ -6,13 +6,13 @@ import {
   shownPages,
   validateSetting,
   type BuiltInPreset,
+  type DeviceInfo,
   type Id,
   type Page,
   type PresetId,
   type Settings,
   type Tab,
 } from '@tdl/domain';
-import type { AppMode } from '../platform/select.ts';
 import type { PlaceholderKey } from '../shell/placeholders.ts';
 import { regionWeekStart } from './week-start.ts';
 
@@ -320,35 +320,9 @@ export interface DeviceDescription {
   params: Record<string, string>;
 }
 
-// Checked in order: Edge and Opera also say Chrome, Chrome also says Safari, Android also says Linux.
-const BROWSERS: readonly [RegExp, string][] = [
-  [/Edg(e|A|iOS)?\//, 'Edge'],
-  [/OPR\//, 'Opera'],
-  [/Firefox\/|FxiOS\//, 'Firefox'],
-  [/Chrome\/|CriOS\//, 'Chrome'],
-  [/Safari\//, 'Safari'],
-];
-
-const SYSTEMS: readonly [RegExp, string][] = [
-  [/Android/, 'Android'],
-  [/iPhone|iPad|iPod/, 'iOS'],
-  [/Windows/, 'Windows'],
-  [/CrOS/, 'ChromeOS'],
-  [/Macintosh|Mac OS X/, 'macOS'],
-  [/Linux/, 'Linux'],
-];
-
-const firstMatch = (table: readonly [RegExp, string][], text: string): string | null =>
-  table.find(([pattern]) => pattern.test(text))?.[1] ?? null;
-
-/** How This device mode names the device: the browser and system, or the app's platform. */
-export function deviceDescription(mode: AppMode, userAgent: string): DeviceDescription {
-  const os = firstMatch(SYSTEMS, userAgent);
-  if (mode === 'capacitor') return { key: 'settings.device.android', params: {} };
-  if (mode === 'electron' && os !== null) return { key: 'settings.device.desktop', params: { os } };
-  const browser = firstMatch(BROWSERS, userAgent);
-  if (mode === 'web' && browser !== null && os !== null) {
-    return { key: 'settings.device.browser', params: { browser, os } };
-  }
-  return { key: 'settings.device.unknown', params: {} };
+/** How a device is named, in This device mode and in history. */
+export function deviceDescription(info: DeviceInfo | null): DeviceDescription {
+  if (info === null) return { key: 'settings.device.unknown', params: {} };
+  const { kind, ...params } = info;
+  return { key: `settings.device.${kind}`, params };
 }

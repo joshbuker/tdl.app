@@ -1,6 +1,6 @@
 // Random edits, shares and syncs by several users' devices, through faulty transports.
 import type { Id, Role } from '@tdl/domain';
-import { seededRandom, type Replica, type Transport } from '@tdl/sync';
+import { seededRandom, type Operation, type Replica, type Transport } from '@tdl/sync';
 import { Network, settle, type TestServer, type User } from '../acceptance/harness.ts';
 import { faulty, NO_FAULTS, type Faults } from './faulty-transport.ts';
 
@@ -14,6 +14,13 @@ export interface ScriptOptions {
 export interface Party {
   user: User;
   devices: Replica[];
+}
+
+/** What a script leaves behind. */
+export interface Outcome {
+  parties: Party[];
+  /** Every operation any device sent, by ID, as it was sent. */
+  pushed: Map<Id, Operation>;
 }
 
 interface Device {
@@ -65,7 +72,7 @@ class ScriptClock {
 }
 
 /** Runs `steps` random steps on random devices, then turns the faults off and settles every device. */
-export async function runScript(server: TestServer, seed: number, options: ScriptOptions): Promise<Party[]> {
+export async function runScript(server: TestServer, seed: number, options: ScriptOptions): Promise<Outcome> {
   const script = await Script.start(server, seed, options);
   for (let step = 0; step < options.steps; step++) await script.step(step);
   return script.finish();
@@ -78,32 +85,35 @@ class Script {
   private readonly clock: ScriptClock;
   private readonly faults: Faults;
   private readonly devices: Device[];
+  private readonly pushed: Map<Id, Operation>;
 
-  private constructor(parts: { server: TestServer; choose: Chooser; clock: ScriptClock; faults: Faults; devices: Device[] }) {
+  private constructor(parts: { server: TestServer; choose: Chooser; clock: ScriptClock; faults: Faults; devices: Device[]; pushed: Map<Id, Operation> }) {
     this.server = parts.server;
     this.choose = parts.choose;
     this.clock = parts.clock;
     this.faults = parts.faults;
     this.devices = parts.devices;
+    this.pushed = parts.pushed;
   }
 
   static async start(server: TestServer, seed: number, { users, devicesPerUser }: ScriptOptions): Promise<Script> {
     const clock = new ScriptClock(seed);
     const faults = { ...FAULTS };
     const devices: Device[] = [];
+    const pushed = new Map<Id, Operation>();
     for (const name of NAMES.slice(0, users)) {
       const party: Party = { user: await server.signUp(name), devices: [] };
       for (let i = 0; i < devicesPerUser; i++) {
         const network = new Network();
         const rand = seededRandom(seed * 1000 + devices.length);
-        const wrap = (transport: Transport) => faulty(transport, rand, faults);
+        const wrap = (transport: Transport) => recording(faulty(transport, rand, faults), pushed);
         const replica = await server.device(party.user, { network, now: clock.now, wrap });
         party.devices.push(replica);
         devices.push({ party, replica, network });
       }
       await party.devices[0]?.createList(`${name}'s house`);
     }
-    return new Script({ server, choose: new Chooser(seed), clock, faults, devices });
+    return new Script({ server, choose: new Chooser(seed), clock, faults, devices, pushed });
   }
 
   async step(step: number): Promise<void> {
@@ -113,12 +123,12 @@ class Script {
     if (device !== undefined && action !== undefined) await action(this, device, String(step));
   }
 
-  async finish(): Promise<Party[]> {
+  async finish(): Promise<Outcome> {
     Object.assign(this.faults, NO_FAULTS);
     for (const device of this.devices) device.network.online = true;
     await Promise.all(this.inFlight);
     await settle(...this.devices.map((d) => d.replica));
-    return [...new Set(this.devices.map((d) => d.party))];
+    return { parties: [...new Set(this.devices.map((d) => d.party))], pushed: this.pushed };
   }
 
   // Actions
@@ -146,6 +156,22 @@ class Script {
   async unlink({ replica }: Device): Promise<void> {
     const link = this.choose.pick([...replica.state().links.keys()]);
     if (link !== undefined) await replica.removeLink(link);
+  }
+
+  /** Refusals (e.g. of a list the user may not move the task to) are ignored. */
+  async move({ replica }: Device): Promise<void> {
+    const [task, list] = [this.randomTask(replica), this.choose.pick([...replica.state().lists.keys()])];
+    if (task !== undefined && list !== undefined) await replica.moveTask(task, list);
+  }
+
+  async trash({ replica }: Device): Promise<void> {
+    const task = this.randomTask(replica);
+    if (task !== undefined) await replica.trashTask(task);
+  }
+
+  async restore({ replica }: Device): Promise<void> {
+    const task = this.choose.pick([...replica.state().trash.tasks.keys()]);
+    if (task !== undefined) await replica.restoreTask(task);
   }
 
   /** The device's user invites another user to one of their lists or tasks; the invitee accepts. Refusals are ignored. */
@@ -184,6 +210,17 @@ class Script {
   }
 }
 
+/** Notes in `pushed` every operation sent through `inner`. */
+function recording(inner: Transport, pushed: Map<Id, Operation>): Transport {
+  return {
+    ...inner,
+    push: (ops) => {
+      for (const op of ops) pushed.set(op.id, op);
+      return inner.push(ops);
+    },
+  };
+}
+
 type Action = (script: Script, device: Device, label: string) => Promise<void>;
 
 const weighted = (weight: number, action: Action): Action[] => Array.from({ length: weight }, () => action);
@@ -195,6 +232,9 @@ const ACTIONS: Action[] = [
   ...weighted(2, (s, d) => s.complete(d)),
   ...weighted(2, (s, d) => s.link(d)),
   ...weighted(1, (s, d) => s.unlink(d)),
+  ...weighted(3, (s, d) => s.move(d)),
+  ...weighted(1, (s, d) => s.trash(d)),
+  ...weighted(1, (s, d) => s.restore(d)),
   ...weighted(1, (s, d) => s.share(d)),
   ...weighted(1, (s, d) => s.unshare(d)),
   ...weighted(1, (s, d) => s.toggleNetwork(d)),

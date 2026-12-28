@@ -30,7 +30,7 @@ Everything works without a connection. Changes made offline sync when the device
   - When both sides changed the same field to different values, the most recent edit is kept. Both versions stay in the task's history, so the other can be restored by hand.
   - Instead of keeping the most recent edit, the task is marked as conflicting and the user chooses which version to keep. Until then, the most recent edit is shown (v2).
 - Conflicts are resolved per user: the user whose device detects the conflict while syncing (because the other change reached the server first) is the one asked. This applies on shared lists too (v2).
-- Every synced change is kept in the task's history (see [Task history](../tasks/task-history.md)), including changes that were overridden or that duplicated another. Changes made concurrently on different devices are flagged as such, e.g. a task completed twice by two people while offline shows both completions, flagged as a double completion.
+- Every synced change is kept in the task's history (see [Task history](../tasks/task-history.md)), including changes that were overridden or that duplicated another. Changes made concurrently on different devices that lost to another, or duplicated it, are flagged, e.g. a task completed twice by two people while offline shows both completions, flagged as a double completion.
 - When changes that are each valid on their own together break a graph rule, both are kept rather than one being undone. A loop formed this way is flagged to each user who can see all of it (see [Sharing](sharing.md)), and a link made redundant this way is shown as redundant (see [Link tasks](../dependencies/link-tasks.md)).
 - When the server rejects changes a device made offline (e.g. the account became read-only, or the user lost access to a list), the device keeps them in a "couldn't sync" view that says why. The user can copy their content into their own lists, for example as a new task, or discard them. Nothing they typed is silently lost.
 - When a task is deleted on one device and edited on another, the delete wins and the edit is applied to the task in the Trash, so nothing is lost and it can be restored.
@@ -62,6 +62,13 @@ Everything works without a connection. Changes made offline sync when the device
 - When both devices sync
 - Then the task is called "Stain fence"
 - And its history shows both renames
+
+### Two offline moves keep the newest
+
+- Given "Paint fence" is in "alice"'s "Home", and one offline device moves it to "Garden", and later another moves it to "Work"
+- When both devices sync, in either order
+- Then "Paint fence" is in "Work" on every device
+- And only people who can see "Work" can see it
 
 ### Links that together form a cycle
 

@@ -1,7 +1,7 @@
 import type { Id } from '@tdl/domain';
-import type { DeviceState, HistoryEntry } from '@tdl/sync';
+import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { subtaskCounts, subtaskHistoryLabels, subtasksView } from './subtasks-display.ts';
+import { subtaskCounts, subtasksView } from './subtasks-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 24, 0, 0, n)).toISOString();
 
@@ -125,87 +125,5 @@ describe('subtaskCounts', () => {
     expect(counts.get('trip')).toEqual({ done: 1, total: 3 });
     expect(counts.get('paint')).toEqual({ done: 0, total: 1 });
     expect(counts.get('milk')).toBeUndefined();
-  });
-});
-
-describe('subtaskHistoryLabels', () => {
-  let n = 0;
-  const entry = (
-    recordType: HistoryEntry['recordType'],
-    recordId: Id,
-    change: HistoryEntry['change'],
-    { ms = 1000 + n, authorId = 'me' }: { ms?: number; authorId?: Id } = {},
-  ): HistoryEntry => {
-    n += 1;
-    return {
-      opId: `op${String(n)}`,
-      hlc: `${String(ms).padStart(15, '0')}:${String(n).padStart(6, '0')}:device`,
-      authorId,
-      change,
-      recordType,
-      recordId,
-    };
-  };
-  const added = (id: Id, title: string, ms: number): HistoryEntry[] => [
-    entry('subtask', id, { kind: 'createSubtask', taskId: 'trip' }, { ms }),
-    entry('subtask', id, { field: 'title', value: title }, { ms }),
-    entry('subtask', id, { field: 'position', value: 'a0' }, { ms }),
-  ];
-
-  test('adding a subtask is one entry naming it', () => {
-    const entries = added('s1', 'Toothbrush', 1000);
-    const labels = subtaskHistoryLabels(entries);
-    expect(labels.get(entries[0]?.opId ?? '')).toEqual({
-      key: 'history.subtaskAdded',
-      params: { title: 'Toothbrush' },
-    });
-    expect(labels.get(entries[1]?.opId ?? '')).toBe('skip');
-    expect(labels.get(entries[2]?.opId ?? '')).toBe('skip');
-  });
-
-  test('checking, renaming, moving and removing name the subtask as it was called then', () => {
-    const checked = entry('subtask', 's1', { field: 'checked', value: true }, { ms: 2000 });
-    const unchecked = entry('subtask', 's1', { field: 'checked', value: false }, { ms: 3000 });
-    const renamed = entry('subtask', 's1', { field: 'title', value: 'Brush' }, { ms: 4000 });
-    const moved = entry('subtask', 's1', { field: 'position', value: 'Zz' }, { ms: 5000 });
-    const removed = entry('subtask', 's1', { kind: 'removeSubtask' }, { ms: 6000 });
-    const labels = subtaskHistoryLabels([
-      ...added('s1', 'Toothbrush', 1000),
-      checked,
-      unchecked,
-      renamed,
-      moved,
-      removed,
-    ]);
-    expect([checked, unchecked, renamed, moved, removed].map((e) => labels.get(e.opId))).toEqual([
-      { key: 'history.subtaskChecked', params: { title: 'Toothbrush' } },
-      { key: 'history.subtaskUnchecked', params: { title: 'Toothbrush' } },
-      { key: 'history.subtaskRenamed', params: { title: 'Brush' } },
-      { key: 'history.subtaskMoved', params: { title: 'Brush' } },
-      { key: 'history.subtaskRemoved', params: { title: 'Brush' } },
-    ]);
-  });
-
-  test('a move that gave its neighbours new keys too is one entry, for the moved subtask', () => {
-    const neighbour = entry('subtask', 's2', { field: 'position', value: 'a2' }, { ms: 5000 });
-    const moved = entry('subtask', 's1', { field: 'position', value: 'a1' }, { ms: 5000 });
-    const labels = subtaskHistoryLabels([
-      ...added('s1', 'Toothbrush', 1000),
-      ...added('s2', 'Charger', 1001),
-      neighbour,
-      moved,
-    ]);
-    expect(labels.get(neighbour.opId)).toBe('skip');
-    expect(labels.get(moved.opId)).toEqual({
-      key: 'history.subtaskMoved',
-      params: { title: 'Toothbrush' },
-    });
-  });
-
-  test("task and link entries aren't labelled here", () => {
-    const rename = entry('task', 'trip', { field: 'title', value: 'Pack' });
-    const link = entry('link', 'l1', { field: 'reason', value: 'x' });
-    const labels = subtaskHistoryLabels([rename, link]);
-    expect(labels.size).toBe(0);
   });
 });

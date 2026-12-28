@@ -392,6 +392,12 @@ describe('createTask from a subtask', () => {
     if (!result.ok) expect.fail('not created');
     expect(linksOf(replica)).toEqual([[result.value, fence]]);
     expect(replica.state().subtasks.size).toBe(0);
+    // The subtask's history says which task it became.
+    expect(replica.history(fence).map((entry) => entry.change)).toContainEqual({
+      field: 'convertedTo',
+      value: result.value,
+      replaces: null,
+    });
     expect(undo.held()).toMatchObject({
       notice: { key: 'undo.subtaskConverted', params: { title: 'Buy adapter' } },
     });

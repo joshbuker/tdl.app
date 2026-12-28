@@ -51,9 +51,9 @@ describe('Subtasks', () => {
 
     // Nor by pushing straight to the server
     const record = { type: 'subtask', id: toothbrush } as const;
-    expect(await server.push(bob, record, { meta: null, content: { field: 'checked', value: true } })).toMatchObject({ status: 'rejected', code: 'forbidden' });
-    expect(await server.push(bob, record, { meta: null, content: { field: 'title', value: 'Brush' } })).toMatchObject({ status: 'rejected', code: 'forbidden' });
-    expect(await server.push(bob, record, { meta: null, content: { field: 'position', value: 'Zz' } })).toMatchObject({ status: 'rejected', code: 'forbidden' });
+    expect(await server.push(bob, record, { meta: null, content: { field: 'checked', value: true, replaces: null } })).toMatchObject({ status: 'rejected', code: 'forbidden' });
+    expect(await server.push(bob, record, { meta: null, content: { field: 'title', value: 'Brush', replaces: null } })).toMatchObject({ status: 'rejected', code: 'forbidden' });
+    expect(await server.push(bob, record, { meta: null, content: { field: 'position', value: 'Zz', replaces: null } })).toMatchObject({ status: 'rejected', code: 'forbidden' });
     expect(await server.push(bob, record, { meta: { kind: 'removeSubtask' }, content: null })).toMatchObject({ status: 'rejected', code: 'forbidden' });
     expect(
       await server.push(bob, { type: 'subtask', id: newId() }, { meta: { kind: 'createSubtask', taskId: pack }, content: null }),
@@ -71,7 +71,7 @@ describe('Subtasks', () => {
 
     // Then "Toothbrush" can't be given a date
     for (const field of ['deadline', 'schedule', 'prioritizeDate', 'duration']) {
-      expect(await server.push(alice, record, { meta: null, content: { field, value: '2026-12-31' } })).toMatchObject({ status: 'rejected', code: 'invalid' });
+      expect(await server.push(alice, record, { meta: null, content: { field, value: '2026-12-31', replaces: null } })).toMatchObject({ status: 'rejected', code: 'invalid' });
     }
 
     // Or a link

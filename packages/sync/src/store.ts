@@ -74,6 +74,7 @@ export interface ReplicaStore {
   releaseHeld(): Promise<void>;
   /** Deletes the held operations. */
   dropHeld(): Promise<void>;
+  /** Keeps a rejected operation, in place of one already kept with its operation ID. */
   putRejected(rejected: RejectedOp): Promise<void>;
   /** Removes a rejected operation by its operation ID. */
   removeRejected(id: Id): Promise<void>;
@@ -263,7 +264,10 @@ export class MemoryStore implements ReplicaStore {
   }
 
   putRejected(rejected: RejectedOp): Promise<void> {
-    this.stored.rejected.push(rejected);
+    const data = this.stored;
+    const index = data.rejected.findIndex((r) => r.op.id === rejected.op.id);
+    if (index === -1) data.rejected.push(rejected);
+    else data.rejected[index] = rejected;
     return Promise.resolve();
   }
 

@@ -19,7 +19,7 @@ describe('the Trash on the server', () => {
 
   /** Pushes one metadata change with the given HLC, straight to the server. */
   async function pushAt(user: User, record: RecordRef, meta: MetaChange, hlc: string): Promise<PushResult> {
-    const op: Operation = { id: newId(), hlc, record, meta, content: null };
+    const op: Operation = { id: newId(), action: newId(), hlc, record, meta, content: null };
     const reply = await server.request('POST', '/api/sync/push', { token: user.token, body: { ops: [op] } });
     expect(reply.status).toBe(200);
     const [result] = (reply.body as { results: PushResult[] }).results;
@@ -27,7 +27,7 @@ describe('the Trash on the server', () => {
     return result;
   }
 
-  const trashOp = { meta: { kind: 'trash' }, content: null } as const;
+  const trashOp = { meta: { kind: 'trash', replaces: null }, content: null } as const;
 
   async function taskRow(id: Id) {
     const [row] = await server.db.select().from(tasks).where(eq(tasks.id, id));
@@ -66,7 +66,7 @@ describe('the Trash on the server', () => {
     await server.share(alice, { kind: 'list', id: house }, bob, 'editor');
 
     const at = Date.parse('2026-12-20T09:00:00Z');
-    expect(await pushAt(bob, { type: 'task', id: milk }, { kind: 'trash' }, hlcAt(at))).toMatchObject({ status: 'accepted' });
+    expect(await pushAt(bob, { type: 'task', id: milk }, { kind: 'trash', replaces: null }, hlcAt(at))).toMatchObject({ status: 'accepted' });
     await settle(alicePhone);
 
     expect(alicePhone.state().trash.tasks.get(milk)?.trashed).toEqual({ at: '2026-12-20T09:00:00.000Z', by: bob.userId });
@@ -84,9 +84,9 @@ describe('the Trash on the server', () => {
     const record = { type: 'task', id: milk } as const;
     const t = Date.now();
 
-    expect(await pushAt(alice, record, { kind: 'trash' }, hlcAt(t + 1_000))).toMatchObject({ status: 'accepted' });
-    expect(await pushAt(alice, record, { kind: 'restore' }, hlcAt(t + 3_000))).toMatchObject({ status: 'accepted' });
-    expect(await pushAt(alice, record, { kind: 'trash' }, hlcAt(t + 2_000))).toMatchObject({ status: 'accepted' });
+    expect(await pushAt(alice, record, { kind: 'trash', replaces: null }, hlcAt(t + 1_000))).toMatchObject({ status: 'accepted' });
+    expect(await pushAt(alice, record, { kind: 'restore', replaces: null }, hlcAt(t + 3_000))).toMatchObject({ status: 'accepted' });
+    expect(await pushAt(alice, record, { kind: 'trash', replaces: null }, hlcAt(t + 2_000))).toMatchObject({ status: 'accepted' });
     await settle(phone);
 
     expect(await taskRow(milk)).toMatchObject({ trashedAt: null, trashHlc: hlcAt(t + 3_000) });
@@ -143,7 +143,7 @@ describe('the Trash on the server', () => {
     expect(row?.trashedBy).toBe(alice.userId);
 
     expect(await phone.moveTask(milk, garden)).toEqual({ ok: false, errors: [{ field: 'listId', code: 'forbidden' }] });
-    const move = { meta: { kind: 'moveTask', listId: garden }, content: null } as const;
+    const move = { meta: { kind: 'moveTask', listId: garden, replaces: null }, content: null } as const;
     expect(await server.push(alice, { type: 'task', id: milk }, move)).toMatchObject({ status: 'rejected', code: 'forbidden' });
   });
 
@@ -162,12 +162,12 @@ describe('the Trash on the server', () => {
     await settle(phone, bobPhone);
 
     // Bob edits the trashed House: moving "Paint fence" to his own list would restore it without alice.
-    const toBob = { meta: { kind: 'moveTask', listId: bob.defaultListId }, content: null } as const;
+    const toBob = { meta: { kind: 'moveTask', listId: bob.defaultListId, replaces: null }, content: null } as const;
     expect(await server.push(bob, { type: 'task', id: fence }, toBob)).toMatchObject({ status: 'rejected', code: 'invalid' });
     expect(await bobPhone.moveTask(fence, bob.defaultListId)).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'invalid' }] });
     const garden = ok(await phone.createList('Garden'));
     await settle(phone);
-    const toGarden = { meta: { kind: 'moveTask', listId: garden }, content: null } as const;
+    const toGarden = { meta: { kind: 'moveTask', listId: garden, replaces: null }, content: null } as const;
     expect(await server.push(alice, { type: 'task', id: milk }, toGarden)).toMatchObject({ status: 'rejected', code: 'invalid' });
     expect(await server.push(alice, { type: 'task', id: fence }, toGarden)).toMatchObject({ status: 'rejected', code: 'invalid' });
     expect((await taskRow(fence))?.listId).toBe(house);
@@ -208,7 +208,7 @@ describe('the Trash on the server', () => {
       expect(state.lists.has(list) || state.trash.lists.has(list)).toBe(false);
       expect(await listOps(carols.store, list)).toEqual(['trash']);
       expect(await carols.replica.restoreTask(fence)).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
-      expect(await server.push(carol, { type: 'list', id: list }, { meta: { kind: 'restore' }, content: null })).toMatchObject({ status: 'rejected', code: 'not-found' });
+      expect(await server.push(carol, { type: 'list', id: list }, { meta: { kind: 'restore', replaces: null }, content: null })).toMatchObject({ status: 'rejected', code: 'not-found' });
 
       ok(await phone.restoreList(list));
       await settle(phone, carols.replica);

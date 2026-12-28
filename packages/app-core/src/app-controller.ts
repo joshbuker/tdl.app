@@ -1,5 +1,5 @@
-import { deviceTimeZone, newId, noticeDurationMs, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
-import { NetworkError, Replica, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { deviceField, deviceTimeZone, newId, noticeDurationMs, validateSetting, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
+import { NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import { RecentItems } from './recent-items.ts';
 import type { KeyValue, Platform } from './platform.ts';
@@ -70,6 +70,10 @@ export class AppController {
   private stopRelay: (() => void) | null = null;
   /** Stops the open replica's live updates. */
   private stopLive: (() => void) | null = null;
+  /** The open replica's device ID while what the device is may still have to be recorded, else null. */
+  private unrecordedDevice: string | null = null;
+  /** Whether a sync has ended since the open replica last went live: until then its status says nothing. */
+  private syncTried = false;
   private readonly settingsStore: SettingsStore;
   private readonly recentItems = new RecentItems();
   private readonly zoneOffer = new TimeZoneOffer();
@@ -82,7 +86,11 @@ export class AppController {
     this.baseUrl = options.baseUrl;
     this.platform = options.platform;
     this.fetch = options.fetch;
-    this.onError = options.onError ?? rethrow;
+    const report = options.onError ?? rethrow;
+    this.onError = (error) => {
+      // Work the app does by itself (recording the device, a notice running out) that logging out cut short.
+      if (!(error instanceof ReplicaClosedError)) report(error);
+    };
     this.idle = options.idle;
     this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
     this.settingsStore = new SettingsStore(this.deviceTimeZone);
@@ -312,16 +320,20 @@ export class AppController {
 
   /**
    * Logs out: ends the session on the server if it can, and deletes the device's data either way. With
-   * unsynced changes and no `choice`, changes nothing and reports them, so the user can choose.
+   * unsynced changes and no `choice`, changes nothing and reports them, so the user can choose. If
+   * deleting fails it rejects, and the state stays `ready` with a closed replica: edits reject,
+   * and logging out again tries again.
    */
   async logOut(choice?: 'discard'): Promise<LogOutResult> {
     const state = this.current;
     // A held change is applied first, so it's counted, and synced if it can be.
     if (state.kind === 'ready') await state.undo.apply();
     if (state.kind === 'ready' && choice === undefined) {
-      const count = state.replica.pending().length;
+      const count = state.replica.userPending().length;
       if (count > 0) return { kind: 'unsynced', count, sessionEnded: state.sessionEnded };
     }
+    // Before the session ends: a sync still running would go on under the next user's, and in their data.
+    await this.closeReplica();
     try {
       await this.api().logOut();
     } catch {
@@ -346,6 +358,12 @@ export class AppController {
   }
 
   // Helpers
+
+  /** Stops live updates, and ends the open replica for good (see `Replica.close`), once its store writes have ended. */
+  private async closeReplica(): Promise<void> {
+    this.close();
+    if (this.current.kind === 'ready') await this.current.replica.close();
+  }
 
   /** Checks a new session's token with `me()`, and only then saves it and opens the user's replica. */
   private async enterWith(token: string | null): Promise<void> {
@@ -400,10 +418,44 @@ export class AppController {
       return;
     }
     this.stopLive = state.replica.startLive();
+    this.syncTried = false;
     // This session's resolver: `open` replaces the field when another user logs in meanwhile.
     const settle = this.settleFirstSync;
-    const synced = state.replica.sync().catch(this.onError).finally(settle);
+    const synced = state.replica
+      .sync()
+      .catch(this.onError)
+      .finally(() => {
+        settle();
+        this.syncEnded(state.replica);
+      });
     await Promise.all([synced, state.undo.resume().catch(this.onError)]);
+  }
+
+  /** The sync made when `replica` went live has ended, whether it worked or not. */
+  private syncEnded(replica: Replica): void {
+    if (this.current.kind !== 'ready' || this.current.replica !== replica) return;
+    this.syncTried = true;
+    this.recordDevice();
+  }
+
+  /**
+   * Records what this device is in the user's settings, for their own task history, once a sync has
+   * worked and if it isn't what's stored. It waits while edits are held: writing a setting would
+   * apply them early. Tried once per opened replica: a server older than the app refuses it, which
+   * the replica drops without listing it, and the next start tries again.
+   */
+  private recordDevice(): void {
+    const state = this.current;
+    if (this.unrecordedDevice === null || !this.syncTried || state.kind !== 'ready' || state.sessionEnded) return;
+    const { replica } = state;
+    if (replica.status() !== 'ok' || replica.holdsEdits()) return;
+    const field = deviceField(this.unrecordedDevice);
+    this.unrecordedDevice = null;
+    const { device } = this.platform;
+    if (device === null) return;
+    // Validated values have their keys in one order, whichever order the server stored them in.
+    const [now, stored] = [device, replica.state().settings.get(field)].map((value) => JSON.stringify(validateSetting(field, value)));
+    if (now !== stored) void replica.setSetting(field, device).catch(this.onError);
   }
 
   /**
@@ -412,6 +464,7 @@ export class AppController {
    * values kept beside it.
    */
   private async open(me: Me): Promise<void> {
+    await this.closeReplica();
     const { replicaStore, keyValue } = await this.openStorage();
     const stored = await replicaStore.load();
     if (stored !== null && stored.userId !== me.userId) await keyValue.clear();
@@ -438,7 +491,8 @@ export class AppController {
           this.settleFirstSync = resolve;
         });
 
-    this.close();
+    // Again, in case another was opened meanwhile.
+    await this.closeReplica();
     this.stopRelay = replica.onChange(() => {
       this.replicaChanged(replica);
     });
@@ -457,6 +511,8 @@ export class AppController {
       },
     });
     search.update(replica.state().tasks);
+    this.unrecordedDevice = deviceId;
+    this.syncTried = false;
     this.setState({ kind: 'ready', me, replica, undo, search, sessionEnded: false });
     this.peopleCache.observe(replica.state());
   }
@@ -483,6 +539,7 @@ export class AppController {
     this.peopleCache.observe(replica.state());
     state.search.update(replica.state().tasks);
     this.notify();
+    this.recordDevice();
   }
 
   /** Checks the session of the replica opened offline: an expired one ends it, a revoked one wipes. */
@@ -526,7 +583,7 @@ export class AppController {
   /** Closes the replica and deletes the device's data and session token, with any held change. */
   private async wipe(): Promise<void> {
     if (this.current.kind === 'ready') await this.current.undo.undo().catch(this.onError);
-    this.close();
+    await this.closeReplica();
     this.settleFirstSync();
     this.settingsStore.reset();
     this.peopleCache.reset();

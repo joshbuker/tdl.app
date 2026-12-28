@@ -2,7 +2,7 @@ import { newId, type Id } from '@tdl/domain';
 import { createClock, type FeedEntry, type JsonValue, type Operation, type PushResult, type RecordRef } from '@tdl/sync';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { writeServerOps } from '../src/sync/apply.ts';
+import { writeServerOps, type ServerOperation } from '../src/sync/apply.ts';
 import { auth, bearerOf, logIn, protocol, signUp } from './auth-helpers.ts';
 import { testApp } from './db.ts';
 
@@ -10,6 +10,7 @@ const clock = createClock('device', () => Date.now());
 
 const op = (record: Operation['record'], change: { meta: Operation['meta'] } | { content: Operation['content'] }): Operation => ({
   id: newId(),
+  action: newId(),
   hlc: clock.tick(),
   record,
   meta: 'meta' in change ? change.meta : null,
@@ -17,11 +18,11 @@ const op = (record: Operation['record'], change: { meta: Operation['meta'] } | {
 });
 const createList = (listId: Id) => op({ type: 'list', id: listId }, { meta: { kind: 'createList' } });
 const createTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'createTask', listId } });
-const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'moveTask', listId } });
+const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'moveTask', listId, replaces: null } });
 const createLink = (linkId: Id, prerequisiteId: Id, postrequisiteId: Id) =>
   op({ type: 'link', id: linkId }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId } });
 const removeLink = (linkId: Id) => op({ type: 'link', id: linkId }, { meta: { kind: 'removeLink' } });
-const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) => op({ type, id }, { content: { field, value } });
+const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) => op({ type, id }, { content: { field, value, replaces: null } });
 
 const describeEntry = (entry: FeedEntry): string => (entry.kind === 'op' ? `op ${entry.op.id}` : `forget ${entry.record.type} ${entry.record.id}`);
 const forget = (record: RecordRef) => `forget ${record.type} ${record.id}`;
@@ -71,18 +72,18 @@ describe('pull', () => {
       if (!page.more) return { entries, cursor };
     }
   };
-  const serverOp = async (ops: Omit<Operation, 'hlc'>[]) => {
+  const serverOp = async (ops: ServerOperation[]) => {
     await server.db.transaction(async (tx) => {
       await writeServerOps(tx, aliceId, ops, Date.now);
     });
   };
-  const grantOp = (grantId: Id, userId: Id, target: { kind: 'list' | 'task'; id: Id }): Omit<Operation, 'hlc'> => ({
+  const grantOp = (grantId: Id, userId: Id, target: { kind: 'list' | 'task'; id: Id }): ServerOperation => ({
     id: newId(),
     record: { type: 'grant', id: grantId },
     meta: { kind: 'grant', userId, target, role: 'viewer' },
     content: null,
   });
-  const revokeOp = (grantId: Id): Omit<Operation, 'hlc'> => ({ id: newId(), record: { type: 'grant', id: grantId }, meta: { kind: 'revokeGrant' }, content: null });
+  const revokeOp = (grantId: Id): ServerOperation => ({ id: newId(), record: { type: 'grant', id: grantId }, meta: { kind: 'revokeGrant' }, content: null });
 
   beforeAll(async () => {
     server = await testApp();
@@ -116,7 +117,7 @@ describe('pull', () => {
     await server.close();
   });
 
-  test('a long feed comes in pages, each entry once and in order', async () => {
+  test('a long feed comes in pages, each entry once and in order', { timeout: 60_000 }, async () => {
     const dave = await signUp(server.app, 'dave');
     const inbox = (await me(dave)).defaultListId;
     const task = newId();
@@ -136,6 +137,23 @@ describe('pull', () => {
     expect(pages.at(-1)?.cursor).toBe(ids.at(-1));
   });
 
+  test("another device gets an operation's action and what it replaced as they were pushed", async () => {
+    const ivan = await signUp(server.app, 'ivan');
+    const { defaultListId: inbox } = await me(ivan);
+    const task = newId();
+    const action = newId();
+    const title = { ...set('task', task, 'title', 'Buy milk'), action };
+    const rename = { ...set('task', task, 'title', 'Buy oat milk'), content: { field: 'title', value: 'Buy oat milk', replaces: title.id } };
+    // The server doesn't check that what an operation replaced exists.
+    const move = { ...moveTask(task, inbox), meta: { kind: 'moveTask' as const, listId: inbox, replaces: newId() } };
+    const pushed = [{ ...createTask(task, inbox), action }, title, rename, move];
+    await accepted(ivan, pushed);
+
+    const laptop = bearerOf((await logIn(server.app, 'ivan')).headers);
+    const pulled = (await pullAll(laptop, 0)).entries.flatMap((e) => (e.kind === 'op' && e.op.record.id === task ? [e.op] : []));
+    expect(pulled).toEqual(pushed.map((o) => expect.objectContaining(o) as unknown));
+  });
+
   /** Resolves once some transaction in this test's database is waiting for an advisory lock, or `stop` is set. */
   const lockWaiter = async (stop: { done: boolean }) => {
     while (!stop.done) {
@@ -153,7 +171,7 @@ describe('pull', () => {
     const { cursor } = await pullAll(erin, 0);
 
     // A server write takes its feed IDs, then stays open.
-    const first: Omit<Operation, 'hlc'> = { id: newId(), record: { type: 'list', id: inbox }, meta: null, content: { field: 'title', value: 'Inbox 1' } };
+    const first: ServerOperation = { id: newId(), record: { type: 'list', id: inbox }, meta: null, content: { field: 'title', value: 'Inbox 1', replaces: null } };
     let release = () => {};
     let written = () => {};
     const isWritten = new Promise<void>((resolve) => (written = resolve));

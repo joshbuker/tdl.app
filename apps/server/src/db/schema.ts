@@ -120,6 +120,8 @@ export const tasks = pgTable(
     listId: uuid('list_id')
       .notNull()
       .references(() => lists.id),
+    // The HLC of the operation that last set `listId` (the task's creation, or a move), so an older move arriving late is ignored.
+    listHlc: text('list_hlc').notNull(),
     ...trashColumns(),
   },
   (t) => [index().on(t.listId)],
@@ -188,6 +190,8 @@ export const operations = pgTable(
   {
     seq: bigserial('seq', { mode: 'number' }).primaryKey(),
     id: uuid('id').notNull().unique(),
+    // Shared by one user action's operations. Stored for history: the server never decides by it.
+    action: uuid('action').notNull(),
     hlc: text('hlc').notNull(),
     recordType: text('record_type').notNull(),
     recordId: uuid('record_id').notNull(),

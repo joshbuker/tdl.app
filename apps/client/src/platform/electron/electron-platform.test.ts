@@ -1,5 +1,5 @@
 import { nodeSqliteDriver } from '@tdl/device-store/node';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { TdlBridge } from './bridge.ts';
 import { electronPlatform } from './electron-platform.ts';
 
@@ -20,8 +20,17 @@ function fakeBridge(db: TdlBridge['db'] = nodeSqliteDriver()): TdlBridge & { sav
 }
 
 describe('electron platform', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   test('authenticates with a token', () => {
     expect(electronPlatform(fakeBridge()).auth).toBe('token');
+  });
+
+  test('is a desktop app on its system', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Electron/45.4.1' });
+    expect(electronPlatform(fakeBridge()).device).toEqual({ kind: 'desktop', os: 'Linux' });
   });
 
   test("opens an empty store over the bridge's database", async () => {

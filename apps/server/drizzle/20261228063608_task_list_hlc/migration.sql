@@ -1,0 +1,1 @@
+ALTER TABLE "tasks" ADD COLUMN "list_hlc" text NOT NULL;

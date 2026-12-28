@@ -39,8 +39,10 @@ describe('accounts', () => {
         order by f.id`);
       expect(feed.rows).toEqual([
         { author_id: body.userId, record_type: 'list', record_id: body.defaultListId, meta: { kind: 'createList' }, content: null, hlc: expect.stringMatching(/:server$/) as unknown },
-        { author_id: body.userId, record_type: 'list', record_id: body.defaultListId, meta: null, content: { field: 'title', value: 'Inbox' }, hlc: expect.stringMatching(/:server$/) as unknown },
+        { author_id: body.userId, record_type: 'list', record_id: body.defaultListId, meta: null, content: { field: 'title', value: 'Inbox', replaces: null }, hlc: expect.stringMatching(/:server$/) as unknown },
       ]);
+      const actions = await server.db.execute<{ action: string }>(sql`select distinct action from operations where record_id = ${body.defaultListId}`);
+      expect(actions.rows).toHaveLength(1);
       const list = await server.db.execute<{ owner_id: string }>(sql`select owner_id from lists where id = ${body.defaultListId}`);
       expect(list.rows).toEqual([{ owner_id: body.userId }]);
     });

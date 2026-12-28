@@ -1,3 +1,4 @@
+import type { DeviceInfo } from '@tdl/domain';
 import type { HttpTransportOptions, JsonValue, ReplicaStore, Transport } from '@tdl/sync';
 
 /** Small app values kept on the device beside the replica. The same shape as `@tdl/device-store`'s. */
@@ -34,6 +35,8 @@ export class MemoryKeyValue implements KeyValue {
 export interface Platform {
   /** `cookie`: the browser sends the session cookie (web). `token`: a bearer token the app keeps (native). */
   readonly auth: 'cookie' | 'token';
+  /** What this device is, recorded in its user's settings; null if unknown, and nothing is written. */
+  readonly device: DeviceInfo | null;
   /** The device's durable storage: the replica, and small values beside it. */
   openStore(): Promise<{ replicaStore: ReplicaStore; keyValue: KeyValue }>;
   /** The stored session token, or null. Cookie platforms return null. */

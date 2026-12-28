@@ -3,12 +3,14 @@ import type { DateField, Id, OccurrenceContext, Recurrence, Validated } from '@t
 import type { EditOptions, Replica } from '@tdl/sync';
 import { notices } from '../shell/notices.ts';
 import type { DateChanges, PickerKind } from './date-picker.ts';
+import type { PickerBasis } from './edit-base.ts';
 
 /**
  * Sets the fields a picker change touched (a schedule and its duration, say) as one held edit with
  * an Undo notice. If a field is refused, the ones already set are cancelled too: all or nothing.
  * `replaceRepeat` (a typed one-off on a recurring task) clears its rule first, in the same edit,
- * even when the date itself doesn't change; the notice says it stopped repeating.
+ * even when the date itself doesn't change; the notice says it stopped repeating. `basedOn`: the
+ * operation behind each field the picker showed.
  */
 export async function setDateFields(
   undo: UndoController,
@@ -16,7 +18,7 @@ export async function setDateFields(
   task: { id: Id; title: string },
   kind: PickerKind,
   changes: DateChanges,
-  how: { replaceRepeat?: OccurrenceContext } = {},
+  how: { replaceRepeat?: OccurrenceContext; basedOn?: PickerBasis } = {},
 ): Promise<Validated<void>> {
   const fields = Object.entries(changes) as [DateField, string | null][];
   const replaceRepeat = how.replaceRepeat;
@@ -26,8 +28,9 @@ export async function setDateFields(
     replaceRepeat === undefined
       ? notices.dateChanged(kind, task.title)
       : notices.repeatReplaced(task.title),
-    async (options): Promise<Validated<void>> => {
-      action = options;
+    async (held): Promise<Validated<void>> => {
+      action = held;
+      const options = { ...held, basedOn: how.basedOn ?? {} };
       if (replaceRepeat !== undefined) {
         const cleared = await replica.setRecurrence(task.id, null, replaceRepeat, options);
         if (!cleared.ok) return cleared;
@@ -47,7 +50,8 @@ export async function setDateFields(
 /**
  * Sets a task's repeat (null stops it) as one held edit. Setting one moves the schedule to its first
  * occurrence: `start` when the repeat was typed with one, else the rule's own. The notice names
- * how it repeats, in `ruleText`'s words, fixed before the edit is made.
+ * how it repeats, in `ruleText`'s words, fixed before the edit is made. `basedOn`: as for
+ * `setDateFields`.
  */
 export function setRecurrenceHeld(
   undo: UndoController,
@@ -55,7 +59,7 @@ export function setRecurrenceHeld(
   task: { id: Id; title: string },
   rule: Recurrence | null,
   ctx: OccurrenceContext,
-  how: { ruleText: (rule: Recurrence) => string; start?: string },
+  how: { ruleText: (rule: Recurrence) => string; start?: string; basedOn?: PickerBasis },
 ): Promise<Validated<void>> {
   const notice =
     rule === null
@@ -64,6 +68,7 @@ export function setRecurrenceHeld(
   return undo.edit(notice, (options) =>
     replica.setRecurrence(task.id, rule, ctx, {
       ...options,
+      basedOn: how.basedOn ?? {},
       ...(how.start === undefined ? {} : { start: how.start }),
     }),
   );

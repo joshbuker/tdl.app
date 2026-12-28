@@ -1,4 +1,4 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   contentChangesOf,
@@ -168,12 +168,14 @@ export async function setTaskFields(
   const origin = new URL(page.url()).origin;
   // Ahead of the task's own operations, which the app made a moment ago.
   const ms = Date.now() + 60_000;
+  const action = crypto.randomUUID();
   const ops = Object.entries(fields).map(([field, value], index) => ({
     id: crypto.randomUUID(),
+    action,
     hlc: `${String(ms).padStart(15, '0')}:${String(index).padStart(6, '0')}:e2e-device`,
     record: { type: 'task', id: taskId },
     meta: null,
-    content: { field, value },
+    content: { field, value, replaces: null },
   }));
   const reply = await page.request.post('/api/sync/push', {
     data: { ops },
@@ -193,9 +195,10 @@ export async function trashOnServer(page: Page, taskId: string): Promise<void> {
   const ms = Date.now() + 60_000;
   const op = {
     id: crypto.randomUUID(),
+    action: crypto.randomUUID(),
     hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
     record: { type: 'task', id: taskId },
-    meta: { kind: 'trash' },
+    meta: { kind: 'trash', replaces: null },
     content: null,
   };
   const reply = await page.request.post('/api/sync/push', {
@@ -352,6 +355,48 @@ export async function acceptInvitation(page: Page, inviter: string): Promise<voi
   await expect(page).toHaveURL(/\/(presets|tasks)\//);
 }
 
+/**
+ * Alice (`page`) shares a list with bob, who gets his own browser; both open its task. Their
+ * usernames are `<name>-alice` and `<name>-bob`.
+ */
+export async function shareTask(
+  browser: Browser,
+  page: Page,
+  signUp: (page: Page, username: string) => Promise<void>,
+  name: string,
+  { title = 'Paint fence', role = 'Editor' }: { title?: string; role?: 'Editor' | 'Viewer' } = {},
+): Promise<{ bob: Page; taskId: string }> {
+  const bobContext = await browser.newContext();
+  const bob = await bobContext.newPage();
+  await signUp(bob, `${name}-bob`);
+  await signUp(page, `${name}-alice`);
+  await createList(page, 'House');
+  await addTask(page, title);
+  await invite(page, `${name}-bob`, role);
+  await acceptInvitation(bob, `${name}-alice`);
+  await openTask(bob, title);
+  await openTask(page, title);
+  return { bob, taskId: openTaskId(page) };
+}
+
+/** The open task's Activity section. */
+export function activity(page: Page): Locator {
+  return taskDialog(page).getByRole('region', { name: 'Activity' });
+}
+
+/** The changes the open task's Activity shows, newest first (see `showChanges`). */
+export function activityEntries(page: Page): Locator {
+  return activity(page).getByRole('listitem');
+}
+
+/** Turns on Show changes in the open task's Activity. */
+export async function showChanges(page: Page): Promise<void> {
+  const toggle = activity(page).getByRole('checkbox', { name: 'Show changes' });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+}
+
 function fromSetup(name: string): string {
   const value = process.env[name];
   if (value === undefined) throw new Error(`${name} is not set: is e2e/global-setup.ts running?`);
@@ -371,7 +416,7 @@ interface Fixtures {
   signUp: (page: Page, username: string, name?: PersonName) => Promise<void>;
   /** Moves the expiry of every session of `username` into the past. */
   expireSession: (username: string) => Promise<void>;
-  /** The content changes (`{ field, value }`) the server holds for a record, oldest first. */
+  /** The content changes (`{ field, value, replaces }`) the server holds for a record, oldest first. */
   contentChanges: (recordId: string) => Promise<unknown[]>;
   /** Whether the server holds the task or list as trashed. */
   trashed: (type: 'task' | 'list', id: string) => Promise<boolean>;

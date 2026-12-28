@@ -1,4 +1,6 @@
 // Public API of @tdl/sync.
+export * from './conflicts.ts';
+export { ReplicaClosedError } from './gate.ts';
 export * from './hlc.ts';
 export * from './http-transport.ts';
 export * from './operations.ts';

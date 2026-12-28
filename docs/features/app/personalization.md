@@ -15,6 +15,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 ## Rules
 
 - Settings are stored on the account, so they follow the user across devices. Any setting can be overridden on a single device (e.g. opening on a different preset on a phone), except the time zone, which all devices share so they agree on what "today" is (see [Time zone](../account/time-zone.md)).
+- Each device also records in its user's settings what it is (e.g. Firefox on Linux), so the user's own [task history](../tasks/task-history.md) can name it. Only that user receives it, and it isn't a preference: Settings doesn't offer it, and it can't be overridden.
 - Settings has an Account and a This device mode. Account mode, the default each time Settings opens, edits the account's values and notes any setting this device overrides. This device mode marks itself clearly, and shows for each setting whether it follows the account or its own value, with a way to go back to the account's.
 - A change made outside Settings (switching a preset's page, showing or hiding completed and blocked tasks) changes the value where it comes from: this device's own value if it has one, otherwise the account's.
 - The user chooses what the app opens on: a preset, and optionally a fixed page for it. Without a fixed page, it opens on the page last used with that preset. The default is Today. Decided 2026-12-15, replacing a single default page, since each preset remembers its own page.
@@ -30,6 +31,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - Weeks start on the usual day for the user's language and region (e.g. Monday in most of Europe, Sunday in the US), in date pickers, Upcoming and the calendar. A "First day of the week" setting under Language and region changes it.
 - The user can choose how long in-app notices stay on screen: Slow, Medium or Fast. The default is Slow.
 - Error notices ignore the notification duration and stay on screen until the user dismisses them.
+- "Show changes" decides whether a task's Activity shows its [history](../tasks/task-history.md). It is off by default, follows the user across devices like other settings, and is changed with the checkbox in Activity's heading, not on the Settings page.
 - A sound plays when a task is checked or unchecked. Sounds can be turned off.
 
 ## Scenarios

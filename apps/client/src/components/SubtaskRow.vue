@@ -91,11 +91,11 @@
 </template>
 
 <script setup lang="ts">
-import type { Validated } from '@tdl/domain';
+import type { Id } from '@tdl/domain';
 import { onBeforeUnmount, reactive, watch } from 'vue';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import type { SubtaskRow } from '@/display/subtasks-display.ts';
-import { TitleEdit } from '@/forms/title-edit.ts';
+import { TitleEdit, type SaveTitle } from '@/forms/title-edit.ts';
 
 /**
  * One subtask in task detail's checklist: its drag handle (desktop), checkbox, title edited in
@@ -108,7 +108,9 @@ const props = defineProps<{
   phone: boolean;
   /** What a refused rename says instead of its error code's message: why it's read-only now. */
   refusedKey?: string | null;
-  rename: (title: string) => Promise<Validated<unknown>>;
+  /** The operation behind the stored title now. */
+  writer: () => Id | null;
+  rename: SaveTitle;
 }>();
 const emit = defineEmits<{
   check: [checked: boolean];
@@ -119,7 +121,7 @@ const emit = defineEmits<{
   dragend: [];
 }>();
 
-const edit = reactive(new TitleEdit(props.row.title));
+const edit = reactive(new TitleEdit(props.row.title, () => props.writer()));
 watch(
   () => props.row.title,
   (title) => {

@@ -8,6 +8,7 @@ function fakePlatform(): Platform & { saved: (string | null)[] } {
   const transport = {} as Transport;
   return {
     auth: 'token',
+    device: { kind: 'desktop', os: 'Linux' },
     saved,
     openStore: () =>
       Promise.resolve({ replicaStore: new MemoryStore(), keyValue: new MemoryKeyValue() }),
@@ -24,6 +25,15 @@ describe('deferredPlatform', () => {
   test('knows its auth before the platform has loaded', () => {
     expect(deferredPlatform('token', new Promise(() => undefined)).auth).toBe('token');
     expect(deferredPlatform('cookie', new Promise(() => undefined)).auth).toBe('cookie');
+  });
+
+  test("knows the device once the platform has loaded, and that it doesn't before", async () => {
+    let resolve!: (loaded: { platform: Platform }) => void;
+    const deferred = deferredPlatform('token', new Promise((r) => (resolve = r)));
+    expect(deferred.device).toBeNull();
+    resolve({ platform: fakePlatform() });
+    await deferred.loadToken();
+    expect(deferred.device).toEqual({ kind: 'desktop', os: 'Linux' });
   });
 
   test('waits for the platform, then calls through', async () => {
