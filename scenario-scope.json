@@ -76,6 +76,7 @@
     "Reorder tags",
     "Undo deleting an unused tag",
     "Deleting a tag that tasks use asks first",
+    "A deleted tag stays in history",
     "Others don't see your tags on a shared task",
     "Tags added at the same time are all kept"
   ],

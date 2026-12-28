@@ -60,6 +60,8 @@ export function activityEntries(
     if (!hasEntry(op)) continue;
     const firstSave = isNotes(op) ? sessions.byLast.get(op.opId)?.[0] : op;
     if (firstSave === undefined) continue;
+    const line = lineOf(op, index, lines, grouping.partsOf.get(op.opId) ?? []);
+    if (line === null) continue;
     const shown = flagOf(op, index, grouping, sessions);
     // A conversion that reads as a removal has no flag, as removals never do, and none names it as kept.
     const hidden = [op, shown.kept].some(
@@ -76,7 +78,7 @@ export function activityEntries(
       authorId: op.authorId,
       mine,
       deviceId: mine && device !== SERVER_DEVICE ? device : null,
-      line: lineOf(op, index, lines, grouping.partsOf.get(op.opId) ?? []),
+      line,
       flag,
       kept:
         kept === null

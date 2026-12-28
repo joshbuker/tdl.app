@@ -203,6 +203,30 @@ test.describe('Tags', () => {
     await expect(page.getByRole('main')).not.toContainText('Errands');
   });
 
+  test('A deleted tag stays in history', async ({ page, signUp }) => {
+    await signUp(page, 'tags-history');
+    // Given "Buy milk" was tagged @Errands, and the user then deleted @Errands
+    await createTag(page, 'Errands');
+    await page.goto('/presets/inbox/list');
+    await addTask(page, 'Buy milk');
+    await toggleTags(page, 'Buy milk', ['Errands']);
+    await expect(rowTags(page, 'Buy milk')).toHaveText('Errands');
+    await chooseFor(page, 'Errands', 'Delete');
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(tagsOf(page)).toHaveCount(0);
+
+    // When the user looks at the history of "Buy milk"
+    await openTask(page, 'Buy milk');
+    await showChanges(page);
+
+    // Then it shows that "Errands" was added, and removed because the tag was deleted
+    await expect(activityEntries(page)).toHaveText([
+      /Removed the tag “Errands”: the tag was deleted.*You/,
+      /Added the tag “Errands”.*You/,
+      /Created the task.*You/,
+    ]);
+  });
+
   test("Others don't see your tags on a shared task", async ({ browser, page, signUp }) => {
     // Given "alice" shared "Paint fence" with "bob"
     const { bob } = await shareTask(browser, page, signUp, 'picks-shared');

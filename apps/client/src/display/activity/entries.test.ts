@@ -4,7 +4,9 @@ import { describe, expect, test } from 'vitest';
 import {
   at,
   createSubtask,
+  createTagging,
   createTask,
+  removeTagging,
   setField,
   type TestOp,
 } from '../../../../../packages/sync/test/ops.ts';
@@ -35,6 +37,32 @@ describe('one user action, one entry', () => {
       must(await alice.setTaskField(id, 'schedule', '2026-12-08', options));
     });
     expect(told(id)).toEqual(['alice: Created the task']);
+  });
+
+  test('a new task with tags is one entry, and so is one a subtask was converted to', async () => {
+    const { alice, list, fence, told } = await house();
+    const phone = must(await alice.createTag({ title: 'Phone' }));
+    const errands = must(await alice.createTag({ title: 'Errands' }));
+    let bins: Id = '';
+    await asOneAction(alice, async (options) => {
+      bins = must(await alice.createTask(list, 'Bins', '', options));
+      for (const tag of [phone, errands]) must(await alice.addTag(bins, tag, options));
+    });
+    expect(told(bins)).toEqual(['alice: Created the task']);
+
+    const subtask = must(await alice.addSubtask(fence, 'Buy brushes'));
+    let brushes: Id = '';
+    await asOneAction(alice, async (options) => {
+      brushes = must(await alice.createTask(list, 'Buy brushes', '', options));
+      must(await alice.addTag(brushes, phone, options));
+      must(await alice.addLink(brushes, fence, 'hard', '', options));
+      must(await alice.convertSubtask(subtask, brushes, options));
+    });
+    expect(told(brushes)).toEqual([
+      'alice: Added the postrequisite “Paint fence”',
+      'alice: Created the task',
+    ]);
+    expect(told(fence)[0]).toBe('alice: Converted the subtask “Buy brushes” to a task');
   });
 
   test('a new linked task with dates: created, and linked', async () => {
@@ -647,6 +675,7 @@ const plain: ActivityContext = {
   userId: 'alice',
   listTitle: () => null,
   taskTitle: () => null,
+  tagTitle: () => 'Phone',
 };
 
 describe('who and where', () => {
@@ -684,7 +713,7 @@ describe('who and where', () => {
   });
 });
 
-test('2,000 changes, half of them dates, become entries in under 100 ms (Review Focus 3)', () => {
+test('2,000 changes, among them dates and taggings, become entries in under 100 ms (Review Focus 3)', () => {
   const ops: TestOp[] = [
     createTask('t', 'l', at(1), 'alice'),
     createSubtask('s', 't', at(2), 'alice'),
@@ -718,7 +747,11 @@ test('2,000 changes, half of them dates, become entries in under 100 ms (Review 
     else if (n % 4 === 2) change(n, 'task', 'deadline', day(n));
     else if (n % 4 === 1)
       change(n, 'task', n % 8 === 1 ? 'title' : 'notes', `Version ${String(n)}`);
-    else change(n, 'subtask', 'checked', n % 8 === 3);
+    else if (n % 16 === 3) {
+      ops.push(createTagging(`g${String(n)}`, 't', 'phone', at(start + n * 700_000), 'alice'));
+    } else if (n % 16 === 11) {
+      ops.push(removeTagging(`g${String(n - 8)}`, at(start + n * 700_000), 'alice'));
+    } else change(n, 'subtask', 'checked', n % 32 === 7);
   }
   const run = (): number => {
     const before = performance.now();

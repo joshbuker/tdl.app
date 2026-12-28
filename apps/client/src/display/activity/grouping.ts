@@ -54,7 +54,12 @@ function findParts(ops: readonly HistoryEntry[], mainOf: Map<Id, HistoryEntry>):
   const ofTask = (op: HistoryEntry): boolean => op.recordType === 'task';
 
   const created = ops.find((op) => kindOf(op) === 'createTask');
-  if (created !== undefined) absorb(created, (op) => ofTask(op) && fieldOf(op) !== null);
+  if (created !== undefined) {
+    absorb(created, (op) => (ofTask(op) && fieldOf(op) !== null) || kindOf(op) === 'createTagging');
+  }
+  // The tags changed in one picker, which its entry names together.
+  const tagged = ops.find((op) => op.recordType === 'tagging' && !mainOf.has(op.opId));
+  if (tagged !== undefined) absorb(tagged, (op) => op.recordType === 'tagging');
   const outcome = ops.find((op) => !mainOf.has(op.opId) && outcomeIn(op) !== null);
   if (outcome !== undefined) {
     absorb(
