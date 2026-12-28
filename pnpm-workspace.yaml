@@ -4,6 +4,9 @@ packages:
   - tools/*
 # The package store stays inside the repository (see docs/design-decisions/nix-dev-shell.md).
 storeDir: .pnpm-store
+# A pnpm other than package.json's packageManager stops with an error. By default it would download that
+# version and run it, or carry on with the wrong one if that failed (see PINS.md).
+pmOnFail: error
 # New versions are installed only once they're 7 days old, since most malicious releases are caught
 # within days (see docs/design-decisions/dependency-safety.md). An urgent fix can be let through by
 # name with minimumReleaseAgeExclude.
