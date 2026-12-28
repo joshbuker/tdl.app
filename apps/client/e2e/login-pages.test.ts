@@ -115,8 +115,6 @@ test('an expired session no longer works', async ({ page, signUp, expireSession 
 
 test('logging out from the menu ends on the login page', async ({ page, signUp }) => {
   await signUp(page, 'pages-log-out');
-  // With a change still on its way (sign-up sets the time zone), logging out would warn first.
-  await expect(page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
   await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/login');

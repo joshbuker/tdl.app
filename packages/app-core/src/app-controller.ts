@@ -56,6 +56,22 @@ const SIGN_OUT_TIMEOUT_MS = 5_000;
 /** How long it waits, before that, for the server to answer a held sharing request. */
 const APPLY_TIMEOUT_MS = 5_000;
 
+/** How long it tries to sync what hasn't synced, before it warns about it. */
+const LAST_SYNC_TIMEOUT_MS = 5_000;
+
+/** Resolves once `work` does or `ms` have passed, whichever is first; rejects if `work` does before that. */
+async function atMost(ms: number, work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const NO_SETTINGS: ReadonlyMap<string, unknown> = new Map();
 
 /**
@@ -356,7 +372,7 @@ export class AppController {
 
   /**
    * Logs out: ends the session on the server if it can, and deletes the device's data either way. With
-   * unsynced changes and no `choice`, changes nothing and reports them, so the user can choose. If
+   * changes that still haven't synced after a last try, and no `choice`, changes nothing and reports them, so the user can choose. If
    * deleting fails it rejects, and the state stays `ready` with a closed replica: edits reject,
    * and logging out again tries again. Asked for more than once, it's one logout: a second one
    * ending later would delete the data of whoever had logged in since.
@@ -366,6 +382,7 @@ export class AppController {
     if (state.kind === 'ready') {
       // A held change is applied first, so it's counted, and synced if it can be.
       await this.applyHeldChange(state, choice);
+      if (choice === undefined) await this.syncBeforeLeaving(state.replica);
       // Logged out meanwhile, and perhaps someone else is in.
       if (this.current.kind !== 'ready' || this.current.replica !== state.replica) return { kind: 'done' };
       const count = state.replica.userPending().length;
@@ -386,19 +403,20 @@ export class AppController {
    * without a word, unless the user chose to discard.
    */
   private async applyHeldChange(state: Extract<AppState, { kind: 'ready' }>, choice?: 'discard'): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, APPLY_TIMEOUT_MS);
-    });
-    try {
-      await Promise.race([state.undo.apply(), late]);
-    } finally {
-      clearTimeout(timer);
-    }
+    await atMost(APPLY_TIMEOUT_MS, state.undo.apply());
     // An edit still being stored isn't under its notice yet, and one that failed to apply no longer is.
     const { replica } = state;
     if (choice === 'discard' || replica.closed() || !replica.holdsEdits()) return;
     await replica.applyHeld();
+  }
+
+  /** Syncs what the user made that hasn't synced, if it can, so a change made just before isn't warned about. */
+  private async syncBeforeLeaving(replica: Replica): Promise<void> {
+    const state = this.current;
+    if (state.kind !== 'ready' || state.replica !== replica || state.sessionEnded) return;
+    if (replica.closed() || replica.userPending().length === 0) return;
+    // A failure leaves the changes to be counted, and shows in the sync status.
+    await atMost(LAST_SYNC_TIMEOUT_MS, replica.sync().catch(() => undefined));
   }
 
   /** Resolves once no logout is under way, whether it worked or not. */

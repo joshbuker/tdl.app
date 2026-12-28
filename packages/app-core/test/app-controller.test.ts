@@ -906,12 +906,42 @@ describe('AppController logging out during a sync', () => {
     await expectBobsAlone(shared);
   });
 
+  test('a sync the server never answers holds the warning up for 5 seconds at most', async () => {
+    const { controller, device } = sharedDevice('token');
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    device.pushWaits = new Promise(() => undefined);
+    await ready(controller).replica.createList('House');
+    vi.useFakeTimers();
+    try {
+      let result: unknown = null;
+      void controller.logOut().then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(result).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toEqual({ kind: 'unsynced', count: 2, sessionEnded: false });
+      expect(controller.state().kind).toBe('ready');
+      expect(device.signOuts).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a session found to have ended while syncing before logging out is reported', async () => {
+    const { controller, device } = sharedDevice('token');
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    device.expired = true;
+    await ready(controller).replica.createList('House');
+    expect(await controller.logOut()).toEqual({ kind: 'unsynced', count: 2, sessionEnded: true });
+  });
+
   test('a held edit still being stored is counted too', async () => {
     const store = new MemoryStore();
     const { controller, device } = sharedDevice('token', store);
     await controller.start();
     await controller.logIn('alice', 'secret');
-    device.pushWaits = new Promise(() => undefined);
+    device.expired = true; // So it can't sync instead.
     const { replica, undo } = ready(controller);
     const landing = gate();
     const putHeld = store.putHeld.bind(store);
