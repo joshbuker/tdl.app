@@ -111,6 +111,102 @@ describe('subtasks', () => {
     expect(bobPhone.state().subtasks.size).toBe(0);
   });
 
+  describe('a subtask converted to a task', () => {
+    /** Alice's "Pack for trip" with "Charger" converted to a task in their Inbox. */
+    async function converted() {
+      const alice = await server.signUp('alice');
+      const bob = await server.signUp('bob');
+      const alicePhone = await server.device(alice);
+      const pack = ok(await alicePhone.createTask(alice.defaultListId, 'Pack for trip'));
+      const subtask = await addSubtask(alicePhone, pack, 'Charger');
+      await settle(alicePhone);
+      const convert = async (): Promise<Id> => {
+        const task = ok(await alicePhone.createTask(alice.defaultListId, 'Buy a charger'));
+        ok(await alicePhone.convertSubtask(subtask, task));
+        await settle(alicePhone);
+        return task;
+      };
+      return { alice, bob, alicePhone, pack, subtask, convert };
+    }
+
+    /** Everything the server ever sent the user, as text. */
+    const sentTo = async (user: User): Promise<string> =>
+      JSON.stringify((await server.request('GET', '/api/sync/pull?after=0&limit=1000', { token: user.token })).body);
+
+    /** What the replica's history says happened to the subtask. */
+    const changesTo = (replica: Replica, taskId: Id, subtaskId: Id): string[] =>
+      replica
+        .history(taskId)
+        .filter((e) => e.recordId === subtaskId)
+        .map(({ change }) => ('kind' in change ? change.kind : change.field));
+
+    test("someone who can't see the new task is never sent its ID, only that the subtask was removed", async () => {
+      const { alice, bob, alicePhone, pack, subtask, convert } = await converted();
+      await server.share(alice, { kind: 'task', id: pack }, bob, 'editor');
+      const bobPhone = await server.device(bob);
+      const task = await convert();
+      await settle(alicePhone, bobPhone);
+
+      expect(await sentTo(bob)).not.toContain(task);
+      expect(changesTo(bobPhone, pack, subtask)).toContain('removeSubtask');
+      expect(changesTo(bobPhone, pack, subtask)).not.toContain('convertedTo');
+      expect(changesTo(alicePhone, pack, subtask)).toContain('convertedTo');
+      expect(changesTo(await server.device(alice), pack, subtask)).toContain('convertedTo');
+    });
+
+    test('someone given the original task afterwards is not sent it either', async () => {
+      const { alice, bob, alicePhone, pack, subtask, convert } = await converted();
+      const task = await convert();
+      await server.share(alice, { kind: 'task', id: pack }, bob, 'editor');
+      const bobPhone = await server.device(bob);
+      await settle(alicePhone, bobPhone);
+
+      expect(await sentTo(bob)).not.toContain(task);
+      expect(changesTo(bobPhone, pack, subtask)).toContain('removeSubtask');
+    });
+
+    test('someone who sees both tasks is told of the conversion', async () => {
+      const { alice, bob, alicePhone, pack, subtask, convert } = await converted();
+      await server.share(alice, { kind: 'list', id: alice.defaultListId }, bob, 'editor');
+      const bobPhone = await server.device(bob);
+      await convert();
+      await settle(alicePhone, bobPhone);
+      expect(changesTo(bobPhone, pack, subtask)).toContain('convertedTo');
+
+      const carol = await server.signUp('carol');
+      await server.share(alice, { kind: 'list', id: alice.defaultListId }, carol, 'viewer');
+      expect(changesTo(await server.device(carol), pack, subtask)).toContain('convertedTo');
+    });
+
+    test('someone who gains the new task later is told then, whether it is shared or moved to them', async () => {
+      for (const how of ['share', 'move'] as const) {
+        const { alice, bob, alicePhone, pack, subtask, convert } = await converted();
+        const trip = ok(await alicePhone.createList('Trip'));
+        await settle(alicePhone);
+        await server.share(alice, { kind: 'task', id: pack }, bob, 'editor');
+        await server.share(alice, { kind: 'list', id: trip }, bob, 'editor');
+        const bobPhone = await server.device(bob);
+        const task = await convert();
+        await settle(alicePhone, bobPhone);
+        expect(changesTo(bobPhone, pack, subtask)).not.toContain('convertedTo');
+
+        if (how === 'share') await server.share(alice, { kind: 'task', id: task }, bob, 'viewer');
+        else ok(await alicePhone.moveTask(task, trip));
+        await settle(alicePhone, bobPhone);
+        expect(changesTo(bobPhone, pack, subtask), how).toContain('convertedTo');
+      }
+    });
+
+    test('someone who gains only the new task is not told of the subtask', async () => {
+      const { alice, bob, alicePhone, subtask, convert } = await converted();
+      const task = await convert();
+      await server.share(alice, { kind: 'task', id: task }, bob, 'viewer');
+      await settle(alicePhone);
+      expect(await sentTo(bob)).toContain(task);
+      expect(await sentTo(bob)).not.toContain(subtask);
+    });
+  });
+
   test("a removed or unknown subtask can't be changed, and a subtask can't be created twice", async () => {
     const alice = await server.signUp('alice');
     const alicePhone = await server.device(alice);

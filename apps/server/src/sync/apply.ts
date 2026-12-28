@@ -72,7 +72,7 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
   if (scope !== null && scopeBefore !== null) {
     const scopeAfter = await collect(tx, scope);
     const affected = affectedUsers(op, scopeBefore, scopeAfter, scope.links);
-    await applyVisibilityChange(tx, op, scopeBefore, scopeAfter, { seq: stored.seq, links: scope.links, affected });
+    await applyVisibilityChange(tx, op, scopeBefore, scopeAfter, { seq: stored.seq, links: scope.links, conversions: scope.conversions, affected });
   }
 
   const after = afterState(before, op, actor.userId, moved);
@@ -83,12 +83,24 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
       ? new Set([op.record.id])
       : op.record.type === 'list' && (op.meta?.kind === 'trash' || op.meta?.kind === 'restore')
         ? trashMarkAudienceOf(after.access, op.record.id)
-        : audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id });
+        : await withoutHiddenConversion(tx, op, actor.userId, audienceOf(after.access, after.links, { type: op.record.type, id: op.record.id }));
   await insertFeed(
     tx,
     [...audience].map((userId) => ({ userId, kind: 'op', opSeq: stored.seq, recordType: op.record.type, recordId: op.record.id })),
   );
   return stored.seq;
+}
+
+/**
+ * The audience of a subtask's operation, less those who can't see the task it says the subtask
+ * became: nothing may tell them that task exists. Its author stays. Whoever gains the task later is
+ * sent the operation then (see `applyVisibilityChange`).
+ */
+async function withoutHiddenConversion(tx: Tx, op: Operation, authorId: Id, audience: Set<Id>): Promise<Set<Id>> {
+  if (op.record.type !== 'subtask' || op.content?.field !== 'convertedTo' || typeof op.content.value !== 'string') return audience;
+  const taskId = op.content.value;
+  const seesTask = audienceOf(await collect(tx, { taskIds: [taskId] }), [], { type: 'task', id: taskId });
+  return new Set([...audience].filter((userId) => userId === authorId || seesTask.has(userId)));
 }
 
 /** A server-made operation, before `writeServerOps` stamps it. */
