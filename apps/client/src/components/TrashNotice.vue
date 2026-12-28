@@ -29,7 +29,7 @@
         dense
         no-caps
         padding="2px 10px"
-        :color="danger"
+        color="negative"
         :label="$t('trash.deletePermanently')"
         @click="askDelete"
       />
@@ -58,7 +58,6 @@
 </template>
 
 <script setup lang="ts">
-import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useSettings } from '@/composables/useApp.ts';
@@ -76,9 +75,6 @@ const props = defineProps<{ trash: DetailTrash; phone: boolean }>();
 const emit = defineEmits<{ restore: []; deletePermanently: [] }>();
 const { t, locale } = useI18n();
 const settings = useSettings();
-const $q = useQuasar();
-// As on the Trash page: keeps 4.5:1 on each theme.
-const danger = computed(() => ($q.dark.isActive ? 'red-3' : 'negative'));
 
 const who = computed(() =>
   'key' in props.trash.trashedBy ? t(props.trash.trashedBy.key) : props.trash.trashedBy.text,

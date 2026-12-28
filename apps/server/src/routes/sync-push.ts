@@ -98,7 +98,7 @@ async function priorResult(tx: Tx, op: Operation, session: SessionInfo): Promise
 
 /** The isolated content-validation step (v2 encrypts content and drops it). */
 function validateContent(op: Operation): FieldError[] {
-  if (op.content === null || op.record.type === 'grant') return [];
+  if (op.content === null || op.record.type === 'grant' || op.record.type === 'tagging') return [];
   const result =
     op.record.type === 'settings' ? validateSetting(op.content.field, op.content.value) : validateField(op.record.type, op.content.field, op.content.value);
   return result.ok ? [] : result.errors;

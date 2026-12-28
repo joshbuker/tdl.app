@@ -68,6 +68,18 @@ export const createSubtask = (id: Id, taskId: Id, hlc: string, authorId: Id, ext
 export const removeSubtask = (id: Id, hlc: string, authorId: Id, extra: Extra = {}): TestOp =>
   op({ type: 'subtask', id }, hlc, authorId, { meta: { kind: 'removeSubtask' }, content: null }, extra);
 
+export const createTag = (id: Id, hlc: string, authorId: Id, extra: Extra = {}): TestOp =>
+  op({ type: 'tag', id }, hlc, authorId, { meta: { kind: 'createTag' }, content: null }, extra);
+
+export const deleteTag = (id: Id, hlc: string, authorId: Id, extra: Extra = {}): TestOp =>
+  op({ type: 'tag', id }, hlc, authorId, { meta: { kind: 'deleteTag' }, content: null }, extra);
+
+export const createTagging = (id: Id, taskId: Id, tagId: Id, hlc: string, authorId: Id, extra: Extra = {}): TestOp =>
+  op({ type: 'tagging', id }, hlc, authorId, { meta: { kind: 'createTagging', taskId, tagId }, content: null }, extra);
+
+export const removeTagging = (id: Id, hlc: string, authorId: Id, extra: Extra = {}): TestOp =>
+  op({ type: 'tagging', id }, hlc, authorId, { meta: { kind: 'removeTagging' }, content: null }, extra);
+
 export const trash = (type: 'task' | 'list', id: Id, hlc: string, authorId: Id, extra: ChainExtra = {}): TestOp =>
   op({ type, id }, hlc, authorId, { meta: { kind: 'trash', replaces: extra.replaces ?? null }, content: null }, extra);
 

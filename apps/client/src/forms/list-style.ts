@@ -6,8 +6,9 @@ import {
   type Validated,
 } from '@tdl/domain';
 
-// A list's colour and icon being chosen (ListStyleDialog): a palette swatch or a typed hex code,
-// and an icon from the set. Saving writes what changed as one change, held with an Undo notice.
+// A list's or tag's colour and icon being chosen (EntryStyleDialog): a palette swatch or a typed
+// hex code, and an icon from the set. Saving writes what changed as one change, held with an Undo
+// notice.
 
 export interface ListStyle {
   /** The hex box: a palette colour, or what the user typed. */
@@ -17,9 +18,12 @@ export interface ListStyle {
 
 export type StyleChange = { field: 'color'; value: string } | { field: 'icon'; value: string };
 
-/** What the dialog opens with: the list's colour and icon as shown, assigned or default if none is chosen. */
-export function initialStyle(list: Pick<List, 'id' | 'color' | 'icon'>): ListStyle {
-  return { color: listColor(list), icon: list.icon === '' ? DEFAULT_LIST_ICON : list.icon };
+/** What the dialog opens with: the colour and icon as shown, assigned or `defaultIcon` if none is chosen. */
+export function initialStyle(
+  list: Pick<List, 'id' | 'color' | 'icon'>,
+  defaultIcon: string = DEFAULT_LIST_ICON,
+): ListStyle {
+  return { color: listColor(list), icon: list.icon === '' ? defaultIcon : list.icon };
 }
 
 /** The translation key of why the typed colour can't be saved, or null if it's a hex code. */
@@ -36,10 +40,11 @@ export function previewColor(list: Pick<List, 'id' | 'color' | 'icon'>, style: L
 export function styleChanges(
   list: Pick<List, 'id' | 'color' | 'icon'>,
   style: ListStyle,
+  defaultIcon: string = DEFAULT_LIST_ICON,
 ): StyleChange[] | null {
   const color = validateField('list', 'color', style.color);
   if (!color.ok) return null;
-  const shown = initialStyle(list);
+  const shown = initialStyle(list, defaultIcon);
   const changes: StyleChange[] = [];
   if (color.value !== shown.color) changes.push({ field: 'color', value: color.value as string });
   if (style.icon !== shown.icon) changes.push({ field: 'icon', value: style.icon });

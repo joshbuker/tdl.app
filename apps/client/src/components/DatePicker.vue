@@ -6,6 +6,7 @@
     class="date-picker-popup"
     v-model="shown"
     @show="focusTyped"
+    @hide="emit('hidden')"
     v-bind="
       phone
         ? { position: 'bottom', 'aria-label': title }
@@ -399,6 +400,8 @@ const emit = defineEmits<{
   /** The Custom repeat form opened, with a copy of `repeat`, or closed. */
   customRepeat: [open: boolean];
   error: ['time-needs-date'];
+  /** It has closed, and focus is back on what it opened from, if that's still on the page. */
+  hidden: [];
 }>();
 
 const $q = useQuasar();

@@ -16,6 +16,7 @@ import {
   fixedPageFromValue,
   fixedPageValue,
   fixedPageOptions,
+  presetChoiceLabel,
   presetOptions,
   SETTINGS_CATEGORIES,
   settingRowView,
@@ -26,6 +27,7 @@ import {
   tabFromSlotValue,
   tabSlots,
   tabSlotValue,
+  unknownPresetKey,
   usedPresets,
   withPageShown,
   withTabSlot,
@@ -49,6 +51,7 @@ function controllerWith(account: Record<string, unknown>, overrides: Record<stri
 const HOME = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
+const PHONE = '0190a1b2-c3d4-7e5f-8a6b-000000000004';
 const home = { preset: `list-${HOME}`, page: null };
 const inbox = { preset: 'inbox', page: 'tree' };
 
@@ -135,12 +138,12 @@ describe('shownFixedPage', () => {
 });
 
 describe('presetOptions', () => {
-  test('the built-in presets, then the lists in the order given', () => {
+  test('the built-in presets, then the lists and the tags in the order given', () => {
     const lists = [
       { id: HOME, title: 'Home' },
       { id: WORK, title: 'Work' },
     ];
-    expect(presetOptions(lists)).toEqual([
+    expect(presetOptions(lists, [{ id: PHONE }])).toEqual([
       'inbox',
       'today',
       'upcoming',
@@ -148,6 +151,7 @@ describe('presetOptions', () => {
       'all',
       `list-${HOME}`,
       `list-${WORK}`,
+      `tag-${PHONE}`,
     ]);
   });
 });
@@ -163,7 +167,7 @@ describe('presetOptions with presets in use', () => {
       ],
     });
     expect(used).toEqual([`list-${GONE}`, `list-${GONE}`, 'inbox']);
-    expect(presetOptions([{ id: HOME }], used)).toEqual([
+    expect(presetOptions([{ id: HOME }], [], used)).toEqual([
       'inbox',
       'today',
       'upcoming',
@@ -172,6 +176,40 @@ describe('presetOptions with presets in use', () => {
       `list-${HOME}`,
       `list-${GONE}`,
     ]);
+  });
+});
+
+describe('presetChoiceLabel', () => {
+  const names = {
+    lists: new Map([[HOME, { title: 'Home', icon: '' }]]),
+    tags: new Map([[PHONE, { title: 'Home', icon: '' }]]),
+  };
+
+  test('a list by its title, and a tag as a tag, so the same title tells them apart', () => {
+    expect(presetChoiceLabel(`list-${HOME}`, names)).toEqual({ text: 'Home' });
+    expect(presetChoiceLabel(`tag-${PHONE}`, names)).toEqual({
+      key: 'settings.navigation.tagName',
+      params: { name: 'Home' },
+    });
+  });
+
+  test("a built-in preset by its name's key, and one not on the device as missing", () => {
+    expect(presetChoiceLabel('inbox', names)).toEqual({ key: 'presets.inbox', params: {} });
+    expect(presetChoiceLabel(`list-${GONE}`, names)).toEqual({
+      key: 'settings.navigation.unknownList',
+      params: {},
+    });
+    expect(presetChoiceLabel(`tag-${GONE}`, names)).toEqual({
+      key: 'settings.navigation.unknownTag',
+      params: {},
+    });
+  });
+});
+
+describe('unknownPresetKey', () => {
+  test('says whether a list or a tag is missing', () => {
+    expect(unknownPresetKey(`list-${GONE}`)).toBe('settings.navigation.unknownList');
+    expect(unknownPresetKey(`tag-${GONE}`)).toBe('settings.navigation.unknownTag');
   });
 });
 

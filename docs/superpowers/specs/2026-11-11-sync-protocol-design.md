@@ -8,17 +8,22 @@ Pin down the sync protocol the [Custom sync](../../design-decisions/custom-sync.
 
 ## Records and fields
 
-Five record types are synced: lists, tasks, links, grants and settings. Each field is either **metadata**, which the server reads to route and authorize (the "Visible to the server" list in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), or **content**, which only devices read and which v2 encrypts.
+These record types are synced: lists, tasks, subtasks, links, tags, taggings, grants and settings. Each field is either **metadata**, which the server reads to route and authorize (the "Visible to the server" list in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md)), or **content**, which only devices read and which v2 encrypts.
 
 | Record | Metadata | Content |
 | --- | --- | --- |
 | List | owner (the creator), `editorsCanShare` | `title` |
 | Task | `listId` | `title`, `notes`, `completedAt` |
 | Link | `prerequisiteId`, `postrequisiteId` (fixed at creation) | `kind`, `reason` |
+| Subtask | `taskId` (fixed at creation) | `title`, `position`, `checked`, `convertedTo` |
+| Tag | owner (the creator) | `title`, `color`, `icon` |
+| Tagging | `taskId`, `tagId` (fixed at creation) | none |
 | Grant | user, target (list or task), role | none |
 | Settings | none (its ID is its user's ID) | one field per setting, e.g. `theme`, `tabs`, `preset.<preset>.page` |
 
 **Settings** ([Synced settings](../../design-decisions/synced-settings.md)): each user has exactly one settings record, whose ID is the user's own ID, so two devices never create two. It has no create operation: the first content operation on it brings it into being. Each setting is one content field, so two devices changing different settings never clash, and for the same setting the newest change wins. Device overrides are not part of sync: each device keeps them in its own key-value store.
+
+**Tags** ([Tags](../../features/organization/tags.md)): a tagging is one tag on one task, its own record, so tags added at the same time are all kept, and nobody needs to be told of a tag they can't see. Two devices that add the same tag to a task make two taggings of the pair. That is allowed, on the server too: apps show and count the tag once, and removing it removes every tagging of the pair the device knows of.
 
 Every device and the server keep two separate things (see [Current state and history](../../design-decisions/current-state-and-history.md)):
 
@@ -36,7 +41,7 @@ interface Operation {
   id: Id;            // UUIDv7 made on the device. A retry reuses it, so pushing twice changes nothing.
   action: Id;        // shared by all the operations of one user action
   hlc: string;       // hybrid logical clock, compared as a string
-  record: { type: 'list' | 'task' | 'link' | 'grant' | 'settings'; id: Id };
+  record: { type: 'list' | 'task' | 'subtask' | 'link' | 'tag' | 'tagging' | 'grant' | 'settings'; id: Id };
   meta: MetaChange | null;      // routing metadata, plaintext forever
   content: ContentChange | null; // { field, value, replaces }, encrypted from v2
 }
@@ -49,6 +54,9 @@ Exactly one of `meta` and `content` is set. The metadata changes are:
 - `moveTask { listId, replaces }`
 - `createLink { prerequisiteId, postrequisiteId }`
 - `removeLink`
+- `createSubtask { taskId }` and `removeSubtask`
+- `createTag` and `deleteTag`
+- `createTagging { taskId, tagId }` and `removeTagging`
 - `grant { userId, target, role }` and `revokeGrant`, both made only by the server (see Sharing below).
 - `trash { replaces }` and `restore { replaces }`, on a task or a list.
 
@@ -76,12 +84,14 @@ The visible state merges confirmed and pending operations:
 - Each content field takes the value of its operation with the highest HLC (newest wins).
 - Only the device's own user's settings record is in the state: a settings operation on any other ID is ignored.
 - A link or grant with a `removeLink` or `revokeGrant` operation isn't in the state at all.
+- A deleted tag isn't either, nor is any tagging with it, even one made later by the clock, nor a tagging whose task or tag the device doesn't have. Edits to a tag made after its deletion, by the clock, change nothing. The device keeps the deleted tag's last title, to name it in history.
+- A trashed task's taggings are in the Trash with it, as its subtasks are.
 
-History for a task is the operations on the task, on any link that joined it and on its subtasks (removed ones too), sorted by HLC.
+History for a task is the operations on the task, on any link that joined it, and on its subtasks and taggings (removed ones too), sorted by HLC. A `deleteTag` is in the history of each task that had the tag when it was deleted, by the clock.
 
-When the server rejects an operation, the device moves it from pending to rejected and recomputes the state, which undoes the change locally. Nothing the user typed is lost.
+When the server rejects an operation, the device moves it from pending to rejected and recomputes the state, which undoes the change locally. Nothing the user typed is lost. A `deleteTag`, `removeTagging` or `deletePermanently` refused as `not-found` is dropped instead: its record is already gone, as the user wanted.
 
-**Forgetting.** A `forget` entry deletes the record from current state and drops its operations from history, along with those of any link that joined it. Losing access to a task means losing its history too. Permanent deletion, which the slice doesn't build, sends the same `forget` entry.
+**Forgetting.** A `forget` entry deletes the record from current state and drops its operations from history, along with those of any link that joined it and of its subtasks and taggings. The tags themselves stay. Losing access to a task means losing its history too. Permanent deletion, which the slice doesn't build, sends the same `forget` entry.
 
 **Duplicate links.** If the server refuses a link because the same link already exists, the reply carries the existing link's ID. The device folds its link into that one: it re-sends the `kind` and `reason` values the user set (not defaults, which the device never sends, so folding can't overwrite a collaborator's values with them) as content operations on the existing link, keeping their original HLCs (so newest-wins stays fair) and actions, and drops its own link. If the user removed their link before that is finished, nothing is re-sent: the existing link stays as it is, and the app says so. While that removal is held for Undo, the fold waits for its outcome. The first of each field has `replaces: null`, since its author hadn't seen the other link's values, and later ones name the re-sent operations by their new IDs. A link in the **opposite** direction isn't a duplicate. It forms a loop, which is kept and flagged ([Offline use](../../features/app/offline.md), "Links that together form a cycle").
 
@@ -90,7 +100,7 @@ When the server rejects an operation, the device moves it from pending to reject
 **Storage** (Postgres, through Drizzle):
 
 - An `operations` table that keeps every accepted operation, numbered by a global sequence. Operations are only removed when their record is permanently deleted, which the slice doesn't build.
-- Current-state tables for authorization: lists, tasks, links and grants, holding only the metadata of records that exist now. Removing a link or revoking a grant deletes its row.
+- Current-state tables for authorization: lists, tasks, links, subtasks, tags, taggings and grants, holding only the metadata of records that exist now. Removing a link, subtask or tagging, or revoking a grant, deletes its row. Deleting a tag deletes its row and its taggings'.
 - A `feed` table: one row per user per operation they can see, plus `forget` rows.
 - Better Auth's own tables, and a `revoked_sessions` tombstone table.
 
@@ -104,14 +114,17 @@ When the server rejects an operation, the device moves it from pending to reject
    - Task content: `edit`.
    - List content: list role of editor or above.
    - `createLink`, `removeLink` and link content: `edit` on both tasks.
+   - `createTag`: always allowed; the author becomes the owner.
+   - `deleteTag` and tag content: only the tag's owner.
+   - `createTagging` and `removeTagging`: `edit` on the task, and seeing the tag. A tag the user can't see is rejected exactly as one that never existed. So is a deleted tag: changing it, or tagging with it, is `not-found` for its owner too.
    - Settings content: only on the user's own settings record. Another user's is rejected as `not-found`, so it reveals nothing.
 
    A record the user can't see is rejected as `not-found`, and one they can see but can't change as `forbidden` (see [Error contract](../../design-decisions/error-contract.md)).
 3. **Validation** of content with the shared field validators (settings with `@tdl/domain`'s `validateSetting`; see [Strict validation](../../design-decisions/strict-validation.md)), rejected as `invalid` with field errors. This is one isolated step that v2 drops.
-4. **Uniqueness.** `createLink` is rejected as `duplicate-link` if a link already runs between the same two tasks in the same direction (a unique index on the pair). The reply includes `existingLinkId`. An operation on a link or grant that no longer exists, such as an offline edit to a removed link's reason, is rejected as `not-found`, so the device shows it under "couldn't sync".
+4. **Uniqueness.** `createLink` is rejected as `duplicate-link` if a link already runs between the same two tasks in the same direction (a unique index on the pair). The reply includes `existingLinkId`. An operation on a link or grant that no longer exists, such as an offline edit to a removed link's reason, is rejected as `not-found`, so the device shows it under "couldn't sync". So is an edit to a deleted tag, or tagging with one. Only a removal of something already gone (`deleteTag`, `removeTagging` or `deletePermanently`) is dropped by the device without a word. The same tag on the same task twice is accepted.
 5. **Store and fan out.** Assign the next sequence number, update the metadata tables, and add a feed row for each user who can now see the record. An `editorsCanShare` edit older (by HLC) than the one that last set it is stored and fanned out, but doesn't change the server's copy, as with an older `moveTask`. A subtask's `convertedTo` goes only to its author and those who can see the task it names, since nothing may reveal a hidden task; whoever gains that task later is sent it then.
-   - **Audience:** a list's audience is its owner and its list grantees. A task's audience is its list's audience plus its task grantees. A link's audience is everyone who can see both of its tasks. A settings record's audience is its user alone.
-   - **Visibility changes:** `grant`, `revokeGrant` and `moveTask` can change who sees which records. For each affected user, the server compares what they could see before and after. Records that became visible get all their earlier operations added to that user's feed. Records that stopped being visible get a `forget` row. Removed links whose two tasks just became visible are included too, so a new collaborator sees the same task history as everyone else.
+   - **Audience:** a list's audience is its owner and its list grantees. A task's audience is its list's audience plus its task grantees. A link's audience is everyone who can see both of its tasks. A tag's audience is its owner, and a tagging's is everyone who can see both its task and its tag. A settings record's audience is its user alone.
+   - **Visibility changes:** `grant`, `revokeGrant` and `moveTask` can change who sees which records. For each affected user, the server compares what they could see before and after. Records that became visible get all their earlier operations added to that user's feed. Records that stopped being visible get a `forget` row. Removed links whose two tasks just became visible are included too, so a new collaborator sees the same task history as everyone else. So are removed subtasks, and for a tag's owner, its removed taggings and those of a tag they have deleted since. The tags themselves are neither sent again nor forgotten.
    - **Late moves:** the server keeps the HLC of the operation that last set each task's list (its creation or a move). A `moveTask` with an older HLC is stored and goes to the people who can see the task now, but changes neither its list nor who can see it, as on devices.
 
 The server never undoes a link for breaking a graph rule. Graph rules run on devices ([Offline first](../../design-decisions/offline-first.md)).

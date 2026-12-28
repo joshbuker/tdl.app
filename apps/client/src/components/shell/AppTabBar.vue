@@ -17,13 +17,13 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSettings } from '@/composables/useApp.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
-import { SEARCH_PATH, tabEntries } from '@/shell/navigation.ts';
+import { SEARCH_PATH, tabEntries, type PresetNames } from '@/shell/navigation.ts';
 
 // The phone's tab bar (MainLayout puts it in the footer): the tabs from the settings, then Browse.
-const props = defineProps<{ lists: ReadonlyMap<string, { title: string }> }>();
+const props = defineProps<{ names: PresetNames }>();
 const settings = useSettings();
 
-const tabs = computed(() => tabEntries(settings.value, props.lists));
+const tabs = computed(() => tabEntries(settings.value, props.names));
 
 // The Search tab opens search over the page that's open (shell/dialogs.ts).
 const route = useRoute();

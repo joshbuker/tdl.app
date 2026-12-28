@@ -86,11 +86,11 @@ export class ServerApi {
     return { token: tokenOf(reply) };
   }
 
-  /** Logs in by email if `identifier` contains `@`, else by username. */
-  async logIn(identifier: string, password: string): Promise<{ token: string | null }> {
+  /** Logs in by email if `identifier` contains `@`, else by username. Aborting `signal` cancels it, and it fails as if offline. */
+  async logIn(identifier: string, password: string, signal?: AbortSignal): Promise<{ token: string | null }> {
     const reply = identifier.includes('@')
-      ? await this.send('POST', '/api/auth/sign-in/email', { email: identifier, password })
-      : await this.send('POST', '/api/auth/sign-in/username', { username: identifier, password });
+      ? await this.send('POST', '/api/auth/sign-in/email', { email: identifier, password }, signal)
+      : await this.send('POST', '/api/auth/sign-in/username', { username: identifier, password }, signal);
     return { token: tokenOf(reply) };
   }
 
@@ -116,8 +116,9 @@ export class ServerApi {
     }
   }
 
-  async me(): Promise<Me> {
-    return meSchema.parse(await (await this.send('GET', '/api/me')).json());
+  /** The logged-in user. `signal` as in `logIn`. */
+  async me(signal?: AbortSignal): Promise<Me> {
+    return meSchema.parse(await (await this.send('GET', '/api/me', undefined, signal)).json());
   }
 
   /** The people among `ids` you share with (and yourself); anyone else is left out. At most 200 IDs. */

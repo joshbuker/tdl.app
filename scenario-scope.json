@@ -13,6 +13,8 @@
     "Log out with unsynced changes",
     "Discard unsynced changes",
     "Log in again to keep unsynced changes",
+    "Logging out offline is finished later",
+    "Discarded changes never come back",
     "Desktop without protected storage"
   ],
   "app/keyboard-shortcuts.md": [
@@ -65,6 +67,26 @@
     "Delete a list with tasks",
     "Cannot delete the default list",
     "Restoring a task restores its list"
+  ],
+  "organization/tags.md": [
+    "Create a tag",
+    "Tag a task",
+    "Create a tag while tagging a task",
+    "A tag's page shows its tasks",
+    "Reorder tags",
+    "Undo deleting an unused tag",
+    "Deleting a tag that tasks use asks first",
+    "A deleted tag stays in history",
+    "Others don't see your tags on a shared task",
+    "Tags added at the same time are all kept"
+  ],
+  "dependencies/soft-dependencies.md": [
+    "Soft prerequisite doesn't block",
+    "Soft links can't create cycles",
+    "Redundancy ignores hard and soft",
+    "Soft prerequisites are hinted",
+    "Switch a link to soft",
+    "Choose preferred when adding a link"
   ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",

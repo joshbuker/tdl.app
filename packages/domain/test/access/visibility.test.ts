@@ -160,3 +160,65 @@ describe("a list's trash marks", () => {
     expect(trashMarkChange(data, both, 'carol')).toEqual({ gained: [], lost: [] });
   });
 });
+
+describe('tags and taggings', () => {
+  // alice edits bob's list, and carol sees one task of it: alice's tag is on that task.
+  const shared: AccessData = {
+    lists: new Map([['House', { ...house, ownerId: 'bob' }]]),
+    tasks: data.tasks,
+    grants: [
+      { id: 'g1', userId: 'alice', target: { kind: 'list', id: 'House' }, role: 'editor' },
+      { id: 'g2', userId: 'carol', target: { kind: 'task', id: 'Paint fence' }, role: 'viewer' },
+    ],
+    tags: new Map([['weekend', { ownerId: 'alice' }]]),
+    taggings: new Map([['tg1', { taskId: 'Paint fence', tagId: 'weekend' }]]),
+  };
+  const withoutAlice: AccessData = { ...shared, grants: shared.grants.filter((g) => g.userId !== 'alice') };
+
+  test("only the tag's owner sees it and its tagging", () => {
+    const hers = visibleRecords(shared, links, 'alice');
+    expect(hers.tags).toEqual(new Set(['weekend']));
+    expect(hers.taggings).toEqual(new Set(['tg1']));
+    for (const other of ['bob', 'carol']) {
+      const theirs = visibleRecords(shared, links, other);
+      expect(theirs.tasks).toContain('Paint fence');
+      expect(theirs.tags).toEqual(new Set());
+      expect(theirs.taggings).toEqual(new Set());
+    }
+    expect(audienceOf(shared, links, { type: 'tag', id: 'weekend' })).toEqual(new Set(['alice']));
+    expect(audienceOf(shared, links, { type: 'tagging', id: 'tg1' })).toEqual(new Set(['alice']));
+  });
+
+  test("a tag's owner is found without a list or grant in the data", () => {
+    const only: AccessData = { ...data, tags: new Map([['weekend', { ownerId: 'dave' }]]) };
+    expect(audienceOf(only, links, { type: 'tag', id: 'weekend' })).toEqual(new Set(['dave']));
+  });
+
+  test("a tagging of someone else's tag, or of no tag, is nobody's", () => {
+    const stray: AccessData = { ...shared, tags: new Map() };
+    expect(visibleRecords(stray, links, 'alice').taggings).toEqual(new Set());
+    expect(audienceOf(stray, links, { type: 'tagging', id: 'tg1' })).toEqual(new Set());
+  });
+
+  test('losing a task forgets its tagging before it, and keeps the tag', () => {
+    expect(visibilityChange(shared, withoutAlice, links, 'alice').lost).toEqual([
+      { type: 'grant', id: 'g1' },
+      { type: 'link', id: 'l1' },
+      { type: 'tagging', id: 'tg1' },
+      { type: 'task', id: 'Fix roof' },
+      { type: 'task', id: 'Paint fence' },
+      { type: 'list', id: 'House' },
+    ]);
+    expect(visibilityChange(withoutAlice, shared, links, 'alice').gained).toContainEqual({ type: 'tagging', id: 'tg1' });
+    expect(visibilityChange(withoutAlice, shared, links, 'alice').gained).not.toContainEqual({ type: 'tag', id: 'weekend' });
+  });
+
+  test('a deleted tag is forgotten after its tagging', () => {
+    const deleted: AccessData = { ...shared, tags: new Map(), taggings: new Map() };
+    expect(visibilityChange(shared, deleted, links, 'alice').lost).toEqual([
+      { type: 'tagging', id: 'tg1' },
+      { type: 'tag', id: 'weekend' },
+    ]);
+    expect(visibilityChange(shared, deleted, links, 'bob')).toEqual({ gained: [], lost: [] });
+  });
+});

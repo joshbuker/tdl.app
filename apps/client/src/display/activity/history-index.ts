@@ -9,6 +9,8 @@ export interface HistoryIndex {
   createdIn: Id | null;
   /** Each link's two tasks. */
   links: ReadonlyMap<Id, { prerequisiteId: Id; postrequisiteId: Id }>;
+  /** The tag of each tagging. */
+  taggings: ReadonlyMap<Id, Id>;
   /** What a subtask was called once each of its operations was made, by operation. */
   subtaskTitles: ReadonlyMap<Id, string>;
 }
@@ -31,6 +33,7 @@ export function indexHistory(history: readonly HistoryEntry[]): HistoryIndex | n
   if (taskId === undefined) return null;
   const byId = new Map<Id, HistoryEntry>();
   const links = new Map<Id, { prerequisiteId: Id; postrequisiteId: Id }>();
+  const taggings = new Map<Id, Id>();
   const titles = new Map<Id, string>();
   const subtaskTitles = new Map<Id, string>();
   /** The operations that created the subtasks. */
@@ -42,6 +45,7 @@ export function indexHistory(history: readonly HistoryEntry[]): HistoryIndex | n
     if ('kind' in change) {
       if (change.kind === 'createTask') createdIn = change.listId;
       else if (change.kind === 'createLink') links.set(recordId, change);
+      else if (change.kind === 'createTagging') taggings.set(recordId, change.tagId);
     }
     if (op.recordType !== 'subtask') continue;
     const title = fieldOf(op) === 'title' ? valueOf(op) : undefined;
@@ -56,5 +60,5 @@ export function indexHistory(history: readonly HistoryEntry[]): HistoryIndex | n
     if (kindOf(op) === 'createSubtask') created.set(recordId, op);
     subtaskTitles.set(opId, titles.get(recordId) ?? '');
   }
-  return { taskId, byId, createdIn, links, subtaskTitles };
+  return { taskId, byId, createdIn, links, taggings, subtaskTitles };
 }

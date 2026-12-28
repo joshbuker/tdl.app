@@ -1,4 +1,12 @@
-import { addTask, createList, defaultListUrl, expect, test, undoNotice } from './fixtures.ts';
+import {
+  addTask,
+  createList,
+  defaultListUrl,
+  deleteByKeyboard,
+  expect,
+  test,
+  undoNotice,
+} from './fixtures.ts';
 
 // Lists in the sidebar and Browse beyond the spec's scenarios: dragging, renaming in place, and
 // the color-and-icon dialog, and each list's next-up count.
@@ -133,3 +141,33 @@ for (const start of ['inbox', 'today']) {
     await expect(page).toHaveURL(defaultListUrl);
   });
 }
+
+test('Deleting a list from its menu moves focus on', async ({ page, signUp }) => {
+  await signUp(page, 'lists-delete-focus');
+  for (const title of ['Groceries', 'Home', 'Work']) await createList(page, title);
+  await page.goto('/presets/inbox/list');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+
+  // To the next, then to the one before, then to the section's +.
+  await deleteByKeyboard(page, 'Home');
+  await expect(sidebar.getByRole('link', { name: 'Work' })).toBeFocused();
+  await deleteByKeyboard(page, 'Work');
+  await expect(sidebar.getByRole('link', { name: 'Groceries' })).toBeFocused();
+  await deleteByKeyboard(page, 'Groceries');
+  await expect(sidebar.getByRole('button', { name: 'New list' })).toBeFocused();
+});
+
+test("Deleting the open list moves focus to Today's entry, where the app goes", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'lists-delete-open');
+  await createList(page, 'Groceries');
+  await createList(page, 'Home');
+
+  await deleteByKeyboard(page, 'Home');
+
+  await expect(page).toHaveURL('/presets/today/list');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  await expect(sidebar.getByRole('link', { name: 'Today' })).toBeFocused();
+});

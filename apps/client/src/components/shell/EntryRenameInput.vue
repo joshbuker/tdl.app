@@ -20,18 +20,18 @@ import { reactive } from 'vue';
 import { useApp } from '@/composables/useApp.ts';
 import { useSaveBeforeLogOut } from '@/composables/useSaveWhenHidden.ts';
 import { TitleEdit } from '@/forms/title-edit.ts';
-import { notices } from '@/shell/notices.ts';
+import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
 
-// A list's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's Rename):
-// Enter or leaving the field saves it, held with an Undo notice; Escape leaves it as it was.
-const props = defineProps<{ listId: Id; title: string }>();
+// A list's or tag's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's
+// Rename): Enter or leaving the field saves it, held with an Undo notice; Escape leaves it as it was.
+const props = defineProps<{ kind: EntryKindName; entryId: Id; title: string }>();
 const emit = defineEmits<{ done: [] }>();
 const { state } = useApp();
 
 // It never follows changes made elsewhere, so it always starts from the title it opened with.
 const opened =
   state.value.kind === 'ready'
-    ? state.value.replica.writer({ type: 'list', id: props.listId }, 'title')
+    ? state.value.replica.writer({ type: props.kind, id: props.entryId }, 'title')
     : null;
 const edit = reactive(new TitleEdit(props.title, () => opened));
 let closed = false;
@@ -39,8 +39,9 @@ let closed = false;
 async function save(title: string, basedOn: Id | null): Promise<Validated<unknown>> {
   const current = state.value;
   if (current.kind !== 'ready') return { ok: false, errors: [] };
-  return current.undo.edit(notices.listRenamed(title.trim()), (options) =>
-    current.replica.setListField(props.listId, 'title', title, {
+  const kind = ENTRY_KINDS[props.kind];
+  return current.undo.edit(kind.notices.renamed(title.trim()), (options) =>
+    kind.setField(current.replica, props.entryId, 'title', title, {
       ...options,
       basedOn: { title: basedOn },
     }),

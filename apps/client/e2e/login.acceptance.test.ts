@@ -100,4 +100,33 @@ test.describe('Login', () => {
     await expect(notesText(otherPage)).toHaveText('Use oil paint');
     await other.close();
   });
+
+  test('Logging out offline is finished later', async ({ browser, page, signUp }) => {
+    // Given "alice" logs out in a browser while the server can't be reached
+    await signUp(page, 'logs-out-offline');
+    await expect(page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
+    await page.route('**/api/auth/sign-out', (route) => route.abort());
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    await expect(page).toHaveURL('/login');
+    const storageState = await page.context().storageState();
+    expect((await page.request.get('/api/me')).status()).toBe(200);
+
+    // When she opens the app again once the server answers
+    await page.unroute('**/api/auth/sign-out');
+    await page.goto('/');
+
+    // Then the login page shows, and the session no longer works
+    await expect(page).toHaveURL('/login');
+    await expect
+      .poll(async () => (await page.request.get('/api/me')).status(), { timeout: 10_000 })
+      .toBe(401);
+    // Not only gone from this browser: the same cookie is refused anywhere.
+    const elsewhere = await browser.newContext({ storageState });
+    expect((await elsewhere.request.get('/api/me')).status()).toBe(401);
+    await elsewhere.close();
+    await page.reload();
+    await expect(page).toHaveURL('/login');
+    await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
+  });
 });

@@ -21,16 +21,17 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import NavigationList from '@/components/shell/NavigationList.vue';
-import { useNavigationLists, useSettings } from '@/composables/useApp.ts';
+import { useNavigationLists, useNavigationTags, useSettings } from '@/composables/useApp.ts';
 import { sidebarSections } from '@/shell/navigation.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 
 // The sidebar on wide screens (MainLayout puts it in a drawer): + Add task and Search, then the
 // presets, saved filters, lists, tags, and Invitations, Trash and Settings.
 const lists = useNavigationLists();
+const tags = useNavigationTags();
 const settings = useSettings();
 
-const sections = computed(() => sidebarSections(settings.value, lists.value));
+const sections = computed(() => sidebarSections(settings.value, lists.value, tags.value));
 
 // Search opens over the page that's open, as `/` does (shell/dialogs.ts).
 const route = useRoute();

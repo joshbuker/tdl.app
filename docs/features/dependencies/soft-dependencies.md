@@ -1,6 +1,6 @@
 # Soft dependencies
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Link tasks](link-tasks.md), [Next up](next-up.md), [Filtering and sorting](../views/filtering-and-sorting.md)
 
@@ -17,13 +17,18 @@ Here, hard and soft are an attribute of the one link between two tasks, not sepa
 ## Rules
 
 - Every link is either hard or soft. New links are hard unless the user chooses soft.
-- The user can switch a link between hard and soft in one action, from either task. Switching never changes the shape of the graph, so it is always allowed.
+- On screen, a hard link is called "Required" and a soft one "Preferred", which say what each does without an explanation (decided 2026-12-28).
+- The user can switch a link between hard and soft from either task's detail, in the linked task's ⋮ menu, beside Edit reason and Unlink. Only soft links are labelled there, since hard is the default (decided 2026-12-28). Switching never changes the shape of the graph, so it is always allowed.
+- Adding a link, whether by creating a linked task or linking an existing one, offers Required or Preferred, starting at Required. The choice stays while the dialog is kept open for the next task (decided 2026-12-28).
+- Converting a subtask always makes a required link (decided 2026-12-28).
 - A soft prerequisite never blocks: a task whose only incomplete prerequisites are soft is next up (see [Next up](next-up.md)).
 - Soft prerequisites still order tasks: in [dependency order](../views/filtering-and-sorting.md), a task comes after its incomplete soft prerequisites.
-- A task shows its incomplete soft prerequisites as a hint (e.g. "ideally after Buy paint").
+- A task shows its incomplete soft prerequisites as a hint, in task rows and in task detail (e.g. "ideally after Buy paint"). With several, it names the first and counts the rest ("ideally after Buy paint +2") (decided 2026-12-28).
 - Completing a task with incomplete soft prerequisites gives no warning.
 - Hard and soft links form one graph for the cycle and redundancy rules, which ignore whether a link is hard or soft. A link that would create a cycle, or that duplicates an existing path, is rejected whatever mix of hard and soft links is involved.
 - Soft links never expire automatically.
+
+Plan 7 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built all of this except dependency order, which comes with Sorts (plan 9). This spec stays Specified until then.
 
 ## Scenarios
 
@@ -51,8 +56,20 @@ Here, hard and soft are an attribute of the one link between two tasks, not sepa
 - Then the link is rejected as redundant
 - And the user can instead remove the soft links or make them hard
 
+### Soft prerequisites are hinted
+
+- Given "Buy paint" and "Borrow ladder" are soft prerequisites of "Paint fence", all incomplete
+- When the user looks at "Paint fence" in a list
+- Then it shows "ideally after" the first of them, and that there is 1 more
+
 ### Switch a link to soft
 
 - Given "Buy paint" is a hard prerequisite of "Paint fence"
 - When the user makes the link soft
 - Then "Paint fence" is next up
+
+### Choose preferred when adding a link
+
+- Given the task "Paint fence"
+- When the user creates a prerequisite "Buy paint" for it and chooses Preferred
+- Then "Buy paint" is a soft prerequisite of "Paint fence", and "Paint fence" is next up

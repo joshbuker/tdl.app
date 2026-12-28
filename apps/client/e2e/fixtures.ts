@@ -93,7 +93,9 @@ export function searchDialog(page: Page): Locator {
 
 /** The box's field. */
 export function searchField(page: Page): Locator {
-  return searchDialog(page).getByRole('combobox', { name: 'Search tasks, lists and commands' });
+  return searchDialog(page).getByRole('combobox', {
+    name: 'Search tasks, lists, tags and commands',
+  });
 }
 
 /** The box's results. */
@@ -191,23 +193,7 @@ export async function setTaskFields(
  * page losing focus (a second browser page would take it). The page gets it through the live feed.
  */
 export async function trashOnServer(page: Page, taskId: string): Promise<void> {
-  const origin = new URL(page.url()).origin;
-  const ms = Date.now() + 60_000;
-  const op = {
-    id: crypto.randomUUID(),
-    action: crypto.randomUUID(),
-    hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
-    record: { type: 'task', id: taskId },
-    meta: { kind: 'trash', replaces: null },
-    content: null,
-  };
-  const reply = await page.request.post('/api/sync/push', {
-    data: { ops: [op] },
-    headers: { origin, 'tdl-protocol': PROTOCOL_VERSION },
-  });
-  expect(reply.ok()).toBe(true);
-  const { results } = (await reply.json()) as { results: { status: string }[] };
-  expect(results.map((r) => r.status)).toEqual(['accepted']);
+  await pushMeta(page, { type: 'task', id: taskId }, { kind: 'trash', replaces: null });
 }
 
 /** Chooses Delete in task detail's ⋯ menu. */
@@ -274,12 +260,14 @@ export async function addLink(
   page: Page,
   title: string,
   direction: 'prerequisite' | 'postrequisite' = 'prerequisite',
+  kind: 'Required' | 'Preferred' = 'Required',
 ): Promise<void> {
   const name = direction === 'prerequisite' ? 'Add prerequisite' : 'Add postrequisite';
   await taskDialog(page).getByRole('button', { name }).click();
   const dialog = linkDialog(page, direction);
   const box = dialog.getByRole('textbox', { name: 'Task name' });
   await expect(box).toBeFocused();
+  if (kind !== 'Required') await dialog.getByRole('radio', { name: kind }).click();
   await box.fill(title);
   await linkCandidates(dialog).getByRole('button', { name: title, exact: true }).click();
   // It stays open for the next by default, cleared.
@@ -302,6 +290,130 @@ export async function createList(page: Page, title: string): Promise<void> {
   await newList.fill(title);
   await newList.press('Enter');
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
+}
+
+/** Creates a tag from the sidebar (from Browse, on a phone), ending on its page. Returns its ID. */
+export async function createTag(page: Page, title: string): Promise<string> {
+  if ((page.viewportSize()?.width ?? Infinity) < 600) {
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('tab', { name: 'Browse' })
+      .click();
+  }
+  // The Tags heading's + opens the field.
+  await page.getByRole('button', { name: 'New tag' }).click();
+  const newTag = page.getByRole('textbox', { name: 'New tag' });
+  await newTag.fill(title);
+  await newTag.press('Enter');
+  await expect(page).toHaveURL(/\/presets\/tag-[^/]+\/list$/);
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+  return new URL(page.url()).pathname.split('/')[2]?.replace(/^tag-/, '') ?? '';
+}
+
+/** Chooses Delete in a list's or tag's ⋮ menu in the sidebar, by keyboard. */
+export async function deleteByKeyboard(page: Page, title: string): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Navigation' })
+    .getByRole('button', { name: `More for ${title}` })
+    .press('Enter');
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).press('Enter');
+}
+
+/** Makes one record change straight on the server, as another device would. */
+async function pushMeta(
+  page: Page,
+  record: { type: string; id: string },
+  meta: Record<string, unknown>,
+): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  // Ahead of the record's own operations, which the app made a moment ago.
+  const ms = Date.now() + 60_000;
+  const op = {
+    id: crypto.randomUUID(),
+    action: crypto.randomUUID(),
+    hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
+    record,
+    meta,
+    content: null,
+  };
+  const reply = await page.request.post('/api/sync/push', {
+    data: { ops: [op] },
+    headers: { origin, 'tdl-protocol': PROTOCOL_VERSION },
+  });
+  expect(reply.ok()).toBe(true);
+  const { results } = (await reply.json()) as { results: { status: string }[] };
+  expect(results.map((r) => r.status)).toEqual(['accepted']);
+}
+
+/**
+ * Puts a tag on a task straight on the server, as another device would. The server must have
+ * both (see `untilOnServer`). The open page gets it through the live feed.
+ */
+export async function tagTask(page: Page, taskId: string, tagId: string): Promise<void> {
+  await pushMeta(
+    page,
+    { type: 'tagging', id: crypto.randomUUID() },
+    { kind: 'createTagging', taskId, tagId },
+  );
+}
+
+/** Deletes a tag straight on the server, as another device would. */
+export async function deleteTagOnServer(page: Page, tagId: string): Promise<void> {
+  await pushMeta(page, { type: 'tag', id: tagId }, { kind: 'deleteTag' });
+}
+
+/** The tag picker, a menu on wide screens and a sheet on phones. */
+export function tagPicker(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Tags', exact: true });
+}
+
+/** The picker's search box. */
+export function tagSearch(page: Page): Locator {
+  return tagPicker(page).getByRole('textbox', { name: 'Search or create a tag' });
+}
+
+/** A tag's checkbox in the picker. */
+export function tagOption(page: Page, title: string): Locator {
+  return tagPicker(page).getByRole('checkbox', { name: title, exact: true });
+}
+
+/** Opens the picker of the task open in task detail (wide screens). */
+export async function openTagPicker(page: Page): Promise<void> {
+  await taskDialog(page)
+    .getByRole('button', { name: /^Tags: / })
+    .click();
+  await expect(tagSearch(page)).toBeFocused();
+}
+
+/** Opens a task on the page, ticks (or unticks) tags in its picker, and closes both. */
+export async function toggleTags(page: Page, title: string, tags: string[]): Promise<void> {
+  await openTask(page, title);
+  await openTagPicker(page);
+  for (const tag of tags) await tagOption(page, tag).click();
+  await page.keyboard.press('Escape');
+  await expect(tagPicker(page)).toBeHidden();
+  await closeTask(page);
+}
+
+/** A task's row, on the page. */
+export function taskRow(page: Page, title: string): Locator {
+  return page
+    .getByRole('main')
+    .locator('[data-task-id]')
+    .filter({ has: page.getByRole('link', { name: title, exact: true }) });
+}
+
+/** The tags shown on a task's row, on the page. */
+export function rowTags(page: Page, title: string): Locator {
+  return taskRow(page, title).getByRole('group', { name: 'Tags' });
+}
+
+/** Chooses an item of a linked task's ⋮ menu, in the open task's detail. */
+export async function chooseForLink(page: Page, title: string, item: string): Promise<void> {
+  await taskDialog(page)
+    .getByRole('button', { name: `More for ${title}` })
+    .click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
 }
 
 /**

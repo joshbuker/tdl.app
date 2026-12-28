@@ -21,7 +21,7 @@
               clickable
               role="menuitem"
               :disable="view.ownCount === 0"
-              :class="`text-${danger}`"
+              class="text-negative"
               @click="askEmpty"
             >
               <q-item-section>{{ $t('trash.emptyTrash') }}</q-item-section>
@@ -34,14 +34,14 @@
         outline
         dense
         no-caps
-        :color="danger"
+        color="negative"
         padding="2px 10px"
         :disable="view.ownCount === 0"
         :label="$t('trash.emptyTrash')"
         @click="askEmpty"
       />
     </div>
-    <div v-if="error !== null" role="alert" :class="`text-${danger}`" class="q-mt-sm">
+    <div v-if="error !== null" role="alert" class="text-negative q-mt-sm">
       {{ $t(error) }}
     </div>
 
@@ -71,7 +71,7 @@
           outline
           dense
           no-caps
-          :color="danger"
+          color="negative"
           padding="2px 10px"
           :label="$t('trash.deletePermanently')"
           :disable="selected.length === 0"
@@ -211,7 +211,7 @@
                         v-close-popup
                         clickable
                         role="menuitem"
-                        :class="`text-${danger}`"
+                        class="text-negative"
                         @click="askDelete([{ type: row.kind, id: row.id }])"
                       >
                         <q-item-section>{{ $t('trash.deletePermanently') }}</q-item-section>
@@ -334,12 +334,10 @@ const { locale, t } = useI18n();
 const $q = useQuasar();
 const showNotice = useNotices();
 const phone = computed(() => $q.screen.lt.sm);
-// Text colours that keep 4.5:1 on each theme's page and the selection bar: Quasar's `negative`
-// and `warning` are too dark and too light respectively on the dark and light pages.
-const danger = computed(() => ($q.dark.isActive ? 'red-3' : 'negative'));
 // Dimmed rows (items the user can't restore) are greyer than the rest, and still keep 4.5:1 for
 // the title and caption (measured in the Task 9 fix report).
 const dimmed = computed(() => ($q.dark.isActive ? 'text-grey-6' : 'text-grey-8'));
+// Quasar's `warning` is too light on the light page.
 const lowDays = computed(() => ($q.dark.isActive ? 'text-warning' : 'text-deep-orange-10'));
 
 // Read from `state` directly: it is triggered in place when the replica changes.

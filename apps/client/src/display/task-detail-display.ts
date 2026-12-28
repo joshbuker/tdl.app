@@ -20,6 +20,7 @@ import {
   type Graph,
   type Id,
   type Link,
+  type LinkKind,
   type List,
   type Person,
   type Progress,
@@ -40,7 +41,15 @@ import {
 import { recurrenceText } from './recurrence-text.ts';
 import { hasShareActions, peopleLabel, shareView } from './sharing-display.ts';
 import { TRASH_PEOPLE_KEYS } from './trash-display.ts';
-import type { ListChip } from './task-display.ts';
+import {
+  byLinkedTitle,
+  idealAfter,
+  tagChips,
+  type IdealAfter,
+  type ListChip,
+  type TagChip,
+  type ViewContext,
+} from './task-display.ts';
 
 // What task detail shows, worked out from the replica's state: the task, its list and where it
 // can move, and its linked tasks. Only tasks the user can see are shown (Sharing spec).
@@ -59,6 +68,8 @@ export interface LinkedTask {
   /** The task at the other end of the link. */
   taskId: Id;
   title: string;
+  /** Hard ("Required" on screen) or soft ("Preferred"). */
+  kind: LinkKind;
   /** Why the link exists, as the user wrote it; '' when there's none. */
   reason: string;
   done: boolean;
@@ -67,7 +78,7 @@ export interface LinkedTask {
   openPrerequisites: number;
   inLoop: boolean;
   redundant: boolean;
-  /** The user may edit the link's reason or unlink it: they may edit the tasks at both ends. */
+  /** The user may change the link's kind or reason, or unlink it: they may edit the tasks at both ends. */
   editable: boolean;
   /** One end repeats, so the link blocks nothing and is ignored (Recurring tasks spec). */
   ignored: boolean;
@@ -136,10 +147,14 @@ export interface TaskDetailView {
   list: DetailList | null;
   /** The other lists the user may move the task to, by title. */
   moveTo: DetailList[];
+  /** Its tags, in the user's order. */
+  tags: TagChip[];
   /** How its prerequisites, directly or through others, have got; null when it has none. */
   progress: Progress | null;
   /** How many of its direct hard prerequisites are open (the "1 open prerequisite" badge). */
   openPrerequisites: number;
+  /** What the user would like done first; see `idealAfter`. */
+  idealAfter: IdealAfter | null;
   /**
    * The task repeats and a link touches it (made by merged changes, as a recurring task can't be
    * linked): its links are ignored, and the flag offers to remove them or stop repeating.
@@ -180,6 +195,11 @@ export function detailListOf(list: List, me: Me, people: ReadonlyMap<Id, Person>
   };
 }
 
+/** Whether the user can change the task: not in the Trash, or once it's gone from the device. */
+export function canEditTask(state: DeviceState, me: Me, taskId: Id): boolean {
+  return state.tasks.has(taskId) && can(accessData(state), me.userId, 'edit', taskId);
+}
+
 /**
  * Task detail for `taskId`, or null if the user can't see it (or it isn't on the device).
  * `people` are the names the app core knows, for the owners of shared lists.
@@ -189,7 +209,7 @@ export function taskDetailView(
   me: Me,
   taskId: Id,
   people: ReadonlyMap<Id, Person>,
-  ctx: DateContext,
+  ctx: ViewContext,
 ): TaskDetailView | null {
   const access = accessData(state);
   const live = state.tasks.get(taskId);
@@ -226,7 +246,7 @@ export function taskDetailView(
   });
   const records = (id: Id): Task | undefined => state.tasks.get(id) ?? state.trash.tasks.get(id);
   const nextUp = nextUpTaskIds(graph);
-  const editable = !inTrash && can(access, me.userId, 'edit', taskId);
+  const editable = canEditTask(state, me, taskId);
   const linked = linkedTasks(
     graph,
     rowGraph,
@@ -248,8 +268,10 @@ export function taskDetailView(
     canDelete: !inTrash && can(access, me.userId, 'deleteTask', taskId),
     list: list === undefined ? null : detailList(list),
     moveTo,
+    tags: tagChips(state, taskId, ctx.tagOrder),
     progress: progress.total === 0 ? null : progress,
     openPrerequisites: openHardPrerequisites(graph, taskId).length,
+    idealAfter: idealAfter(graph, taskId),
     repeatsWithLinks:
       !inTrash &&
       isRecurring(task) &&
@@ -425,6 +447,7 @@ function linkedTasks(
           linkId: l.id,
           taskId: other(l),
           title: task?.title ?? '',
+          kind: l.kind,
           reason: l.reason,
           done: task !== undefined && task.completedAt !== null,
           nextUp: nextUp.has(other(l)),
@@ -435,5 +458,5 @@ function linkedTasks(
           ignored: ends.some((t) => t !== undefined && isRecurring(t)),
         };
       })
-      .sort((a, b) => a.title.localeCompare(b.title) || byText(a.linkId, b.linkId));
+      .sort(byLinkedTitle);
 }

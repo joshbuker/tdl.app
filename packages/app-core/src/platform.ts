@@ -1,12 +1,14 @@
 import type { DeviceInfo } from '@tdl/domain';
-import type { HttpTransportOptions, JsonValue, ReplicaStore, Transport } from '@tdl/sync';
+import { DEVICE_KEY_PREFIX, type HttpTransportOptions, type JsonValue, type ReplicaStore, type Transport } from '@tdl/sync';
 
 /** Small app values kept on the device beside the replica. The same shape as `@tdl/device-store`'s. */
 export interface KeyValue {
   /** The stored value, or null if there is none. */
   get(key: string): Promise<JsonValue | null>;
   set(key: string, value: JsonValue): Promise<void>;
-  /** Removes every value. */
+  /** Removes one value, if there is one. */
+  delete(key: string): Promise<void>;
+  /** Removes every value, except those whose key starts with `DEVICE_KEY_PREFIX`. */
   clear(): Promise<void>;
 }
 
@@ -25,8 +27,15 @@ export class MemoryKeyValue implements KeyValue {
     return Promise.resolve();
   }
 
+  delete(key: string): Promise<void> {
+    this.values.delete(key);
+    return Promise.resolve();
+  }
+
   clear(): Promise<void> {
-    this.values.clear();
+    for (const key of [...this.values.keys()]) {
+      if (!key.startsWith(DEVICE_KEY_PREFIX)) this.values.delete(key);
+    }
     return Promise.resolve();
   }
 }

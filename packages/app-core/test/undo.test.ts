@@ -68,6 +68,16 @@ async function setup({ durationMs = 1500, keyValue = new MemoryKeyValue() }: { d
   return { replica, store, mode, list: listId.value, server, api, errors, undo, keyValue, session };
 }
 
+/** Makes the `nth` held write from now fail, as when the device's storage is full. */
+function failPutHeld(store: MemoryStore, nth: number): void {
+  const putHeld = store.putHeld.bind(store);
+  let writes = 0;
+  store.putHeld = (action, ops) => {
+    writes += 1;
+    return writes === nth ? Promise.reject(new Error('disk-full')) : putHeld(action, ops);
+  };
+}
+
 const title = (replica: Replica, id: Id): string | undefined => replica.state().tasks.get(id)?.title;
 
 describe('UndoController', () => {
@@ -109,6 +119,58 @@ describe('UndoController', () => {
     expect(undo.held()).toBeNull();
     expect(replica.heldAction()).toBeNull();
     expect(changes).not.toHaveBeenCalled();
+  });
+
+  test('an edit whose second write fails is taken back whole, so trying again makes no duplicate', async () => {
+    const { replica, store, undo, list, errors } = await setup();
+    const before = replica.pending().length;
+    const add = () =>
+      undo.edit(COMPLETED, async (options) => {
+        const created = await replica.createTask(list, 'Buy milk', '', options);
+        if (created.ok) await replica.setTaskField(created.value, 'notes', 'Semi-skimmed', options);
+      });
+    failPutHeld(store, 2);
+
+    await expect(add()).rejects.toThrow('disk-full');
+    expect(undo.held()).toBeNull();
+    expect(replica.heldAction()).toBeNull();
+    expect(replica.state().tasks.size).toBe(0);
+    expect((await store.load())?.held).toBeNull();
+
+    await add();
+    expect([...replica.state().tasks.values()].map((task) => task.title)).toEqual(['Buy milk']);
+    expect(replica.pending()).toHaveLength(before);
+    expect(errors).toEqual([]);
+  });
+
+  test('an edit that fails after another took its place leaves that one held', async () => {
+    const { replica, undo, list } = await setup();
+    let fail = (): void => undefined;
+    const failing = undo.edit(COMPLETED, async (options) => {
+      await replica.createTask(list, 'Buy milk', '', options);
+      await new Promise<void>((_resolve, reject) => {
+        fail = () => { reject(new Error('disk-full')); };
+      });
+    });
+    await vi.waitFor(() => { expect(replica.heldAction()).not.toBeNull(); });
+    const next = undo.edit(COMPLETED, (options) => replica.createTask(list, 'Buy eggs', '', options));
+    fail();
+    await expect(failing).rejects.toThrow('disk-full');
+    await next;
+    expect([...replica.state().tasks.values()].map((task) => task.title).sort()).toEqual(['Buy eggs', 'Buy milk']);
+    expect(undo.held()).toMatchObject({ kind: 'edit', action: replica.heldAction() });
+  });
+
+  test("an edit that can't be taken back either says why it failed, and reports the other failure", async () => {
+    const { replica, store, undo, list, errors } = await setup();
+    failPutHeld(store, 2);
+    store.dropHeld = () => Promise.reject(new Error('disk-gone'));
+    const adding = undo.edit(COMPLETED, async (options) => {
+      const created = await replica.createTask(list, 'Buy milk', '', options);
+      if (created.ok) await replica.setTaskField(created.value, 'notes', 'Semi-skimmed', options);
+    });
+    await expect(adding).rejects.toThrow('disk-full');
+    expect(errors).toEqual([new Error('disk-gone')]);
   });
 
   test('a new edit applies the held one, and only the new one can be undone', async () => {

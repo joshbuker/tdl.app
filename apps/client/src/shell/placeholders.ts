@@ -1,4 +1,5 @@
-import { listIdOfPreset, type Id, type PresetId } from '@tdl/domain';
+import { listIdOfPreset, tagIdOfPreset, type PresetId } from '@tdl/domain';
+import type { PresetNames } from './navigation.ts';
 
 // Every feature that has a place in the app but isn't built yet, in one list, so they can be
 // counted and none is forgotten: a v1 release has none left. Used, each opens PlaceholderPage (or
@@ -9,7 +10,6 @@ export type PlaceholderKey =
   | 'tree'
   | 'graph'
   | 'savedFilters'
-  | 'tags'
   | 'showInGraph'
   | 'comments'
   | 'notifications'
@@ -39,7 +39,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   tree: { labelKey: 'pages.tree', plan: '12' },
   graph: { labelKey: 'pages.graph', plan: '13' },
   savedFilters: { labelKey: 'nav.savedFilters', plan: '10' },
-  tags: { labelKey: 'nav.tags', plan: '7' },
   showInGraph: { labelKey: 'placeholders.showInGraph', plan: '13' },
   comments: { labelKey: 'placeholders.comments', plan: '18' },
   notifications: { labelKey: 'nav.notifications', plan: '15' },
@@ -77,8 +76,10 @@ export function placeholderPath(key: PlaceholderKey): string {
   return `/placeholder/${key}`;
 }
 
-/** Whether the app can open on a preset: for a list, the list is on the device (not deleted or unshared). */
-export function isAvailablePreset(preset: PresetId, lists: ReadonlyMap<Id, unknown>): boolean {
+/** Whether the app can open on a preset: a list or tag must be on the device (not deleted or unshared). */
+export function isAvailablePreset(preset: PresetId, names: PresetNames): boolean {
   const listId = listIdOfPreset(preset);
-  return listId === null || lists.has(listId);
+  if (listId !== null) return names.lists.has(listId);
+  const tagId = tagIdOfPreset(preset);
+  return tagId === null || names.tags.has(tagId);
 }

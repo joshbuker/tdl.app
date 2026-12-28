@@ -5,15 +5,20 @@ import {
   DEFAULT_PRESET_VIEW,
   listColor,
   listPresetId,
+  tagPresetId,
   type Id,
   type PresetId,
 } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { listIcon } from '../shell/list-icons.ts';
-import { presetHeaderView, presetPageView } from './preset-display.ts';
+import { listIcon, tagIcon } from '../shell/list-icons.ts';
+import { presetHeaderView, presetPageView, presetTagIcon } from './preset-display.ts';
 
-const ctx = { timeZone: 'UTC', now: Temporal.Instant.from('2026-12-15T12:00:00Z') };
+const ctx = {
+  timeZone: 'UTC',
+  now: Temporal.Instant.from('2026-12-15T12:00:00Z'),
+  tagOrder: [] as Id[],
+};
 
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 15, 0, 0, n)).toISOString();
 
@@ -28,6 +33,9 @@ function emptyState(): DeviceState {
     tasks: new Map(),
     links: new Map(),
     subtasks: new Map(),
+    tags: new Map(),
+    taggings: new Map(),
+    deletedTagTitles: new Map(),
     grants: new Map(),
     settings: new Map(),
     trash: {
@@ -35,6 +43,7 @@ function emptyState(): DeviceState {
       lists: new Map(),
       links: new Map(),
       subtasks: new Map(),
+      taggings: new Map(),
       listMarks: new Map(),
     },
   };
@@ -68,6 +77,15 @@ function addTask(state: DeviceState, id: Id, title: string, listId: Id, complete
     outcome: null,
     createdAt: at(state.tasks.size),
   });
+}
+
+function addTag(state: DeviceState, id: Id, title: string, style = { color: '', icon: '' }): void {
+  state.tags.set(id, { id, ownerId: me.userId, title, ...style, createdAt: at(0) });
+}
+
+function tagTask(state: DeviceState, taskId: Id, tagId: Id): void {
+  const id = `${taskId}-${tagId}`;
+  state.taggings.set(id, { id, taskId, tagId });
 }
 
 /** After the first sync: the user's default list is on the device. */
@@ -157,6 +175,8 @@ describe('presetPageView', () => {
         highPriority: false,
         subtasks: null,
         repeats: false,
+        tags: [],
+        idealAfter: null,
         list: {
           id: 'groceries',
           title: 'Groceries',
@@ -176,6 +196,8 @@ describe('presetPageView', () => {
         highPriority: false,
         subtasks: null,
         repeats: false,
+        tags: [],
+        idealAfter: null,
         list: {
           id: 'house',
           title: 'House',
@@ -231,6 +253,32 @@ describe('presetPageView', () => {
       milk: false,
       ruled: false,
     });
+  });
+
+  test('rows hint at the soft prerequisites still open, which block nothing', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence', 'inbox');
+    // Not on the page: it's in another list.
+    addList(state, 'shop', 'Shop');
+    addTask(state, 'paint', 'Buy paint', 'shop');
+    addTask(state, 'ladder', 'Borrow ladder', 'inbox');
+    for (const id of ['paint', 'ladder']) {
+      state.links.set(id, {
+        id,
+        prerequisiteId: id,
+        postrequisiteId: 'fence',
+        kind: 'soft',
+        reason: '',
+        createdAt: at(0),
+      });
+    }
+
+    const { rows } = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
+
+    expect(rows).toMatchObject([
+      { id: 'fence', nextUp: true, idealAfter: { title: 'Borrow ladder', more: 1 } },
+      { id: 'ladder', nextUp: true, idealAfter: null },
+    ]);
   });
 
   test("rows don't carry their list when the tasks are all in one", () => {
@@ -314,6 +362,95 @@ function dated(
 
 const today = (state: DeviceState, view = DEFAULT_PRESET_VIEW) =>
   presetPageView(state, me, 'today', view, ctx);
+
+describe("a tag's page", () => {
+  const phone = tagPresetId('phone');
+
+  test('is loading before the first sync, and not found after it once the tag is gone', () => {
+    const contentOf = (state: DeviceState) =>
+      presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx).content;
+    expect(contentOf(emptyState())).toBe('loading');
+    expect(contentOf(syncedState())).toBe('not-found');
+  });
+
+  test("is named by the tag's title, never by a translation key, found or not", () => {
+    const state = syncedState();
+    const gone = presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
+    expect([gone.titleKey, gone.title]).toEqual([null, null]);
+    addTag(state, 'phone', 'Phone');
+    const view = presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
+    expect([view.titleKey, view.title, view.content]).toEqual([null, 'Phone', 'found']);
+  });
+
+  test('with no tasks, says so in its own words, and new tasks go to the default list', () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+    const view = presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
+    expect(view.empty).toEqual({ kind: 'nothing', messageKey: 'empty.tag' });
+    expect(view.addToListId).toBe(me.defaultListId);
+    expect(view.sharedBy).toBeNull();
+  });
+
+  test('shows the tasks with a tag of its title, naming their lists when they span several', () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+    addTag(state, 'phone2', 'phone');
+    addTag(state, 'errands', 'Errands');
+    addList(state, 'house', 'House');
+    addTask(state, 'plumber', 'Call plumber', 'house');
+    addTask(state, 'bank', 'Call bank', 'inbox');
+    addTask(state, 'milk', 'Buy milk', 'inbox');
+    tagTask(state, 'plumber', 'phone');
+    tagTask(state, 'milk', 'errands');
+    const titles = (preset: PresetId) =>
+      presetPageView(state, me, preset, DEFAULT_PRESET_VIEW, ctx).rows.map((row) => [
+        row.title,
+        row.list?.title ?? null,
+      ]);
+    expect(titles(phone)).toEqual([['Call plumber', null]]);
+
+    tagTask(state, 'bank', 'phone2');
+    const both = [
+      ['Call plumber', 'House'],
+      ['Call bank', 'Inbox'],
+    ];
+    expect(titles(phone)).toEqual(both);
+    expect(titles(tagPresetId('phone2'))).toEqual(both);
+  });
+
+  test("a row shows its task's tags in the user's order, except those with the page's title", () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+    addTag(state, 'phone2', 'phone');
+    addTag(state, 'errands', 'Errands');
+    addTag(state, 'weekend', 'Weekend');
+    addTask(state, 'plumber', 'Call plumber', 'inbox');
+    for (const tagId of ['phone', 'phone2', 'errands', 'weekend']) tagTask(state, 'plumber', tagId);
+    const order = { ...ctx, tagOrder: ['weekend', 'phone2'] };
+    const tagsOn = (preset: PresetId): Id[][] =>
+      presetPageView(state, me, preset, DEFAULT_PRESET_VIEW, order).rows.map((row) =>
+        row.tags.map((tag) => tag.id),
+      );
+
+    expect(tagsOn('inbox')).toEqual([['weekend', 'phone2', 'errands', 'phone']]);
+    expect(tagsOn(tagPresetId('phone'))).toEqual([['weekend', 'errands']]);
+  });
+
+  test("has no Share, and shows the tag's icon in its colour; other presets have no icon", () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone', { color: '#ab47bc', icon: 'bell' });
+    addTag(state, 'plain', 'Plain');
+    expect(presetHeaderView(state, me, phone)).toEqual({ shareListId: null, sharedBy: null });
+    expect(presetTagIcon(state, phone)).toEqual({ icon: tagIcon('bell'), color: '#ab47bc' });
+    expect(presetTagIcon(state, tagPresetId('plain'))).toEqual({
+      icon: tagIcon(''),
+      color: listColor({ id: 'plain', color: '' }),
+    });
+    expect(presetTagIcon(state, tagPresetId('gone'))).toBeNull();
+    expect(presetTagIcon(state, 'inbox')).toBeNull();
+    expect(presetTagIcon(state, listPreset('inbox'))).toBeNull();
+  });
+});
 
 describe('rows with dates', () => {
   test('a plan for an earlier day is missed, shown as its date and never as overdue', () => {

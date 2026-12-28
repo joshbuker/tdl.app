@@ -14,7 +14,7 @@ const uuidSchema: z.ZodType<Id> = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const hlcSchema = z.string().regex(HLC_PATTERN);
 
 export const recordRefSchema = z.object({
-  type: z.enum(['list', 'task', 'link', 'grant', 'settings', 'subtask']),
+  type: z.enum(['list', 'task', 'link', 'grant', 'settings', 'subtask', 'tag', 'tagging']),
   id: uuidSchema,
 });
 export type RecordRef = z.infer<typeof recordRefSchema>;
@@ -30,6 +30,10 @@ export const metaChangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('removeLink') }),
   z.object({ kind: z.literal('createSubtask'), taskId: uuidSchema }),
   z.object({ kind: z.literal('removeSubtask') }),
+  z.object({ kind: z.literal('createTag') }),
+  z.object({ kind: z.literal('deleteTag') }),
+  z.object({ kind: z.literal('createTagging'), taskId: uuidSchema, tagId: uuidSchema }),
+  z.object({ kind: z.literal('removeTagging') }),
   z.object({
     kind: z.literal('grant'),
     userId: uuidSchema,
@@ -127,7 +131,7 @@ export const feedEntrySchema = z.discriminatedUnion('kind', [
     op: operationShape.extend({ seq: z.number().int(), authorId: uuidSchema }).refine(exactlyOne, exactlyOneMessage),
   }),
   z.object({ id: z.number().int(), kind: z.literal('forget'), record: recordRefSchema }),
-  // Permanent deletion: drops the record and its subtasks, as `forget` does, but keeps its links' operations.
+  // Permanent deletion: drops the record, its subtasks and its taggings, as `forget` does, but keeps its links' operations.
   z.object({ id: z.number().int(), kind: z.literal('purge'), record: recordRefSchema }),
 ]);
 export type FeedEntry = z.infer<typeof feedEntrySchema>;

@@ -124,12 +124,13 @@ function outcomeField(field: string, value: unknown): Validated<unknown> {
 }
 
 /** Validates and normalizes one field value for a record type. Returns the normalized value or field errors. */
-export function validateField(type: 'list' | 'task' | 'link' | 'subtask', field: string, value: unknown): Validated<unknown> {
+export function validateField(type: 'list' | 'task' | 'link' | 'subtask' | 'tag', field: string, value: unknown): Validated<unknown> {
   const key = `${type}.${field}`;
   switch (key) {
     case 'list.title':
     case 'task.title':
     case 'subtask.title':
+    case 'tag.title':
       return title(field, value);
     case 'task.notes':
     case 'link.reason':
@@ -149,8 +150,10 @@ export function validateField(type: 'list' | 'task' | 'link' | 'subtask', field:
     case 'task.outcome':
       return outcomeField(field, value);
     case 'list.color':
+    case 'tag.color':
       return typeof value === 'string' && HEX_COLOR.test(value) ? ok(value.toLowerCase()) : fail(field, 'invalid');
     case 'list.icon':
+    case 'tag.icon':
       return typeof value === 'string' && LIST_ICONS.includes(value) ? ok(value) : fail(field, 'invalid');
     case 'list.editorsCanShare':
       return typeof value === 'boolean' ? ok(value) : fail(field, 'invalid');

@@ -115,7 +115,14 @@
             </q-menu>
           </q-btn>
         </template>
-        <q-btn flat dense icon="close" :aria-label="$t('task.close')" @click="close" />
+        <q-btn
+          ref="closeButton"
+          flat
+          dense
+          icon="close"
+          :aria-label="$t('task.close')"
+          @click="close"
+        />
       </q-bar>
 
       <div v-if="view !== null" class="task-detail-body col row no-wrap">
@@ -151,10 +158,15 @@
               :save="renameTask"
             />
           </div>
+          <IdealAfterHint
+            v-if="view.idealAfter !== null"
+            :hint="view.idealAfter"
+            class="ideal-after"
+          />
           <!-- Its open prerequisites and how far all of them have got (Edit a task spec). -->
           <div
             v-if="view.progress !== null || view.openPrerequisites > 0"
-            class="row items-center q-gutter-x-sm text-caption text-grey-5 progress-line"
+            class="row items-center q-gutter-x-sm text-caption muted progress-line"
             :class="{ 'no-checkbox': view.inTrash }"
           >
             <TaskBadges :open-prerequisites="view.openPrerequisites" />
@@ -163,7 +175,7 @@
             }}</span>
           </div>
 
-          <!-- Phones: the attributes as chips under the title. The list, and the dates that are set; "+ Add" offers the unset dates. -->
+          <!-- Phones: the attributes as chips under the title. The list, the tags, and the dates that are set; "+ Add" offers the unset dates. -->
           <div v-if="phone" class="row q-gutter-xs">
             <q-chip
               v-if="view.list !== null"
@@ -173,6 +185,13 @@
               :label="view.list.title"
               :aria-label="`${$t('task.list')}: ${view.list.title}`"
               @click="view.moveTo.length > 0 && (picking = true)"
+            />
+            <TaskTags
+              ref="tagsSection"
+              :tags="view.tags"
+              :editable="view.editable"
+              phone
+              @open="openTags"
             />
             <TaskDates
               ref="datesSection"
@@ -209,7 +228,7 @@
             @click="view.editable && editNotesFromClick($event)"
           >
             <div class="row items-center no-wrap">
-              <span class="col text-caption text-grey-5">{{ $t('task.notes') }}</span>
+              <span class="col text-caption muted">{{ $t('task.notes') }}</span>
               <q-btn
                 v-if="view.editable"
                 flat
@@ -264,6 +283,7 @@
             :link-to="linkTo"
             @add="openAddLink('prerequisite')"
             @unlink="removeLink"
+            @set-kind="setLinkKind"
             @edit-reason="openEditReason"
           />
           <TaskLinks
@@ -274,12 +294,13 @@
             :link-to="linkTo"
             @add="openAddLink('postrequisite')"
             @unlink="removeLink"
+            @set-kind="setLinkKind"
             @edit-reason="openEditReason"
           />
 
           <!-- A placeholder until its plan: comments (18). -->
           <section :aria-label="$t('task.comments')" class="row items-center no-wrap">
-            <h2 class="text-overline text-grey col q-my-none">{{ $t('task.comments') }}</h2>
+            <h2 class="text-overline muted col q-my-none">{{ $t('task.comments') }}</h2>
             <q-btn
               v-if="!view.inTrash"
               flat
@@ -294,11 +315,11 @@
           <TaskActivity :key="view.id" :task-id="view.id" />
         </div>
 
-        <!-- Wide screens: the attributes on the right. The list, and the Dates. -->
+        <!-- Wide screens: the attributes on the right. The list, the tags and the Dates. -->
         <div v-if="!phone" class="task-detail-side">
-          <h2 class="text-overline text-grey q-my-none">{{ $t('task.organize') }}</h2>
+          <h2 class="text-overline muted q-my-none">{{ $t('task.organize') }}</h2>
           <div class="row items-center no-wrap attribute">
-            <span class="col text-grey-5">{{ $t('task.list') }}</span>
+            <span class="col muted">{{ $t('task.list') }}</span>
             <q-btn
               v-if="view.list !== null"
               flat
@@ -316,6 +337,13 @@
               </q-menu>
             </q-btn>
           </div>
+          <TaskTags
+            ref="tagsSection"
+            :tags="view.tags"
+            :editable="view.editable"
+            :phone="false"
+            @open="openTags"
+          />
           <div class="q-mt-md">
             <TaskDates
               ref="datesSection"
@@ -347,6 +375,8 @@
       </q-card>
     </q-dialog>
 
+    <TagPicker ref="tagPicker" align="right" @hidden="tagsHidden" />
+
     <EditReasonDialog
       v-model="editingReason"
       :title="reasonLink?.title ?? ''"
@@ -374,23 +404,26 @@
 <script setup lang="ts">
 import type { Id, Person, Validated } from '@tdl/domain';
 import { listTrashMark } from '@tdl/sync';
-import { useQuasar } from 'quasar';
+import { useQuasar, type QBtn } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import EditReasonDialog from '@/components/EditReasonDialog.vue';
+import IdealAfterHint from '@/components/IdealAfterHint.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import NoteText from '@/components/NoteText.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
+import TagPicker from '@/components/TagPicker.vue';
 import TaskActivity from '@/components/TaskActivity.vue';
 import TaskDates from '@/components/TaskDates.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TaskSubtasks from '@/components/TaskSubtasks.vue';
+import TaskTags from '@/components/TaskTags.vue';
 import TitleField from '@/components/TitleField.vue';
 import TrashNotice from '@/components/TrashNotice.vue';
-import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
+import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useCopy } from '@/composables/useCopy.ts';
@@ -400,6 +433,7 @@ import { useNotices } from '@/composables/useNotices.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
+import { useTagEditing } from '@/composables/useTagEditing.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
@@ -416,6 +450,7 @@ import { placeholderPath } from '@/shell/placeholders.ts';
 // history entry deeper; Back goes back one entry, and Close leaves every entry of the dialog.
 const { state, controller, serverUrl } = useApp();
 const device = useDevice();
+const settings = useSettings();
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
@@ -489,6 +524,7 @@ const view = computed(() =>
     : taskDetailView(device.value, ready.value.me, shownTaskId.value, people.value, {
         timeZone: timeZone.value,
         now: now.value,
+        tagOrder: settings.value.tagOrder,
       }),
 );
 const content = computed(() =>
@@ -707,10 +743,32 @@ async function deletePermanently(): Promise<void> {
 const picking = ref(false);
 const datesSection = ref<InstanceType<typeof TaskDates> | null>(null);
 const { changeDate, dateWriter } = useDateEditing(view, error);
+const { tagEdit } = useTagEditing(ready, view);
+const tagsSection = ref<InstanceType<typeof TaskTags> | null>(null);
+const tagPicker = ref<InstanceType<typeof TagPicker> | null>(null);
+
+function openTags(anchor: HTMLElement): void {
+  const edit = tagEdit();
+  if (edit !== null) tagPicker.value?.open(anchor, edit);
+}
+
+const closeButton = ref<QBtn | null>(null);
+
+/**
+ * Focus went back to what opened the picker, unless that has gone: the chip of a tag now unticked,
+ * or all of them, when the task can't be changed any more.
+ */
+function tagsHidden(): void {
+  const lost = (): boolean => (document.activeElement ?? document.body) === document.body;
+  if (lost()) tagsSection.value?.focus();
+  if (lost()) (closeButton.value?.$el as HTMLElement | undefined)?.focus();
+}
+
 const sharing = ref(false);
 const {
   openAddLink,
   removeLink,
+  setLinkKind,
   removeAllLinks,
   stopRepeating,
   editingReason,
@@ -831,6 +889,7 @@ watch(taskDetailRequest, (request) => {
 }
 
 /* Under the title's text, past its checkbox. */
+.ideal-after,
 .progress-line {
   padding-left: 44px;
   margin-top: 0;

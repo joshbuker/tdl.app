@@ -1,5 +1,12 @@
 import type { AppController, AppState } from '@tdl/app-core';
-import { buildGraph, nextUpCountByList, type Id, type Person, type Settings } from '@tdl/domain';
+import {
+  buildGraph,
+  nextUpCountByList,
+  nextUpCountByTag,
+  type Id,
+  type Person,
+  type Settings,
+} from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import {
   computed,
@@ -11,7 +18,13 @@ import {
   type ShallowRef,
 } from 'vue';
 import { leavingListIds } from '../display/sharing-display.ts';
-import { navigationLists, type NavigationList } from '../shell/navigation.ts';
+import {
+  navigationLists,
+  navigationTags,
+  type NavigationList,
+  type NavigationTag,
+  type PresetNames,
+} from '../shell/navigation.ts';
 import { useHeld } from './useUndo.ts';
 
 /**
@@ -131,4 +144,23 @@ export function useNavigationLists(): ComputedRef<NavigationList[]> {
     const counts = nextUpCountByList(buildGraph(tasks.values(), links.values()));
     return navigationLists(device.value.lists, me.defaultListId, listOrder, counts, leaving);
   });
+}
+
+/** The tags the sidebar and Browse show, in the user's order: none until the app is ready. */
+export function useNavigationTags(): ComputedRef<NavigationTag[]> {
+  const device = useDevice();
+  const settings = useSettings();
+  return computed(() => {
+    if (device.value === null) return [];
+    const { tasks, links, tags, taggings } = device.value;
+    const graph = buildGraph(tasks.values(), links.values());
+    const counts = nextUpCountByTag(graph, tags, taggings.values());
+    return navigationTags(tags, settings.value.tagOrder, counts);
+  });
+}
+
+/** The lists and tags on the device, for naming presets: none until the app is ready. */
+export function usePresetNames(): ComputedRef<PresetNames> {
+  const device = useDevice();
+  return computed(() => device.value ?? { lists: new Map(), tags: new Map() });
 }

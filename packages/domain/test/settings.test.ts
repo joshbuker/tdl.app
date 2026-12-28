@@ -182,6 +182,23 @@ describe('noticeDurationMs', () => {
   });
 });
 
+describe('tag order', () => {
+  const A = '0197b1a2-0000-7000-8000-00000000000a';
+  const B = '0197b1a2-0000-7000-8000-00000000000b';
+
+  test('is empty by default, and holds distinct IDs', () => {
+    expect(DEFAULT_SETTINGS.tagOrder).toEqual([]);
+    expect(validateSetting('tagOrder', [B, A])).toEqual({ ok: true, value: [B, A] });
+    expect(validateSetting('tagOrder', [A, A]).ok).toBe(false);
+    expect(validateSetting('tagOrder', ['Home']).ok).toBe(false);
+  });
+
+  test('is resolved like the list order', () => {
+    expect(resolveSettings(new Map([['tagOrder', [B, A]]]), new Map()).tagOrder).toEqual([B, A]);
+    expect(resolveSettings(new Map([['tagOrder', 'x']]), new Map()).tagOrder).toEqual([]);
+  });
+});
+
 describe('list order and keep-create-open settings', () => {
   const A = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
   const B = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c';

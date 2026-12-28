@@ -1,5 +1,5 @@
 import { deviceField, deviceTimeZone, newId, noticeDurationMs, validateSetting, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
-import { NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { DEVICE_KEY_PREFIX, NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import { RecentItems } from './recent-items.ts';
 import type { KeyValue, Platform } from './platform.ts';
@@ -49,6 +49,12 @@ const rethrow = (error: unknown): void => {
 
 /** The KeyValue key of the cached `GET /api/me`, so the app can start offline. */
 const ME_KEY = 'me';
+
+/**
+ * The KeyValue key of the note that a logout has begun and may not have finished: `true`, or
+ * nothing. An open replica never has one, except while logging out (see `finishOwedLogout`).
+ */
+const LOGOUT_OWED_KEY = `${DEVICE_KEY_PREFIX}logoutOwed`;
 
 /** How long logging out waits for the server to end the session, before it goes on without. */
 const SIGN_OUT_TIMEOUT_MS = 5_000;
@@ -103,6 +109,14 @@ export class AppController {
   private leaving: Promise<void> | null = null;
   /** Storing the session of a new login by the same user (see `logInAgain`): a logout waits for it. */
   private returning: Promise<void> | null = null;
+  /**
+   * A login by the same user the server has yet to answer, or that is being stored (see
+   * `logInAgain`). It never rejects. The next login waits for it: its answer may still set the
+   * browser's cookie, or need its session ended. Logging out cancels it.
+   */
+  private loggingInAgain: { ended: Promise<void>; cancel: AbortController } | null = null;
+  /** An owed logout being finished: asking again joins it (see `finishOwedLogout`). */
+  private finishing: Promise<void> | null = null;
   private readonly settingsStore: SettingsStore;
   private readonly recentItems = new RecentItems();
   private readonly zoneOffer = new TimeZoneOffer();
@@ -270,10 +284,17 @@ export class AppController {
 
   /**
    * With a stored replica and a cached `me`, opens it at once, then checks the session with the
-   * server. Otherwise the server decides between `ready` and `logged-out`.
+   * server. Otherwise the server decides between `ready` and `logged-out`. An owed logout comes
+   * first: it ends `logged-out` once the data is deleted, without waiting for the sign-out.
    */
   async start(): Promise<void> {
     const { replicaStore, keyValue } = await this.openStorage();
+    if (await this.logoutOwed()) {
+      await this.wipe();
+      this.setState({ kind: 'logged-out' });
+      void this.tryToFinishOwedLogout();
+      return;
+    }
     this.token = this.platform.auth === 'token' ? await this.platform.loadToken() : null;
     const stored = await replicaStore.load();
     const cached = meSchema.safeParse(await keyValue.get(ME_KEY));
@@ -306,17 +327,18 @@ export class AppController {
   /**
    * Logs in, and opens the user's replica, replacing one stored for another user. Only while
    * logged out: otherwise it throws `not-logged-out` before asking the server, since the new
-   * session would replace the one the open replica syncs with.
+   * session would replace the one the open replica syncs with. An owed logout is finished first,
+   * and if that fails, so does logging in.
    */
   async logIn(identifier: string, password: string): Promise<void> {
-    this.requireLoggedOut();
+    await this.readyToLogIn();
     const { token } = await this.api(null).logIn(identifier, password);
     await this.enterWith(token);
   }
 
   /** Creates an account and logs in to it. Only while logged out, as `logIn`. */
   async signUp(input: AccountInput & { acceptTerms: boolean }): Promise<void> {
-    this.requireLoggedOut();
+    await this.readyToLogIn();
     const { token } = await this.api(null).signUp(input);
     await this.enterWith(token);
     // A new account's time zone is the device's. Logging in to an existing one never changes it.
@@ -330,31 +352,55 @@ export class AppController {
    * user chose to let go of what the old one held, so it must not sync now.
    */
   async logInAgain(identifier: string, password: string): Promise<void> {
-    await this.left();
+    while (this.isEntryBusy()) await this.entryIdle();
     const state = this.current;
     if (state.kind !== 'ready' || !state.sessionEnded) throw new Error('session-not-ended');
-    const { token } = await this.api(null).logIn(identifier, password);
-    const api = this.api(token);
-    const me = await this.meOrEndSession(api);
-    await this.left();
-    if (me.userId !== state.me.userId || this.current !== state) {
-      // End the session just made, so it isn't left behind. Failing to is harmless.
-      await api.logOut().catch(() => undefined);
-      if (me.userId !== state.me.userId) throw new ApiError(403, 'different-user');
-      return; // Logged out meanwhile.
+    const cancel = new AbortController();
+    const trying = this.returnAs(state, identifier, password, cancel.signal).finally(() => this.endUnwantedSession());
+    const attempt = { ended: trying.catch(() => undefined), cancel };
+    this.loggingInAgain = attempt;
+    try {
+      await trying;
+    } finally {
+      this.loggingInAgain = null;
     }
-    if (state.replica.closed()) {
+    // Not part of the attempt, so a login after logging out needn't wait for this sync.
+    await this.goLive();
+  }
+
+  /** The part of `logInAgain` that a login after logging out has to wait for: up to storing the new session. */
+  private async returnAs(state: Extract<AppState, { kind: 'ready' }>, identifier: string, password: string, signal: AbortSignal): Promise<void> {
+    await this.finishOwedLogout();
+    while (this.isLeaving()) await this.left();
+    if (this.current !== state) return; // Logged out meanwhile.
+    const { token } = await this.api(null).logIn(identifier, password, signal);
+    const api = this.api(token);
+    const me = await this.meOrEndSession(api, signal);
+    while (this.isLeaving()) await this.left();
+    if (this.current !== state) {
+      // Logged out meanwhile. `endUnwantedSession` ends a cookie's session.
+      if (this.platform.auth === 'token') await this.endNewSession(api);
+      return;
+    }
+    if (me.userId !== state.me.userId) {
+      await this.endNewSession(api);
+      throw new ApiError(403, 'different-user');
+    }
+    const startAfresh = async (): Promise<void> => {
       try {
         await this.wipe();
+        // A logout that failed since the request was made isn't the new session's. Signing out for
+        // it, as `finishOwedLogout` does, would end that session.
+        const { keyValue } = await this.openStorage();
+        await keyValue.delete(LOGOUT_OWED_KEY);
       } catch (error) {
-        await api.logOut().catch(() => undefined);
+        await this.endNewSession(api);
         throw error;
       }
       await this.useTokenOrEndSession(token, api);
-      await this.enter(me);
-      return;
-    }
-    const store = async (): Promise<void> => {
+      await this.openAs(me);
+    };
+    const goOn = async (): Promise<void> => {
       await this.useTokenOrEndSession(token, api);
       // The same user's replica stays open, so edits made meanwhile stay in it; it syncs with the new session.
       state.replica.useTransport(this.transport());
@@ -363,11 +409,29 @@ export class AppController {
       this.setState({ ...state, me, sessionEnded: false });
     };
     // A logout asked for now waits for this, so nothing is stored after it deleted the data.
-    this.returning = store().finally(() => {
+    this.returning = (state.replica.closed() ? startAfresh() : goOn()).finally(() => {
       this.returning = null;
     });
     await this.returning;
-    await this.goLive();
+  }
+
+  /**
+   * If the user was logged out during `logInAgain`, ends the session whose cookie its answer may
+   * have set, whether it worked or not. If that fails, it's owed. A revocation logs out too, and
+   * left no note. If the note can't be written, the session is still ended if it can be.
+   */
+  private async endUnwantedSession(): Promise<void> {
+    while (this.isLeaving()) await this.left();
+    if (this.current.kind !== 'logged-out' || this.platform.auth !== 'cookie') return;
+    const { keyValue } = await this.openStorage();
+    try {
+      await keyValue.set(LOGOUT_OWED_KEY, true);
+    } catch (error) {
+      this.onError(error);
+      await this.signOut().catch(this.reportUnlessServer);
+      return;
+    }
+    await this.tryToFinishOwedLogout();
   }
 
   /**
@@ -378,6 +442,8 @@ export class AppController {
    * ending later would delete the data of whoever had logged in since.
    */
   async logOut(choice?: 'discard'): Promise<LogOutResult> {
+    // It may be opening a fresh replica, which is then the one to log out of.
+    await this.returning?.catch(() => undefined);
     const state = this.current;
     if (state.kind === 'ready') {
       // A held change is applied first, so it's counted, and synced if it can be.
@@ -419,24 +485,98 @@ export class AppController {
     await atMost(LAST_SYNC_TIMEOUT_MS, replica.sync().catch(() => undefined));
   }
 
-  /** Resolves once no logout is under way, whether it worked or not. */
-  private async left(): Promise<void> {
-    while (this.leaving !== null) await this.leaving.catch(() => undefined);
+  /**
+   * Whether a logout is under way. To go on only when none is, loop on this around `left()`: with
+   * no `await` after the last check, none can start in between.
+   */
+  private isLeaving(): boolean {
+    return this.leaving !== null;
   }
 
-  /** Ends the session and deletes the device's data (see `logOut`). */
+  /** Resolves once the logout under way, if any, has ended, whether it worked or not. */
+  private async left(): Promise<void> {
+    await this.leaving?.catch(() => undefined);
+  }
+
+  /** Whether a logout or a `logInAgain` is under way, so no login may start. Looped on as `isLeaving` is. */
+  private isEntryBusy(): boolean {
+    return this.leaving !== null || this.loggingInAgain !== null;
+  }
+
+  /** Resolves once the logout and the `logInAgain` under way, if any, have ended, whether they worked or not. */
+  private async entryIdle(): Promise<void> {
+    await this.left();
+    await this.loggingInAgain?.ended;
+  }
+
+  /**
+   * Ends the session and deletes the device's data (see `logOut`), with a note on the device that
+   * this is owed until it's done.
+   */
   private async leave(): Promise<void> {
+    // Each deletes the note, so this logout's own comes after them.
     await this.returning?.catch(() => undefined);
+    await this.finishing?.catch(() => undefined);
+    const { keyValue } = await this.openStorage();
+    await keyValue.set(LOGOUT_OWED_KEY, true).catch(this.onError);
     // Before the session ends: a sync still running would go on under the next user's, and in their data.
     await this.closeReplica();
-    try {
-      await this.api().logOut(SIGN_OUT_TIMEOUT_MS);
-    } catch {
-      // The data goes whatever sign-out answers: the server may be unreachable or failing, or the session already ended.
-    }
+    // The data goes whatever sign-out answers: the server may be unreachable or failing.
+    const ended = await this.signOut().then(
+      () => true,
+      () => false,
+    );
     await this.wipe();
+    // The data took a token with it, so no session is left on the device; a cookie would be.
+    // If the note can't be deleted, finishing the logout again does no harm. The note stays while a
+    // `logInAgain` is unanswered, as that may yet set a cookie: it finishes the logout once it ends.
+    const gone = this.platform.auth === 'token' || (ended && this.loggingInAgain === null);
+    if (gone) await keyValue.delete(LOGOUT_OWED_KEY).catch(this.onError);
     this.setState({ kind: 'logged-out' });
   }
+
+  /** Ends the session on the server, or finds it already ended; rejects if it can't tell within 5 seconds. */
+  private async signOut(): Promise<void> {
+    try {
+      await this.api().logOut(SIGN_OUT_TIMEOUT_MS);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) throw error;
+    }
+  }
+
+  /** Whether a logout has begun that isn't known to have finished. */
+  private async logoutOwed(): Promise<boolean> {
+    const { keyValue } = await this.openStorage();
+    return (await keyValue.get(LOGOUT_OWED_KEY)) !== null;
+  }
+
+  /**
+   * Finishes a logout that couldn't, if one is owed: deletes the device's data, and ends the
+   * session the browser still has a cookie for. Rejects if either fails, and it stays owed. Every
+   * login waits for it, or the late answer to the sign-out would clear the new session's cookie.
+   */
+  private finishOwedLogout(): Promise<void> {
+    const finish = async (): Promise<void> => {
+      if (!(await this.logoutOwed())) return;
+      await this.wipe();
+      if (this.platform.auth === 'cookie') await this.signOut();
+      const { keyValue } = await this.openStorage();
+      await keyValue.delete(LOGOUT_OWED_KEY);
+    };
+    this.finishing ??= finish().finally(() => {
+      this.finishing = null;
+    });
+    return this.finishing;
+  }
+
+  /** `finishOwedLogout` when nobody waits for it. If the server is why it can't, it stays owed without a word: the next login says so. */
+  private async tryToFinishOwedLogout(): Promise<void> {
+    await this.finishOwedLogout().catch(this.reportUnlessServer);
+  }
+
+  private readonly reportUnlessServer = (error: unknown): void => {
+    if (!(error instanceof NetworkError || error instanceof ApiError)) this.onError(error);
+  };
 
   /** The server's API (sharing, invitations, sessions) with the current session. */
   server(): ServerApi {
@@ -477,37 +617,48 @@ export class AppController {
       await this.useToken(token);
     } catch (error) {
       this.token = previous;
-      await api.logOut().catch(() => undefined);
+      await this.endNewSession(api);
       throw error;
     }
   }
 
+  /** Ends a session just made that isn't wanted, so it isn't left behind, for at most 5 seconds. Failing to is harmless. */
+  private async endNewSession(api: ServerApi): Promise<void> {
+    await api.logOut(SIGN_OUT_TIMEOUT_MS).catch(() => undefined);
+  }
+
   /** `api.me()`; if it fails, ends the session just made (failing to is harmless) and rethrows. */
-  private async meOrEndSession(api: ServerApi): Promise<Me> {
+  private async meOrEndSession(api: ServerApi, signal?: AbortSignal): Promise<Me> {
     try {
-      return await api.me();
+      return await api.me(signal);
     } catch (error) {
-      await api.logOut().catch(() => undefined);
+      await this.endNewSession(api);
       throw error;
     }
   }
 
   /** Opens the user's replica, caches their `me`, and syncs. */
   private async enter(me: Me): Promise<void> {
+    await this.openAs(me);
+    await this.goLive();
+  }
+
+  /** Opens the user's replica, and caches their `me`. */
+  private async openAs(me: Me): Promise<void> {
     await this.open(me);
     const { keyValue } = await this.openStorage();
     await keyValue.set(ME_KEY, { ...me });
-    await this.goLive();
   }
 
   /**
    * Starts live updates and syncs, and makes a sharing request left held from the last run, unless
-   * the session has ended (nothing is sent under a session that isn't the user's). A sync failing for an unexpected reason doesn't stop the app: the
-   * replica's status says sync is stuck, and the error goes to `onError`.
+   * the session has ended (nothing is sent under a session that isn't the user's) or the replica is
+   * closed, after a logout that couldn't delete the data. A sync failing for an unexpected reason
+   * doesn't stop the app: the replica's status says sync is stuck, and the error goes to `onError`.
    */
   private async goLive(): Promise<void> {
     const state = this.current;
-    if (state.kind !== 'ready' || state.sessionEnded) {
+    if (state.kind !== 'ready' || state.sessionEnded || state.replica.closed()) {
       this.settleFirstSync();
       return;
     }
@@ -716,6 +867,21 @@ export class AppController {
     if (this.current.kind !== 'logged-out') throw new Error('not-logged-out');
   }
 
+  /**
+   * Waits for a logout or `logInAgain` still under way, and finishes an owed logout, so a login can
+   * go ahead. Being logged out doesn't mean the logout has ended: a revocation found during it gets
+   * there first, and the logout would then delete the new user's data. Throws `not-logged-out`
+   * unless logged out, before and after.
+   */
+  private async readyToLogIn(): Promise<void> {
+    this.requireLoggedOut();
+    do {
+      while (this.isEntryBusy()) await this.entryIdle();
+      await this.finishOwedLogout();
+    } while (this.isEntryBusy());
+    this.requireLoggedOut();
+  }
+
   /** A sync transport with the current session. */
   private transport(): Transport {
     return this.platform.transport({
@@ -757,6 +923,7 @@ export class AppController {
     // A search left behind would go on indexing a large batch for a state that's gone.
     if (previous.kind === 'ready' && (state.kind !== 'ready' || state.search !== previous.search)) previous.search.dispose();
     this.current = state;
+    if (state.kind === 'logged-out') this.loggingInAgain?.cancel.abort();
     this.notify();
   }
 

@@ -1,6 +1,6 @@
 # Tags
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Lists](lists.md), [Sharing](../app/sharing.md), [Filtering and sorting](../views/filtering-and-sorting.md)
 
@@ -16,22 +16,91 @@ Tags are shared the same way as lists and tasks (see [Container and item grants]
 
 ## Rules
 
-- Tag titles don't have to be unique. Typing a title that matches several tags offers a choice (see [IDs, not titles](../../design-decisions/ids-not-titles.md)).
+Sharing tags is built with the rest of [Sharing](../app/sharing.md) (plan 17 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md), decided 2026-12-28). Until then, each user sees only their own tags, also on shared tasks.
+
+- Tag titles follow the same rules as list titles: required, at most 500 characters, and spaces are allowed (decided 2026-12-28). They don't have to be unique. Typing a title that matches several tags offers a choice (see [IDs, not titles](../../design-decisions/ids-not-titles.md)).
 - Each tag has one owner: the user who created it.
-- A task's tags are one field on the task, holding the IDs of its tags. Changes to it are recorded in the task's history. If two people change a task's tags at the same time while offline, the newest change wins, so one person's added or removed tag is lost. History shows both changes, so it can be redone by hand.
-- When the owner deletes a tag, after confirming if any tasks use it, the tag is removed from every task at once. There is no Trash for tags. The tasks' history still shows the tag being added and removed, under its last title (see [Current state and history](../../design-decisions/current-state-and-history.md)).
+- Each tag on a task is a record of its own, so adding or removing one is its own change, recorded in the task's history. Two people tagging the same task at the same time both keep their tags. If both add the same tag, the task has it once. Someone who can't see a tag is never sent that the task has it, so they can't remove it by accident either (decided 2026-12-28; #1 and #2 stored tags this way too).
+- When the owner deletes a tag, after confirming if any task has it, in the Trash included, the tag is removed from every task at once. There is no Trash for tags. The tasks' history still shows the tag being added and removed, under its last title (see [Current state and history](../../design-decisions/current-state-and-history.md)).
 - A tag is shown on a task only to people who have access to both the task and the tag. Tags the user can't see are not shown, and don't count for their filters.
 - The owner can share a tag with other users. They can then see it on tasks they have access to, add it to or remove it from tasks they can edit, and use it on their own tasks. Only the owner can rename, recolor or delete it.
 - When the user shares a task or list whose tasks have tags, they are asked which of those tags to share too (see [Sharing](../app/sharing.md)).
 - When the user adds a tag to a task that other people can see, they are asked whether to share the tag with them.
 - The user's answer is remembered for each tag and person, so they aren't asked about the same tag and person again.
 - A tag can be shared or unshared at any time from its menu (e.g. right-click or long-press), including after declining earlier.
+- The tag picker lists each tag once. Tags with the same title all show, told apart by color and icon, and it offers to create a tag when no title matches what was typed, ignoring case (decided 2026-12-28). If a tag with that title has appeared by the time the choice is saved, that one is used, and none is created.
+- Ticks in the picker are saved when it closes, as one change with one Undo, including a tag created there (decided 2026-12-28). If the task can't be changed any more, trashed or unshared elsewhere, the picker closes and says so.
+- A task created from a tag's page starts with that tag (decided 2026-12-28).
+- A tag's page matches by title, like a tag filter. Its count is of the next-up tasks there.
+- Removing a tag that is already gone from a task, or has been deleted, does nothing and reports nothing (decided 2026-12-28).
 - Tags have a color (random by default), an optional icon from the same set as lists, and an order. The icon means a tag doesn't rely on color alone (see [Lists](lists.md)).
 - Filtering by tags can require all selected tags, any of them, or none of them.
 - Tag filters match by title, ignoring case, so filtering by @Errands matches the user's own "Errands" tag and any "errands" tag shared with them alike.
 - A "no tags" filter shows untagged tasks.
 
+Plan 7 built tags for one person: their pages, and tagging tasks. Two parts are still to come, so this spec stays Specified until then: filtering by several tags and "no tags" with Quick filters (plan 8), and everything about sharing a tag (plan 17).
+
 ## Scenarios
+
+### Create a tag
+
+- When the user creates a tag "Phone"
+- Then "Phone" appears among their tags, with a color
+
+### Tag a task
+
+- Given a tag @Errands, and the task "Buy milk"
+- When the user ticks @Errands in the picker on "Buy milk" and closes it
+- Then "Buy milk" is tagged @Errands
+
+### Create a tag while tagging a task
+
+- Given no tag is called "garden"
+- When the user types "garden" in the picker on "Mow lawn", chooses to create it and closes the picker
+- Then there is a tag @garden, and "Mow lawn" is tagged with it
+
+### A tag's page shows its tasks
+
+- Given "Buy milk" in "Groceries" and "Post letter" in "Inbox" are tagged @Errands, and "Paint fence" is not
+- When the user opens @Errands
+- Then "Buy milk" and "Post letter" are shown, and "Paint fence" is not
+
+### Reorder tags
+
+- Given tags @Home then @Phone
+- When the user moves @Phone above @Home
+- Then @Phone is shown first
+
+### Undo deleting an unused tag
+
+- Given a tag @Someday that no task has
+- When the user deletes it and chooses Undo
+- Then @Someday is still among their tags
+
+### Deleting a tag that tasks use asks first
+
+- Given "Buy milk" and "Post letter" are tagged @Errands
+- When the user deletes @Errands
+- Then they are told 2 tasks have it, and asked to confirm
+- And once they confirm, the tag is gone and neither task is tagged with it
+
+### A deleted tag stays in history
+
+- Given "Buy milk" was tagged @Errands, and the user then deleted @Errands
+- When the user looks at the history of "Buy milk"
+- Then it shows that "Errands" was added, and removed because the tag was deleted
+
+### Others don't see your tags on a shared task
+
+- Given "alice" shared "Paint fence" with "bob"
+- When "alice" tags it with her tag @Waiting-Bob
+- Then "bob" sees no tag on "Paint fence", and nothing about it in its history
+
+### Tags added at the same time are all kept
+
+- Given "alice" has two devices, both offline, and "Paint fence" has no tags
+- When she tags it @House on one and @Weekend on the other, and both sync
+- Then "Paint fence" is tagged @House and @Weekend
 
 ### Filter by any of several tags
 

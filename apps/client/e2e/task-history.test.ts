@@ -3,15 +3,22 @@ import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   activity,
   activityEntries,
+  addLink,
+  addTask,
+  chooseForLink,
+  createTag,
   expect,
   notesView,
   openNewTask,
+  openTask,
   setTaskFields,
   shareTask,
   showChanges,
   taskDialog,
   test,
+  toggleTags,
   untilOnServer,
+  waitForApplied,
 } from './fixtures.ts';
 
 // The Activity section beyond the scenarios (see task-history.acceptance.test.ts). Its words and
@@ -237,6 +244,35 @@ test.describe('Activity', () => {
     await taskDialog(page).getByRole('button', { name: 'Copy link' }).click();
     await expect(refused).toBeVisible();
     await expect(page.getByText('Link copied')).toHaveCount(0);
+  });
+
+  test('tags changed in one picker are one entry, and a switched link says what it became', async ({
+    page,
+    signUp,
+  }) => {
+    test.slow();
+    await signUp(page, 'activity-tags');
+    for (const tag of ['Phone', 'Errands', 'Home']) await createTag(page, tag);
+    await page.goto('/presets/inbox/list');
+    await addTask(page, 'Buy paint');
+    await addTask(page, 'Paint fence');
+    await toggleTags(page, 'Paint fence', ['Phone', 'Errands']);
+    await waitForApplied(page);
+    await toggleTags(page, 'Paint fence', ['Errands', 'Home']);
+    await waitForApplied(page);
+    await openTask(page, 'Paint fence');
+    await addLink(page, 'Buy paint');
+    await chooseForLink(page, 'Buy paint', 'Make preferred');
+    await waitForApplied(page);
+
+    await showChanges(page);
+    await expect(activityEntries(page)).toHaveText([
+      /Made “Buy paint” a preferred prerequisite/,
+      /Added the prerequisite “Buy paint”/,
+      /Changed the tags: added “Home”, removed “Errands”/,
+      /Added the tags “Phone” and “Errands”/,
+      /Created the task/,
+    ]);
   });
 
   test('a viewer sees the same changes', async ({ browser, page, signUp }) => {

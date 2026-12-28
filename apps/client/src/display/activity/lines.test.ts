@@ -3,9 +3,14 @@ import { historyOf } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import {
   at,
+  createLink,
+  createTag,
+  createTagging,
   createTask,
   createList,
+  deleteTag,
   moveTask,
+  removeTagging,
   restore,
   setField,
   trash,
@@ -23,6 +28,7 @@ const ctx: ActivityContext = {
   userId: 'alice',
   listTitle: (id) => ({ house: 'House', garden: 'Garden' })[id] ?? null,
   taskTitle: () => null,
+  tagTitle: (id) => ({ phone: 'Phone', errands: 'Errands', home: 'Home' })[id] ?? null,
 };
 
 /** How `ops` on the task "t", created in the list "house", read, newest first; without its creation. */
@@ -282,17 +288,55 @@ describe('links', () => {
     expect(told(paint)[2]).toBe(
       'alice: Changed the reason for the postrequisite “Paint fence”: Dries slowly',
     );
-    // The app can't change a link's kind yet.
+  });
+
+  test('its kind, switched: named from each side', async () => {
+    const { alice, fence, paint, link, told } = await linked();
     must(await alice.setLinkField(link, 'kind', 'soft'));
-    expect(told(fence)[0]).toBe('alice: Changed a link');
+    must(await alice.setLinkField(link, 'kind', 'hard'));
+    expect(told(fence).slice(0, 2)).toEqual([
+      'alice: Made “Buy paint” a required prerequisite',
+      'alice: Made “Buy paint” a preferred prerequisite',
+    ]);
+    expect(told(paint).slice(0, 2)).toEqual([
+      'alice: Made “Paint fence” a required postrequisite',
+      'alice: Made “Paint fence” a preferred postrequisite',
+    ]);
+  });
+
+  test('a switch that lost to a concurrent one is flagged', async () => {
+    const { alice, bob, fence, link, sync, wait, told } = await linked();
+    must(await alice.setLinkField(link, 'kind', 'soft'));
+    await sync(alice, bob);
+    must(await alice.setLinkField(link, 'kind', 'hard'));
+    must(await alice.setLinkField(link, 'kind', 'soft'));
+    wait(1);
+    must(await bob.setLinkField(link, 'kind', 'hard'));
+    await sync(alice, bob);
+    expect(told(fence).slice(0, 2)).toEqual([
+      'bob: Made “Buy paint” a required prerequisite',
+      'alice: Made “Buy paint” a preferred prerequisite [overridden] bob’s change was kept',
+    ]);
+  });
+
+  test('a field or kind this version has no words for is still listed', () => {
+    const link = createLink('k', 'other', 't', at(2), 'alice');
+    const set = (field: string, value: string) =>
+      told([link, setField('link', 'k', field, value, at(3), 'alice')])[0];
+    expect(set('mood', 'good')).toBe('Changed a link');
+    expect(set('kind', 'odd')).toBe('Changed a link');
   });
 
   test('a permanently deleted task is "a deleted task"', async () => {
-    const { alice, server, fence, paint, told } = await linked();
+    const { alice, server, fence, paint, link, told } = await linked();
+    must(await alice.setLinkField(link, 'kind', 'soft'));
     await alice.sync();
     server.purge({ type: 'task', id: paint });
     await alice.sync();
-    expect(told(fence)[0]).toBe('alice: Added the prerequisite a deleted task');
+    expect(told(fence).slice(0, 2)).toEqual([
+      'alice: Made a deleted task a preferred prerequisite',
+      'alice: Added the prerequisite a deleted task',
+    ]);
   });
 });
 
@@ -310,4 +354,95 @@ test('subtasks are named as they were called then', async () => {
     'alice: Checked the subtask “Brush”',
     'alice: Added the subtask “Brush”',
   ]);
+});
+
+describe('tags', () => {
+  const picked = { action: 'picked' };
+  const add = (id: Id, tagId: Id, n: number) =>
+    createTagging(id, 't', tagId, at(n), 'alice', picked);
+  const remove = (id: Id, n: number) => removeTagging(id, at(n), 'alice', picked);
+  /** Tags the task had before. */
+  const had = (...tagIds: Id[]) =>
+    tagIds.map((tagId, n) => createTagging(`had-${tagId}`, 't', tagId, at(2 + n), 'alice'));
+
+  test('added or removed: one, two and three of them', () => {
+    expect(told([add('1', 'phone', 10)])).toEqual(['Added the tag “Phone”']);
+    expect(told([add('1', 'phone', 10), add('2', 'errands', 11)])).toEqual([
+      'Added the tags “Phone” and “Errands”',
+    ]);
+    expect(told([...had('phone'), remove('had-phone', 10)])[0]).toBe('Removed the tag “Phone”');
+    expect(
+      told([
+        ...had('phone', 'errands', 'home'),
+        remove('had-phone', 10),
+        remove('had-errands', 11),
+        remove('had-home', 12),
+      ])[0],
+    ).toBe('Removed the tags “Phone”, “Errands”, and “Home”');
+  });
+
+  test("names are joined in the user's language", () => {
+    expect(told([add('1', 'phone', 10), add('2', 'errands', 11)], { locale: 'de' })).toEqual([
+      'Added the tags “Phone” und “Errands”',
+    ]);
+  });
+
+  test('added and removed in one action are one entry', () => {
+    expect(told([...had('errands'), remove('had-errands', 10), add('1', 'phone', 11)])).toEqual([
+      'Changed the tags: added “Phone”, removed “Errands”',
+      'Added the tag “Errands”',
+    ]);
+  });
+
+  test('two taggings of one tag, removed at once, name it once', () => {
+    const twice = [...had('phone'), createTagging('again', 't', 'phone', at(5), 'alice')];
+    expect(told([...twice, remove('had-phone', 10), remove('again', 11)])[0]).toBe(
+      'Removed the tag “Phone”',
+    );
+  });
+
+  test("a tag that can't be named is left out, and so is an entry of nothing else", () => {
+    expect(told([add('1', 'secret', 10)])).toEqual([]);
+    expect(told([add('1', 'secret', 10), add('2', 'phone', 11)])).toEqual([
+      'Added the tag “Phone”',
+    ]);
+    expect(told([...had('secret'), remove('had-secret', 10), add('1', 'phone', 11)])).toEqual([
+      'Added the tag “Phone”',
+    ]);
+    const deletion = deleteTag('secret', at(20), 'alice');
+    expect(told([createTag('secret', at(1), 'alice'), ...had('secret'), deletion])).toEqual([]);
+  });
+
+  test('a deleted tag goes by its last title, only on tasks that had it', async () => {
+    const { alice, list, fence, told } = await house();
+    const gate = must(await alice.createTask(list, 'Paint gate'));
+    const phone = must(await alice.createTag({ title: 'Phone' }));
+    must(await alice.addTag(fence, phone));
+    must(await alice.addTag(gate, phone));
+    must(await alice.removeTag(gate, phone));
+    must(await alice.setTagField(phone, 'title', 'Calls'));
+    must(await alice.deleteTag(phone));
+    expect(told(fence)).toEqual([
+      'alice: Removed the tag “Calls”: the tag was deleted',
+      'alice: Added the tag “Calls”',
+      'alice: Created the task',
+    ]);
+    expect(told(gate).slice(0, 2)).toEqual([
+      'alice: Removed the tag “Calls”',
+      'alice: Added the tag “Calls”',
+    ]);
+  });
+
+  test('the same tag added on two devices has no flag', async () => {
+    const { alice, device, fence, sync, told } = await house();
+    const phone = must(await alice.createTag({ title: 'Phone' }));
+    await alice.sync();
+    const tablet = await device('alice', 'alice-tablet');
+    for (const replica of [alice, tablet]) must(await replica.addTag(fence, phone));
+    await sync(alice, tablet);
+    expect(told().slice(0, 2)).toEqual([
+      'alice: Added the tag “Phone”',
+      'alice: Added the tag “Phone”',
+    ]);
+  });
 });

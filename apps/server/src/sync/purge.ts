@@ -1,21 +1,22 @@
 // Permanent deletion (docs/features/tasks/delete-task.md, docs/features/organization/lists.md): by
 // hand, through an accepted `deletePermanently`, and by the purge 30 days after an item was trashed.
 import { audienceOf, TRASH_DAYS, trashMarkAudienceOf, type Id, type RecordKey } from '@tdl/domain';
-import { and, eq, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
-import { feed, grants, invitations, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
+import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
+import { chunks, inChunks } from '../db/chunks.ts';
+import { feed, grants, invitations, links, lists, operations, subtasks, taggings, tasks } from '../db/schema.ts';
 import { collect } from './access-loader.ts';
 import { lockFeedWrites, type Tx } from './apply.ts';
 import type { FeedTransaction } from './feed-transaction.ts';
-import { insertFeed, linksTouching, subtasksOf } from './visibility.ts';
+import { insertFeed, linksTouching, subtasksOf, taggingsOf } from './visibility.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Permanently deletes a task, or a list with every task in it. Current state goes: the records,
- * the tasks' subtasks, links touching the tasks, and grants and invitations on any of them. On the
- * server, the records', their subtasks' (removed ones too) and those grants' operations go, with
- * every feed row that named one of them; a link's operations stay while its other end survives,
- * so that task keeps them in its history, and go once neither end is left. Everyone who could see
+ * the tasks' subtasks and taggings (the tags stay), links touching the tasks, and grants and
+ * invitations on any of them. On the server, the records', their subtasks' and taggings' (removed
+ * ones too) and those grants' operations go, with every feed row that named one of them; a link's
+ * operations stay while its other end survives, so that task keeps them in its history, and go once neither end is left. Everyone who could see
  * a grant gets a `forget` for it, and everyone who could see a task or the list gets a `purge` for
  * it, so their devices drop them too.
  * Call it inside a `FeedTransaction`, so they are told once it commits.
@@ -28,6 +29,7 @@ export async function purgeRecord(tx: Tx, record: { type: 'task' | 'list'; id: I
   // Who could see what, from before anything is deleted.
   const access = await collect(tx, { listIds, taskIds });
   const subtaskIds = (await subtasksOf(tx, taskIds)).map((s) => s.id);
+  const taggingIds = (await taggingsOf(tx, taskIds)).map((t) => t.id);
   // Only grants on the purged records: a task's access data also holds its list's grants.
   const purgedGrants = access.grants.filter((g) => (g.target.kind === 'list' ? listIds : taskIds).includes(g.target.id));
   const grantIds = purgedGrants.map((g) => g.id);
@@ -35,26 +37,25 @@ export async function purgeRecord(tx: Tx, record: { type: 'task' | 'list'; id: I
   // A link's operations stay while its other end survives, for that task's history; once neither end does, they go.
   const linkIds = await orphanedLinks(tx, taskIds);
 
-  const purgedOperations = or(
-    ...recordsWhere('list', listIds),
-    ...recordsWhere('task', taskIds),
-    ...recordsWhere('subtask', subtaskIds),
-    ...recordsWhere('grant', grantIds),
-    ...recordsWhere('link', linkIds),
-  );
-  if (purgedOperations !== undefined) {
-    const deleted = await tx.delete(operations).where(purgedOperations).returning({ seq: operations.seq });
-    const seqs = deleted.map((op) => op.seq);
-    for (let start = 0; start < seqs.length; start += CHUNK) await tx.delete(feed).where(inArray(feed.opSeq, seqs.slice(start, start + CHUNK)));
+  const seqs = [
+    ...(await deleteOperations(tx, 'list', listIds)),
+    ...(await deleteOperations(tx, 'task', taskIds)),
+    ...(await deleteOperations(tx, 'subtask', subtaskIds)),
+    ...(await deleteOperations(tx, 'tagging', taggingIds)),
+    ...(await deleteOperations(tx, 'grant', grantIds)),
+    ...(await deleteOperations(tx, 'link', linkIds)),
+  ];
+  for (const chunk of chunks(seqs)) await tx.delete(feed).where(inArray(feed.opSeq, chunk));
+  // What refers to the tasks goes before any of them: a link can join tasks of two chunks.
+  for (const chunk of chunks(taskIds)) {
+    await tx.delete(links).where(or(inArray(links.prerequisiteId, chunk), inArray(links.postrequisiteId, chunk)));
+    await tx.delete(subtasks).where(inArray(subtasks.taskId, chunk));
+    await tx.delete(taggings).where(inArray(taggings.taskId, chunk));
   }
-  if (taskIds.length > 0) {
-    await tx.delete(links).where(or(inArray(links.prerequisiteId, taskIds), inArray(links.postrequisiteId, taskIds)));
-    await tx.delete(subtasks).where(inArray(subtasks.taskId, taskIds));
-  }
-  if (grantIds.length > 0) await tx.delete(grants).where(inArray(grants.id, grantIds));
-  const invited = [...targetsWhere('list', listIds), ...targetsWhere('task', taskIds)];
-  if (invited.length > 0) await tx.delete(invitations).where(or(...invited));
-  if (taskIds.length > 0) await tx.delete(tasks).where(inArray(tasks.id, taskIds));
+  for (const chunk of chunks(grantIds)) await tx.delete(grants).where(inArray(grants.id, chunk));
+  await deleteInvitations(tx, 'list', listIds);
+  await deleteInvitations(tx, 'task', taskIds);
+  for (const chunk of chunks(taskIds)) await tx.delete(tasks).where(inArray(tasks.id, chunk));
   if (listIds.length > 0) await tx.delete(lists).where(inArray(lists.id, listIds));
 
   // What refers to a record goes before it: grants, then tasks, then the list.
@@ -97,28 +98,21 @@ async function orphanedLinks(tx: Tx, taskIds: Id[]): Promise<Id[]> {
   const purging = new Set(taskIds);
   const touching = await linksTouching(tx, taskIds);
   const otherEnds = [...new Set(touching.flatMap((l) => [l.prerequisiteId, l.postrequisiteId]).filter((id) => !purging.has(id)))];
-  const surviving = new Set<Id>();
-  for (const chunk of chunks(otherEnds)) {
-    for (const row of await tx.select({ id: tasks.id }).from(tasks).where(inArray(tasks.id, chunk))) surviving.add(row.id);
-  }
+  const surviving = new Set<Id>(
+    (await inChunks(otherEnds, (chunk) => tx.select({ id: tasks.id }).from(tasks).where(inArray(tasks.id, chunk)))).map((task) => task.id),
+  );
   return [...new Set(touching.filter((l) => !surviving.has(l.prerequisiteId) && !surviving.has(l.postrequisiteId)).map((l) => l.id))];
 }
 
-// Keeps each statement well under Postgres's limit on bound parameters.
-const CHUNK = 1000;
-
-/** Operations on records of `type` with these IDs, in chunks. Matches type and ID together: IDs can collide across types. */
-function recordsWhere(type: RecordKey['type'], ids: Id[]): SQL[] {
-  return chunks(ids).flatMap((chunk) => and(eq(operations.recordType, type), inArray(operations.recordId, chunk)) ?? []);
+/** Deletes the operations on records of `type` with these IDs, a statement per chunk, and returns their `seq`s. Matches type and ID together: IDs can collide across types. */
+async function deleteOperations(tx: Tx, type: RecordKey['type'], ids: Id[]): Promise<number[]> {
+  const deleted = await inChunks(ids, (chunk) =>
+    tx.delete(operations).where(and(eq(operations.recordType, type), inArray(operations.recordId, chunk))).returning({ seq: operations.seq }),
+  );
+  return deleted.map((op) => op.seq);
 }
 
-/** Invitations to targets of `kind` with these IDs, in chunks. */
-function targetsWhere(kind: 'list' | 'task', ids: Id[]): SQL[] {
-  return chunks(ids).flatMap((chunk) => and(eq(invitations.targetKind, kind), inArray(invitations.targetId, chunk)) ?? []);
-}
-
-function chunks<T>(items: T[]): T[][] {
-  const out: T[][] = [];
-  for (let start = 0; start < items.length; start += CHUNK) out.push(items.slice(start, start + CHUNK));
-  return out;
+/** Deletes the invitations to targets of `kind` with these IDs, a statement per chunk. */
+async function deleteInvitations(tx: Tx, kind: 'list' | 'task', ids: Id[]): Promise<void> {
+  for (const chunk of chunks(ids)) await tx.delete(invitations).where(and(eq(invitations.targetKind, kind), inArray(invitations.targetId, chunk)));
 }

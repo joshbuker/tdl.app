@@ -4,9 +4,11 @@ import enUS from '../i18n/en-US.json';
 import { commandRun, commandsFor, type Command, type CommandContext } from './commands.ts';
 
 const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
+const PHONE = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const TASK = '0190a1b2-c3d4-7e5f-8a6b-0000000000aa';
 
 const house = { id: HOUSE, title: 'House', icon: 'house-icon', color: '#26a69a' };
+const phone = { id: PHONE, title: 'Phone', icon: 'phone-icon', color: '#ab47bc' };
 
 const base: CommandContext = {
   route: '/presets/inbox/list',
@@ -14,6 +16,7 @@ const base: CommandContext = {
   page: 'list',
   openTaskId: null,
   lists: [house],
+  tags: [phone],
   settings: DEFAULT_SETTINGS,
 };
 
@@ -32,12 +35,13 @@ function text(key: string): string {
 describe('commandsFor', () => {
   test('the agreed set, outside task detail', () => {
     expect(ids(commandsFor(base))).toEqual([
-      // Go to: each preset and list, Settings and each category, Invitations, Devices.
+      // Go to: each preset, list and tag, Settings and each category, Invitations, Devices.
       'go:today',
       'go:upcoming',
       'go:shared',
       'go:all',
       `go:list-${HOUSE}`,
+      `go:tag-${PHONE}`,
       'go:invitations',
       'go:trash',
       'go:settings',
@@ -55,6 +59,7 @@ describe('commandsFor', () => {
       // Create.
       'create:task',
       'create:list',
+      'create:tag',
       'create:savedFilter',
       // The current page.
       'page:calendar',
@@ -75,6 +80,39 @@ describe('commandsFor', () => {
     expect(ids(commandsFor(base))).not.toContain('go:inbox');
     expect(ids(commandsFor({ ...base, route: '/settings' }))).toContain('go:inbox');
     expect(ids(commandsFor({ ...base, route: '/settings' }))).not.toContain('go:settings');
+  });
+
+  test('each tag has one Go to command, naming it, for the page it remembers', () => {
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { [`tag-${PHONE}`]: { ...DEFAULT_PRESET_VIEW, page: 'tree' } },
+    };
+    const context = { ...base, settings };
+    const matching = commandsFor(context).filter((c) => c.id === `go:tag-${PHONE}`);
+    expect(matching.map((c) => c.labelParams)).toEqual([{ name: 'Phone' }]);
+    expect(commandRun(`go:tag-${PHONE}`, context)).toEqual({
+      kind: 'navigate',
+      path: `/presets/tag-${PHONE}/tree`,
+    });
+  });
+
+  test('New tag opens its field, as New list does', () => {
+    expect(commandRun('create:tag', base)).toEqual({ kind: 'newTag' });
+    expect(commandRun('create:list', base)).toEqual({ kind: 'newList' });
+  });
+
+  test("on a tag's page, a new task gets the tag and isn't bound to a list", () => {
+    const onTag: CommandContext = {
+      ...base,
+      route: `/presets/tag-${PHONE}/list`,
+      presetId: `tag-${PHONE}`,
+    };
+    expect(commandRun('create:task', onTag)).toEqual({
+      kind: 'addTask',
+      presetListId: null,
+      presetTagId: PHONE,
+    });
+    expect(ids(commandsFor(onTag))).not.toContain(`go:tag-${PHONE}`);
   });
 
   test('every label is translated, and a list is named', () => {
@@ -260,8 +298,16 @@ describe('commandsFor', () => {
       route: `/presets/list-${HOUSE}/list`,
       presetId: `list-${HOUSE}` as const,
     };
-    expect(commandRun('create:task', onHouse)).toEqual({ kind: 'addTask', presetListId: HOUSE });
-    expect(commandRun('create:task', base)).toEqual({ kind: 'addTask', presetListId: null });
+    expect(commandRun('create:task', onHouse)).toEqual({
+      kind: 'addTask',
+      presetListId: HOUSE,
+      presetTagId: null,
+    });
+    expect(commandRun('create:task', base)).toEqual({
+      kind: 'addTask',
+      presetListId: null,
+      presetTagId: null,
+    });
   });
 
   test('Schedule and Set deadline open their pickers on the open task', () => {

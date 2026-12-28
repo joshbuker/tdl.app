@@ -3,9 +3,9 @@
   prioritize date, each opening its picker; implied values sit under theirs, read-only. Phones: the
   dates are chips under the title, and "+ Add" offers the unset ones. -->
   <section v-if="!phone" :aria-label="$t('task.dates')" class="dates">
-    <h2 class="text-overline text-grey q-my-none">{{ $t('task.dates') }}</h2>
+    <h2 class="text-overline muted q-my-none">{{ $t('task.dates') }}</h2>
     <div v-for="row in rows" :key="row.kind" class="attribute">
-      <div class="text-grey-5 label">{{ $t(`task.${row.kind}`) }}</div>
+      <div class="muted label">{{ $t(`task.${row.kind}`) }}</div>
       <q-btn
         :ref="(el) => anchor(row.kind, el)"
         flat
@@ -23,8 +23,8 @@
           <q-icon v-if="row.repeat !== null" name="repeat" size="16px" aria-hidden="true" />
         </span>
         <!-- Read-only (a viewer, or in the Trash): nothing to add. -->
-        <span v-else-if="!editable" class="text-grey-5">{{ $t('task.dateNotSet') }}</span>
-        <span v-else class="text-grey-5">
+        <span v-else-if="!editable" class="muted">{{ $t('task.dateNotSet') }}</span>
+        <span v-else class="muted">
           <q-icon name="add" size="16px" aria-hidden="true" />{{ $t('task.addAttribute') }}
         </span>
       </q-btn>
@@ -34,7 +34,7 @@
       <div v-if="row.kind === 'prioritize' && dates.highPriority" class="flagged">
         <q-icon name="priority_high" size="16px" aria-hidden="true" /> {{ $t('list.highPriority') }}
       </div>
-      <div v-if="row.implied !== null" class="text-caption text-grey-5 implied">
+      <div v-if="row.implied !== null" class="text-caption muted implied">
         {{ $t('task.impliedFrom', { when: render(row.implied.when) }) }}
         <router-link :to="linkTo(row.implied.fromTaskId)">{{ row.implied.fromTitle }}</router-link>
       </div>

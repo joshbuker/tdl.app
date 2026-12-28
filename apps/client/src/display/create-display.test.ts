@@ -12,6 +12,7 @@ import {
   duplicateRows,
   linkCandidates,
   presetListIdOf,
+  presetTagIdOf,
   subtaskPrefill,
 } from './create-display.ts';
 
@@ -26,6 +27,9 @@ function syncedState(): DeviceState {
     tasks: new Map(),
     links: new Map(),
     subtasks: new Map(),
+    tags: new Map(),
+    taggings: new Map(),
+    deletedTagTitles: new Map(),
     grants: new Map(),
     settings: new Map(),
     trash: {
@@ -33,6 +37,7 @@ function syncedState(): DeviceState {
       lists: new Map(),
       links: new Map(),
       subtasks: new Map(),
+      taggings: new Map(),
       listMarks: new Map(),
     },
   };
@@ -70,6 +75,10 @@ function addTask(state: DeviceState, id: Id, title: string, listId = 'inbox', do
   });
 }
 
+function addTag(state: DeviceState, id: Id, title: string): void {
+  state.tags.set(id, { id, ownerId: me.userId, title, color: '', icon: '', createdAt: at(0) });
+}
+
 function shareList(state: DeviceState, listId: Id, role: 'editor' | 'viewer'): void {
   state.grants.set(`g-${listId}`, {
     id: `g-${listId}`,
@@ -92,21 +101,26 @@ describe('createDefaults', () => {
     addList(state, 'groceries', 'Groceries');
 
     const defaults = createDefaults(
-      { kind: 'plain', presetListId: 'groceries' },
+      { kind: 'plain', presetListId: 'groceries', presetTagId: null },
       state,
       me,
       DEFAULT_SETTINGS,
     );
 
-    expect(defaults).toEqual({ listId: 'groceries' });
+    expect(defaults).toEqual({ listId: 'groceries', tagIds: [] });
   });
 
   test('the default list when the preset has no list of its own', () => {
     const state = syncedState();
 
     expect(
-      createDefaults({ kind: 'plain', presetListId: null }, state, me, DEFAULT_SETTINGS),
-    ).toEqual({ listId: 'inbox' });
+      createDefaults(
+        { kind: 'plain', presetListId: null, presetTagId: null },
+        state,
+        me,
+        DEFAULT_SETTINGS,
+      ),
+    ).toEqual({ listId: 'inbox', tagIds: [] });
   });
 
   test("the default list when the user can't add to the preset's list", () => {
@@ -115,14 +129,24 @@ describe('createDefaults', () => {
     shareList(state, 'house', 'viewer');
 
     expect(
-      createDefaults({ kind: 'plain', presetListId: 'house' }, state, me, DEFAULT_SETTINGS),
-    ).toEqual({ listId: 'inbox' });
+      createDefaults(
+        { kind: 'plain', presetListId: 'house', presetTagId: null },
+        state,
+        me,
+        DEFAULT_SETTINGS,
+      ),
+    ).toEqual({ listId: 'inbox', tagIds: [] });
   });
 
   test("the default list when the preset's list isn't on the device", () => {
     expect(
-      createDefaults({ kind: 'plain', presetListId: 'gone' }, syncedState(), me, DEFAULT_SETTINGS),
-    ).toEqual({ listId: 'inbox' });
+      createDefaults(
+        { kind: 'plain', presetListId: 'gone', presetTagId: null },
+        syncedState(),
+        me,
+        DEFAULT_SETTINGS,
+      ),
+    ).toEqual({ listId: 'inbox', tagIds: [] });
   });
 
   test("linked: the task's list", () => {
@@ -137,7 +161,7 @@ describe('createDefaults', () => {
         me,
         DEFAULT_SETTINGS,
       ),
-    ).toEqual({ listId: 'house' });
+    ).toEqual({ listId: 'house', tagIds: [] });
   });
 
   test("linked: the default list when the user can't add to the task's list", () => {
@@ -153,7 +177,7 @@ describe('createDefaults', () => {
         me,
         DEFAULT_SETTINGS,
       ),
-    ).toEqual({ listId: 'inbox' });
+    ).toEqual({ listId: 'inbox', tagIds: [] });
   });
 
   test("linked: the default list for a task shared on its own, whose list isn't on the device", () => {
@@ -167,16 +191,44 @@ describe('createDefaults', () => {
         me,
         DEFAULT_SETTINGS,
       ),
-    ).toEqual({ listId: 'inbox' });
+    ).toEqual({ listId: 'inbox', tagIds: [] });
+  });
+});
+
+describe("createDefaults from a tag's page", () => {
+  const from = (presetTagId: Id | null, title?: string) =>
+    ({
+      kind: 'plain',
+      presetListId: null,
+      presetTagId,
+      ...(title === undefined ? {} : { title }),
+    }) as const;
+
+  test('chooses that tag, and the default list', () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+    expect(createDefaults(from('phone'), state, me, DEFAULT_SETTINGS)).toEqual({
+      listId: 'inbox',
+      tagIds: ['phone'],
+    });
+    // From search's "Add task ‹text›" too.
+    expect(createDefaults(from('phone', 'Call'), state, me, DEFAULT_SETTINGS).tagIds).toEqual([
+      'phone',
+    ]);
+  });
+
+  test('chooses none for a tag that was deleted, or on any other page', () => {
+    expect(createDefaults(from('gone'), syncedState(), me, DEFAULT_SETTINGS).tagIds).toEqual([]);
+    expect(createDefaults(from(null), syncedState(), me, DEFAULT_SETTINGS).tagIds).toEqual([]);
   });
 });
 
 describe('initialTitle', () => {
   test('"Add task ‹text›" in search opens the dialog with the text; otherwise it starts empty', () => {
-    expect(initialTitle({ kind: 'plain', presetListId: null, title: 'Call plumber' })).toBe(
-      'Call plumber',
-    );
-    expect(initialTitle({ kind: 'plain', presetListId: null })).toBe('');
+    expect(
+      initialTitle({ kind: 'plain', presetListId: null, presetTagId: null, title: 'Call plumber' }),
+    ).toBe('Call plumber');
+    expect(initialTitle({ kind: 'plain', presetListId: null, presetTagId: null })).toBe('');
     expect(initialTitle({ kind: 'linked', taskId: 'x', side: 'prerequisite' })).toBe('');
   });
 });
@@ -204,22 +256,44 @@ describe('converting a subtask', () => {
     expect(subtaskPrefill(context, withSubtask())).toEqual({
       title: 'Buy adapter',
       dates: { schedule: null, duration: 'PT1H', deadline: '2026-12-30', prioritizeDate: null },
+      tagIds: [],
     });
+  });
+
+  test("brings the original's tags that the user can see, each once", () => {
+    const state = withSubtask();
+    addTag(state, 'errands', 'Errands');
+    for (const [id, tagId] of [
+      ['g1', 'errands'],
+      ['g2', 'errands'],
+      ['g3', 'hidden'],
+    ] as const) {
+      state.taggings.set(id, { id, taskId: 'trip', tagId });
+    }
+    expect(subtaskPrefill(context, state)?.tagIds).toEqual(['errands']);
   });
 
   test('has no prefill for other contexts, or once the subtask is gone', () => {
     const state = withSubtask();
-    expect(subtaskPrefill({ kind: 'plain', presetListId: null }, state)).toBeNull();
+    expect(
+      subtaskPrefill({ kind: 'plain', presetListId: null, presetTagId: null }, state),
+    ).toBeNull();
     state.subtasks.clear();
     expect(subtaskPrefill(context, state)).toBeNull();
   });
 
   test("goes to the original's list, or the default list when the user can't add to it", () => {
     const state = withSubtask();
-    expect(createDefaults(context, state, me, DEFAULT_SETTINGS)).toEqual({ listId: 'travel' });
+    expect(createDefaults(context, state, me, DEFAULT_SETTINGS)).toEqual({
+      listId: 'travel',
+      tagIds: [],
+    });
     state.lists.get('travel')!.ownerId = 'bob';
     shareList(state, 'travel', 'viewer');
-    expect(createDefaults(context, state, me, DEFAULT_SETTINGS)).toEqual({ listId: 'inbox' });
+    expect(createDefaults(context, state, me, DEFAULT_SETTINGS)).toEqual({
+      listId: 'inbox',
+      tagIds: [],
+    });
   });
 });
 
@@ -233,9 +307,19 @@ describe('presetListIdOf', () => {
   });
 });
 
+describe('presetTagIdOf', () => {
+  test("a tag's preset is its tag; other presets and pages have none", () => {
+    expect(presetTagIdOf('tag-phone')).toBe('phone');
+    expect(presetTagIdOf('list-house')).toBeNull();
+    expect(presetTagIdOf('all')).toBeNull();
+    expect(presetTagIdOf(undefined)).toBeNull();
+    expect(presetTagIdOf(['tag-phone'])).toBeNull();
+  });
+});
+
 describe('canAddHere', () => {
   test('anywhere without a list of its own: tasks go to the default list', () => {
-    expect(canAddHere(syncedState(), me, null)).toBe(true);
+    expect(canAddHere(syncedState(), me, null, null)).toBe(true);
   });
 
   test('on a list the user can add to, but not one they only view', () => {
@@ -246,9 +330,17 @@ describe('canAddHere', () => {
     addList(state, 'work', 'Work', 'bob');
     shareList(state, 'work', 'editor');
 
-    expect(canAddHere(state, me, 'mine')).toBe(true);
-    expect(canAddHere(state, me, 'work')).toBe(true);
-    expect(canAddHere(state, me, 'house')).toBe(false);
+    expect(canAddHere(state, me, 'mine', null)).toBe(true);
+    expect(canAddHere(state, me, 'work', null)).toBe(true);
+    expect(canAddHere(state, me, 'house', null)).toBe(false);
+  });
+
+  test('on a tag on the device, but not one deleted or not loaded yet', () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+
+    expect(canAddHere(state, me, null, 'phone')).toBe(true);
+    expect(canAddHere(state, me, null, 'gone')).toBe(false);
   });
 });
 

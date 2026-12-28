@@ -1,6 +1,6 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
 import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
-import { MemoryStore, NetworkError, Replica, type Transport } from '@tdl/sync';
+import { MemoryStore, NetworkError, Replica, tagIdsOf, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { CreateEntry, createTask, linkTask, pickCreate } from './create-task.ts';
 import { pickedDates } from './date-picker.ts';
@@ -180,8 +180,9 @@ const neverExpire: Timers = { set: () => 0, clear: () => undefined };
 
 /** A replica with "Paint fence" (and any other tasks named) in one list, and Undo over it. */
 async function withFence(...others: string[]) {
+  const store = new MemoryStore();
   const replica = await Replica.open({
-    store: new MemoryStore(),
+    store,
     transport: offline,
     userId: newId(),
     deviceId: 'phone',
@@ -204,13 +205,14 @@ async function withFence(...others: string[]) {
     },
     timers: neverExpire,
   });
-  return { replica, undo, listId: list.value, fence: ids[0] as Id, ids: ids.slice(1) };
+  return { store, replica, undo, listId: list.value, fence: ids[0] as Id, ids: ids.slice(1) };
 }
 
 const titled = (replica: Replica, title: string) =>
   [...replica.state().tasks.values()].filter((t) => t.title === title);
 const linksOf = (replica: Replica) =>
   [...replica.state().links.values()].map((l) => [l.prerequisiteId, l.postrequisiteId]);
+const kindsOf = (replica: Replica) => [...replica.state().links.values()].map((l) => l.kind);
 
 describe('createTask', () => {
   test('without a link, creates the task alone, held with a notice naming it', async () => {
@@ -337,6 +339,80 @@ describe('createTask', () => {
     expect(undo.held()).toMatchObject({ notice: { key: 'undo.createdPostrequisite' } });
   });
 
+  test('linked as soft, the kind is set in the same action, and Undo reverts it all', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const link = { taskId: fence, side: 'prerequisite' as const };
+
+    await createTask(undo, replica, { listId, link, linkKind: 'soft' }, 'Buy paint', '');
+
+    expect(kindsOf(replica)).toEqual(['soft']);
+    await undo.undo();
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+    expect(linksOf(replica)).toEqual([]);
+  });
+
+  test('without a kind, the link is hard', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+
+    await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(kindsOf(replica)).toEqual(['hard']);
+  });
+
+  test('the task, its link and the kind are on their way to storage at once, for a page about to go', async () => {
+    const { store, replica, undo, listId, fence } = await withFence();
+    const written: unknown[] = [];
+    const putHeld = store.putHeld.bind(store);
+    store.putHeld = (action, ops) => {
+      written.push(...ops.map((op) => op.meta?.kind ?? op.content?.field));
+      return putHeld(action, ops);
+    };
+
+    const creating = createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' }, linkKind: 'soft' },
+      'Buy paint',
+      '',
+    );
+
+    // Before anything is awaited.
+    expect(written).toEqual(['createTask', 'title', 'createLink', 'kind']);
+    expect((await creating).ok).toBe(true);
+  });
+
+  test('when device storage fails partway, no task is left, and trying again makes one', async () => {
+    const { store, replica, undo, listId } = await withFence();
+    const putHeld = store.putHeld.bind(store);
+    let writes = 0;
+    store.putHeld = (action, ops) => {
+      writes += 1;
+      // The second is the date.
+      return writes === 2 ? Promise.reject(new Error('disk-full')) : putHeld(action, ops);
+    };
+    const add = () =>
+      createTask(
+        undo,
+        replica,
+        { listId, link: null, dates: { deadline: '2026-12-30' } },
+        'Buy paint',
+        '',
+      );
+
+    await expect(add()).rejects.toThrow('disk-full');
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+    expect(undo.held()).toBeNull();
+
+    expect((await add()).ok).toBe(true);
+    expect(titled(replica, 'Buy paint').map((task) => task.deadline)).toEqual(['2026-12-30']);
+  });
+
   test("a link that can't be made cancels the new task too", async () => {
     const { replica, undo, listId } = await withFence();
 
@@ -374,6 +450,144 @@ describe('createTask', () => {
   });
 });
 
+describe('createTask with tags', () => {
+  const tagsOf = (replica: Replica, title: string): string[] =>
+    [...tagIdsOf(replica.state(), titled(replica, title)[0]?.id ?? '')]
+      .map((id) => replica.state().tags.get(id)?.title ?? '?')
+      .sort();
+
+  test('tags the task, with a new tag too, in one action that Undo reverts whole', async () => {
+    const { replica, undo, listId } = await withFence();
+    const errands = await replica.createTag({ title: 'Errands' });
+    if (!errands.ok) expect.fail('no tag');
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId, link: null, tags: { add: [errands.value], remove: [], create: ['garden'] } },
+      'Mow lawn',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['Errands', 'garden']);
+    expect(undo.held()).toMatchObject({ notice: { key: 'undo.taskCreated' } });
+
+    await undo.undo();
+
+    expect(titled(replica, 'Mow lawn')).toEqual([]);
+    expect(replica.state().taggings.size).toBe(0);
+    expect([...replica.state().tags.values()].map((tag) => tag.title)).toEqual(['Errands']);
+  });
+
+  test('two tasks added at once with the same new tag share it, and Undo takes back only the second task', async () => {
+    const { replica, undo, listId } = await withFence();
+    const target = { listId, link: null, tags: { add: [], remove: [], create: ['garden'] } };
+
+    // The second before the first is stored.
+    const results = await Promise.all([
+      createTask(undo, replica, target, 'Mow lawn', ''),
+      createTask(undo, replica, target, 'Trim hedge', ''),
+    ]);
+
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(replica.state().tags.size).toBe(1);
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['garden']);
+    expect(tagsOf(replica, 'Trim hedge')).toEqual(['garden']);
+
+    // Adding the second applied the first, so the tag the first made stays, on its own task.
+    await undo.undo();
+
+    expect(titled(replica, 'Trim hedge')).toEqual([]);
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['garden']);
+    expect(replica.state().tags.size).toBe(1);
+    expect(replica.state().taggings.size).toBe(1);
+  });
+
+  test('a chosen tag that was deleted meanwhile is left out, and the task is still created', async () => {
+    const { replica, undo, listId } = await withFence();
+    const errands = await replica.createTag({ title: 'Errands' });
+    const phone = await replica.createTag({ title: 'Phone' });
+    if (!errands.ok || !phone.ok) expect.fail('no tag');
+    await replica.deleteTag(phone.value);
+
+    const result = await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: null,
+        tags: { add: [phone.value, errands.value], remove: [], create: [] },
+      },
+      'Buy milk',
+      '',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(tagsOf(replica, 'Buy milk')).toEqual(['Errands']);
+  });
+
+  test('the task and its tags are on their way to storage at once, for a page about to go', async () => {
+    const { store, replica, undo, listId } = await withFence();
+    const errands = await replica.createTag({ title: 'Errands' });
+    if (!errands.ok) expect.fail('no tag');
+    const writes: number[] = [];
+    const putHeld = store.putHeld.bind(store);
+    store.putHeld = (action, ops) => {
+      writes.push(ops.length);
+      return putHeld(action, ops);
+    };
+
+    const creating = createTask(
+      undo,
+      replica,
+      { listId, link: null, tags: { add: [errands.value], remove: [], create: ['garden'] } },
+      'Mow lawn',
+      '',
+    );
+
+    // Before anything is awaited: the task, its tag, and the new tag with its place on the task.
+    expect(writes).toHaveLength(4);
+    await creating;
+    expect(tagsOf(replica, 'Mow lawn')).toEqual(['Errands', 'garden']);
+  });
+
+  test("a task that can't be made makes no new tag", async () => {
+    const { replica, undo } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      { listId: 'missing', link: null, tags: { add: [], remove: [], create: ['garden'] } },
+      'Mow lawn',
+      '',
+    );
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'listId', code: 'forbidden' }] });
+    expect(replica.state().tags.size).toBe(0);
+    expect(undo.held()).toBeNull();
+  });
+
+  test("a link that can't be made cancels the new tag too", async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const result = await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: { taskId: 'missing', side: 'prerequisite' },
+        tags: { add: [], remove: [], create: ['garden'] },
+      },
+      'Mow lawn',
+      '',
+    );
+
+    expect(result.ok).toBe(false);
+    expect(replica.state().tags.size).toBe(0);
+  });
+});
+
 describe('createTask from a subtask', () => {
   test('creates the task, links it as a prerequisite and removes the subtask, as one Undo', async () => {
     const { replica, undo, listId, fence } = await withFence();
@@ -408,6 +622,27 @@ describe('createTask from a subtask', () => {
     expect([...replica.state().subtasks.values()].map((s) => s.title)).toEqual(['Buy adapter']);
   });
 
+  test('the link is always hard', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const added = await replica.addSubtask(fence, 'Buy adapter');
+    if (!added.ok) expect.fail('no subtask');
+
+    await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: { taskId: fence, side: 'prerequisite' },
+        linkKind: 'soft',
+        fromSubtask: added.id,
+      },
+      'Buy adapter',
+      '',
+    );
+
+    expect(kindsOf(replica)).toEqual(['hard']);
+  });
+
   test('a subtask that cannot be removed cancels the task and its link too', async () => {
     const { replica, undo, listId, fence } = await withFence();
 
@@ -431,17 +666,32 @@ describe('linkTask', () => {
     const { replica, undo, fence, ids } = await withFence('Buy paint');
     const [paint] = ids as [Id];
 
-    const result = await linkTask(undo, replica, { taskId: fence, side: 'prerequisite' }, paint);
+    const link = { taskId: fence, side: 'prerequisite' as const };
+    const result = await linkTask(undo, replica, link, paint, 'hard');
 
     expect(result.ok).toBe(true);
     expect(linksOf(replica)).toEqual([[paint, fence]]);
+    expect(kindsOf(replica)).toEqual(['hard']);
     expect(undo.held()).toMatchObject({ notice: { key: 'undo.linked' } });
+  });
+
+  test('links as soft in the same action, which one Undo reverts', async () => {
+    const { replica, undo, fence, ids } = await withFence('Buy paint');
+    const [paint] = ids as [Id];
+
+    const link = { taskId: fence, side: 'prerequisite' as const };
+    await linkTask(undo, replica, link, paint, 'soft');
+
+    expect(kindsOf(replica)).toEqual(['soft']);
+    await undo.undo();
+    expect(linksOf(replica)).toEqual([]);
   });
 
   test('a refused link says why and holds nothing', async () => {
     const { replica, undo, fence } = await withFence();
 
-    const result = await linkTask(undo, replica, { taskId: fence, side: 'postrequisite' }, fence);
+    const link = { taskId: fence, side: 'postrequisite' as const };
+    const result = await linkTask(undo, replica, link, fence, 'hard');
 
     expect(result).toEqual({ ok: false, rejection: { code: 'self' } });
     expect(undo.held()).toBeNull();

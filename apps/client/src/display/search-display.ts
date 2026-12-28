@@ -1,11 +1,11 @@
 import { matchCommands, type TaskHit } from '@tdl/app-core';
-import { listPresetId, type Id, type PresetId } from '@tdl/domain';
+import { listPresetId, tagPresetId, type Id, type PresetId } from '@tdl/domain';
 import type { Command } from '../shell/commands.ts';
-import type { ListName } from '../shell/navigation.ts';
+import type { ListName, TagName } from '../shell/navigation.ts';
 
 // What search and the command palette, one box, show (Search tasks and Keyboard shortcuts specs):
-// tasks, then lists, then commands, then "Add task ‹text›" last; opened empty, recent tasks and,
-// on desktop, recent commands. On phones, commands show only when they match, without shortcuts.
+// tasks, then lists, then tags, then commands, then "Add task ‹text›" last; opened empty, recent
+// tasks and, on desktop, recent commands. On phones, commands show only when they match, without shortcuts.
 
 /** A command with its label translated, so it can be matched against what's typed. */
 export type LabelledCommand = Command & { label: string };
@@ -21,6 +21,17 @@ export interface SearchTaskInfo {
 /** Parts of a text to mark, as [from, to) offsets. */
 export type Ranges = [number, number][];
 
+/** A list's or tag's row. */
+interface NamedRow<Kind extends 'list' | 'tag'> {
+  kind: Kind;
+  key: string;
+  presetId: PresetId;
+  title: string;
+  titleRanges: Ranges;
+  icon: string;
+  color: string;
+}
+
 export type SearchRow =
   | {
       kind: 'task';
@@ -32,15 +43,8 @@ export type SearchRow =
       done: boolean;
       excerpt: TaskHit['excerpt'];
     }
-  | {
-      kind: 'list';
-      key: string;
-      presetId: PresetId;
-      title: string;
-      titleRanges: Ranges;
-      icon: string;
-      color: string;
-    }
+  | NamedRow<'list'>
+  | NamedRow<'tag'>
   | {
       kind: 'command';
       key: string;
@@ -53,7 +57,7 @@ export type SearchRow =
   | { kind: 'addTask'; key: string; text: string; shortcut: string | null };
 
 export interface SearchGroup {
-  key: 'recent' | 'recentTasks' | 'recentCommands' | 'tasks' | 'lists' | 'commands';
+  key: 'recent' | 'recentTasks' | 'recentCommands' | 'tasks' | 'lists' | 'tags' | 'commands';
   labelKey: string;
   labelParams?: Record<string, string>;
   rows: SearchRow[];
@@ -189,13 +193,14 @@ function recentGroups(
 }
 
 /**
- * The box's groups for `text`: `hits` from TaskSearch, `lists` and `commands` matched here, and
- * `recent` (newest first) when it's empty. `task` looks up what a row shows of a task.
+ * The box's groups for `text`: `hits` from TaskSearch, `lists`, `tags` and `commands` matched here,
+ * and `recent` (newest first) when it's empty. `task` looks up what a row shows of a task.
  */
 export function searchView(
   text: string,
   hits: readonly TaskHit[],
   lists: readonly ListName[],
+  tags: readonly TagName[],
   commands: readonly LabelledCommand[],
   recent: { taskIds: readonly Id[]; commandIds: readonly string[] },
   phone: boolean,
@@ -204,14 +209,42 @@ export function searchView(
   const groups =
     words(text).length === 0
       ? recentGroups(recent, commands, phone, task)
-      : typedGroups(text, hits, lists, commands, phone, task);
+      : typedGroups(text, hits, lists, tags, commands, phone, task);
   return { groups, rows: groups.flatMap((group) => group.rows) };
+}
+
+/** The lists or tags whose titles match, best first. */
+function namedRows<Kind extends 'list' | 'tag'>(
+  kind: Kind,
+  text: string,
+  records: readonly (ListName | TagName)[],
+): NamedRow<Kind>[] {
+  const byId = new Map(records.map((record) => [record.id, record]));
+  return matchCommands(
+    text,
+    records.map(({ id, title }) => ({ id, label: title })),
+  ).flatMap(({ id }) => {
+    const record = byId.get(id);
+    if (record === undefined) return [];
+    return [
+      {
+        kind,
+        key: `${kind}:${id}`,
+        presetId: kind === 'list' ? listPresetId(id) : tagPresetId(id),
+        title: record.title,
+        titleRanges: matchedRanges(record.title, text),
+        icon: record.icon,
+        color: record.color,
+      },
+    ];
+  });
 }
 
 function typedGroups(
   text: string,
   hits: readonly TaskHit[],
   lists: readonly ListName[],
+  tags: readonly TagName[],
   commands: readonly LabelledCommand[],
   phone: boolean,
   task: (id: Id) => SearchTaskInfo | null,
@@ -232,40 +265,24 @@ function typedGroups(
         },
   ];
 
-  const byId = new Map(lists.map((list) => [list.id, list]));
-  const matchedLists = matchCommands(
-    text,
-    lists.map((list) => ({ id: list.id, label: list.title })),
-  ).flatMap(({ id }): SearchRow[] => {
-    const list = byId.get(id);
-    if (list === undefined) return [];
-    return [
-      {
-        kind: 'list',
-        key: `list:${id}`,
-        presetId: listPresetId(id),
-        title: list.title,
-        titleRanges: matchedRanges(list.title, text),
-        icon: list.icon,
-        color: list.color,
-      },
-    ];
-  });
+  const matchedLists = namedRows('list', text, lists);
   if (matchedLists.length > 0) {
     groups.push({ key: 'lists', labelKey: 'search.lists', rows: matchedLists, emptyKey: null });
   }
+  const matchedTags = namedRows('tag', text, tags);
+  if (matchedTags.length > 0) {
+    groups.push({ key: 'tags', labelKey: 'search.tags', rows: matchedTags, emptyKey: null });
+  }
 
-  const shownLists = new Set(
-    matchedLists.flatMap((row) => (row.kind === 'list' ? [`go:${row.presetId}`] : [])),
-  );
+  const shown = new Set([...matchedLists, ...matchedTags].map((row) => `go:${row.presetId}`));
   const addTask = commands.find((command) => command.id === 'create:task');
   groups.push({
     key: 'commands',
     labelKey: 'search.commands',
     rows: [
       ...matchCommands(text, commands)
-        // A list shown above needn't be repeated as its Go to command.
-        .filter((command) => !shownLists.has(command.id))
+        // A list or tag shown above needn't be repeated as its Go to command.
+        .filter((command) => !shown.has(command.id))
         .map((command) => commandRow(command, text, phone)),
       {
         kind: 'addTask',

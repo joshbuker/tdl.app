@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tags and preferred links</title>
+<style>
+body{margin:0;padding:24px;background:#141416;color:#ececef;font:14px/1.4 system-ui,sans-serif}
+h2{margin:0 0 4px}h3{margin:26px 0 8px;font-size:15px}.sub{color:#a1a1a6;margin:0 0 6px;max-width:900px}
+.pair{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.desk{width:760px;border:2px solid #55555a;border-radius:8px;background:#1c1c1e;display:flex;position:relative;overflow:hidden;box-sizing:border-box}
+.phone{width:320px;height:400px;border:2px solid #55555a;border-radius:22px;background:#1c1c1e;position:relative;overflow:hidden;box-sizing:border-box}
+.side{width:200px;flex:none;background:#202024;border-right:1px solid #333336;padding:8px 0}
+.i{display:flex;gap:8px;align-items:center;padding:5px 12px;font-size:13px}.i.on{background:rgba(10,132,255,.2)}
+.n{margin-left:auto;color:#a1a1a6;font-size:12px}
+.h{display:flex;padding:12px 12px 3px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#a1a1a6}.h .p{margin-left:auto;color:#7aa2ff;font-size:15px;line-height:1}
+.main{flex:1;min-width:0}
+.top{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid #333336}.top b{font-size:17px}.sp{flex:1}
+.seg{border:1px solid #3a3a3e;border-radius:12px;padding:1px 9px;font-size:12px;color:#c8c8cc}
+.tk{display:flex;gap:10px;padding:8px 14px;border-bottom:1px solid #2a2a2e}
+.tk .b{flex:1;min-width:0}.cb{width:15px;height:15px;border:2px solid #9a9a9f;border-radius:50%;flex:none;margin-top:2px;box-sizing:border-box}
+.m{color:#a1a1a6;font-size:12px}.l2{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:3px}
+.c{border-radius:4px;padding:0 6px;font-size:12px;line-height:19px;white-space:nowrap}
+.home{background:#2e7d32;color:#fff}.ph{background:#7e57c2;color:#fff}.er{background:#ffb74d;color:#000}.wk{background:#26a69a;color:#000}.more{border:1px solid #55555a;color:#c8c8cc;line-height:17px}
+.nu{border:1px solid #6ea8fe;color:#6ea8fe;border-radius:4px;padding:0 5px;font-size:11px}
+.pref{background:#3a3a3e;color:#ececef;border-radius:4px;padding:0 6px;font-size:11px}
+.pop{position:absolute;background:#2b2b2f;border:1px solid #4a4a4f;border-radius:6px;box-shadow:0 8px 24px #000a;font-size:13px;z-index:2}
+.pop .o{display:flex;gap:9px;align-items:center;padding:7px 12px}.pop .o.hi{background:#ffffff14}.pop hr{border:0;border-top:1px solid #444;margin:3px 0}
+.inp{margin:9px 10px 5px;border:1px solid #6ea8fe;border-radius:5px;padding:5px 9px}
+.box{width:14px;height:14px;border:2px solid #9a9a9f;border-radius:3px;box-sizing:border-box}.box.on{background:#0a84ff;border-color:#0a84ff}
+.dim{position:absolute;inset:0;background:#0009;z-index:1}
+.sheet{left:0;right:0;bottom:0;border-radius:14px 14px 0 0;padding:6px 0 14px}.sheet .o{padding:10px 16px}
+.pad{padding:14px;flex:1;min-width:0}.org{width:235px;flex:none;border-left:1px solid #333336;padding:14px}
+.at{display:flex;justify-content:space-between;gap:8px;padding:5px 0;align-items:flex-start}.at .v{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.cap{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#a1a1a6;margin:14px 0 4px;display:flex}.cap a{margin-left:auto;text-transform:none;color:#7aa2ff;font-size:12px;letter-spacing:0}
+.chip{border:1px solid #6a6a70;border-radius:14px;padding:2px 10px;font-size:13px;white-space:nowrap}.chips{display:flex;gap:6px;margin:9px 0;overflow:hidden}
+.btn{background:#26a69a;color:#000;border-radius:4px;padding:5px 12px}.f{background:#2b2b2f;border-radius:4px;padding:9px 11px}
+.ln{display:flex;gap:9px;padding:6px 0}.ln .b{flex:1}.seg2{display:inline-flex;border:1px solid #6a6a70;border-radius:14px;overflow:hidden;font-size:13px}.seg2 span{padding:2px 11px}.seg2 .on{background:#0a84ff55}
+.idea{color:#c8c8cc;font-size:12px;margin-top:2px}
+</style></head><body>
+<h2>Tags and preferred links (plan 7)</h2>
+<p class="sub">Tags work like lists in navigation, and are coloured chips with an icon on tasks. A tag's own page leaves that tag off its rows. "Preferred" is what the app calls a soft link.</p>
+
+<h3>1. A tag's page, and tags on task rows</h3>
+<div class="pair">
+<div class="desk" style="height:400px"><div class="side">
+<div class="i">📥 Inbox<span class="n">4</span></div><div class="i">☀ Today<span class="n">6</span></div><div class="i">📅 Upcoming</div>
+<div class="h">Lists<span class="p">+</span></div><div class="i">🏠 Home<span class="n">12</span>⋮</div>
+<div class="h">Tags<span class="p">+</span></div><div class="i">🛒 Errands<span class="n">3</span>⋮</div><div class="i on">📞 Phone<span class="n">2</span>⋮</div><div class="i">🌤 Weekend<span class="n">5</span>⋮</div></div>
+<div class="main"><div class="top"><b>📞 Phone</b><span class="seg">List ▾</span><span class="sp"></span>⋯</div>
+<div class="tk"><span class="cb"></span><div class="b">Call plumber <span class="nu">Next up</span><div class="l2"><span class="m">📅 Today 15:00</span><span class="c wk">🌤 Weekend</span></div></div><span><span class="c home">🏠 Home</span></span></div>
+<div class="tk"><span class="cb"></span><div class="b">Order paint <span class="nu">Next up</span><div class="idea">Ideally after Pick a colour +1</div><div class="l2"><span class="c er">🛒 Errands</span><span class="c wk">🌤 Weekend</span><span class="c ph">🏡 House</span></div></div><span><span class="c home">🏠 Home</span></span></div></div>
+<div class="pop" style="left:172px;top:206px;width:165px"><div class="o">Rename</div><div class="o">Color and icon</div><div class="o">Move up</div><div class="o">Move down</div><hr><div class="o">Delete</div></div></div>
+<div class="phone"><div class="top"><b>📞 Phone</b><span class="seg">List ▾</span><span class="sp"></span>⋯</div>
+<div class="tk"><span class="cb"></span><div class="b">Call plumber <span class="nu">Next up</span><div class="l2"><span class="m">📅 Today 15:00</span><span class="c wk">🌤 Weekend</span></div></div><span><span class="c home">🏠 Home</span></span></div>
+<div class="tk"><span class="cb"></span><div class="b">Order paint <span class="nu">Next up</span><div class="idea">Ideally after Pick a colour +1</div><div class="l2"><span class="c er">🛒 Errands</span><span class="c wk">🌤 Weekend</span><span class="c more">+1</span></div></div><span><span class="c home">🏠 Home</span></span></div></div>
+</div>
+
+<h3>2. Choosing a task's tags, in task detail</h3>
+<div class="pair">
+<div class="desk" style="height:300px"><div class="pad"><b style="font-size:18px">Paint fence</b><div class="m" style="margin-top:6px">Two coats. Check the forecast.</div></div>
+<div class="org"><div class="cap" style="margin-top:0">Organise</div><div class="at"><span class="m">List</span><span>🏠 Home</span></div><div class="at"><span class="m">Tags</span><span class="v"><span class="c wk">🌤 Weekend</span></span></div></div>
+<div class="pop" style="right:14px;top:98px;width:250px"><div class="inp">Search or create a tag</div><div class="o"><span class="box on" style="font-size:10px;line-height:11px;text-align:center">✓</span>🌤 Weekend</div><div class="o hi"><span class="box"></span>🛒 Errands</div><div class="o"><span class="box"></span>📞 Phone</div></div></div>
+<div class="phone" style="height:300px"><div class="top">‹ Back<span class="sp"></span>⋯ ✕</div><div class="pad"><b style="font-size:17px">Paint fence</b></div><div class="dim"></div>
+<div class="pop sheet"><div class="inp">garden</div><div class="o hi">＋ Create "garden"</div><div class="m" style="padding:2px 16px 8px">No tag matches. Creating it also adds it to this task.</div></div></div>
+</div>
+
+<h3>3. Creating a task that's linked to another</h3>
+<div class="pair">
+<div class="desk" style="display:block;padding:14px;width:560px"><div class="m">New prerequisite of Paint fence</div><div style="margin:8px 0"><span class="seg2"><span class="on">✓ Required</span><span>Preferred</span></span></div>
+<div class="f"><b style="font-size:17px">Buy paint</b><div class="m">Description</div></div><div class="chips"><span class="chip">🏠 Home</span><span class="chip">📅 Date</span><span class="chip">🛒 Errands ✕</span><span class="chip">＋ Tags</span><span class="chip">🚩 Deadline</span></div>
+<div style="display:flex;gap:12px;align-items:center"><span class="m">☐ Keep open</span><span class="sp"></span>Cancel<span class="btn">Add as new task</span></div></div>
+<div class="phone" style="height:300px"><div class="dim"></div><div class="pop sheet" style="padding:10px 12px"><div class="m">Prerequisite of Paint fence</div><div style="margin:7px 0"><span class="seg2"><span class="on">✓ Required</span><span>Preferred</span></span></div><div class="f"><b style="font-size:16px">Buy paint</b><div class="m">Description</div></div>
+<div style="display:flex;align-items:center;gap:6px">⋯<div class="chips" style="flex:1"><span class="chip">🏠 Home</span><span class="chip">📅 Date</span><span class="chip">🛒 Errands</span></div><span class="btn" style="border-radius:50%;padding:5px 10px">↑</span></div></div></div>
+</div>
+
+<h3>4. Switching a link, in task detail</h3>
+<div class="pair">
+<div class="desk" style="height:270px"><div class="pad"><b style="font-size:18px">Paint fence</b> <span class="nu">Next up</span><div class="idea">Ideally after Borrow ladder</div>
+<div class="cap">Prerequisites · 1 of 2 done<a>+ Add prerequisite</a></div>
+<div class="ln"><span class="cb"></span><div class="b">Borrow ladder <span class="nu">Next up</span> <span class="pref">Preferred</span><div class="m">Easier than the stool</div></div>⋮</div>
+<div class="ln"><span class="cb" style="background:#777"></span><div class="b m"><s>Buy paint</s></div>⋮</div></div>
+<div class="pop" style="right:34px;top:112px;width:170px"><div class="o">Open</div><div class="o hi">Make required</div><div class="o">Edit reason</div><div class="o">Unlink</div></div></div>
+<div class="phone" style="height:320px"><div class="top">‹ Back<span class="sp"></span>⋯ ✕</div><div class="pad"><b style="font-size:17px">Paint fence</b> <span class="nu">Next up</span><div class="idea">Ideally after Borrow ladder</div>
+<div class="cap">Prerequisites<a>+ Add prerequisite</a></div><div class="ln"><span class="cb"></span><div class="b">Borrow ladder <span class="pref">Preferred</span><div class="m">Easier than the stool</div></div>⋮</div></div>
+<div class="pop" style="right:30px;top:170px;width:150px"><div class="o">Open</div><div class="o hi">Make required</div><div class="o">Edit reason</div><div class="o">Unlink</div></div></div>
+</div>
+</body></html>

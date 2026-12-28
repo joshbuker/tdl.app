@@ -16,6 +16,13 @@
       <div v-if="current === null" class="text-h6 q-mx-sm ellipsis">{{ $t('app.name') }}</div>
       <template v-else>
         <!-- The page's only heading naming the preset: page bodies don't repeat it. -->
+        <q-icon
+          v-if="tagIcon !== null"
+          class="q-ml-sm"
+          size="22px"
+          :name="tagIcon.icon"
+          :style="{ color: tagIcon.color }"
+        />
         <h1 v-if="name !== null" class="text-h6 text-weight-bold q-my-none q-mx-sm ellipsis">
           {{ name }}
         </h1>
@@ -228,17 +235,27 @@ import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
 import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
-import { presetHeaderView, type PresetHeaderView } from '@/display/preset-display.ts';
+import {
+  presetHeaderView,
+  presetTagIcon,
+  type PresetHeaderView,
+} from '@/display/preset-display.ts';
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
-import { pageChange, parsePresetRoute, presetLabel, presetPath } from '@/shell/navigation.ts';
+import {
+  pageChange,
+  parsePresetRoute,
+  presetLabel,
+  presetPath,
+  type PresetNames,
+} from '@/shell/navigation.ts';
 import { placeholderPath } from '@/shell/placeholders.ts';
 
-// The header of every page: on a preset's page, the preset's name (and who shares it, for a
-// list), the page switcher (List, Calendar, Tree, Graph, as shown in the settings), Share for a
-// list, Sort, and in ⋯ whether to show completed and blocked tasks, with the quick filters
-// beneath; everywhere, the sync status, ⋯ and the bell.
-const props = defineProps<{ ready: boolean; lists: ReadonlyMap<string, { title: string }> }>();
+// The header of every page: on a preset's page, the preset's name (with a tag's icon, and who
+// shares it, for a list), the page switcher (List, Calendar, Tree, Graph, as shown in the
+// settings), Share for a list, Sort, and in ⋯ whether to show completed and blocked tasks, with
+// the quick filters beneath; everywhere, the sync status, ⋯ and the bell.
+const props = defineProps<{ ready: boolean; names: PresetNames }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
 
 const $q = useQuasar();
@@ -272,7 +289,7 @@ const current = computed(() => {
 
 const name = computed(() => {
   if (current.value === null) return null;
-  const label = presetLabel(current.value.preset, props.lists);
+  const label = presetLabel(current.value.preset, props.names);
   return label.labelKey === null ? label.label : t(label.labelKey);
 });
 
@@ -282,6 +299,13 @@ const header = computed((): PresetHeaderView => {
   }
   return presetHeaderView(device.value, state.value.me, current.value.preset);
 });
+
+/** A tag's icon, before its name. */
+const tagIcon = computed(() =>
+  current.value === null || device.value === null
+    ? null
+    : presetTagIcon(device.value, current.value.preset),
+);
 
 /** Who shares the list, short on room in the header. */
 const sharedBy = computed(() => {

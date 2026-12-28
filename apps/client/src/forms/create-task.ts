@@ -1,10 +1,11 @@
 import type { UndoController } from '@tdl/app-core';
 import {
   firstOccurrence,
+  newId,
   validateTaskInput,
   type DateField,
   type Id,
-  type LinkRejection,
+  type LinkKind,
   type OccurrenceContext,
   type Recurrence,
   type Validated,
@@ -20,6 +21,7 @@ import {
   type PickerResult,
   type PickerValue,
 } from './date-picker.ts';
+import { applyTagChanges, type TagChanges } from './tag-picker.ts';
 
 /** How a submit ended: the task was created, the box was refused as typed, or creating failed. */
 export type SubmitResult = 'created' | 'invalid' | 'failed';
@@ -95,8 +97,12 @@ export class CreateEntry<T = void> {
 export interface CreateTarget {
   listId: Id;
   link: { taskId: Id; side: LinkSide } | null;
+  /** Whether that link is hard (when left out) or soft. Converting a subtask always makes a hard one. */
+  linkKind?: LinkKind;
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
+  /** Tags to put on it, new ones included, in the same action (`remove` is empty). */
+  tags?: TagChanges;
   /**
    * A repeat to set once the dates are, in the same action: from `start`, its first occurrence (see
    * `Replica.setRecurrence`), else from the schedule. A schedule other than `start` then moves this
@@ -113,7 +119,8 @@ export interface CreateTarget {
 /**
  * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
  * and linked as one action, so Undo removes both; if the link can't be made, neither is. Its dates
- * and its repeat are set in the same action, and likewise all or nothing.
+ * and its repeat are set in the same action, and likewise all or nothing. So are its tags, except
+ * that a tag deleted since it was chosen is left out.
  */
 export async function createTask(
   undo: UndoController,
@@ -129,11 +136,23 @@ export async function createTask(
       : link === null
         ? notices.taskCreated(title.trim())
         : notices.createdLinked(title.trim(), link.side);
+  const kind = target.fromSubtask === undefined ? (target.linkKind ?? 'hard') : 'hard';
   let action: EditOptions = {};
   const result = await undo.edit(notice, async (options): Promise<Validated<Id>> => {
     action = options;
-    const created = await replica.createTask(target.listId, title, notes, options);
+    // The tags and the link start with the task, so a page about to go stores all or none.
+    const id = newId();
+    const [created, tagged, linked] = await Promise.all([
+      replica.createTask(target.listId, title, notes, { ...options, id }),
+      target.tags === undefined ? null : applyTagChanges(replica, id, target.tags, options),
+      link === null ? null : addLinkTo(replica, link, id, kind, options),
+    ]);
     if (!created.ok) return created;
+    if (tagged?.ok === false) return tagged;
+    if (linked?.ok === false) {
+      const code = linked.rejection.code === 'recurring' ? 'recurring' : 'forbidden';
+      return { ok: false, errors: [{ field: 'link', code }] };
+    }
     for (const [field, value] of Object.entries(target.dates ?? {})) {
       const set = await replica.setTaskField(created.value, field as DateField, value, options);
       if (!set.ok) return set;
@@ -153,21 +172,28 @@ export async function createTask(
         if (!moved.ok) return moved;
       }
     }
-    if (link === null) return created;
-    const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
-    const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
-    if (!linked.ok) {
-      const code = linked.rejection.code === 'recurring' ? 'recurring' : 'forbidden';
-      return { ok: false, errors: [{ field: 'link', code }] };
-    }
     if (target.fromSubtask === undefined) return created;
     const converted = await replica.convertSubtask(target.fromSubtask, created.value, options);
     return converted.ok ? created : converted;
   });
-  // The task was created before its link was refused: cancel it, so none of it happens.
+  // Something was made before another part was refused: cancel it, so none of it happens.
   const held = undo.held();
   if (!result.ok && held?.kind === 'edit' && held.action === action.action) await undo.undo();
   return result;
+}
+
+type Linked = Awaited<ReturnType<Replica['addLink']>>;
+
+/** Links `otherId` on `link`'s side of its task. */
+function addLinkTo(
+  replica: Replica,
+  link: { taskId: Id; side: LinkSide },
+  otherId: Id,
+  kind: LinkKind,
+  options: EditOptions,
+): Promise<Linked> {
+  const { prerequisiteId, postrequisiteId } = linkEnds(link, otherId);
+  return replica.addLink(prerequisiteId, postrequisiteId, kind, '', options);
 }
 
 /** Links an existing task on `link`'s side of its task, held with an Undo notice. */
@@ -176,11 +202,9 @@ export function linkTask(
   replica: Replica,
   link: { taskId: Id; side: LinkSide },
   otherId: Id,
-): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
-  const { prerequisiteId, postrequisiteId } = linkEnds(link, otherId);
-  return undo.edit(notices.linked(), (options) =>
-    replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
-  );
+  kind: LinkKind,
+): Promise<Linked> {
+  return undo.edit(notices.linked(), (options) => addLinkTo(replica, link, otherId, kind, options));
 }
 
 /** The create dialog's dates and the repeat set with the new task (`start`: its first occurrence). */

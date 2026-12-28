@@ -12,10 +12,10 @@ import {
   switchable,
   type FakeServer,
 } from './fake-transport.ts';
-import { accessData, type HistoryEntry } from '../src/state.ts';
-import { buildGraph, deviceField, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
+import { accessData, tagIdsOf, type HistoryEntry } from '../src/state.ts';
+import { buildGraph, deviceField, linkCheckerFor, newId, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
 import type { JsonValue, Operation } from '../src/operations.ts';
-import { at, createLink, createList, createSubtask, createTask, grant, moveTask, setField, trash } from './ops.ts';
+import { at, createLink, createList, createSubtask, createTag, createTagging, createTask, deleteTag, grant, moveTask, setField, trash } from './ops.ts';
 
 const alice = 'alice';
 const bob = 'bob';
@@ -1053,6 +1053,217 @@ describe('Replica', () => {
     });
   });
 
+  describe('tags', () => {
+    const ok = { ok: true, value: undefined };
+    const refused = (field: string, code = 'forbidden') => ({ ok: false, errors: [{ field, code }] });
+    /** Alice's world, plus "Oil hinges" in bob's Shed, which she can only view. */
+    function withShedTask(): FakeServer {
+      const server = world();
+      server.seed(createTask('oil', 'shed', at(9, 'b'), bob), setField('task', 'oil', 'title', 'Oil hinges', at(10, 'b'), bob));
+      return server;
+    }
+    const tagsOf = (replica: Replica, taskId: string): string[] => [...tagIdsOf(replica.state(), taskId)];
+    const metaOf = (ops: Operation[]) => ops.map((op) => op.meta?.kind ?? op.content?.field);
+
+    test('createTag makes a tag of the user, with only the fields given', async () => {
+      const { replica } = await device(world());
+      const phone = unwrap(await replica.createTag({ title: ' Phone ' }));
+      expect(replica.state().tags.get(phone)).toMatchObject({ ownerId: alice, title: 'Phone', color: '', icon: '' });
+      expect(metaOf(replica.pending())).toEqual(['createTag', 'title']);
+      const garden = unwrap(await replica.createTag({ title: 'Garden', color: '#66BB6A', icon: 'flower' }));
+      expect(replica.state().tags.get(garden)).toMatchObject({ title: 'Garden', color: '#66bb6a', icon: 'flower' });
+      const made = replica.pending().slice(2);
+      expect(metaOf(made)).toEqual(['createTag', 'title', 'color', 'icon']);
+      expect(new Set(made.map((op) => op.action)).size).toBe(1);
+    });
+
+    test('a task and a tag made with IDs chosen beforehand can be used before either is stored', async () => {
+      const { replica } = await device(world());
+      const listId = unwrap(await replica.createList('House'));
+      const before = replica.pending().length;
+      const [taskId, tagId] = [newId(), newId()];
+
+      const results = await Promise.all([
+        replica.createTask(listId, 'Mow lawn', '', { id: taskId }),
+        replica.createTag({ title: 'Garden' }, { id: tagId }),
+        replica.addTag(taskId, tagId),
+      ]);
+
+      expect(results).toEqual([{ ok: true, value: taskId }, { ok: true, value: tagId }, { ok: true, value: undefined }]);
+      expect(metaOf(replica.pending().slice(before))).toEqual(['createTask', 'title', 'createTag', 'title', 'createTagging']);
+      expect([...tagIdsOf(replica.state(), taskId)]).toEqual([tagId]);
+    });
+
+    test('createTag names every field that is wrong, and makes nothing', async () => {
+      const { replica } = await device(world());
+      expect(await replica.createTag({ title: '  ', color: 'red', icon: 'rocket' })).toEqual({
+        ok: false,
+        errors: [
+          { field: 'title', code: 'required' },
+          { field: 'color', code: 'invalid' },
+          { field: 'icon', code: 'invalid' },
+        ],
+      });
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('setTagField renames and restyles a tag, and validates', async () => {
+      const { replica } = await device(world());
+      const id = unwrap(await replica.createTag({ title: 'Phone' }));
+      expect(await replica.setTagField(id, 'title', ' Calls ')).toEqual(ok);
+      expect(await replica.setTagField(id, 'color', '#EF5350')).toEqual(ok);
+      expect(await replica.setTagField(id, 'icon', 'bell')).toEqual(ok);
+      expect(replica.state().tags.get(id)).toMatchObject({ title: 'Calls', color: '#ef5350', icon: 'bell' });
+      expect(await replica.setTagField(id, 'title', '')).toEqual(refused('title', 'required'));
+      expect(await replica.setTagField(id, 'color', 'red')).toEqual(refused('color', 'invalid'));
+    });
+
+    test('addTag tags a task; on one that has the tag it does nothing', async () => {
+      const { replica } = await device(world());
+      const phone = unwrap(await replica.createTag({ title: 'Phone' }));
+      expect(await replica.addTag('paint', phone)).toEqual(ok);
+      expect(tagsOf(replica, 'paint')).toEqual([phone]);
+      expect(replica.pending().at(-1)?.meta).toEqual({ kind: 'createTagging', taskId: 'paint', tagId: phone });
+      const before = replica.pending().length;
+      expect(await replica.addTag('paint', phone)).toEqual(ok);
+      expect(replica.pending()).toHaveLength(before);
+    });
+
+    test('removeTag removes every tagging of the pair, as one action, and nothing else', async () => {
+      const server = world();
+      server.seed(
+        createTag('phone', at(9), alice),
+        createTag('garden', at(9), alice),
+        createTagging('g1', 'paint', 'phone', at(10), alice),
+        createTagging('g2', 'paint', 'phone', at(10, 'b'), alice),
+        createTagging('g3', 'fence', 'phone', at(11), alice),
+        createTagging('g4', 'paint', 'garden', at(11), alice),
+      );
+      const { replica } = await device(server);
+      expect(await replica.removeTag('paint', 'phone')).toEqual(ok);
+      expect(replica.pending().map((op) => [op.record, op.meta])).toEqual([
+        [{ type: 'tagging', id: 'g1' }, { kind: 'removeTagging' }],
+        [{ type: 'tagging', id: 'g2' }, { kind: 'removeTagging' }],
+      ]);
+      expect(new Set(replica.pending().map((op) => op.action)).size).toBe(1);
+      expect(tagsOf(replica, 'paint')).toEqual(['garden']);
+      expect(tagsOf(replica, 'fence')).toEqual(['phone']);
+      expect(await replica.removeTag('paint', 'phone')).toEqual(ok);
+      expect(replica.pending()).toHaveLength(2);
+    });
+
+    test('deleteTag removes the tag everywhere and keeps its title for history', async () => {
+      const { replica } = await device(world());
+      const phone = unwrap(await replica.createTag({ title: 'Phone' }));
+      await replica.addTag('paint', phone);
+      expect(await replica.deleteTag(phone)).toEqual(ok);
+      expect(replica.state().tags.size + replica.state().taggings.size).toBe(0);
+      expect(replica.state().deletedTagTitles.get(phone)).toBe('Phone');
+      expect(replica.history('paint').at(-1)).toMatchObject({ recordType: 'tag', recordId: phone, change: { kind: 'deleteTag' } });
+      expect(await replica.deleteTag(phone)).toEqual(refused('tagId'));
+    });
+
+    test("a tag that isn't the user's is refused exactly as one that never existed", async () => {
+      const server = world();
+      // The server never sends another user's tag: even if it did, nothing may say it's there.
+      server.seed(createTag('bobs', at(9, 'b'), bob), createTagging('g1', 'paint', 'bobs', at(10, 'b'), bob));
+      const { replica } = await device(server);
+      for (const tagId of ['bobs', 'ghost']) {
+        expect(await replica.addTag('paint', tagId)).toEqual(refused('tagId'));
+        expect(await replica.removeTag('paint', tagId)).toEqual(refused('tagId'));
+        expect(await replica.setTagField(tagId, 'title', 'Mine')).toEqual(refused('tagId'));
+        expect(await replica.setTagField(tagId, 'title', '')).toEqual(refused('tagId'));
+        expect(await replica.deleteTag(tagId)).toEqual(refused('tagId'));
+      }
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test("a task the user can't edit, or one in the Trash, can't be tagged or untagged", async () => {
+      const server = withShedTask();
+      server.seed(createTag('phone', at(11), alice), createTagging('g1', 'fence', 'phone', at(12), alice), trash('task', 'fence', at(13), alice));
+      const { replica } = await device(server);
+      for (const taskId of ['oil', 'ghost']) {
+        expect(await replica.addTag(taskId, 'phone')).toEqual(refused('taskId'));
+        expect(await replica.removeTag(taskId, 'phone')).toEqual(refused('taskId'));
+      }
+      expect(await replica.addTag('fence', 'phone')).toEqual(refused('taskId', 'invalid'));
+      expect(await replica.removeTag('fence', 'phone')).toEqual(refused('taskId', 'invalid'));
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test('a tag created and added in one held action is undone as one', async () => {
+      const { replica } = await device(world());
+      const action = replica.newAction();
+      const phone = unwrap(await replica.createTag({ title: 'Phone' }, { action }));
+      expect(await replica.addTag('paint', phone, { action })).toEqual(ok);
+      expect(replica.heldAction()).toBe(action);
+      expect(tagsOf(replica, 'paint')).toEqual([phone]);
+      await replica.undoHeld();
+      expect(replica.state().tags.size + replica.state().taggings.size).toBe(0);
+      expect(replica.pending()).toEqual([]);
+    });
+
+    test("removing a tag or a tagging that is already gone is dropped, not listed under couldn't sync", async () => {
+      const server = world();
+      server.seed(createTag('phone', at(9), alice), createTag('garden', at(9), alice), createTagging('g1', 'paint', 'phone', at(10), alice));
+      const { replica, store } = await device(server);
+      server.reject = () => ({ code: 'not-found' });
+      await replica.removeTag('paint', 'phone');
+      await replica.deleteTag('garden');
+      await replica.sync();
+      expect(replica.pending()).toEqual([]);
+      expect(replica.rejected()).toEqual([]);
+      expect((await store.load())?.rejected).toEqual([]);
+    });
+
+    test('a removal refused for another reason is listed with the title of its task', async () => {
+      const server = world();
+      server.seed(createTag('phone', at(9), alice), createTagging('g1', 'paint', 'phone', at(10), alice));
+      const { replica } = await device(server);
+      server.reject = () => ({ code: 'forbidden' });
+      await replica.removeTag('paint', 'phone');
+      await replica.sync();
+      expect(replica.rejected()).toMatchObject([{ code: 'forbidden', title: 'Buy paint', op: { record: { type: 'tagging', id: 'g1' }, meta: { kind: 'removeTagging' } } }]);
+    });
+
+    test('a refused createTagging is listed with the title of its task, even once its tag is known to be deleted', async () => {
+      const server = world();
+      server.seed(createTag('phone', at(9), alice));
+      const { replica, net } = await device(server);
+      server.reject = (op) => (op.meta?.kind === 'createTagging' ? { code: 'not-found' } : undefined);
+      await replica.addTag('paint', 'phone');
+      await replica.sync();
+      expect(replica.rejected()).toMatchObject([{ code: 'not-found', title: 'Buy paint', op: { meta: { kind: 'createTagging' } } }]);
+
+      // Pulled, but not pushed: the tag's deletion arrives before the tagging is refused.
+      const online = server.transport(alice);
+      net.use({ ...online, push: () => Promise.resolve([]) });
+      await replica.addTag('fence', 'phone');
+      server.seed(deleteTag('phone', at(T0 * 1.1, 'b'), alice));
+      await replica.sync();
+      expect(replica.state().taggings.size).toBe(0);
+      net.use(online);
+      await replica.sync();
+      expect(replica.rejected().map((r) => r.title)).toEqual(['Buy paint', 'Paint fence']);
+    });
+
+    test('forgetting or purging a task drops its taggings and keeps the tag', async () => {
+      const server = world();
+      const { replica, store } = await device(server);
+      const phone = unwrap(await replica.createTag({ title: 'Phone' }));
+      await replica.addTag('paint', phone);
+      await replica.addTag('fence', phone);
+      await replica.removeTag('fence', phone);
+      await replica.sync();
+      server.forget({ type: 'task', id: 'paint' });
+      server.purge({ type: 'task', id: 'fence' });
+      await replica.sync();
+      expect(replica.state().tags.get(phone)?.title).toBe('Phone');
+      expect(replica.state().taggings.size).toBe(0);
+      expect((await store.load())?.confirmed.some((op) => op.record.type === 'tagging')).toBe(false);
+    });
+  });
+
   describe('recurring tasks', () => {
     // Monday 21 December 2026, 09:00 in Paris.
     const ctx = { now: Temporal.Instant.from('2026-12-21T08:00:00Z'), timeZone: 'Europe/Paris' };
@@ -1644,7 +1855,7 @@ describe('Replica', () => {
     test('are stored, and the entries around them still apply', async () => {
       const server = world();
       server.seed(createTask('milk', 'inbox', at(20, 'b'), bob));
-      server.seedUnknown({ kind: 'op', op: { record: { type: 'tag', id: 'urgent' } } });
+      server.seedUnknown({ kind: 'op', op: { record: { type: 'comment', id: 'urgent' } } });
       server.seed(setField('task', 'milk', 'title', 'Milk', at(21, 'b'), bob));
       const { replica, store } = await device(server);
 
@@ -1673,7 +1884,7 @@ describe('Replica', () => {
           authorId: id,
         },
       };
-      const stillUnknown = { id: 101, kind: 'op', op: { record: { type: 'tag', id } } };
+      const stillUnknown = { id: 101, kind: 'op', op: { record: { type: 'comment', id } } };
       await store.putUnknown([entry, stillUnknown], 101);
 
       const { replica } = await device(server, { store, transport: offline() });
@@ -2409,6 +2620,16 @@ describe('the Trash', () => {
     await replica.setSubtaskField('s1', 'checked', true);
     await replica.sync();
     expect(replica.rejected()[0]?.title).toBe('Brush');
+  });
+
+  test('a rejected removal of a subtask is listed with the title of its task', async () => {
+    const server = world();
+    server.seed(createSubtask('s1', 'paint', at(30), alice), setField('subtask', 's1', 'title', 'Brush', at(31), alice));
+    const { replica } = await device(server);
+    server.reject = () => ({ code: 'forbidden' });
+    await replica.removeSubtask('s1');
+    await replica.sync();
+    expect(replica.rejected()).toMatchObject([{ code: 'forbidden', title: 'Buy paint', op: { record: { type: 'subtask', id: 's1' }, meta: { kind: 'removeSubtask' } } }]);
   });
 
   test('a rejected edit to a trashed task keeps its title', async () => {

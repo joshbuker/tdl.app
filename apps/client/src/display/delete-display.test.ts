@@ -2,7 +2,7 @@ import type { Me } from '@tdl/app-core';
 import type { Grant, Id } from '@tdl/domain';
 import { materialize, type DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
-import { listDeletion } from './delete-display.ts';
+import { listDeletion, tagDeletion } from './delete-display.ts';
 
 const me: Me = { userId: 'alice', username: 'alice', defaultListId: 'inbox' };
 
@@ -79,5 +79,38 @@ describe('listDeletion', () => {
     const state = stateWithLists();
     expect(listDeletion(state, me, 'house')).toEqual({ kind: 'none' });
     expect(listDeletion(state, me, 'missing')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('tagDeletion', () => {
+  function stateWithTag(ownerId: Id = 'alice'): DeviceState {
+    const state = stateWithLists();
+    state.tags.set('phone', {
+      id: 'phone',
+      ownerId,
+      title: 'Phone',
+      color: '',
+      icon: '',
+      createdAt: '',
+    });
+    return state;
+  }
+
+  test('a tag no task has is deleted at once, held for Undo', () => {
+    expect(tagDeletion(stateWithTag(), me, 'phone')).toEqual({ kind: 'unused', title: 'Phone' });
+  });
+
+  test('a tag that tasks have asks first, saying how many, each once and the Trash included', () => {
+    const state = stateWithTag();
+    addTask(state, 'call', 'inbox');
+    state.taggings.set('g1', { id: 'g1', taskId: 'call', tagId: 'phone' });
+    state.taggings.set('g2', { id: 'g2', taskId: 'call', tagId: 'phone' });
+    state.trash.taggings.set('g3', { id: 'g3', taskId: 'old', tagId: 'phone' });
+    expect(tagDeletion(state, me, 'phone')).toEqual({ kind: 'used', title: 'Phone', count: 2 });
+  });
+
+  test("someone else's tag, or one not on the device, can't be deleted", () => {
+    expect(tagDeletion(stateWithTag('bob'), me, 'phone')).toEqual({ kind: 'none' });
+    expect(tagDeletion(stateWithTag(), me, 'missing')).toEqual({ kind: 'none' });
   });
 });

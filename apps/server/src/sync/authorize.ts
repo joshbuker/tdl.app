@@ -1,8 +1,10 @@
-import { can, canMoveTask, canTrashList, listRole, roleAllows, taskAccess, type FieldError, type Id } from '@tdl/domain';
+import { can, canEditTag, canMoveTask, canSeeTag, canTag, canTrashList, listRole, roleAllows, taskAccess, type FieldError, type Id } from '@tdl/domain';
 import type { MetaChange, Operation, RecordRef } from '@tdl/sync';
 import type { LoadedAccess } from './access-loader.ts';
 
 export type Decision = 'ok' | 'not-found' | 'forbidden' | 'invalid';
+
+const NO_CONTENT: readonly RecordRef['type'][] = ['grant', 'tagging'];
 
 const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = {
   createList: ['list'],
@@ -12,6 +14,10 @@ const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = 
   removeLink: ['link'],
   createSubtask: ['subtask'],
   removeSubtask: ['subtask'],
+  createTag: ['tag'],
+  deleteTag: ['tag'],
+  createTagging: ['tagging'],
+  removeTagging: ['tagging'],
   grant: ['grant'],
   revokeGrant: ['grant'],
   trash: ['task', 'list'],
@@ -21,10 +27,10 @@ const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = 
 
 /**
  * Whether the operation's record type fits its change: each metadata change targets its record
- * types, and content targets a list, task, link, subtask or settings record. The operation schema doesn't check this.
+ * types, and content targets a list, task, link, subtask, tag or settings record. The operation schema doesn't check this.
  */
 export function shapeErrors(op: Operation): FieldError[] {
-  const expected = op.meta === null ? op.record.type !== 'grant' : recordTypesOf[op.meta.kind].includes(op.record.type);
+  const expected = op.meta === null ? !NO_CONTENT.includes(op.record.type) : recordTypesOf[op.meta.kind].includes(op.record.type);
   return expected ? [] : [{ field: 'record.type', code: 'invalid' }];
 }
 
@@ -84,6 +90,23 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'revokeGrant':
       return 'forbidden';
 
+    case 'createTag':
+      return exists ? 'forbidden' : 'ok';
+
+    case 'deleteTag':
+      return tagDecision(loaded, userId, id);
+
+    // As for createSubtask: accepted on a trashed task by design; devices don't offer it.
+    case 'createTagging': {
+      const decision = pairDecision(loaded, userId, meta);
+      return decision === 'ok' && exists ? 'forbidden' : decision;
+    }
+
+    case 'removeTagging': {
+      const tagging = access.taggings?.get(id);
+      return tagging === undefined ? 'not-found' : pairDecision(loaded, userId, tagging);
+    }
+
     case 'trash':
     case 'restore':
     case 'deletePermanently':
@@ -112,6 +135,11 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
       return subtaskDecision(loaded, userId, id);
     case 'grant':
       return 'forbidden';
+    case 'tag':
+      return tagDecision(loaded, userId, id);
+    // Already refused by `shapeErrors`: a tagging has no content.
+    case 'tagging':
+      return 'invalid';
     // Another user's settings record is `not-found`, so it reveals nothing.
     case 'settings':
       return id === userId ? 'ok' : 'not-found';
@@ -132,6 +160,19 @@ function subtaskDecision({ access }: LoadedAccess, userId: Id, subtaskId: Id): D
   const subtask = access.subtasks?.get(subtaskId);
   if (subtask === undefined || taskAccess(access, userId, subtask.taskId) === null) return 'not-found';
   return can(access, userId, 'edit', subtask.taskId) ? 'ok' : 'forbidden';
+}
+
+// A tag the user can see, and may change (its owner). One they can't see is answered as one that never existed.
+function tagDecision({ access }: LoadedAccess, userId: Id, tagId: Id): Decision {
+  if (!canSeeTag(access, userId, tagId)) return 'not-found';
+  return canEditTag(access, userId, tagId) ? 'ok' : 'forbidden';
+}
+
+// Putting a tag on a task, or taking it off: the user can see both, and may edit the task. Whether a
+// tag is hidden from them or doesn't exist makes no difference, whatever they may do with the task.
+function pairDecision({ access }: LoadedAccess, userId: Id, { taskId, tagId }: { taskId: Id; tagId: Id }): Decision {
+  if (taskAccess(access, userId, taskId) === null || !canSeeTag(access, userId, tagId)) return 'not-found';
+  return canTag(access, userId, taskId, tagId) ? 'ok' : 'forbidden';
 }
 
 /**

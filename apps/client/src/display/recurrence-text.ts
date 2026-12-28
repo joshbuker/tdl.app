@@ -1,5 +1,6 @@
 import { WEEKDAYS, type MonthlyOn, type Recurrence, type Weekday } from '@tdl/domain';
 import type { DateTextOptions, Text } from './date-text.ts';
+import { listFormat } from './list-format.ts';
 
 // How a repeat rule reads (Recurring tasks spec): "Every Sat", "Every 2 weeks on Mon and Thu",
 // "2 weeks after completion". All words are i18n keys, or `Intl` text for weekdays, dates and times.
@@ -49,9 +50,7 @@ function weekdayName(day: Weekday, o: DateTextOptions, width: 'short' | 'long'):
 /** "Mon and Thu", "Mon, Wed and Fri". */
 function weekdaysText(days: readonly Weekday[], o: DateTextOptions): string {
   const ordered = [...days].sort((a, b) => WEEKDAYS.indexOf(a) - WEEKDAYS.indexOf(b));
-  return new Intl.ListFormat(o.locale, { style: 'long', type: 'conjunction' }).format(
-    ordered.map((day) => weekdayName(day, o, 'short')),
-  );
+  return listFormat(o.locale).format(ordered.map((day) => weekdayName(day, o, 'short')));
 }
 
 const isMonToFri = (days: readonly Weekday[]): boolean =>

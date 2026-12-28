@@ -1,9 +1,11 @@
 import { newId, TRASH_DAYS, type Id } from '@tdl/domain';
 import { MemoryStore, type Operation, type PushResult } from '@tdl/sync';
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { feed, grants, links, lists, operations, subtasks, tasks, user } from '../src/db/schema.ts';
+import { CHUNK } from '../src/db/chunks.ts';
+import { feed, grants, links, lists, operations, subtasks, taggings, tasks, user } from '../src/db/schema.ts';
 import { purgeRecord } from '../src/sync/purge.ts';
 import { Network, ok, settle, startServer, type TestServer, type User } from './acceptance/harness.ts';
 import { testConfig, testDb } from './db.ts';
@@ -220,6 +222,93 @@ describe('permanent deletion on the server', () => {
       expect(replica.state().trash.tasks.has(milk)).toBe(false);
     }
     expect(await server.db.select().from(grants).where(eq(grants.targetId, milk))).toEqual([]);
+  });
+
+  describe('of a great many records', () => {
+    // The rows are written straight to the database: pushing this many operations would take minutes.
+
+    /** Alice's list with `count` tasks, in the database. */
+    async function listOfTasks(count: number) {
+      const alice = await server.signUp('alice');
+      const list = newId();
+      expect(await server.push(alice, { type: 'list', id: list }, { meta: { kind: 'createList' }, content: null })).toMatchObject({ status: 'accepted' });
+      await server.db.execute(sql`insert into tasks (id, list_id, list_hlc) select uuidv7(), ${list}, ${hlcAt(0)} from generate_series(1, ${count}::int)`);
+      await server.db.execute(sql`
+        insert into operations (id, action, hlc, record_type, record_id, meta, author_id)
+        select uuidv7(), uuidv7(), ${hlcAt(0)}, 'task', id, jsonb_build_object('kind', 'createTask', 'listId', list_id), ${alice.userId} from tasks where list_id = ${list}`);
+      return { alice, list };
+    }
+
+    const countOf = async (type: string): Promise<number> => server.db.$count(operations, eq(operations.recordType, type));
+
+    /** The statements `work` sends that name more records than a chunk has. */
+    async function oversized(work: () => Promise<unknown>): Promise<{ text: string; size: number }[]> {
+      const query = vi.spyOn(pg.Client.prototype, 'query');
+      try {
+        await work();
+        const sent = (query.mock.calls as unknown[][]).map(([config, values]) => ({
+          text: (typeof config === 'string' ? config : ((config as { text?: string }).text ?? '')).slice(0, 80),
+          size: Array.isArray(values) ? values.length : 0,
+        }));
+        expect(sent.some(({ size }) => size >= CHUNK)).toBe(true); // They were seen.
+        // A link's two ends name a chunk twice. The feed's inserts bind up to six values a row.
+        return sent.filter(({ text, size }) => size > CHUNK * (text.startsWith('insert') ? 6 : 2) + 10);
+      } finally {
+        query.mockRestore();
+      }
+    }
+
+    test('a task with 66,000 taggings goes, past the 65,535 parameters Postgres takes in a statement', async () => {
+      const { alice, list } = await listOfTasks(1);
+      const tag = newId();
+      expect(await server.push(alice, { type: 'tag', id: tag }, { meta: { kind: 'createTag' }, content: null })).toMatchObject({ status: 'accepted' });
+      const [task] = await server.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.listId, list));
+      if (task === undefined) expect.fail('no task');
+      const before = await countOf('tagging');
+      await server.db.execute(sql`insert into taggings (id, task_id, tag_id) select uuidv7(), ${task.id}, ${tag} from generate_series(1, 66000)`);
+      await server.db.execute(sql`
+        insert into operations (id, action, hlc, record_type, record_id, meta, author_id)
+        select uuidv7(), uuidv7(), ${hlcAt(0)}, 'tagging', id, jsonb_build_object('kind', 'createTagging', 'taskId', task_id, 'tagId', tag_id), ${alice.userId}
+        from taggings where task_id = ${task.id}`);
+
+      await server.feedTransaction((tx) => purgeRecord(tx, { type: 'list', id: list }));
+
+      expect(await countOf('tagging')).toBe(before);
+      expect(await server.db.$count(taggings, eq(taggings.taskId, task.id))).toBe(0);
+      expect(await operationsOf([list, task.id])).toEqual([]);
+      expect(await purgeRowsFor(list)).toEqual([alice.userId]);
+    });
+
+    // Every other statement of a purge, checked by its size: enough tasks to reach the limit would take minutes.
+    test('no statement grows with the number of tasks, subtasks and links', async () => {
+      const { alice, list } = await listOfTasks(2500);
+      const author = sql`${alice.userId}`;
+      await server.db.execute(sql`insert into subtasks (id, task_id) select uuidv7(), id from tasks where list_id = ${list}`);
+      await server.db.execute(sql`
+        insert into links (id, prerequisite_id, postrequisite_id)
+        select uuidv7(), id, next from (select id, lead(id) over (order by id) as next from tasks where list_id = ${list}) t where next is not null`);
+      await server.db.execute(sql`
+        insert into operations (id, action, hlc, record_type, record_id, meta, author_id)
+        select uuidv7(), uuidv7(), ${hlcAt(0)}, 'subtask', s.id, jsonb_build_object('kind', 'createSubtask', 'taskId', task_id), ${author}
+        from subtasks s join tasks t on t.id = task_id where t.list_id = ${list}`);
+      await server.db.execute(sql`
+        insert into operations (id, action, hlc, record_type, record_id, meta, author_id)
+        select uuidv7(), uuidv7(), ${hlcAt(0)}, 'link', l.id, jsonb_build_object('kind', 'createLink', 'prerequisiteId', prerequisite_id, 'postrequisiteId', postrequisite_id), ${author}
+        from links l join tasks t on t.id = prerequisite_id where t.list_id = ${list}`);
+      const linkOperations = await countOf('link');
+
+      expect(await oversized(() => server.feedTransaction((tx) => purgeRecord(tx, { type: 'list', id: list })))).toEqual([]);
+      expect(await server.db.$count(tasks, eq(tasks.listId, list))).toBe(0);
+      expect(await countOf('link')).toBe(linkOperations - 2499);
+    });
+
+    test('no statement grows with the number of grants', async () => {
+      const { list } = await listOfTasks(1);
+      const bob = await server.signUp('bob');
+      await server.db.execute(sql`insert into grants (id, user_id, target_kind, target_id, role) select uuidv7(), ${bob.userId}, 'list', ${list}, 'viewer' from generate_series(1, 2500)`);
+      expect(await oversized(() => server.feedTransaction((tx) => purgeRecord(tx, { type: 'list', id: list })))).toEqual([]);
+      expect(await server.db.$count(grants, eq(grants.targetId, list))).toBe(0);
+    });
   });
 
   test('deletePermanently: only trashed items, not a task in a trashed list, with the right to delete', async () => {

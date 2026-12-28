@@ -36,13 +36,17 @@
     "noText": "No text",
     "overridden": "Overridden",
     "postrequisiteAdded": "Added the postrequisite {task}",
+    "postrequisitePreferred": "Made {task} a preferred postrequisite",
     "postrequisiteReason": "Changed the reason for the postrequisite {task}",
     "postrequisiteReasonCleared": "Cleared the reason for the postrequisite {task}",
     "postrequisiteRemoved": "Removed the postrequisite {task}",
+    "postrequisiteRequired": "Made {task} a required postrequisite",
     "prerequisiteAdded": "Added the prerequisite {task}",
+    "prerequisitePreferred": "Made {task} a preferred prerequisite",
     "prerequisiteReason": "Changed the reason for the prerequisite {task}",
     "prerequisiteReasonCleared": "Cleared the reason for the prerequisite {task}",
     "prerequisiteRemoved": "Removed the prerequisite {task}",
+    "prerequisiteRequired": "Made {task} a required prerequisite",
     "prioritizeDateChanged": "Changed the prioritize date",
     "prioritizeDateCleared": "Cleared the prioritize date",
     "prioritizeDateSet": "Set the prioritize date",
@@ -57,6 +61,10 @@
     "showChanges": "Show changes",
     "showOlder": "Show older",
     "subtaskConverted": "Converted the subtask “{title}” to a task",
+    "tagDeleted": "Removed the tag {tag}: the tag was deleted",
+    "tagsAdded": "Added the tag {tags} | Added the tags {tags}",
+    "tagsChanged": "Changed the tags: added {added}, removed {removed}",
+    "tagsRemoved": "Removed the tag {tags} | Removed the tags {tags}",
     "trashed": "Moved it to the Trash"
   },
   "app": {
@@ -122,6 +130,11 @@
     "duration": "Duration…",
     "keepOpen": "Keep open for the next task",
     "link": "Link",
+    "linkKind": "Kind of link",
+    "linkKinds": {
+      "hard": "Required",
+      "soft": "Preferred"
+    },
     "linkMatches": "Link an existing task",
     "linkMatchesCount": "Link an existing task · {count}",
     "matchDone": "{title}, completed",
@@ -257,6 +270,11 @@
     "subtitle": "The link with “{title}”",
     "title": "Edit reason"
   },
+  "deleteTag": {
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "message": "1 task has “{title}”. Deleting it removes it from that task. This can't be undone. | {count} tasks have “{title}”. Deleting it removes it from all of them. This can't be undone."
+  },
   "empty": {
     "all": "You have no tasks yet. Tasks from all your lists show up here.",
     "filtered": "1 task here is hidden. | {count} tasks here are hidden.",
@@ -264,6 +282,7 @@
     "list": "This list has no tasks yet.",
     "reset": "Reset",
     "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here.",
+    "tag": "No tasks have this tag yet.",
     "today": "Nothing is planned or due today. Tasks scheduled for today, overdue or high priority show up here.",
     "upcoming": "Nothing is coming up. Tasks scheduled or due after today show up here."
   },
@@ -431,6 +450,7 @@
     "restored": "Restored “{title}”",
     "restoredCount": "Restored {count} item | Restored {count} items",
     "restoredWithList": "Restored “{title}” and its list “{list}”",
+    "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
     "undo": "Undo"
   },
   "otherTab": {
@@ -623,7 +643,9 @@
       "tab": "Tab {n}",
       "tabPage": "Tab {n} page",
       "tabs": "Phone tabs",
-      "unknownList": "A list that isn't on this device"
+      "tagName": "Tag {name}",
+      "unknownList": "A list that isn't on this device",
+      "unknownTag": "A tag that isn't on this device"
     },
     "notFound": "There's no such settings category.",
     "row": {
@@ -688,6 +710,19 @@
     "rejected": "1 change couldn't sync | {count} changes couldn't sync",
     "reload": "Reload"
   },
+  "tags": {
+    "create": "Create “{title}”",
+    "done": "Done",
+    "matches": "1 tag matches | {count} tags match",
+    "more": "+{count}",
+    "noMatch": "No tag matches. Creating it also adds it to this task.",
+    "none": "No tags yet. Type a name to create one.",
+    "remove": "Remove the tag “{title}”",
+    "search": "Search or create a tag",
+    "ticked": "Ticked “{title}”",
+    "title": "Tags",
+    "unticked": "Unticked “{title}”"
+  },
   "task": {
     "activity": "Activity",
     "addAttribute": "Add",
@@ -713,14 +748,20 @@
     "dragSubtask": "Drag to reorder",
     "editNotes": "Edit notes",
     "editReason": "Edit reason",
+    "idealAfter": "Ideally after {title}",
+    "idealAfterMore": "+{count}",
+    "idealAfterMoreLabel": "and {count} more",
     "impliedFrom": "Implied: {when}, from",
     "inLoop": "In a loop",
     "inTrash": "In the Trash · {count} day left | In the Trash · {count} days left",
     "linkCopied": "Link copied",
     "linkIgnored": "Ignored",
     "linkMenu": "More for {title}",
+    "linkPreferred": "Preferred",
     "list": "List",
     "more": "More",
+    "makePreferred": "Make preferred",
+    "makeRequired": "Make required",
     "moveDown": "Move down",
     "moveTo": "Move to a list",
     "moveUp": "Move up",
@@ -811,6 +852,8 @@
     "invited": "Invited {username}",
     "left": "Left",
     "linked": "Linked the tasks",
+    "linkMadePreferred": "Made the link preferred",
+    "linkMadeRequired": "Made the link required",
     "linksRemoved": "Removed 1 link | Removed {count} links",
     "listCreated": "Created the list “{title}”",
     "listDeleted": "Moved “{title}” to the Trash | Moved “{title}” and its task to the Trash | Moved “{title}” and its {count} tasks to the Trash",
@@ -834,6 +877,12 @@
     "subtaskMoved": "Moved “{title}”",
     "subtaskRenamed": "Renamed the subtask to “{title}”",
     "subtaskUnchecked": "Unchecked “{title}”",
+    "tagCreated": "Created the tag “{title}”",
+    "tagDeleted": "Deleted the tag “{title}”",
+    "tagMoved": "Moved “{title}”",
+    "tagRenamed": "Renamed the tag to “{title}”",
+    "tagsChanged": "Changed the tags of “{title}”",
+    "tagStyled": "Changed how “{title}” looks",
     "taskCreated": "Added “{title}”",
     "taskDeleted": "Moved “{title}” to the Trash",
     "taskMoved": "Moved “{title}” to {list}",
@@ -853,6 +902,7 @@
       "devices": "Devices"
     },
     "goToList": "Go to {name}",
+    "goToTag": "Go to tag {name}",
     "settingsCategory": {
       "account": "Account settings",
       "language": "Language and region settings",
@@ -868,6 +918,7 @@
     },
     "addTask": "Add task",
     "newList": "New list",
+    "newTag": "New tag",
     "newSavedFilter": "New saved filter",
     "showAs": {
       "list": "Show as List",
@@ -898,7 +949,7 @@
   },
   "search": {
     "dialog": "Search and commands",
-    "field": "Search tasks, lists and commands",
+    "field": "Search tasks, lists, tags and commands",
     "fieldShort": "Search",
     "results": "Results",
     "includeDone": "Include done",
@@ -908,6 +959,7 @@
     "tasks": "Tasks",
     "tasksCount": "Tasks · {count}",
     "lists": "Lists",
+    "tags": "Tags",
     "commands": "Commands",
     "noTasks": "No matching tasks",
     "nothingRecent": "Nothing opened recently. Type to search.",

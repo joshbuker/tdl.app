@@ -74,6 +74,21 @@ describe('operationSchema', () => {
     expect(operationSchema.safeParse({ ...grant, meta: { ...grant.meta, role: 'owner' } }).success).toBe(false);
   });
 
+  test('parses the four changes to tags and taggings', () => {
+    const tag = { ...createTask, record: { type: 'tag', id: otherId } };
+    const tagging = { ...createTask, record: { type: 'tagging', id: otherId } };
+    for (const op of [
+      { ...tag, meta: { kind: 'createTag' } },
+      { ...tag, meta: { kind: 'deleteTag' } },
+      { ...tagging, meta: { kind: 'createTagging', taskId: id, tagId: otherId } },
+      { ...tagging, meta: { kind: 'removeTagging' } },
+    ]) {
+      expect(operationSchema.parse(op)).toEqual(op);
+    }
+    expect(operationSchema.safeParse({ ...tagging, meta: { kind: 'createTagging', taskId: id } }).success).toBe(false);
+    expect(operationSchema.safeParse({ ...tagging, meta: { kind: 'createTagging', taskId: id, tagId: 'phone' } }).success).toBe(false);
+  });
+
   test('an operation without a UUID action fails', () => {
     expect(operationSchema.safeParse({ ...createTask, action: undefined }).success).toBe(false);
     expect(operationSchema.safeParse({ ...createTask, action: 'nope' }).success).toBe(false);
@@ -180,12 +195,12 @@ describe('parseFeedEntry', () => {
   });
 
   test('an unknown record type is an unknown entry', () => {
-    const raw = { id: 3, kind: 'op', op: { ...known.op, record: { type: 'tag', id: otherId } } };
+    const raw = { id: 3, kind: 'op', op: { ...known.op, record: { type: 'comment', id: otherId } } };
     expect(parseFeedEntry(raw)).toEqual({ kind: 'unknown', id: 3, raw });
   });
 
   test('an unknown kind of change is an unknown entry', () => {
-    const raw = { id: 4, kind: 'op', op: { ...known.op, meta: { kind: 'createTag' } } };
+    const raw = { id: 4, kind: 'op', op: { ...known.op, meta: { kind: 'createComment' } } };
     expect(parseFeedEntry(raw)).toEqual({ kind: 'unknown', id: 4, raw });
   });
 

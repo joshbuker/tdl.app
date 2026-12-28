@@ -17,6 +17,10 @@ export const ops = {
     operation({ type: 'link', id }, { kind: 'createLink', prerequisiteId, postrequisiteId }),
   createSubtask: (id: string, taskId: string): Operation => operation({ type: 'subtask', id }, { kind: 'createSubtask', taskId }),
   removeSubtask: (id: string): Operation => operation({ type: 'subtask', id }, { kind: 'removeSubtask' }),
+  createTag: (id: string): Operation => operation({ type: 'tag', id }, { kind: 'createTag' }),
+  createTagging: (id: string, taskId: string, tagId: string): Operation =>
+    operation({ type: 'tagging', id }, { kind: 'createTagging', taskId, tagId }),
+  removeTagging: (id: string): Operation => operation({ type: 'tagging', id }, { kind: 'removeTagging' }),
   setTitle: (type: RecordRef['type'], id: string, title: string): Operation =>
     operation({ type, id }, null, { field: 'title', value: title, replaces: null }),
   confirmed,
@@ -125,6 +129,21 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       const loaded = await store.load();
       expect(loaded?.confirmed).toEqual([list, other, link, linkTitle]);
       expect(loaded?.cursor).toBe(9);
+    });
+
+    test.each(['forget', 'purge'] as const)("%s of a task drops its taggings' operations, removed ones' too, and keeps the tag", async (how) => {
+      const store = await initialized();
+      const task = confirmed(ops.createTask('t', 'l'), 1);
+      const other = confirmed(ops.createTask('u', 'l'), 2);
+      const tag = confirmed(ops.createTag('phone'), 3);
+      const tagTitle = confirmed(ops.setTitle('tag', 'phone', 'Phone'), 4);
+      const tagging = confirmed(ops.createTagging('g', 't', 'phone'), 5);
+      const removed = confirmed(ops.createTagging('r', 't', 'phone'), 6);
+      const removal = confirmed(ops.removeTagging('r'), 7);
+      const otherTagging = confirmed(ops.createTagging('v', 'u', 'phone'), 8);
+      await store.appendConfirmed([task, other, tag, tagTitle, tagging, removed, removal, otherTagging], 8);
+      await store[how]({ type: 'task', id: 't' }, 9);
+      expect((await store.load())?.confirmed).toEqual([other, tag, tagTitle, otherTagging]);
     });
 
     test("purge drops a link's operations once neither of its ends is left", async () => {

@@ -23,6 +23,8 @@ const row = (extra: Partial<TaskRow>): TaskRow => ({
   subtasks: null,
   repeats: false,
   list: null,
+  tags: [],
+  idealAfter: null,
   ...extra,
 });
 

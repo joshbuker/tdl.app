@@ -53,7 +53,21 @@ export const notices = {
   listRenamed: (title: string): NoticeText => ({ key: 'undo.listRenamed', params: { title } }),
   listStyled: (title: string): NoticeText => ({ key: 'undo.listStyled', params: { title } }),
   listMoved: (title: string): NoticeText => ({ key: 'undo.listMoved', params: { title } }),
+  tagCreated: (title: string): NoticeText => ({ key: 'undo.tagCreated', params: { title } }),
+  tagRenamed: (title: string): NoticeText => ({ key: 'undo.tagRenamed', params: { title } }),
+  tagStyled: (title: string): NoticeText => ({ key: 'undo.tagStyled', params: { title } }),
+  tagMoved: (title: string): NoticeText => ({ key: 'undo.tagMoved', params: { title } }),
+  /** Changing a task's tags in the picker, all at once. */
+  tagsChanged: (title: string): NoticeText => ({ key: 'undo.tagsChanged', params: { title } }),
+  /** An error notice: `title` was trashed or unshared while its tags were being picked. */
+  tagsNotSaved: (title: string): NoticeText => ({ key: 'notices.tagsNotSaved', params: { title } }),
+  /** Deleting a tag that no task has; one that tasks have is confirmed first, and has no Undo. */
+  tagDeleted: (title: string): NoticeText => ({ key: 'undo.tagDeleted', params: { title } }),
   linked: (): NoticeText => ({ key: 'undo.linked' }),
+  /** Switching a link between hard and soft. */
+  linkKindChanged: (kind: 'hard' | 'soft'): NoticeText => ({
+    key: kind === 'soft' ? 'undo.linkMadePreferred' : 'undo.linkMadeRequired',
+  }),
   unlinked: (): NoticeText => ({ key: 'undo.unlinked' }),
   /** Removing all the links of a recurring task. */
   linksRemoved: (count: number): NoticeText => ({
@@ -150,7 +164,15 @@ export const NOTICE_KEYS = [
   'undo.listRenamed',
   'undo.listStyled',
   'undo.listMoved',
+  'undo.tagCreated',
+  'undo.tagRenamed',
+  'undo.tagStyled',
+  'undo.tagMoved',
+  'undo.tagDeleted',
+  'undo.tagsChanged',
   'undo.linked',
+  'undo.linkMadePreferred',
+  'undo.linkMadeRequired',
   'undo.unlinked',
   'undo.linksRemoved',
   'undo.repeatSet',
@@ -173,6 +195,7 @@ export const NOTICE_KEYS = [
   'notices.defaultListNotDeleted',
   'notices.linkKept',
   'notices.notCopied',
+  'notices.tagsNotSaved',
   'notices.restored',
   'notices.restoredCount',
   'notices.restoredWithList',

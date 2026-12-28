@@ -1,6 +1,11 @@
 import { computed, shallowRef, type ComputedRef } from 'vue';
 import { useRoute } from 'vue-router';
-import { canAddHere, presetListIdOf, type CreateContext } from '../display/create-display.ts';
+import {
+  canAddHere,
+  presetListIdOf,
+  presetTagIdOf,
+  type CreateContext,
+} from '../display/create-display.ts';
 import { useApp, useDevice } from './useApp.ts';
 
 // The create dialog has no address of its own: it opens over whatever is showing, from + Add
@@ -35,7 +40,7 @@ export function useCreateDialog(): CreateDialog {
 
 /**
  * + Add task on the page showing: whether it's offered there (not on a list the user can't add
- * to), and opening the create dialog for the page's list.
+ * to, or a tag that's gone), and opening the create dialog for the page's list and tag.
  */
 export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => boolean } {
   const { state } = useApp();
@@ -43,17 +48,22 @@ export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => b
   const route = useRoute();
   const dialog = useCreateDialog();
   const presetListId = computed(() => presetListIdOf(route.params.presetId));
+  const presetTagId = computed(() => presetTagIdOf(route.params.presetId));
   const offered = computed(
     () =>
       state.value.kind === 'ready' &&
       device.value !== null &&
-      canAddHere(device.value, state.value.me, presetListId.value),
+      canAddHere(device.value, state.value.me, presetListId.value, presetTagId.value),
   );
   return {
     offered,
     open: () => {
       if (!offered.value) return false;
-      dialog.open({ kind: 'plain', presetListId: presetListId.value });
+      dialog.open({
+        kind: 'plain',
+        presetListId: presetListId.value,
+        presetTagId: presetTagId.value,
+      });
       return true;
     },
   };

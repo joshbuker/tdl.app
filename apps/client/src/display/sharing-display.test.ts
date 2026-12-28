@@ -9,6 +9,7 @@ import {
   listControls,
   peopleLabel,
   shareView,
+  tagControls,
 } from './sharing-display.ts';
 
 const house = { kind: 'list', id: 'house' } as const;
@@ -169,6 +170,28 @@ describe('listControls', () => {
       delete: false,
       share: false,
     });
+  });
+});
+
+describe('tagControls', () => {
+  test('the owner edits and deletes their tag, and nobody else does; there is no Share', () => {
+    const state = stateWith([]);
+    state.tags.set('phone', {
+      id: 'phone',
+      ownerId: 'alice',
+      title: 'Phone',
+      color: '',
+      icon: '',
+      createdAt: '',
+    });
+    const none = { edit: false, delete: false, share: false };
+    expect(tagControls(state, 'alice', 'phone')).toEqual({
+      edit: true,
+      delete: true,
+      share: false,
+    });
+    expect(tagControls(state, 'bob', 'phone')).toEqual(none);
+    expect(tagControls(state, 'alice', 'gone')).toEqual(none);
   });
 });
 

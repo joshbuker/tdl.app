@@ -5,6 +5,7 @@ import { at, grant } from '../../../../../packages/sync/test/ops.ts';
 import enUS from '../../i18n/en-US.json';
 import { renderText, type Text } from '../date-text.ts';
 import { activityEntries, type ActivityContext, type ActivityEntry } from './entries.ts';
+import type { TagsText } from './lines.ts';
 import { activityContext } from './section.ts';
 
 // For this folder's tests: histories made by real replicas, so they have the shape the app writes,
@@ -117,13 +118,28 @@ export async function asOneAction(
 }
 
 /** A text as it reads in English, filling in en-US.json's messages as vue-i18n does. */
-export const english = (text: Text): string =>
-  renderText((key, params) => {
-    let message: unknown = enUS;
-    for (const part of key.split('.')) message = (message as Record<string, unknown>)[part];
-    if (typeof message !== 'string') throw new Error(`no message ${key}`);
-    return message.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? `{${name}}`);
-  }, text);
+export function english(text: Text | TagsText): string {
+  if (!('lists' in text)) return renderText((key, params) => fill(messageAt(key), params), text);
+  const [one = '', several = one] = messageAt(text.key).split(' | ');
+  const names = Object.entries(text.lists).map(([name, list]) => [
+    name,
+    list.map(english).join(''),
+  ]);
+  return fill(
+    text.count === 1 ? one : several,
+    Object.fromEntries(names) as Record<string, string>,
+  );
+}
+
+function messageAt(key: string): string {
+  let message: unknown = enUS;
+  for (const part of key.split('.')) message = (message as Record<string, unknown>)[part];
+  if (typeof message !== 'string') throw new Error(`no message ${key}`);
+  return message;
+}
+
+const fill = (message: string, params: Record<string, string>): string =>
+  message.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? `{${name}}`);
 
 /** "Renamed it: A → B [overridden] bob’s “C” was kept". */
 export function inWords({ line, flag, kept }: ActivityEntry, nameOf: (id: Id) => string): string {

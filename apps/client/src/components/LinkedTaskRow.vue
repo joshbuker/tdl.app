@@ -15,7 +15,7 @@
         <router-link
           :to="linkTo(link.taskId)"
           class="linked-title"
-          :class="{ 'text-strike text-grey': link.done }"
+          :class="{ 'text-strike muted': link.done }"
           >{{ link.title }}</router-link
         >
         <q-badge
@@ -29,6 +29,13 @@
           :open-prerequisites="link.openPrerequisites"
           :in-loop="link.inLoop"
           :redundant="link.redundant"
+        />
+        <!-- Only soft links are labelled: hard is the default. -->
+        <q-badge
+          v-if="link.kind === 'soft'"
+          color="grey-9"
+          text-color="grey-3"
+          :label="$t('task.linkPreferred')"
         />
       </q-item-label>
       <q-item-label v-if="link.reason !== ''" caption>
@@ -44,12 +51,24 @@
         :aria-label="$t('task.linkMenu', { title: link.title })"
         aria-haspopup="menu"
       >
-        <q-menu>
+        <q-menu @before-show="otherKind = link.kind === 'soft' ? 'hard' : 'soft'">
           <q-list dense style="min-width: 160px">
-            <q-item v-close-popup clickable role="menuitem" :to="linkTo(link.taskId)">
+            <!-- Not marked as the open page, which it is but for the task in its address. -->
+            <q-item
+              v-close-popup
+              clickable
+              role="menuitem"
+              :active="false"
+              :to="linkTo(link.taskId)"
+            >
               <q-item-section>{{ $t('task.open') }}</q-item-section>
             </q-item>
             <template v-if="link.editable">
+              <q-item v-close-popup clickable role="menuitem" @click="emit('setKind', otherKind)">
+                <q-item-section>{{
+                  otherKind === 'soft' ? $t('task.makePreferred') : $t('task.makeRequired')
+                }}</q-item-section>
+              </q-item>
               <q-item v-close-popup clickable role="menuitem" @click="emit('editReason')">
                 <q-item-section>{{ $t('task.editReason') }}</q-item-section>
               </q-item>
@@ -65,6 +84,8 @@
 </template>
 
 <script setup lang="ts">
+import type { LinkKind } from '@tdl/domain';
+import { ref } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import NoteText from '@/components/NoteText.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
@@ -72,20 +93,26 @@ import type { LinkedTask } from '@/display/task-detail-display.ts';
 
 /**
  * One linked task in task detail: its title (choosing it opens it in place), its badges, its
- * reason beneath, and a ⋮ with Open, and when the user may change this link, Edit reason and
- * Unlink.
+ * reason beneath, and a ⋮ with Open, and when the user may change this link, Make preferred (or
+ * required), Edit reason and Unlink.
  */
 defineProps<{
   link: LinkedTask;
   linkTo: (taskId: string) => RouteLocationRaw;
 }>();
-const emit = defineEmits<{ editReason: []; unlink: [] }>();
+const emit = defineEmits<{ setKind: [kind: LinkKind]; editReason: []; unlink: [] }>();
+
+/** What the menu offers to make the link, set as it opens: it mustn't flip as the menu fades out. */
+const otherKind = ref<LinkKind>('soft');
 </script>
 
 <style scoped>
 .linked-title {
-  color: inherit;
   text-decoration: none;
+}
+
+.linked-title:not(.muted) {
+  color: inherit;
 }
 
 .linked-title:hover {

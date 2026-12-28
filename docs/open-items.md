@@ -14,7 +14,7 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 6 are merged into `main` (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, and Task history with its conflict flags). Plan 5's review with the author is done (2026-12-27): its questions are answered in the specs, and the Schedule picker has compact rows. Development databases from before plan 6 need a reset. The follow-up to plan 6 is done (2026-12-28): logging out, editors sharing a list, hidden task IDs, links removed while they merge, and sync retrying by itself. **Next:** plan 7, Tags and soft dependencies. Deferred review findings from plans 3 to 6 are under "Follow-ups from plan 3", "plan 4", "plan 5" and "plan 6" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 7 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, and Tags and preferred links). Development databases from before plan 7 need a reset. **Next:** plan 8, Quick filters, which starts with its design. Deferred review findings from plans 3 to 7 are under "Follow-ups from plan 3" to "Follow-ups from plan 7" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -148,6 +148,34 @@ Findings from plan 2's final review, deferred.
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
 
+## Follow-ups from plan 7 (Tags and soft dependencies)
+
+Deferred review findings and questions from plan 7 of the v1 build order.
+
+- **Two tags with one title sound alike to a screen reader** in the tag picker: only their colour and icon tell them apart (a question for the author). Options:
+  - **Number them** in the name that is read out ("Errands, 1 of 2").
+  - **Read out the icon's name** ("Errands, cart"). Two can still have the same icon.
+  - **Leave it:** they show the same tasks, as tags match by title.
+- **A tag added offline after it was deleted elsewhere** shows in the task's history as added, with nothing on why it's gone. Options: show the removal after it; or leave it.
+- **A page closed right after Enter in the create dialog** can store the task without its dates or repeat. The task, its tags and its link are stored together; the dates and the repeat wait for the task. Option: start them with it too.
+- **Logging in and out:**
+  - An aborted late sign-in can leave a session on the server that no device holds. It shows in the device list until it's revoked or expires. Options: wait a few seconds for the answer before aborting; or accept it.
+  - `logOut()` can answer "done" while the user is still logged in, after a failed deletion followed by logging in again.
+  - `app-controller.test.ts` is over 2,400 lines. Its logout tests could move to a file of their own.
+- **Speed and size on the server** (sharing, moving and permanent deletion hold up everybody's pushes while they run):
+  - Every share, move and purge reads all `createTagging` and `createSubtask` operations. Index the metadata's `taskId`, and `feed.op_seq`.
+  - A purge works out each task's audience over the whole list: 2,500 tasks with 1,100 of them shared one by one took 154 s. Working out each user's visible tasks once per purge should fix it. Purging 40,000 taggings adds about 0.9 s (4.0 s becomes 4.9 s).
+  - A share or move with over 65,000 subtasks in scope fails, as it passes Postgres's limit on parameters (`parentTasks` and `conversionsWhere` in `apps/server/src/sync/visibility.ts`). Option: read them in chunks, as the other queries there do.
+- **An edit that fails partway stays half done if another edit starts first.** The later edit applies what was already stored, so a new task stays without its link or date, with no notice, and trying again makes a duplicate. It needs a storage failure at that moment.
+- **The server accepts a removed link's ID again** (`access-loader.ts`), unlike the ID of a subtask, tag or tagging, which it checks with `wasUsed`. Refusing it would remove the cause of the special case in `linksTouching`.
+- **A new tag chosen just as an Undo is being stored** can be left off its task. It happens when the Undo brings back a tag with the same title: `tagTitled` finds that tag, and `addTag` still takes it for deleted. The window is one write to the device. Option: have `tagTitled` return only a tag that is in `latest` too.
+- **When "Color and icon" closes because its list or tag was deleted elsewhere,** keyboard focus isn't moved to another entry.
+- **For plan 17:** a new tag typed on a task uses any tag the user can see with that title. Decide whether that may be a tag someone else shared.
+- **Task detail differs from its wireframe:** "1 of 2 done · 1 next up" sits under the title, instead of "Next up" beside the title and the count in the Prerequisites heading, and badges are filled, not outlined.
+- **`useNavigationTags` builds the task graph and the next-up set again** beside `useNavigationLists`, also where the counts aren't shown. Option: work both out once, and only where they're needed.
+- **The conformance script's random edits** rarely unshare and then reshare a tagged task, so that order is covered mostly by `tags.test.ts`.
+- **Text that is too faint in the light theme** (under 4.5:1) remains outside task detail and the create dialog: `text-grey`, `text-grey-5` and `text-grey-6` in the date picker, search, the sharing dialog, the "blocked" and "edit reason" dialogs and the time zone setting. Use the `muted` class there too.
+
 ## Follow-ups from plan 6 (Task history)
 
 Deferred review findings and questions from plan 6 of the v1 build order.
@@ -159,11 +187,9 @@ Deferred review findings and questions from plan 6 of the v1 build order.
 - **A sync beside a failing link merge ends `ok`** when an edit started that merge: only the merge a sync runs itself reports the failure. The next sync tries again.
 - **History arriving in bulk while a task is open** (a first sync) shows every entry, without the limit of 30: entries that arrive are added to those shown. Accepted (2026-12-28): reopening the task brings the limit back. The alternative is to add only those newer than the ones shown.
 - **Logging out, what is left** (found in the review of the plan 6 follow-up):
-  - If "Discard and log out" fails to delete the device's data and the app is then restarted, logging in as the same user opens the old data, and the discarded changes sync. Option: note on the device that a deletion is owed before starting it, and finish it on the next start.
   - Sharing changes kept while the session has ended are dropped at logout without being counted in the warning. Option: count them as unsynced changes.
   - Text in forms with their own button (the create-task dialog, a link's reason, a new list's name) is lost at logout without a warning. Options: leave it, as nothing was submitted; or count it.
 - **A revoked device whose data can't be deleted** isn't retried until the next sync, and its sync status doesn't change. Option: treat it like any other failed save, with the retry timer.
-- **On the web, logging out while the server can't be reached, or doesn't answer in 5 seconds, leaves the session cookie.** The device's data is deleted, but reloading the page once the server answers again opens the account without a password, and it syncs afresh. The page can't delete the cookie itself. Options: remember on the device that a sign-out is owed, and make it before anything else on the next start; or leave it, as revoking the device from another one also ends the session.
 - **Other gaps in merging duplicate links** (all older than plan 6):
   - A removal that partly fails in the device's store, followed by a restart, leaves the `kind` or `reason` without their link, and the server refuses them. Option: remove the link's creation last.
   - Which links were merged is only held in memory, so an edit still held for Undo on a merged link is refused after a restart. Options: store it on the device; or leave it.
@@ -206,7 +232,6 @@ Deferred review findings and questions from plan 4 of the v1 build order.
 - **Subtasks UI:** the drop highlight can flicker (`dragleave` on children); queued saves on the add line all fail if one throws; the read-only checklist and the "wasn't saved" message for a subtask have no browser test.
 - **Trash page:** the error alert can't be dismissed; Empty Trash's confirmation says items others deleted stay, but tasks others deleted inside the user's own list go with it; the expand button is exactly 24 px; `ErrorNotices` now also holds plain notices (rename); the two row ⋮ menus and the single-item confirmation are duplicated between the page and task detail.
 - **Time zone (from Task 1):** the settings cache ignores a device zone change while the account zone is unknown; a dismissed "out of date" notice stays dismissed across logging out and in.
-- **`createLink` accepts re-creating a removed link's ID** on the server (subtasks now refuse it). Predates plan 4; refuse it the same way.
 - **Tidiness:** duplicate i18n keys (`task.moveUp` and `listMenu.moveUp`, `task.subtaskMenu` and `task.linkMenu`); `positionsForMove` accepts a non-integer index; plural forms of the list-deleted notice are untested for 0 and 1; a deep link opened on an empty preset never focuses its empty state.
 
 ## Follow-ups from plan 3 (Dates)
@@ -364,10 +389,10 @@ Minor findings from plan 1b's task reviews, deferred. Fix each when its area is 
 - There's no way back to "no colour chosen" or the default icon once one is picked.
 - The [Lists](features/organization/lists.md) spec says a new list gets a random colour; it's derived from the list's ID. Say so in the spec.
 - A partly saved colour or icon can be held for Undo while the dialog shows an error.
-- The style dialog goes blank if the list disappears while it's open.
+- The style dialog goes blank if the list or tag disappears while it's open.
 - The drop line flickers as the pointer crosses rows, and pressing ⋮ then moving starts a drag.
 - A palette test's name promises a contrast check that it doesn't make.
-- Two long lines to tidy: a comment in `NewListInput.vue`, and the `byTitle` line in `lists.ts`.
+- A long line to tidy: the `byTitle` line in `lists.ts`.
 
 ### Task detail
 

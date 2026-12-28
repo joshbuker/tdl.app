@@ -16,7 +16,7 @@ export const LIST_PALETTE: readonly string[] = [
   '#ec407a',
 ];
 
-/** Icon names for lists: each is a Material Design Icons name in kebab case, without the `mdi` prefix. */
+/** Icon names for lists and tags: each is a Material Design Icons name in kebab case, without the `mdi` prefix. */
 export const LIST_ICONS: readonly string[] = [
   'inbox',
   'home',
@@ -58,6 +58,7 @@ export const LIST_ICONS: readonly string[] = [
   'pill',
   'bank-outline',
   'map-marker',
+  'tag',
 ];
 
 export const DEFAULT_LIST_ICON = 'format-list-bulleted';

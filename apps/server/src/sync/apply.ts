@@ -2,7 +2,7 @@ import { audienceOf, newId, trashMarkAudienceOf, type AccessData, type Id } from
 import { compareHlc, createClock, operationSchema, type Operation } from '@tdl/sync';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import { grants, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
+import { grants, links, lists, operations, subtasks, taggings, tags, tasks } from '../db/schema.ts';
 import { collect, loadAccess, type LoadedAccess } from './access-loader.ts';
 import { purgeRecord } from './purge.ts';
 import { affectedUsers, applyVisibilityChange, insertFeed, loadVisibilityScope } from './visibility.ts';
@@ -151,6 +151,19 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
     case 'revokeGrant':
       await tx.delete(grants).where(eq(grants.id, id));
       return false;
+    case 'createTag':
+      await tx.insert(tags).values({ id, ownerId: actor.userId });
+      return false;
+    case 'deleteTag':
+      // Its taggings go with it, by the foreign key.
+      await tx.delete(tags).where(eq(tags.id, id));
+      return false;
+    case 'createTagging':
+      await tx.insert(taggings).values({ id, taskId: meta.taskId, tagId: meta.tagId });
+      return false;
+    case 'removeTagging':
+      await tx.delete(taggings).where(eq(taggings.id, id));
+      return false;
     case 'trash':
     case 'restore':
       await markTrash(tx, op, meta.kind, actor.userId);
@@ -222,6 +235,10 @@ function afterState(before: LoadedAccess, op: Operation, actorId: Id, moved: boo
       return { access, links: [...before.links, { id, prerequisiteId: meta.prerequisiteId, postrequisiteId: meta.postrequisiteId }] };
     case 'createSubtask':
       return { access: { ...access, subtasks: new Map(access.subtasks).set(id, { taskId: meta.taskId }) }, links: before.links };
+    case 'createTag':
+      return { access: { ...access, tags: new Map(access.tags).set(id, { ownerId: actorId }) }, links: before.links };
+    case 'createTagging':
+      return { access: { ...access, taggings: new Map(access.taggings).set(id, { taskId: meta.taskId, tagId: meta.tagId }) }, links: before.links };
     case 'grant':
       return { access: { ...access, grants: [...access.grants, { id, userId: meta.userId, target: meta.target, role: meta.role }] }, links: before.links };
     default:

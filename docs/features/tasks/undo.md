@@ -16,7 +16,7 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 
 - Every reversible change the user makes shows a notice with Undo:
   - To a task: creating, editing, moving, linking, unlinking, scheduling, tagging, assigning, completing and deleting it, and changing its subtasks.
-  - To lists and tags: creating, renaming, recolouring, reordering and deleting them.
+  - To lists and tags: creating, renaming, recolouring, reordering and deleting them, except a tag that tasks use: deleting that asks first and can't be undone (see [Tags](../organization/tags.md)).
   - To sharing: adding or removing a collaborator, and changing a role.
 - Settings and account changes don't offer Undo: settings are just switched back, and irreversible actions ask for confirmation instead (see [Undo over confirmation](../../design-decisions/undo-over-confirmation.md)).
 - The change shows on this device as soon as it's made. It's held on the device while its notice shows, for the user's notification duration (see [Personalization](../app/personalization.md)), and applied once the notice is gone: queued to sync, or, for sharing, sent to the server.

@@ -341,4 +341,100 @@ test.describe('the create dialog', () => {
       0,
     );
   });
+
+  test('Required or Preferred: kept for the next task and for an existing match, and Required again when reopened', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-link-kind');
+    await addTask(page, 'Borrow ladder');
+    await openNewTask(page, 'Paint fence');
+    const add = taskDialog(page).getByRole('button', { name: 'Add prerequisite' });
+    await add.click();
+    const dialog = linkDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    const kinds = dialog.getByRole('radiogroup', { name: 'Kind of link' });
+    const required = kinds.getByRole('radio', { name: 'Required' });
+    const preferred = kinds.getByRole('radio', { name: 'Preferred' });
+    await expect(required).toBeChecked();
+
+    // One stop for Tab, before the title; the arrow keys choose.
+    await expect(name).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(required).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(preferred).toBeFocused();
+    await expect(preferred).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(name).toBeFocused();
+
+    await name.fill('Buy paint');
+    await name.press('Enter');
+    await expect(name).toHaveValue('');
+    await expect(preferred).toBeChecked();
+    await name.fill('Borrow');
+    await linkCandidates(dialog).getByRole('button', { name: 'Borrow ladder' }).click();
+    await expect(name).toHaveValue('');
+    await expect(preferred).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    const rows = taskDialog(page)
+      .getByRole('region', { name: 'Prerequisites' })
+      .getByRole('listitem');
+    await expect(rows.filter({ hasText: 'Preferred' })).toHaveCount(2);
+
+    await add.click();
+    await expect(required).toBeChecked();
+  });
+
+  test("a new task that isn't linked has no kind of link, nor has a converted subtask", async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-no-kind');
+    await openCreateDialog(page);
+    await expect(createDialog(page).getByRole('radio')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(createDialog(page)).toBeHidden();
+
+    await openNewTask(page, 'Pack for trip');
+    await taskDialog(page).getByRole('button', { name: 'Add subtask' }).click();
+    const subtask = taskDialog(page).getByRole('textbox', { name: 'New subtask' });
+    await subtask.fill('Buy adapter');
+    await subtask.press('Enter');
+    await taskDialog(page).getByRole('button', { name: 'More for Buy adapter' }).click();
+    await page.getByRole('menuitem', { name: 'Convert to task' }).click();
+    await expect(createDialog(page).getByRole('textbox', { name: 'Task name' })).toHaveValue(
+      'Buy adapter',
+    );
+    await expect(createDialog(page).getByRole('radio')).toHaveCount(0);
+  });
+
+  test('on a phone, a tap chooses Preferred, is big enough, and leaves the title focused', async ({
+    browser,
+    signUp,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await signUp(page, 'create-kind-tap');
+    await openNewTask(page, 'Paint fence');
+    await taskDialog(page).getByRole('button', { name: 'Add prerequisite' }).tap();
+    const dialog = linkDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    await expect(name).toBeFocused();
+    const preferred = dialog.getByRole('radio', { name: 'Preferred' });
+    const box = await preferred.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+
+    await preferred.tap();
+
+    await expect(preferred).toBeChecked();
+    await expect(name).toBeFocused();
+    expect((await preferred.boundingBox())?.y).toBe(box?.y);
+    await context.close();
+  });
 });

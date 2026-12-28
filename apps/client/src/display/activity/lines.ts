@@ -17,9 +17,10 @@ import {
   type DateTextOptions,
   type Text,
 } from '../date-text.ts';
+import { listFormat } from '../list-format.ts';
 import { recurrenceText } from '../recurrence-text.ts';
 import { outcomeIn } from './grouping.ts';
-import { fieldOf, valueOf, type HistoryIndex } from './history-index.ts';
+import { fieldOf, kindOf, valueOf, type HistoryIndex } from './history-index.ts';
 
 // How the changes in a task's Activity read. All words are i18n keys, or text the user or `Intl` made.
 
@@ -35,6 +36,11 @@ export interface ActivityContext extends DateTextOptions {
    * task a subtask became, null can also mean the viewer can't see it, and nothing is said of it.
    */
   taskTitle(id: Id): string | null;
+  /**
+   * A tag's current title, or a deleted one's last. Null: this device can't name it, and nothing
+   * may say that a tag is there.
+   */
+  tagTitle(id: Id): string | null;
 }
 
 /** The context, with the words of dates it has worked out before. */
@@ -71,8 +77,18 @@ export function lineContext(ctx: ActivityContext): LineContext {
   };
 }
 
+/**
+ * A text that names tags, whose words depend on how many: each list is their names and the words
+ * between. `count` is of all of them: for `activity.tagsChanged`, those added and those removed.
+ */
+export interface TagsText {
+  key: (typeof ACTIVITY_KEYS)[number];
+  count: number;
+  lists: Record<string, readonly Text[]>;
+}
+
 export interface ActivityLine {
-  label: Text;
+  label: Text | TagsText;
   /** What it was, as its author saw it; left out when it was nothing, or isn't known. */
   from?: Text;
   /** What it became; left out when it was cleared. */
@@ -107,6 +123,14 @@ export const ACTIVITY_KEYS = [
   'activity.postrequisiteRemoved',
   'activity.postrequisiteReason',
   'activity.postrequisiteReasonCleared',
+  'activity.prerequisitePreferred',
+  'activity.prerequisiteRequired',
+  'activity.postrequisitePreferred',
+  'activity.postrequisiteRequired',
+  'activity.tagsAdded',
+  'activity.tagsRemoved',
+  'activity.tagsChanged',
+  'activity.tagDeleted',
   'activity.quoted',
   'activity.deletedTask',
   'activity.subtaskConverted',
@@ -147,17 +171,30 @@ const quoted = (title: string): Text => say('activity.quoted', { title });
 const written = (value: JsonValue): Text | null =>
   typeof value === 'string' && value !== '' ? { text: value } : null;
 
-function line(label: Text, from: Text | null = null, to: Text | null = null): ActivityLine {
+function line(
+  label: Text | TagsText,
+  from: Text | null = null,
+  to: Text | null = null,
+): ActivityLine {
   return { label, ...(from === null ? {} : { from }), ...(to === null ? {} : { to }) };
 }
 
-/** What an operation changed, in words. `parts`: the operations that are part of its entry. */
+/**
+ * What an operation changed, in words; null when it's about tags that can't be named, so has no
+ * entry. `parts`: the operations that are part of its entry.
+ */
 export function lineOf(
   op: HistoryEntry,
   index: HistoryIndex,
   ctx: LineContext,
   parts: readonly HistoryEntry[],
-): ActivityLine {
+): ActivityLine | null {
+  if (op.recordType === 'tagging') return taggingLine([op, ...parts], index, ctx);
+  if (op.recordType === 'tag') {
+    // The only operation of a tag itself in a task's history is its deletion.
+    const title = ctx.tagTitle(op.recordId);
+    return title === null ? null : line(say('activity.tagDeleted', { tag: quoted(title) }));
+  }
   if (op.recordType === 'link') return linkLine(op, index, ctx);
   if (op.recordType === 'subtask') return line(subtaskLabel(op, index, ctx, parts));
   const { change } = op;
@@ -283,17 +320,58 @@ function listText(id: Id, ctx: LineContext): Text {
   return title === null ? say('activity.anotherList') : { text: title };
 }
 
+/** "Added the tags “Phone” and “Errands”", or "Changed the tags: added “Phone”, removed “Errands”". */
+function taggingLine(
+  ops: readonly HistoryEntry[],
+  { taggings }: HistoryIndex,
+  ctx: LineContext,
+): ActivityLine | null {
+  // By tag: one that two devices each added has two taggings.
+  const added = new Map<Id, Text>();
+  const removed = new Map<Id, Text>();
+  for (const op of ops) {
+    const tagId = taggings.get(op.recordId);
+    const title = tagId === undefined ? null : ctx.tagTitle(tagId);
+    if (tagId === undefined || title === null) continue;
+    (kindOf(op) === 'createTagging' ? added : removed).set(tagId, quoted(title));
+  }
+  const count = added.size + removed.size;
+  if (count === 0) return null;
+  const join = (names: ReadonlyMap<Id, Text>): Text[] => joined([...names.values()], ctx.locale);
+  if (removed.size === 0) {
+    return line({ key: 'activity.tagsAdded', count, lists: { tags: join(added) } });
+  }
+  if (added.size === 0) {
+    return line({ key: 'activity.tagsRemoved', count, lists: { tags: join(removed) } });
+  }
+  const lists = { added: join(added), removed: join(removed) };
+  return line({ key: 'activity.tagsChanged', count, lists });
+}
+
+/** Names with the words a locale puts between them: "“Phone”", " and ", "“Errands”". */
+function joined(names: readonly Text[], locale: string): Text[] {
+  // Formats their indexes, as the names are texts still to be rendered.
+  return listFormat(locale)
+    .formatToParts(names.map((_, index) => String(index)))
+    .map(
+      ({ type, value }) => (type === 'element' ? names[Number(value)] : null) ?? { text: value },
+    );
+}
+
 function linkLine(op: HistoryEntry, index: HistoryIndex, ctx: LineContext): ActivityLine {
   const ends = index.links.get(op.recordId);
   const { change } = op;
-  if (ends === undefined || ('field' in change && change.field !== 'reason')) {
-    return line(say('history.linkChanged'));
-  }
+  if (ends === undefined) return line(say('history.linkChanged'));
   // Named from this task's side: what the other task is to it.
   const side = ends.prerequisiteId === index.taskId ? 'postrequisite' : 'prerequisite';
   const title = ctx.taskTitle(side === 'prerequisite' ? ends.prerequisiteId : ends.postrequisiteId);
   const task = title === null ? say('activity.deletedTask') : quoted(title);
+  if ('field' in change && change.field === 'kind') {
+    if (change.value === 'soft') return line(say(`activity.${side}Preferred`, { task }));
+    if (change.value === 'hard') return line(say(`activity.${side}Required`, { task }));
+  }
   if ('field' in change) {
+    if (change.field !== 'reason') return line(say('history.linkChanged'));
     const old = written(oldValue(op, index) ?? null);
     const reason = written(change.value);
     const cleared = reason === null ? 'Cleared' : '';

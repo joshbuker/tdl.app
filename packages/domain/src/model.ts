@@ -45,6 +45,24 @@ export interface List {
   editorsCanShare: boolean;
 }
 
+/** A context a task can be done in, across lists. It looks like a list, and belongs to the user who made it. */
+export interface Tag {
+  id: Id;
+  ownerId: Id;
+  title: string;
+  /** A hex colour, as a list's; '' when none has been chosen. */
+  color: string;
+  /** One of LIST_ICONS; '' for the default icon. */
+  icon: string;
+}
+
+/** One tag on one task. Its own record, so tags added at the same time are all kept. */
+export interface Tagging {
+  id: Id;
+  taskId: Id;
+  tagId: Id;
+}
+
 /** A checklist item on a task. Its own record, so concurrent edits to different subtasks are all kept. */
 export interface Subtask {
   id: Id;

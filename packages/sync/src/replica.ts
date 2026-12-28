@@ -1,8 +1,10 @@
 import {
   buildGraph,
   can,
+  canEditTag,
   canMoveTask,
   canRestore,
+  canTag,
   canTrashList,
   checkNewLink,
   deviceField,
@@ -10,6 +12,7 @@ import {
   isOccurrence,
   isRecurring,
   listRole,
+  sameTitle,
   type DateField,
   newId as domainNewId,
   nextOccurrence,
@@ -39,7 +42,7 @@ import { Gate } from './gate.ts';
 import { createClock, deviceOf, type Clock } from './hlc.ts';
 import { platformSchedule, type Schedule } from './http-transport.ts';
 import { byHlc, chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
-import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
+import { accessData, historyOf, listTrashMark, materialize, recordTitle, tagIdsOf, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
@@ -96,6 +99,11 @@ export interface EditOptions {
   basedOn?: Readonly<Record<string, Id | null>>;
 }
 
+/** For an edit that makes a record: `id`, a new one from `newId`, lets later edits name the record without waiting for this one. */
+export interface CreateOptions extends EditOptions {
+  id?: Id;
+}
+
 /** An operation as an edit makes it: `emit` gives all of an edit's operations their action. */
 type NewOperation = Omit<Operation, 'action'>;
 
@@ -107,6 +115,9 @@ const PULL_LIMIT = 500;
 const forbidden = (field: string): { ok: false; errors: FieldError[] } => ({ ok: false, errors: [{ field, code: 'forbidden' }] });
 const invalid = (field: string): { ok: false; errors: FieldError[] } => ({ ok: false, errors: [{ field, code: 'invalid' }] });
 const done: Validated<void> = { ok: true, value: undefined };
+
+/** Changes that have nothing left to do once their record is gone. */
+const DROPPED_IF_GONE: readonly MetaChange['kind'][] = ['deletePermanently', 'deleteTag', 'removeTagging'];
 
 /** What happened to the task's current slot: its occurrence, or its schedule if it has none. */
 function outcomeOf(task: Task, result: Outcome['result'], ctx: OccurrenceContext): Outcome {
@@ -366,14 +377,14 @@ export class Replica {
     return { ok: true, value: id };
   }
 
-  async createTask(listId: Id, title: string, notes = '', options?: EditOptions): Promise<Validated<Id>> {
+  async createTask(listId: Id, title: string, notes = '', options?: CreateOptions): Promise<Validated<Id>> {
     const access = accessData(this.latest);
     const list = this.latest.lists.get(listId);
     const role = listRole(access, this.userId, listId);
     if (list === undefined || role === null || !roleAllows(role, 'addTask', 'list', list)) return forbidden('listId');
     const input = validateTaskInput({ title, notes });
     if (!input.ok) return input;
-    const id = this.newId();
+    const id = options?.id ?? this.newId();
     const record: RecordRef = { type: 'task', id };
     const ops = [this.meta(record, { kind: 'createTask', listId }), this.content(record, { field: 'title', value: input.value.title })];
     if (input.value.notes !== '') ops.push(this.content(record, { field: 'notes', value: input.value.notes }));
@@ -593,6 +604,68 @@ export class Replica {
     return done;
   }
 
+  /** Without a colour, none is written: `listColor` derives one from the ID, so every device shows the same. */
+  async createTag(input: { title: string; color?: string; icon?: string }, options?: CreateOptions): Promise<Validated<Id>> {
+    const id = options?.id ?? this.newId();
+    const record: RecordRef = { type: 'tag', id };
+    const ops = [this.meta(record, { kind: 'createTag' })];
+    const errors: FieldError[] = [];
+    for (const field of ['title', 'color', 'icon'] as const) {
+      if (field !== 'title' && input[field] === undefined) continue;
+      const valid = validateField('tag', field, input[field]);
+      if (valid.ok) ops.push(this.content(record, { field, value: valid.value as string }));
+      else errors.push(...valid.errors);
+    }
+    if (errors.length > 0) return { ok: false, errors };
+    await this.emit(ops, options);
+    return { ok: true, value: id };
+  }
+
+  /**
+   * The tag with this title, ignoring case, or null: for a new tag, so that none is made twice.
+   * Unlike `state`, it knows of edits still being stored, and leaves out those being undone.
+   */
+  tagTitled(title: string): Id | null {
+    const { tags } = this.undoing.length === 0 ? this.latest : this.materialize(this.storing, (op) => !this.undone.has(op.id));
+    for (const tag of tags.values()) if (sameTitle(tag.title, title)) return tag.id;
+    return null;
+  }
+
+  /** Needs to be the tag's owner, as deleting it does. A tag the user can't see is refused as one that doesn't exist. */
+  async setTagField(tagId: Id, field: 'title' | 'color' | 'icon', value: unknown, options?: EditOptions): Promise<Validated<void>> {
+    if (!canEditTag(accessData(this.latest), this.userId, tagId)) return forbidden('tagId');
+    const valid = validateField('tag', field, value);
+    if (!valid.ok) return valid;
+    await this.emit([this.content({ type: 'tag', id: tagId }, { field, value: valid.value as ContentChange['value'] }, options)], options);
+    return done;
+  }
+
+  /** Deletes a tag, which takes it off every task. It can't be restored. */
+  async deleteTag(tagId: Id, options?: EditOptions): Promise<Validated<void>> {
+    if (!canEditTag(accessData(this.latest), this.userId, tagId)) return forbidden('tagId');
+    await this.emit([this.meta({ type: 'tag', id: tagId }, { kind: 'deleteTag' })], options);
+    return done;
+  }
+
+  /** Puts a tag on a task. On one that has it already, there's nothing to do. */
+  async addTag(taskId: Id, tagId: Id, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.taggingRefusal(taskId, tagId);
+    if (refused !== null) return refused;
+    if (tagIdsOf(this.latest, taskId).has(tagId)) return done;
+    await this.emit([this.meta({ type: 'tagging', id: this.newId() }, { kind: 'createTagging', taskId, tagId })], options);
+    return done;
+  }
+
+  /** Takes a tag off a task: every tagging of the pair, as two devices may each have added one. */
+  async removeTag(taskId: Id, tagId: Id, options?: EditOptions): Promise<Validated<void>> {
+    const refused = this.taggingRefusal(taskId, tagId);
+    if (refused !== null) return refused;
+    const taggings = [...this.latest.taggings.values()].filter((tagging) => tagging.taskId === taskId && tagging.tagId === tagId);
+    if (taggings.length === 0) return done;
+    await this.emit(taggings.map(({ id }) => this.meta({ type: 'tagging', id }, { kind: 'removeTagging' })), options);
+    return done;
+  }
+
   /** Moves a task to the Trash. Needs the right to delete it: the owner, or an editor through its list. */
   async trashTask(taskId: Id, options?: EditOptions): Promise<Validated<void>> {
     if (!this.latest.tasks.has(taskId) || !can(accessData(this.latest), this.userId, 'deleteTask', taskId)) return forbidden('taskId');
@@ -660,8 +733,12 @@ export class Replica {
     });
   }
 
-  /** Drops the held group, if any: it was never sent, so nothing else needs undoing. */
-  undoHeld(): Promise<void> {
+  /**
+   * Drops the held group, if any: it was never sent, so nothing else needs undoing. Given an
+   * `action`, only if that is the one held: a later edit may have taken its place.
+   */
+  undoHeld(action?: ActionId): Promise<void> {
+    if (action !== undefined && this.holding !== action) return Promise.resolve();
     this.holding = null;
     const ops = this.undoable;
     for (const op of ops) this.undone.set(op.id, replacesOf(op) ?? null);
@@ -880,7 +957,7 @@ export class Replica {
     } else if (result.code === 'duplicate-link' && result.existingLinkId !== undefined && op.meta?.kind === 'createLink') {
       this.folded.set(op.record.id, result.existingLinkId);
       await this.foldLeftovers();
-    } else if (result.code === 'not-found' && op.meta?.kind === 'deletePermanently') {
+    } else if (result.code === 'not-found' && op.meta !== null && DROPPED_IF_GONE.includes(op.meta.kind)) {
       // Already gone (deleted from another device, or by the 30-day purge), or no longer visible:
       // either way it's gone from here, as the user asked, so there's nothing to show under "couldn't sync".
       await this.dropPending(op.id);
@@ -890,13 +967,28 @@ export class Replica {
     } else {
       const rejected: RejectedOp = { op, code: result.code, at: new Date(this.now()).toISOString() };
       if (result.errors !== undefined) rejected.errors = result.errors;
-      const title = recordTitle(this.current, op.record);
+      const title = recordTitle(this.current, this.namedBy(op));
       if (title !== undefined) rejected.title = title;
       await this.store.putRejected(rejected);
       // Listed once, even if it was refused before and then couldn't be dropped from the outbox.
       this.refused = [...this.refused.filter((r) => r.op.id !== op.id), rejected];
       await this.dropPending(op.id);
     }
+  }
+
+  /**
+   * The record whose title names a refused operation: its own, but the task of a tagging added or
+   * removed, or of a subtask removed, as those may already be gone from here.
+   */
+  private namedBy({ record, meta }: Operation): RecordRef {
+    if (meta?.kind === 'createTagging') return { type: 'task', id: meta.taskId };
+    if (meta?.kind !== 'removeTagging' && meta?.kind !== 'removeSubtask') return record;
+    for (const { record: made, meta: how } of this.merged()) {
+      if ((how?.kind === 'createTagging' || how?.kind === 'createSubtask') && made.type === record.type && made.id === record.id) {
+        return { type: 'task', id: how.taskId };
+      }
+    }
+    return record;
   }
 
   /** Whether the operation records what this device is (see `deviceField`). */
@@ -1132,6 +1224,18 @@ export class Replica {
     return subtasks.has(subtaskId) ? null : invalid('subtaskId');
   }
 
+  /**
+   * Why adding or removing the tag on the task is refused, or null: `forbidden` without edit on the
+   * task, `invalid` when it's in the Trash (as with its subtasks), and `forbidden` for a tag that
+   * doesn't exist or that the user can't see, which aren't told apart.
+   */
+  private taggingRefusal(taskId: Id, tagId: Id): { ok: false; errors: FieldError[] } | null {
+    const access = accessData(this.latest);
+    if (!can(access, this.userId, 'edit', taskId)) return forbidden('taskId');
+    if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
+    return canTag(access, this.userId, taskId, tagId) ? null : forbidden('tagId');
+  }
+
   /** The task, live or trashed, as new local edits see it. */
   private taskOf(taskId: Id): Task | undefined {
     return this.latest.tasks.get(taskId) ?? this.latest.trash.tasks.get(taskId);
@@ -1333,9 +1437,9 @@ export class Replica {
     this.notify();
   }
 
-  /** The state from confirmed, pending and held operations, plus `extra` local ones. */
-  private materialize(extra: Operation[]): DeviceState {
-    const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))];
+  /** The state from confirmed, pending and held operations, plus `extra` local ones; only those that `counts`. */
+  private materialize(extra: Operation[], counts: (op: Operation) => boolean = () => true): DeviceState {
+    const ops = [...this.merged(), ...extra.map((op) => ({ ...op, authorId: this.userId }))].filter(counts);
     // Settings are private to their user: a settings operation on any other ID is ignored.
     return materialize(ops.filter((op) => op.record.type !== 'settings' || op.record.id === this.userId));
   }

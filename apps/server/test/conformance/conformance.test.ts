@@ -2,13 +2,13 @@
 // on the state the server's feed describes. The seeded random runs are in seeds-*.test.ts, and the
 // long offline catch-up in catch-up.test.ts, so they run at the same time as these.
 import type { Id } from '@tdl/domain';
-import { seededRandom, type Replica, type Transport } from '@tdl/sync';
+import { seededRandom, tagIdsOf, type Replica, type Transport } from '@tdl/sync';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { operations } from '../../src/db/schema.ts';
 import { Network, ok, settle, startServer, type TestServer, type User } from '../acceptance/harness.ts';
 import { faulty, NO_FAULTS, type Faults } from './faulty-transport.ts';
-import { serverState } from './server-state.ts';
+import { serverState, serverTaggings } from './server-state.ts';
 
 describe('Sync conformance', () => {
   let server: TestServer;
@@ -122,6 +122,110 @@ describe('Sync conformance', () => {
     expect(houseOf(bobPhone).links.map((l) => l.id)).toEqual([ca.id]);
     expect(bobPhone.state()).toEqual((await server.device(bob)).state());
     expect(bobPhone.state()).toEqual(await serverState(server, bob));
+  });
+
+  describe('Tags', () => {
+    /** Two of alice's devices that both have a tag and a task, and are then offline. */
+    async function offlinePair() {
+      const alice = await server.signUp('alice');
+      const networks = [new Network(), new Network()] as const;
+      const phone = await server.device(alice, { network: networks[0] });
+      const laptop = await server.device(alice, { network: networks[1] });
+      const task = ok(await phone.createTask(alice.defaultListId, 'Call the bank'));
+      const tag = ok(await phone.createTag({ title: 'Phone' }));
+      const reconnect = async () => {
+        for (const network of networks) network.online = true;
+        await settle(phone, laptop);
+      };
+      const disconnect = () => {
+        for (const network of networks) network.online = false;
+      };
+      await settle(phone, laptop);
+      disconnect();
+      return { alice, phone, laptop, task, tag, reconnect, disconnect };
+    }
+
+    /** Checks that every device of the user, a new one too, and the server have these taggings of the pair, and the same state. */
+    async function expectTaggings(user: User, devices: Replica[], taskId: Id, tagId: Id, count: number): Promise<void> {
+      const expected = await serverState(server, user);
+      for (const device of [...devices, await server.device(user)]) {
+        expect([...device.state().taggings.values()].filter((t) => t.taskId === taskId && t.tagId === tagId)).toHaveLength(count);
+        expect(device.state()).toEqual(expected);
+      }
+      expect(await serverTaggings(server, user, [taskId])).toEqual(expected.taggings);
+    }
+
+    test('Two devices adding the same tag', async () => {
+      const { alice, phone, laptop, task, tag, reconnect } = await offlinePair();
+      ok(await phone.addTag(task, tag));
+      ok(await laptop.addTag(task, tag));
+      await reconnect();
+      await expectTaggings(alice, [phone, laptop], task, tag, 2);
+      expect(tagIdsOf(phone.state(), task)).toEqual(new Set([tag]));
+
+      // Removing it once removes both.
+      ok(await laptop.removeTag(task, tag));
+      await settle(phone, laptop);
+      await expectTaggings(alice, [phone, laptop], task, tag, 0);
+      expect([...phone.rejected(), ...laptop.rejected()]).toEqual([]);
+    });
+
+    test('One device adding a tag while the other removes it', async () => {
+      const { alice, phone, laptop, task, tag, reconnect, disconnect } = await offlinePair();
+      ok(await phone.addTag(task, tag));
+      await reconnect();
+      disconnect();
+      // The phone takes it off and puts it back, not knowing that the laptop takes it off too.
+      ok(await phone.removeTag(task, tag));
+      ok(await phone.addTag(task, tag));
+      ok(await laptop.removeTag(task, tag));
+      await reconnect();
+      await expectTaggings(alice, [phone, laptop], task, tag, 1);
+      expect([...phone.rejected(), ...laptop.rejected()]).toEqual([]);
+    });
+
+    test('A tag deleted while an offline device uses it', async () => {
+      const { alice, phone, laptop, task, tag, reconnect } = await offlinePair();
+      ok(await phone.deleteTag(tag));
+      ok(await laptop.addTag(task, tag));
+      ok(await laptop.setTagField(tag, 'title', 'Calls'));
+      // In `reconnect` the phone syncs first, so the deletion reaches the server before the laptop's changes.
+      await reconnect();
+      await expectTaggings(alice, [phone, laptop], task, tag, 0);
+      expect(laptop.state().tags.size).toBe(0);
+      expect(phone.rejected()).toEqual([]);
+      expect(laptop.rejected().map((r) => [r.op.record.type, r.code])).toEqual([['tagging', 'not-found'], ['tag', 'not-found']]);
+    });
+
+    test('Losing and regaining a tagged task', async () => {
+      const [alice, bob] = [await server.signUp('alice'), await server.signUp('bob')];
+      const alicePhone = await server.device(alice);
+      const house = ok(await alicePhone.createList('House'));
+      const task = ok(await alicePhone.createTask(house, 'Paint fence'));
+      await settle(alicePhone);
+      const target = { kind: 'list', id: house } as const;
+      await server.share(alice, target, bob, 'editor');
+      const network = new Network();
+      const [phone, laptop] = [await server.device(bob), await server.device(bob, { network })];
+      const tag = ok(await phone.createTag({ title: 'Outdoors' }));
+      ok(await phone.addTag(task, tag));
+      await settle(alicePhone, phone, laptop);
+      const before = phone.history(task);
+
+      // The laptop is offline through it all, so it gets the loss and the return in one go.
+      network.online = false;
+      expect((await server.request('DELETE', `/api/grants/${grantOf(alicePhone, bob)}`, { token: alice.token })).status).toBe(204);
+      await settle(alicePhone, phone);
+      expect([phone.state().taggings.size, phone.state().tags.size]).toEqual([0, 1]);
+      await server.share(alice, target, bob, 'editor');
+      network.online = true;
+      await settle(alicePhone, phone, laptop);
+
+      await expectTaggings(bob, [phone, laptop], task, tag, 1);
+      expect(phone.history(task)).toEqual(before);
+      expect(laptop.history(task)).toEqual(before);
+      expect([alicePhone.state().tags.size, alicePhone.state().taggings.size]).toEqual([0, 0]);
+    });
   });
 
   test('Idempotent retries', async () => {

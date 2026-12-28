@@ -155,6 +155,33 @@ export const subtasks = pgTable(
   (t) => [index().on(t.taskId)],
 );
 
+// A tag's owner, who alone sees it. Its title, colour and icon are content.
+export const tags = pgTable(
+  'tags',
+  {
+    id: uuid('id').primaryKey(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => user.id),
+  },
+  (t) => [index().on(t.ownerId)],
+);
+
+// One tag on one task. A pair can have several, made by devices that didn't know of each other's.
+export const taggings = pgTable(
+  'taggings',
+  {
+    id: uuid('id').primaryKey(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index().on(t.taskId), index().on(t.tagId)],
+);
+
 export const grants = pgTable(
   'grants',
   {

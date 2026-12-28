@@ -1,12 +1,13 @@
 import type { Id } from './model.ts';
 import { canonicalTimeZone, isTimeZone, isZoneNameForm } from './dates.ts';
 import { isId } from './ids.ts';
+import { LIST_PREFIX, TAG_PREFIX } from './preset-prefixes.ts';
 import { exceedsLength, type FieldError, type Validated } from './validation.ts';
 
 export const PAGES = ['list', 'calendar', 'tree', 'graph'] as const;
 export type Page = (typeof PAGES)[number];
 export type BuiltInPreset = 'inbox' | 'today' | 'upcoming' | 'shared' | 'all';
-export type PresetId = BuiltInPreset | `list-${Id}`;
+export type PresetId = BuiltInPreset | `list-${Id}` | `tag-${Id}`;
 export type Tab = { kind: 'preset'; preset: PresetId; page: Page | null } | { kind: 'search' };
 export interface PresetView {
   page: Page;
@@ -30,6 +31,8 @@ export interface Settings {
   sounds: boolean;
   /** The user's order of their lists, as list IDs; lists not in it come after, by title. */
   listOrder: Id[];
+  /** The user's order of their tags, as `listOrder` is of lists. */
+  tagOrder: Id[];
   /** Whether the create dialog stays open after a task is added. */
   keepCreateOpen: boolean;
   /** The account's time zone, which decides what "today" is. Never overridden on a device. */
@@ -88,6 +91,7 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   noticeDuration: 'slow',
   sounds: true,
   listOrder: [],
+  tagOrder: [],
   keepCreateOpen: true,
   timeZone: 'UTC',
   weekStart: 'region',
@@ -107,9 +111,12 @@ const bad: Parsed = { ok: false };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
-/** Whether `v` names a preset: a built-in one, or `list-` and a list's ID. */
+const RECORD_PRESET_PREFIXES = [LIST_PREFIX, TAG_PREFIX];
+
+/** Whether `v` names a preset: a built-in one, or `list-` and a list's ID, or `tag-` and a tag's. */
 export const isPresetId = (v: unknown): v is PresetId =>
-  typeof v === 'string' && (BUILT_IN_PRESETS.includes(v) || (v.startsWith('list-') && isId(v.slice('list-'.length))));
+  typeof v === 'string' &&
+  (BUILT_IN_PRESETS.includes(v) || RECORD_PRESET_PREFIXES.some((prefix) => v.startsWith(prefix) && isId(v.slice(prefix.length))));
 
 const oneOf = (options: readonly (string | number)[]) => (v: unknown): Parsed =>
   options.includes(v as string | number) ? good(v as string | number) : bad;
@@ -123,7 +130,7 @@ function parsePagesShown(v: unknown): Parsed {
   return good(PAGES.filter((p) => v.includes(p)));
 }
 
-function parseListOrder(v: unknown): Parsed {
+function parseIdOrder(v: unknown): Parsed {
   if (!Array.isArray(v) || !v.every(isId) || new Set(v).size !== v.length) return bad;
   return good(v);
 }
@@ -185,7 +192,8 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => 
   background: oneOf(['default', 'black', 'dark-red', 'photo']),
   noticeDuration: oneOf(['slow', 'medium', 'fast']),
   sounds: parseBoolean,
-  listOrder: parseListOrder,
+  listOrder: parseIdOrder,
+  tagOrder: parseIdOrder,
   keepCreateOpen: parseBoolean,
   timeZone: parseTimeZone,
   weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),

@@ -23,9 +23,9 @@
 <script setup lang="ts">
 import type { SidebarEntry } from '@/shell/navigation.ts';
 
-// One place in the sidebar or Browse: its icon (tinted with `color`, for a list), its name, and a
-// count when there is one: a red badge that asks for attention (e.g. invitations), or with
-// `nextUp`, a list's plain count of next-up tasks. No count shows when it's zero.
+// One place in the sidebar or Browse: its icon (tinted with `color`, for a list or tag), its name,
+// and a count when there is one: a red badge that asks for attention (e.g. invitations), or with
+// `nextUp`, a list's or tag's plain count of next-up tasks. No count shows when it's zero.
 withDefaults(
   defineProps<{
     entry: SidebarEntry;
@@ -36,3 +36,14 @@ withDefaults(
   { count: 0, color: undefined, nextUp: false },
 );
 </script>
+
+<style scoped>
+/* A grey that keeps 4.5:1, on the open entry too: Quasar dims a caption at an item's side twice. */
+.q-item__label.next-up-count {
+  color: #5f5f64;
+}
+
+.body--dark .q-item__label.next-up-count {
+  color: #a1a1a6;
+}
+</style>

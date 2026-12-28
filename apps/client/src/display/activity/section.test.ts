@@ -54,6 +54,23 @@ describe('activityContext', () => {
     expect(made.listTitle('unknown')).toBeNull();
     expect(made.taskTitle('unknown')).toBeNull();
   });
+
+  test('names tags, a deleted one by its last title, and none whose title it does not hold', async () => {
+    const { alice, ids, context } = await house();
+    const phone = must(await alice.createTag({ title: 'Phone' }));
+    const errands = must(await alice.createTag({ title: 'Errand' }));
+    must(await alice.setTagField(errands, 'title', 'Errands'));
+    must(await alice.deleteTag(errands));
+    const state = alice.state();
+    state.deletedTagTitles.set('untitled', '');
+
+    const made = activityContext(state, ids.alice, context(alice, 'alice'));
+
+    expect(made.tagTitle(phone)).toBe('Phone');
+    expect(made.tagTitle(errands)).toBe('Errands');
+    expect(made.tagTitle('untitled')).toBeNull();
+    expect(made.tagTitle('unknown')).toBeNull();
+  });
 });
 
 describe('peopleNamed', () => {

@@ -641,6 +641,76 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                         "properties": {
                                           "kind": {
                                             "enum": [
+                                              "createTag",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "deleteTag",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "createTagging",
+                                            ],
+                                            "type": "string",
+                                          },
+                                          "tagId": {
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
+                                          "taskId": {
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "taskId",
+                                          "tagId",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
+                                              "removeTagging",
+                                            ],
+                                            "type": "string",
+                                          },
+                                        },
+                                        "required": [
+                                          "kind",
+                                        ],
+                                        "type": "object",
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "kind": {
+                                            "enum": [
                                               "grant",
                                             ],
                                             "type": "string",
@@ -776,6 +846,8 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                           "grant",
                                           "settings",
                                           "subtask",
+                                          "tag",
+                                          "tagging",
                                         ],
                                         "type": "string",
                                       },
@@ -841,6 +913,8 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                       "grant",
                                       "settings",
                                       "subtask",
+                                      "tag",
+                                      "tagging",
                                     ],
                                     "type": "string",
                                   },
@@ -888,6 +962,8 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                       "grant",
                                       "settings",
                                       "subtask",
+                                      "tag",
+                                      "tagging",
                                     ],
                                     "type": "string",
                                   },

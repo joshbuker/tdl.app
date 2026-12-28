@@ -1,8 +1,9 @@
-import type { Id } from '@tdl/domain';
+import type { Id, LinkKind } from '@tdl/domain';
 import { ref, type ComputedRef, type Ref } from 'vue';
 import type { LinkSide } from '../display/create-display.ts';
 import type { LinkedTask } from '../display/task-detail-display.ts';
 import { failureKey } from '../forms/account-forms.ts';
+import { setLinkKind as storeLinkKind } from '../forms/link-kind.ts';
 import { removeLinksOf, stopRepeating as stopRepeatingTask } from '../forms/recurring-links.ts';
 import { notices } from '../shell/notices.ts';
 import type { ReadyState } from './useApp.ts';
@@ -11,9 +12,10 @@ import { useCreateDialog } from './useCreateDialog.ts';
 
 /**
  * Changing the open task's links in task detail, each held with an Undo notice: adding one
- * through the create dialog, linked to the task (a new task or an existing one), unlinking, and
- * editing a link's reason in a small dialog. It owns that dialog's open, error and saving state;
- * an unlink that fails reports to `error`, task detail's own error line.
+ * through the create dialog, linked to the task (a new task or an existing one), unlinking,
+ * switching one between hard and soft, and editing a link's reason in a small dialog. It owns that
+ * dialog's open, error and saving state; the others report to `error`, task detail's own error
+ * line, when they fail.
  */
 export function useLinkEditing(
   ready: ComputedRef<ReadyState | null>,
@@ -36,6 +38,13 @@ export function useLinkEditing(
         current.replica.removeLink(linkId, options),
       ),
     );
+  }
+
+  /** Makes a link hard or soft, as one action even after a double click. */
+  async function setLinkKind(linkId: Id, kind: LinkKind): Promise<void> {
+    const current = ready.value;
+    if (current === null) return;
+    error.value = failureKey(await storeLinkKind(current.undo, current.replica, linkId, kind));
   }
 
   /** The flag on a repeating task with links: "Remove links", one held action. */
@@ -100,6 +109,7 @@ export function useLinkEditing(
   return {
     openAddLink,
     removeLink,
+    setLinkKind,
     removeAllLinks,
     stopRepeating,
     editingReason,

@@ -17,9 +17,9 @@ Offline sync and sharing mean several people and devices can change a task concu
 ### What is recorded and who sees it
 
 - Every change to a task is recorded: the field, the old and new values, who made it, on which device, and when. Moving a whole list to the Trash or restoring it adds no entry to its tasks: it's a change to the list, and the history of lists isn't part of this.
-- Changes to the task's links, subtasks and completion are included. Each completion of a recurring task is recorded (see [Recurring tasks](../scheduling/recurring-tasks.md)).
+- Changes to the task's tags, links, subtasks and completion are included. Each completion of a recurring task is recorded (see [Recurring tasks](../scheduling/recurring-tasks.md)).
 - Comments added or edited are included too. A deleted comment shows only that it was deleted, who wrote it, who deleted it, and when (see [Comments](comments.md)). This comes with comments, in plan 18 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md).
-- Anyone who can view the task can see its history, including while the task is in the Trash. History entries about tasks or links the user can't see are not shown (see [Sharing](../app/sharing.md)). Entries about a removed link are shown to anyone who can now see both of its tasks.
+- Anyone who can view the task can see its history, including while the task is in the Trash. History entries about tasks, links or tags the user can't see are not shown, and nothing says that they exist (see [Sharing](../app/sharing.md) and [Tags](../organization/tags.md)). Entries about a removed link are shown to anyone who can now see both of its tasks.
 - A change names the device only to the person who made it, e.g. "You · Firefox on Linux". Everyone else sees who made it, not on which device (decided 2026-12-27). When the device isn't known, or the server made the change, your own entry says just "You".
 - History is never deleted while the task exists. Permanently deleting the task deletes its history.
 - History feeds metrics such as cycle time (v2). Where they are shown is decided then.
@@ -29,10 +29,14 @@ Offline sync and sharing mean several people and devices can change a task concu
 - History shows in the task's Activity while "Show changes" is ticked (see [Personalization](../app/personalization.md)).
 - Entries are newest first, under Today, Yesterday or the date, in the account's time zone, with the time of each.
 - The newest 30 entries show. "Show older" adds the next 30, and entries already shown stay when newer ones arrive.
-- One user action is one entry where its parts only make sense together: completing an occurrence, setting a repeat, moving a subtask, creating a task with its fields, creating a link with its kind and reason, and converting a subtask into a task.
+- One user action is one entry where its parts only make sense together: completing an occurrence, setting a repeat, moving a subtask, creating a task with its fields and tags, changing several tags at once, creating a link with its kind and reason, and converting a subtask into a task.
 - An entry shows the value its author was looking at and the new one. If there was none, it says what was set, and clearing a value says what was cleared. If the old value isn't on this device, only the new one shows.
 - A move names both lists. A list the viewer can't see is "another list".
 - A link entry reads e.g. "Added the prerequisite “Buy paint”" or "postrequisite", from this task's side, under the other task's current title. A changed reason shows the old and new ones.
+- Switching a link reads "Made “Buy paint” a preferred prerequisite", or "required", or "postrequisite", named the same way.
+- Tags read "Added the tag “Phone”" or "Removed the tag “Phone”", under the tag's current title. Several changed in one action are one entry naming each tag once: "Added the tags “Phone” and “Errands”", or "Changed the tags: added “Phone”, removed “Errands”".
+- Deleting a tag adds "Removed the tag “Phone”: the tag was deleted" to each task that had it then. Its entries go by its last title.
+- Changes to a tag itself (its title, color or icon) aren't in any task's history.
 - Once the other task is permanently deleted, the entry says "a deleted task". Someone who gains access to this task after that deletion doesn't see those entries, since nothing says whether they could have seen the other task.
 - A converted subtask reads "Converted the subtask “Buy brushes” to a task" to someone who can see the new task, or who has the link made with the conversion (they could see it). Anyone else reads "Removed the subtask “Buy brushes”", with no flag, and no other entry says it was kept: nothing reveals that a task was made.
 
@@ -49,6 +53,7 @@ Offline sync and sharing mean several people and devices can change a task concu
 - **"Overridden":** the change lost to a concurrent one with a different value. The entry says who made the kept change and what it was: "bob's “Stain fence” was kept" for a title; "bob's schedule, Fri 11 Dec, was kept" (likewise deadline, duration and prioritize date); "bob's version was kept" for notes; "bob's move to “Garden” was kept"; otherwise "bob's change was kept". For your own kept change it starts "Your". The flag stays after later changes.
 - **"Completed twice"** for completions, **"Made twice"** for anything else: concurrent changes made the same thing, and each says so. Two completions of the same occurrence of a recurring task count wherever other changes fall between them, unless the later one's author may already have seen the earlier one.
 - Changes that all lost to another one show only "Overridden", even when some of them made the same thing (decided 2026-12-28).
+- Adding or removing a tag is never flagged, as it can't lose anything.
 - A flag that could be wrong isn't shown: there is none when a later change built on one this device doesn't have (e.g. one the server refused).
 - An entry shows at most one flag, that of its main change (the completion or skip, for an occurrence).
   - Another part of the entry can show "Overridden" only when the main change has no flag and what was kept was changed on its own. So completing an occurrence while bob reschedules says "bob's schedule, Fri 11 Dec, was kept", but two completions that worked out different next dates say only "Completed twice".

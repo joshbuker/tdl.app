@@ -9,6 +9,7 @@ import {
   primaryColour,
   rootFontSize,
 } from './appearance.ts';
+import { contrast } from './test-contrast.ts';
 
 describe('darkMode', () => {
   test("following the device is Quasar's 'auto'", () => {
@@ -126,19 +127,6 @@ describe('the Sass theme colours', () => {
     '#220000',
   ];
 
-  /** WCAG's contrast ratio of two #rrggbb colours. */
-  function contrast(x: string, y: string): number {
-    const luminance = (hex: string): number => {
-      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
-        const s = parseInt(hex.slice(i, i + 2), 16) / 255;
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const [light = 0, dark = 0] = [luminance(x), luminance(y)].sort((p, q) => q - p);
-    return (light + 0.05) / (dark + 0.05);
-  }
-
   test("the header's dark page colour is Quasar's dark page", () => {
     expect(variable('dark-page')).toBe(PAGES.dark);
   });
@@ -154,6 +142,35 @@ describe('the Sass theme colours', () => {
   test('the dark accent keeps 4.5:1 as text on every dark surface', () => {
     for (const surface of darkSurfaces()) {
       expect(contrast(primaryColour(true), surface), surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  /** The colour a rule of app.css sets, from its last selector. */
+  const colourOf = (selector: string): string => {
+    const rule = css.slice(css.indexOf(`\n${selector} {`));
+    return /color: (#[0-9a-f]{6})/.exec(rule.slice(0, rule.indexOf('}')))?.[1] ?? '';
+  };
+  /** Quasar's own red: the text's in the light theme, and the fill's of buttons and badges in both. */
+  const red = '#c10015';
+
+  test('red text keeps 4.5:1 in both themes, and white text on red fills', () => {
+    expect(contrast(red, PAGES.light)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(red, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    for (const surface of darkSurfaces()) {
+      expect(
+        contrast(colourOf('.body--dark .text-negative'), surface),
+        surface,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('muted text keeps 4.5:1 in both themes', () => {
+    expect(contrast(colourOf('.muted'), PAGES.light)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of darkSurfaces()) {
+      expect(contrast(colourOf('.body--dark .muted'), surface), surface).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
   });
 });

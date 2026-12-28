@@ -3,7 +3,7 @@
   Opened from task detail (`link`), they're tasks to link instead, those that can't be linked
   disabled with the reason (Link tasks spec). -->
   <div class="create-matches">
-    <div class="text-overline text-grey-5 q-px-sm" aria-live="polite">
+    <div class="text-overline muted q-px-sm" aria-live="polite">
       {{
         link
           ? $t('create.linkMatchesCount', { count: view.total })
@@ -29,7 +29,7 @@
             />
           </q-item-section>
           <q-item-section>
-            <q-item-label :class="{ 'text-strike text-grey-5': row.done }" class="ellipsis">
+            <q-item-label :class="{ 'text-strike muted': row.done }" class="ellipsis">
               {{ row.title }}
             </q-item-label>
             <q-item-label v-if="reasonOf(row) !== null" caption>
@@ -47,7 +47,7 @@
         </q-item>
       </div>
     </div>
-    <div v-if="view.more > 0" class="text-caption text-grey-5 q-px-sm q-py-xs">
+    <div v-if="view.more > 0" class="text-caption muted q-px-sm q-py-xs">
       {{ $t('create.more', { count: view.more }) }}
     </div>
   </div>

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MemoryStore, Replica, type PullPage, type RejectedOp } from '@tdl/sync';
+import { DEVICE_KEY_PREFIX, MemoryStore, Replica, type PullPage, type RejectedOp } from '@tdl/sync';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { openDeviceStore } from '../src/index.ts';
 import { migrate } from '../src/migrate.ts';
@@ -218,6 +218,26 @@ describe('KeyValue', () => {
     await keyValue.set('a', 'one');
     await keyValue.clear();
     expect(await keyValue.get('a')).toBeNull();
+  });
+
+  test('delete removes one value', async () => {
+    const { keyValue } = await openDeviceStore(nodeSqliteDriver());
+    await keyValue.set('a', 'one');
+    await keyValue.set('b', 'two');
+    await keyValue.delete('a');
+    await keyValue.delete('missing');
+    expect(await keyValue.get('a')).toBeNull();
+    expect(await keyValue.get('b')).toBe('two');
+  });
+
+  test.each(['clear', 'wipe'] as const)("%s keeps the device's own values", async (method) => {
+    const { replicaStore, keyValue } = await openDeviceStore(nodeSqliteDriver());
+    await replicaStore.init('user-1', 'device-1');
+    const own = `${DEVICE_KEY_PREFIX}note`;
+    for (const key of [own, 'device-settings', 'DEVICE:note', 'a']) await keyValue.set(key, true);
+    await (method === 'clear' ? keyValue.clear() : replicaStore.wipe());
+    expect(await keyValue.get(own)).toBe(true);
+    for (const key of ['device-settings', 'DEVICE:note', 'a']) expect(await keyValue.get(key)).toBeNull();
   });
 
   test('wipe also clears it', async () => {

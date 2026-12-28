@@ -14,6 +14,7 @@ import {
 import { asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import { notDeviceKey } from './key-value.ts';
 import { confirmedOps, keyValue, pendingOps, rejectedOps, replica, unknownEntries } from './schema.ts';
 
 type Query = BatchItem<'sqlite'>;
@@ -185,10 +186,10 @@ export class SqliteReplicaStore implements ReplicaStore {
     return this.write([this.db.delete(rejectedOps).where(eq(rejectedOps.opId, id))]);
   }
 
-  /** Deletes the replica and the key-value store. */
+  /** Deletes the replica and the key-value store, except the device's own values (see `DEVICE_KEY_PREFIX`). */
   async wipe(): Promise<void> {
     this.initialized = false;
-    await this.batch([...this.clearReplica(), this.db.delete(keyValue)]);
+    await this.batch([...this.clearReplica(), this.db.delete(keyValue).where(notDeviceKey)]);
   }
 
   private clearReplica(): Query[] {

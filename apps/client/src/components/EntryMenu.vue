@@ -5,8 +5,8 @@
     dense
     size="sm"
     icon="more_vert"
-    class="list-menu"
-    :data-list-menu="entry.listId"
+    class="entry-menu"
+    :data-entry-menu="entryId(entry)"
     :aria-label="$t('listMenu.menu', { title: entry.label ?? '' })"
     aria-haspopup="menu"
   >
@@ -40,7 +40,7 @@
           <q-item-section side><q-icon name="share" /></q-item-section>
           <q-item-section>{{ $t('listMenu.share') }}</q-item-section>
         </q-item>
-        <!-- Only the owner deletes a list: it goes to the Trash with its tasks. -->
+        <!-- Only the owner deletes a list (to the Trash, with its tasks) or a tag. -->
         <q-separator v-if="controls.delete" />
         <q-item
           v-if="controls.delete"
@@ -60,13 +60,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
-import { listControls } from '@/display/sharing-display.ts';
-import type { ListEntry } from '@/shell/navigation.ts';
+import { listControls, tagControls } from '@/display/sharing-display.ts';
+import { entryId, type ListEntry, type TagEntry } from '@/shell/navigation.ts';
 
-// A list's ⋮ in the sidebar and Browse: Rename (in place), Color and icon, Move up and Move down,
-// Share, and Delete (to the Trash). The parent does each, and hosts the dialogs, which stay open
-// if the list leaves the sidebar (as when leaving a shared list).
-const props = defineProps<{ entry: ListEntry; first: boolean; last: boolean }>();
+// A list's or tag's ⋮ in the sidebar and Browse: Rename (in place), Color and icon, Move up and
+// Move down, Share (lists only), and Delete. The parent does each, and hosts the dialogs, which
+// stay open if the entry leaves the sidebar (as when leaving a shared list).
+const props = defineProps<{ entry: ListEntry | TagEntry; first: boolean; last: boolean }>();
 const emit = defineEmits<{
   rename: [];
   style: [];
@@ -77,16 +77,20 @@ const emit = defineEmits<{
 const { state } = useApp();
 const device = useDevice();
 
-const controls = computed(() =>
-  state.value.kind === 'ready' && device.value !== null
-    ? listControls(device.value, state.value.me.userId, props.entry.listId)
-    : { addTasks: false, edit: false, delete: false, share: false },
-);
+const controls = computed(() => {
+  if (state.value.kind !== 'ready' || device.value === null) {
+    return { edit: false, delete: false, share: false };
+  }
+  const { userId } = state.value.me;
+  return 'listId' in props.entry
+    ? listControls(device.value, userId, props.entry.listId)
+    : tagControls(device.value, userId, props.entry.tagId);
+});
 </script>
 
 <style scoped>
 /* At least 24 px, as WCAG 2.2 asks of targets. */
-.list-menu {
+.entry-menu {
   min-width: 28px;
   min-height: 28px;
 }

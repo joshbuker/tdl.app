@@ -642,6 +642,7 @@ describe('AppController logging out during a sync', () => {
     const keyValue = new MemoryKeyValue();
     const accepted: { as: Name; op: Operation }[] = [];
     const errors: unknown[] = [];
+    let savedToken: string | null = null;
     const device = {
       auth,
       store,
@@ -661,24 +662,41 @@ describe('AppController logging out during a sync', () => {
       signOuts: 0,
       signOutWaits: null as Promise<void> | null,
       signOutSignal: undefined as { readonly aborted: boolean } | undefined,
+      signOutAnswer: 'ok' as 'ok' | 'unreachable' | 401 | 500,
+      signInWaits: null as Promise<void> | null,
+      signInAnswer: 'ok' as 'ok' | 'unreachable',
+      signInSignal: undefined as { readonly aborted: boolean } | undefined,
+      meAnswer: 'ok' as 'ok' | 'unreachable',
+      /** The paths of the requests made, syncs aside. */
+      requests: [] as string[],
     };
     const nameOf = (token: string | undefined): Name | null => (token === 'alice-token' ? 'alice' : token === 'bob-token' ? 'bob' : null);
     const fetch: FetchLike = (url, init) => {
       const name = auth === 'cookie' ? cookie : nameOf(init.headers.authorization?.replace('Bearer ', ''));
       const reply = (status: number, body: unknown, token: string | null = null) => Promise.resolve({ status, headers: { get: (header: string) => (header === 'set-auth-token' ? token : null) }, json: () => Promise.resolve(body) });
+      device.requests.push(url.slice(BASE_URL.length));
+      if (url.endsWith('/api/me') && device.meAnswer !== 'ok') return Promise.reject(new TypeError('fetch failed'));
       if (url.endsWith('/api/me')) return name === null ? reply(401, { code: 'session-expired' }) : reply(200, users[name]);
       if (url.endsWith('/api/auth/sign-out')) {
         device.signOuts += 1;
         device.signOutSignal = init.signal;
+        const answer = device.signOutAnswer;
+        if (answer === 'unreachable') return Promise.reject(new TypeError('fetch failed'));
         return (device.signOutWaits ?? Promise.resolve()).then(() => {
+          if (answer !== 'ok') return reply(answer, { code: 'refused' });
           cookie = null;
           return reply(200, { success: true });
         });
       }
-      if (url.endsWith('/api/auth/sign-in/username')) {
-        device.expired = false;
-        cookie = (JSON.parse(init.body ?? '{}') as { username: Name }).username;
-        return reply(200, {}, `${cookie}-token`);
+      if (url.endsWith('/api/auth/sign-in/username') || url.endsWith('/api/auth/sign-up/email')) {
+        const { username } = JSON.parse(init.body ?? '{}') as { username: Name };
+        device.signInSignal = init.signal;
+        return (device.signInWaits ?? Promise.resolve()).then(() => {
+          if (device.signInAnswer !== 'ok') return Promise.reject(new TypeError('fetch failed'));
+          device.expired = false;
+          cookie = username;
+          return reply(200, {}, `${username}-token`);
+        });
       }
       return Promise.reject(new TypeError('fetch failed'));
     };
@@ -688,8 +706,11 @@ describe('AppController logging out during a sync', () => {
         return device.info;
       },
       openStore: () => Promise.resolve({ replicaStore: store, keyValue }),
-      loadToken: () => Promise.resolve(null),
-      saveToken: () => Promise.resolve(),
+      loadToken: () => Promise.resolve(savedToken),
+      saveToken: (token) => {
+        savedToken = token;
+        return Promise.resolve();
+      },
       transport: (options) => {
         // The session is read when a request is sent; whether it's revoked, when it's answered.
         const session = (): Name | null => (auth === 'cookie' ? cookie : nameOf(options.token));
@@ -720,8 +741,9 @@ describe('AppController logging out during a sync', () => {
         };
       },
     };
-    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch, onError: (error) => errors.push(error) });
-    return { ...device, device, controller };
+    /** The app closed and opened again: a new controller over the same device. */
+    const restart = () => new AppController({ baseUrl: BASE_URL, platform, fetch, onError: (error) => errors.push(error) });
+    return { ...device, device, controller: restart(), restart };
   }
 
   /** What alice's history sends: a list of hers, far along the feed. */
@@ -1094,6 +1116,487 @@ describe('AppController logging out during a sync', () => {
     expect(controller.state()).toEqual({ kind: 'logged-out' });
     expect(await store.load()).toBeNull();
     expect(await keyValue.get('me')).toBeNull();
+  });
+
+  describe("a logout that couldn't finish", () => {
+    const NOTE = 'device:logoutOwed';
+    const SIGN_OUT = '/api/auth/sign-out';
+    const SIGN_IN = '/api/auth/sign-in/username';
+    const NEW_BOB = { username: 'bob', email: 'bob@example.com', password: 'secret-secret', givenName: 'Bob', familyName: '', acceptTerms: true };
+
+    async function loggedIn(auth: Platform['auth']) {
+      const shared = sharedDevice(auth);
+      await shared.controller.start();
+      await shared.controller.logIn('alice', 'secret');
+      shared.device.requests.length = 0;
+      return shared;
+    }
+
+    /** Alice has logged out while the server couldn't be reached. */
+    async function loggedOutOffline(auth: Platform['auth']) {
+      const shared = await loggedIn(auth);
+      shared.device.signOutAnswer = 'unreachable';
+      expect(await shared.controller.logOut()).toEqual({ kind: 'done' });
+      shared.device.requests.length = 0;
+      return shared;
+    }
+
+    /** Alice's session has ended, and deleting her data after "Discard and log out" failed. */
+    async function failedDiscard(auth: Platform['auth']) {
+      const shared = await loggedIn(auth);
+      const { controller, device, store } = shared;
+      device.expired = true;
+      await ready(controller).replica.sync();
+      await ready(controller).replica.createList('Discarded');
+      const wiping = vi.spyOn(store, 'wipe').mockRejectedValueOnce(new Error('disk-gone'));
+      await expect(controller.logOut('discard')).rejects.toThrow('disk-gone');
+      device.requests.length = 0;
+      return { ...shared, wiping };
+    }
+
+    /** Alice, whose session has ended, is logging in again: the server has yet to answer. */
+    async function loggingInAgain(auth: Platform['auth']) {
+      const shared = await loggedIn(auth);
+      const { controller, device } = shared;
+      device.expired = true;
+      await ready(controller).replica.sync();
+      const answer = gate();
+      device.signInWaits = answer.opened;
+      const again = controller.logInAgain('alice', 'secret');
+      await vi.waitFor(() => { expect(device.requests).toContain(SIGN_IN); });
+      return { ...shared, answer, again };
+    }
+
+    /** Logging in again after a failed "Discard and log out" is deleting the old data, before it opens a fresh replica. */
+    async function deletingBeforeFreshReplica(shared: Awaited<ReturnType<typeof failedDiscard>>) {
+      const reached = gate();
+      const deleting = gate();
+      const wipe = MemoryStore.prototype.wipe.bind(shared.store);
+      shared.wiping.mockImplementationOnce(wipe).mockImplementationOnce(async () => {
+        reached.open();
+        await deleting.opened;
+        await wipe();
+      });
+      const again = shared.controller.logInAgain('alice', 'secret');
+      await reached.opened;
+      return { again, deleting };
+    }
+
+    const expectReadyAfterRestart = async ({ restart }: ReturnType<typeof sharedDevice>, user: Me): Promise<void> => {
+      const next = restart();
+      await next.start();
+      expect(ready(next)).toMatchObject({ me: user, sessionEnded: false });
+    };
+
+    test('an offline logout is finished on the next start', async () => {
+      const { device, keyValue, restart } = await loggedOutOffline('cookie');
+      expect(await keyValue.get(NOTE)).toBe(true);
+
+      device.signOutAnswer = 'ok';
+      const answer = gate();
+      device.signOutWaits = answer.opened;
+      const next = restart();
+      await next.start();
+      // The login page doesn't wait for the answer.
+      expect(next.state()).toEqual({ kind: 'logged-out' });
+      await vi.waitFor(() => { expect(device.requests).toEqual([SIGN_OUT]); });
+      expect(await keyValue.get(NOTE)).toBe(true);
+
+      answer.open();
+      await vi.waitFor(async () => { expect(await keyValue.get(NOTE)).toBeNull(); });
+      expect(next.state()).toEqual({ kind: 'logged-out' });
+      expect(device.requests).toEqual([SIGN_OUT]);
+    });
+
+    test('still offline, the next start shows the login page', async () => {
+      const { device, errors, keyValue, restart } = await loggedOutOffline('cookie');
+      const next = restart();
+      await next.start();
+      await settle();
+      expect(next.state()).toEqual({ kind: 'logged-out' });
+      expect(device.requests).toEqual([SIGN_OUT]);
+      expect(await keyValue.get(NOTE)).toBe(true);
+      expect(errors).toEqual([]);
+    });
+
+    test.each(['cookie', 'token'] as const)('a failed deletion is finished on the next start (%s)', async (auth) => {
+      const { keyValue, restart, store } = await failedDiscard(auth);
+      expect(await store.load()).not.toBeNull();
+      const next = restart();
+      const states: string[] = [];
+      next.onChange(() => states.push(next.state().kind));
+      await next.start();
+      expect(states).toEqual(['logged-out']);
+      expect(await store.load()).toBeNull();
+      await vi.waitFor(async () => { expect(await keyValue.get(NOTE)).toBeNull(); });
+    });
+
+    test('a deletion that fails again at the start makes it reject, without opening the replica', async () => {
+      const { keyValue, restart, wiping } = await failedDiscard('cookie');
+      wiping.mockRejectedValueOnce(new Error('disk-still-gone'));
+      const next = restart();
+      await expect(next.start()).rejects.toThrow('disk-still-gone');
+      expect(next.state()).toEqual({ kind: 'starting' });
+      expect(await keyValue.get(NOTE)).toBe(true);
+    });
+
+    test('logging in finishes an owed logout first', async () => {
+      const { controller, device, keyValue } = await loggedOutOffline('cookie');
+      await expect(controller.logIn('bob', 'secret')).rejects.toBeInstanceOf(NetworkError);
+      expect(device.requests).toEqual([SIGN_OUT]);
+      expect(await keyValue.get(NOTE)).toBe(true);
+
+      device.signOutAnswer = 'ok';
+      device.requests.length = 0;
+      await controller.logIn('bob', 'secret');
+      expect(device.requests.slice(0, 2)).toEqual([SIGN_OUT, SIGN_IN]);
+    });
+
+    test("a login made while the start's sign-out is unanswered waits for it", async () => {
+      const shared = await loggedOutOffline('cookie');
+      const { device, restart } = shared;
+      device.signOutAnswer = 'ok';
+      const answer = gate();
+      device.signOutWaits = answer.opened;
+      const next = restart();
+      await next.start();
+      const loggingIn = next.logIn('bob', 'secret');
+      await settle();
+      expect(device.requests).toEqual([SIGN_OUT]);
+
+      answer.open();
+      await loggingIn;
+      expect(device.requests.filter((path) => path === SIGN_OUT)).toHaveLength(1);
+      expect(ready(next)).toMatchObject({ me: users.bob, sessionEnded: false });
+      await expectReadyAfterRestart(shared, users.bob);
+    });
+
+    describe('a new login leaves no logout owed', () => {
+      test.each([
+        ['logIn', SIGN_IN, (c: AppController) => c.logIn('bob', 'secret')],
+        ['signUp', '/api/auth/sign-up/email', (c: AppController) => c.signUp(NEW_BOB)],
+      ] as const)('%s', async (_, path, enter) => {
+        const shared = await loggedOutOffline('cookie');
+        const { controller, device, keyValue } = shared;
+        device.signOutAnswer = 'ok';
+        const answer = gate();
+        device.signInWaits = answer.opened;
+        const entering = enter(controller);
+        await vi.waitFor(() => { expect(device.requests).toContain(path); });
+        expect(await keyValue.get(NOTE)).toBeNull();
+        answer.open();
+        await entering;
+        await expectReadyAfterRestart(shared, users.bob);
+      });
+
+      test.each(['cookie', 'token'] as const)('logInAgain (%s)', async (auth) => {
+        const shared = await failedDiscard(auth);
+        const { accepted, controller, device, keyValue } = shared;
+        expect(await keyValue.get(NOTE)).toBe(true);
+        const answer = gate();
+        device.signInWaits = answer.opened;
+        const again = controller.logInAgain('alice', 'secret');
+        await vi.waitFor(() => { expect(device.requests).toContain(SIGN_IN); });
+        expect(await keyValue.get(NOTE)).toBeNull();
+        answer.open();
+        await again;
+        expect(await keyValue.get(NOTE)).toBeNull();
+        await expectReadyAfterRestart(shared, users.alice);
+        expect(accepted.map(({ op }) => op.content?.value)).not.toContain('Discarded');
+      });
+    });
+
+    test('a logout that fails while logging in again is not owed by the new session', async () => {
+      const shared = await loggingInAgain('token');
+      const { again, answer, controller, keyValue, store } = shared;
+      vi.spyOn(store, 'wipe').mockRejectedValueOnce(new Error('disk-gone'));
+      await expect(controller.logOut('discard')).rejects.toThrow('disk-gone');
+      expect(await keyValue.get(NOTE)).toBe(true);
+      answer.open();
+      await again;
+      expect(await keyValue.get(NOTE)).toBeNull();
+      await expectReadyAfterRestart(shared, users.alice);
+    });
+
+    test("if that logout's note can't be deleted, the new session is ended and the login fails", async () => {
+      const { again, answer, controller, device, keyValue, store } = await loggingInAgain('token');
+      vi.spyOn(store, 'wipe').mockRejectedValueOnce(new Error('disk-gone'));
+      await expect(controller.logOut('discard')).rejects.toThrow('disk-gone');
+      vi.spyOn(keyValue, 'delete').mockRejectedValueOnce(new Error('note-stuck'));
+      const signOuts = device.signOuts;
+      answer.open();
+      await expect(again).rejects.toThrow('note-stuck');
+      expect(device.signOuts).toBe(signOuts + 1);
+      expect(ready(controller).sessionEnded).toBe(true);
+      expect(await keyValue.get(NOTE)).toBe(true);
+      expect(await store.load()).toBeNull();
+    });
+
+    test('logging out while logging in again opens a fresh replica', async () => {
+      const shared = await failedDiscard('cookie');
+      const { controller, device, keyValue, restart, store } = shared;
+      const { again, deleting } = await deletingBeforeFreshReplica(shared);
+      device.signOutAnswer = 'unreachable';
+      const out = controller.logOut('discard');
+      await settle();
+      // It has yet to write its note: the login would delete it.
+      expect(await keyValue.get(NOTE)).toBeNull();
+      deleting.open();
+      await again;
+      expect(await out).toEqual({ kind: 'done' });
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await store.load()).toBeNull();
+      expect(await keyValue.get('me')).toBeNull();
+      // The new session's cookie is still there, so its sign-out is owed.
+      expect(await keyValue.get(NOTE)).toBe(true);
+      const next = restart();
+      await next.start();
+      expect(next.state()).toEqual({ kind: 'logged-out' });
+    });
+
+    test('logging out while the fresh replica is being opened logs out of that one', async () => {
+      const shared = await failedDiscard('token');
+      const { controller, store } = shared;
+      const { undo } = ready(controller);
+      const { again, deleting } = await deletingBeforeFreshReplica(shared);
+      // The old replica's undo answers only once the fresh one is open.
+      vi.spyOn(undo, 'apply').mockImplementation(() => again);
+      const out = controller.logOut('discard');
+      deleting.open();
+      await Promise.all([again, out]);
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await store.load()).toBeNull();
+    });
+
+    test('a logout asked for before the fresh replica was being opened waits for it', async () => {
+      const shared = await failedDiscard('cookie');
+      const { controller, device, keyValue, store } = shared;
+      const applied = gate();
+      vi.spyOn(ready(controller).undo, 'apply').mockImplementation(() => applied.opened);
+      const out = controller.logOut('discard');
+      const { again, deleting } = await deletingBeforeFreshReplica(shared);
+      device.signOutAnswer = 'unreachable';
+      applied.open();
+      await settle();
+      expect(await keyValue.get(NOTE)).toBeNull();
+      deleting.open();
+      await Promise.all([again, out]);
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await store.load()).toBeNull();
+      expect(await keyValue.get(NOTE)).toBe(true);
+    });
+
+    test('a logout made while logging in again is finishing an owed one keeps its own note', async () => {
+      const { controller, device, keyValue } = await failedDiscard('cookie');
+      const answer = gate();
+      device.signOutWaits = answer.opened;
+      const again = controller.logInAgain('alice', 'secret');
+      await vi.waitFor(() => { expect(device.requests).toEqual([SIGN_OUT]); });
+      const out = controller.logOut('discard');
+      await settle();
+      device.signOutAnswer = 'unreachable';
+      answer.open();
+      await Promise.all([again, out]);
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await keyValue.get(NOTE)).toBe(true);
+      expect(device.requests).not.toContain(SIGN_IN);
+    });
+
+    describe('logging out while the server has yet to answer a login made again', () => {
+      /** Alice logged out, and the server ended her old session, before it answered the login. */
+      async function loggedOutMeanwhile(auth: Platform['auth'] = 'cookie') {
+        const shared = await loggingInAgain(auth);
+        expect(await shared.controller.logOut('discard')).toEqual({ kind: 'done' });
+        expect(shared.controller.state()).toEqual({ kind: 'logged-out' });
+        return shared;
+      }
+
+      const expectLoggedOutAfterRestart = async ({ restart }: ReturnType<typeof sharedDevice>): Promise<void> => {
+        const next = restart();
+        await next.start();
+        await settle();
+        expect(next.state()).toEqual({ kind: 'logged-out' });
+      };
+
+      test('the sign-out stays owed until the login is answered, in case the app closes first', async () => {
+        const { device, keyValue } = await loggedOutMeanwhile();
+        expect(await keyValue.get(NOTE)).toBe(true);
+        // Nobody wants the answer any more.
+        expect(device.signInSignal?.aborted).toBe(true);
+      });
+
+      test("the late login's session is ended, and nothing stays owed", async () => {
+        const shared = await loggedOutMeanwhile();
+        shared.answer.open();
+        await shared.again;
+        expect(await shared.keyValue.get(NOTE)).toBeNull();
+        await expectLoggedOutAfterRestart(shared);
+      });
+
+      test("if the late login's session can't be ended, that is owed", async () => {
+        const shared = await loggedOutMeanwhile();
+        shared.device.signOutAnswer = 'unreachable';
+        shared.answer.open();
+        await shared.again;
+        expect(shared.controller.state()).toEqual({ kind: 'logged-out' });
+        expect(await shared.keyValue.get(NOTE)).toBe(true);
+        shared.device.signOutAnswer = 'ok';
+        await expectLoggedOutAfterRestart(shared);
+        expect(await shared.keyValue.get(NOTE)).toBeNull();
+        expect(shared.errors).toEqual([]);
+      });
+
+      test("if the note that it's owed can't be written, its session is ended all the same", async () => {
+        const shared = await loggingInAgain('cookie');
+        const { again, answer, controller, device, errors, keyValue } = shared;
+        device.expired = false;
+        device.revoke('alice');
+        await ready(controller).replica.sync();
+        await vi.waitFor(() => { expect(controller.state()).toEqual({ kind: 'logged-out' }); });
+        vi.spyOn(keyValue, 'set').mockRejectedValueOnce(new Error('disk-full'));
+        answer.open();
+        await again;
+        expect(errors).toEqual([new Error('disk-full')]);
+        expect(device.signOuts).toBe(1);
+        await expectLoggedOutAfterRestart(shared);
+      });
+
+      test("the same when the server doesn't say whose session it is", async () => {
+        const shared = await loggedOutMeanwhile();
+        shared.device.signOutAnswer = 'unreachable';
+        shared.device.meAnswer = 'unreachable';
+        shared.answer.open();
+        await expect(shared.again).rejects.toBeInstanceOf(NetworkError);
+        expect(await shared.keyValue.get(NOTE)).toBe(true);
+        shared.device.signOutAnswer = 'ok';
+        shared.device.meAnswer = 'ok';
+        await expectLoggedOutAfterRestart(shared);
+      });
+
+      test('a login that fails leaves nothing owed', async () => {
+        const shared = await loggedOutMeanwhile();
+        shared.device.signInAnswer = 'unreachable';
+        shared.answer.open();
+        await expect(shared.again).rejects.toBeInstanceOf(NetworkError);
+        expect(await shared.keyValue.get(NOTE)).toBeNull();
+      });
+
+      test('a session revoked meanwhile leaves no login behind either', async () => {
+        const shared = await loggingInAgain('cookie');
+        const { again, answer, controller, device, keyValue } = shared;
+        device.expired = false;
+        device.revoke('alice');
+        await ready(controller).replica.sync();
+        await vi.waitFor(() => { expect(controller.state()).toEqual({ kind: 'logged-out' }); });
+        device.signOutAnswer = 'unreachable';
+        answer.open();
+        await again;
+        expect(await keyValue.get(NOTE)).toBe(true);
+      });
+
+      test.each(['cookie', 'token'] as const)("another user's login waits for it, and keeps its own session (%s)", async (auth) => {
+        const shared = await loggedOutMeanwhile(auth);
+        const { again, answer, controller, device } = shared;
+        device.requests.length = 0;
+        const bob = controller.logIn('bob', 'secret');
+        await settle();
+        expect(device.requests).toEqual([]);
+        answer.open();
+        await Promise.all([again, bob]);
+        await settle();
+        await expectBobsAlone(shared);
+        await expectReadyAfterRestart(shared, users.bob);
+      });
+
+      test('logging in again twice at once is one after the other', async () => {
+        const { again, answer, controller, device } = await loggingInAgain('cookie');
+        const second = controller.logInAgain('alice', 'secret').catch((error: unknown) => error);
+        await settle();
+        expect(device.requests.filter((path) => path === SIGN_IN)).toHaveLength(1);
+        answer.open();
+        await again;
+        expect(await second).toMatchObject({ message: 'session-not-ended' });
+        expect(ready(controller).sessionEnded).toBe(false);
+      });
+    });
+
+    test("a login waits for a logout still under way, which would delete the new user's data", async () => {
+      const shared = await loggedIn('cookie');
+      const { controller, device } = shared;
+      device.revoke('alice');
+      const answer = gate();
+      device.signOutWaits = answer.opened;
+      // The sync before logging out finds the session revoked, and that ends in logged-out first.
+      await ready(controller).replica.createList('House');
+      const out = controller.logOut();
+      await vi.waitFor(() => {
+        expect(device.requests).toContain(SIGN_OUT);
+        expect(controller.state()).toEqual({ kind: 'logged-out' });
+      });
+      // Only the first sign-out is slow.
+      device.signOutWaits = null;
+      const bob = controller.logIn('bob', 'secret');
+      await settle();
+      expect(device.requests).not.toContain(SIGN_IN);
+      answer.open();
+      await Promise.all([out, bob]);
+      await settle();
+      expect(ready(controller).me).toEqual(users.bob);
+      expect((await shared.store.load())?.userId).toBe(users.bob.userId);
+      await expectReadyAfterRestart(shared, users.bob);
+    });
+
+    test('a storage error while finishing it after the start is reported, a failed sign-out is not', async () => {
+      const { device, errors, keyValue, restart } = await loggedOutOffline('cookie');
+      device.signOutAnswer = 500;
+      await restart().start();
+      await settle();
+      expect(errors).toEqual([]);
+      device.signOutAnswer = 'ok';
+      vi.spyOn(keyValue, 'delete').mockRejectedValueOnce(new Error('disk-gone'));
+      await restart().start();
+      await vi.waitFor(() => { expect(errors).toEqual([new Error('disk-gone')]); });
+    });
+
+    test('on a token platform only the deletion can be owed', async () => {
+      const { controller, keyValue, store } = await loggedOutOffline('token');
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await store.load()).toBeNull();
+      expect(await keyValue.get(NOTE)).toBeNull();
+    });
+
+    test('a 401 to the sign-out counts as ended', async () => {
+      const { controller, device, keyValue } = await loggedIn('cookie');
+      device.signOutAnswer = 401;
+      await controller.logOut();
+      expect(await keyValue.get(NOTE)).toBeNull();
+    });
+
+    test("a 500 to the sign-out doesn't count as ended", async () => {
+      const { controller, device, keyValue } = await loggedIn('cookie');
+      device.signOutAnswer = 500;
+      await controller.logOut();
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await keyValue.get(NOTE)).toBe(true);
+    });
+
+    test("a note that can't be written is reported, and logging out goes on", async () => {
+      const { controller, errors, keyValue, store } = await loggedIn('cookie');
+      vi.spyOn(keyValue, 'set').mockRejectedValueOnce(new Error('disk-full'));
+      expect(await controller.logOut()).toEqual({ kind: 'done' });
+      expect(errors).toEqual([new Error('disk-full')]);
+      expect(controller.state()).toEqual({ kind: 'logged-out' });
+      expect(await store.load()).toBeNull();
+    });
+
+    test('another user logging in after an unfinished logout', async () => {
+      const shared = await failedDiscard('cookie');
+      const next = shared.restart();
+      await next.start();
+      await next.logIn('bob', 'secret');
+      await expectBobsAlone({ ...shared, controller: next });
+      expect(ready(next).replica.state().lists.size).toBe(0);
+    });
   });
 });
 

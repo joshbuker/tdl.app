@@ -4,7 +4,7 @@ import { timeText, type DateTextOptions, type Text } from '../date-text.ts';
 import { deviceDescription } from '../settings-display.ts';
 import { HISTORY_PEOPLE_KEYS, peopleLabel } from '../sharing-display.ts';
 import type { ActivityEntry } from './entries.ts';
-import { keptText, type ActivityContext, type ActivityLine } from './lines.ts';
+import { keptText, type ActivityContext, type ActivityLine, type TagsText } from './lines.ts';
 
 // What the Activity section shows around each entry's own words: who made it and on which device,
 // what was kept, its flag and its time.
@@ -13,7 +13,7 @@ type PersonOf = (id: Id) => Person | null;
 
 /** What the entries' words need from the replica: the titles the user can see, in the Trash too. */
 export function activityContext(
-  { lists, tasks, trash }: DeviceState,
+  { lists, tasks, tags, deletedTagTitles, trash }: DeviceState,
   userId: Id,
   options: DateTextOptions,
 ): ActivityContext {
@@ -22,6 +22,11 @@ export function activityContext(
     userId,
     listTitle: (id) => (lists.get(id) ?? trash.lists.get(id))?.title ?? null,
     taskTitle: (id) => (tasks.get(id) ?? trash.tasks.get(id))?.title ?? null,
+    tagTitle: (id) => {
+      const title = tags.get(id)?.title ?? deletedTagTitles.get(id);
+      // Without a title until the operation that sets it arrives.
+      return title === undefined || title === '' ? null : title;
+    },
   };
 }
 
@@ -88,7 +93,7 @@ const FLAG_KEYS = {
 export const flagKey = (flag: NonNullable<ActivityEntry['flag']>): string => FLAG_KEYS[flag];
 
 /** Words that stand for a task or list without a title to show, set apart from titles. */
-export const isPlaceholder = (text: Text): boolean =>
+export const isPlaceholder = (text: Text | TagsText): boolean =>
   'key' in text && (text.key === 'activity.deletedTask' || text.key === 'activity.anotherList');
 
 /** "14:12", in the account's time zone and format. */

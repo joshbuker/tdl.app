@@ -121,13 +121,23 @@ export class UndoController {
     };
   }
 
-  /** Runs one action's edits; holds them with `notice` if they produced any. */
+  /**
+   * Runs one action's edits; holds them with `notice` if they produced any. If `run` throws (e.g.
+   * the device's storage is full), those already made are taken back, so trying again repeats none.
+   * They stay if another edit started before the failure was known, because that applied them.
+   */
   async edit<T>(notice: NoticeText, run: (options: EditOptions) => Promise<T>): Promise<T> {
     // A held request is made without waiting for the server; held edits are applied by the
     // replica ahead of this action's, so nothing reaches the server before them.
     void this.release();
     const action = this.replica.newAction();
-    const result = await run({ action });
+    let result: T;
+    try {
+      result = await run({ action });
+    } catch (error) {
+      await this.replica.undoHeld(action).catch(this.onError);
+      throw error;
+    }
     if (this.replica.heldAction() === action) this.hold({ kind: 'edit', action, notice });
     return result;
   }
