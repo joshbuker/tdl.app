@@ -23,7 +23,8 @@ The user logs in with a username and password, and can log out.
 - A revoked device deletes its local data, including changes that haven't synced, as soon as it next reaches the server, in case it was lost or stolen. A session that expires, or that ends for any other reason, keeps the device's data and unsynced changes, and asks the user to log in again.
 - Logging out ends the session on the server. A logged-out session can't be reused.
 - Logging out clears local data even if the server can't be reached. If there are changes that haven't synced yet, the app first tries to sync them, for at most 5 seconds, so a change made just before doesn't cause a warning. If any are left, the user is warned and chooses: log in again so they sync (or, if still logged in, stay so they sync), or discard them and log out. What the user has typed but not saved yet is saved first, so it counts; if it can't be saved, it counts as a change that would be lost.
-- The app waits at most 5 seconds for the server to end the session, showing that it is logging out. If a sharing change is still held for Undo, it is sent first, with its own limit of 5 seconds. If the device's data can't be deleted, the app says so and the user can log out again. Logging in again instead finishes deleting it first, so changes the user chose to discard don't sync. After a restart in between, they still can (see [Open items](../../open-items.md)).
+- The app waits at most 5 seconds for the server to end the session, showing that it is logging out. If a sharing change is still held for Undo, it is sent first, with its own limit of 5 seconds. If the device's data can't be deleted, the app says so and the user can log out again. Logging in again instead finishes deleting it first, so changes the user chose to discard don't sync.
+- A logout that couldn't finish, because the server didn't answer or the device's data couldn't be deleted, is finished the next time the app starts, before anything else. The login page shows meanwhile. Logging in first finishes it too, so if the server still can't be reached, logging in fails as it would anyway.
 - Pages other than login require being logged in.
 - A logged-in user who opens the login or sign-up page is taken to their tasks.
 - When a session expires while the app is open, a login dialog appears over the current page instead of going to the login page. Changes made meanwhile keep being saved on the device, and sync once the user logs back in.
@@ -109,6 +110,18 @@ The user logs in with a username and password, and can log out.
 - Given "alice" is warned about unsynced changes while logging out, after her session expired
 - When she chooses to log in again, and does
 - Then her changes sync, and she is still logged in
+
+### Logging out offline is finished later
+
+- Given "alice" logs out in a browser while the server can't be reached
+- When she opens the app again once the server answers
+- Then the login page shows, and the session no longer works
+
+### Discarded changes never come back
+
+- Given "alice" chose "Discard and log out", and deleting the device's data failed
+- When the app is restarted and she logs in again
+- Then the discarded changes are gone, and never sync
 
 ### Desktop without protected storage
 

@@ -1,5 +1,5 @@
-import type { JsonValue } from '@tdl/sync';
-import { eq } from 'drizzle-orm';
+import { DEVICE_KEY_PREFIX, type JsonValue } from '@tdl/sync';
+import { eq, sql } from 'drizzle-orm';
 import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { keyValue } from './schema.ts';
 
@@ -8,9 +8,14 @@ export interface KeyValue {
   /** The stored value, or null if there is none. */
   get(key: string): Promise<JsonValue | null>;
   set(key: string, value: JsonValue): Promise<void>;
-  /** Removes every value. */
+  /** Removes one value, if there is one. */
+  delete(key: string): Promise<void>;
+  /** Removes every value, except those whose key starts with `DEVICE_KEY_PREFIX`. */
   clear(): Promise<void>;
 }
+
+/** Matches the values that go when the user's data does. Not `LIKE`, which ignores case. */
+export const notDeviceKey = sql`substr(${keyValue.key}, 1, ${DEVICE_KEY_PREFIX.length}) <> ${DEVICE_KEY_PREFIX}`;
 
 export class SqliteKeyValue implements KeyValue {
   private readonly db: SqliteRemoteDatabase;
@@ -29,7 +34,11 @@ export class SqliteKeyValue implements KeyValue {
     await this.db.insert(keyValue).values({ key, value: text }).onConflictDoUpdate({ target: keyValue.key, set: { value: text } });
   }
 
+  async delete(key: string): Promise<void> {
+    await this.db.delete(keyValue).where(eq(keyValue.key, key));
+  }
+
   async clear(): Promise<void> {
-    await this.db.delete(keyValue);
+    await this.db.delete(keyValue).where(notDeviceKey);
   }
 }

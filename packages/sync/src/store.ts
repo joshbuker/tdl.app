@@ -39,6 +39,12 @@ export interface StoredReplica {
 }
 
 /**
+ * Starts the keys of values that are the device's own rather than its user's, such as a note that
+ * a logout is owed. They outlive deleting the user's data, so they never hold any.
+ */
+export const DEVICE_KEY_PREFIX = 'device:';
+
+/**
  * Durable storage for one device's replica. Platforms implement it over their own storage.
  * Writes take effect in the order they are called, even when one is called before an earlier
  * one has finished: the replica makes an edit's writes at once, without waiting for replies.
@@ -78,7 +84,10 @@ export interface ReplicaStore {
   putRejected(rejected: RejectedOp): Promise<void>;
   /** Removes a rejected operation by its operation ID. */
   removeRejected(id: Id): Promise<void>;
-  /** Deletes everything, so `load` returns null. */
+  /**
+   * Deletes everything, so `load` returns null. A store that also holds the app's small values
+   * deletes them too, except those whose key starts with `DEVICE_KEY_PREFIX`.
+   */
   wipe(): Promise<void>;
 }
 

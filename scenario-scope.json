@@ -13,6 +13,8 @@
     "Log out with unsynced changes",
     "Discard unsynced changes",
     "Log in again to keep unsynced changes",
+    "Logging out offline is finished later",
+    "Discarded changes never come back",
     "Desktop without protected storage"
   ],
   "app/keyboard-shortcuts.md": [

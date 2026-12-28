@@ -1,5 +1,5 @@
 import { deviceField, deviceTimeZone, newId, noticeDurationMs, validateSetting, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
-import { NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { DEVICE_KEY_PREFIX, NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import { RecentItems } from './recent-items.ts';
 import type { KeyValue, Platform } from './platform.ts';
@@ -49,6 +49,12 @@ const rethrow = (error: unknown): void => {
 
 /** The KeyValue key of the cached `GET /api/me`, so the app can start offline. */
 const ME_KEY = 'me';
+
+/**
+ * The KeyValue key of the note that a logout has begun and may not have finished: `true`, or
+ * nothing. An open replica never has one, except while logging out (see `finishOwedLogout`).
+ */
+const LOGOUT_OWED_KEY = `${DEVICE_KEY_PREFIX}logoutOwed`;
 
 /** How long logging out waits for the server to end the session, before it goes on without. */
 const SIGN_OUT_TIMEOUT_MS = 5_000;
@@ -103,6 +109,8 @@ export class AppController {
   private leaving: Promise<void> | null = null;
   /** Storing the session of a new login by the same user (see `logInAgain`): a logout waits for it. */
   private returning: Promise<void> | null = null;
+  /** An owed logout being finished: asking again joins it (see `finishOwedLogout`). */
+  private finishing: Promise<void> | null = null;
   private readonly settingsStore: SettingsStore;
   private readonly recentItems = new RecentItems();
   private readonly zoneOffer = new TimeZoneOffer();
@@ -270,10 +278,18 @@ export class AppController {
 
   /**
    * With a stored replica and a cached `me`, opens it at once, then checks the session with the
-   * server. Otherwise the server decides between `ready` and `logged-out`.
+   * server. Otherwise the server decides between `ready` and `logged-out`. An owed logout comes
+   * first: it ends `logged-out` once the data is deleted, without waiting for the sign-out.
    */
   async start(): Promise<void> {
     const { replicaStore, keyValue } = await this.openStorage();
+    if (await this.logoutOwed()) {
+      await this.wipe();
+      this.setState({ kind: 'logged-out' });
+      // If it can't be finished it stays owed, and logging in says why.
+      this.finishOwedLogout().catch(() => undefined);
+      return;
+    }
     this.token = this.platform.auth === 'token' ? await this.platform.loadToken() : null;
     const stored = await replicaStore.load();
     const cached = meSchema.safeParse(await keyValue.get(ME_KEY));
@@ -306,17 +322,18 @@ export class AppController {
   /**
    * Logs in, and opens the user's replica, replacing one stored for another user. Only while
    * logged out: otherwise it throws `not-logged-out` before asking the server, since the new
-   * session would replace the one the open replica syncs with.
+   * session would replace the one the open replica syncs with. An owed logout is finished first,
+   * and if that fails, so does logging in.
    */
   async logIn(identifier: string, password: string): Promise<void> {
-    this.requireLoggedOut();
+    await this.readyToLogIn();
     const { token } = await this.api(null).logIn(identifier, password);
     await this.enterWith(token);
   }
 
   /** Creates an account and logs in to it. Only while logged out, as `logIn`. */
   async signUp(input: AccountInput & { acceptTerms: boolean }): Promise<void> {
-    this.requireLoggedOut();
+    await this.readyToLogIn();
     const { token } = await this.api(null).signUp(input);
     await this.enterWith(token);
     // A new account's time zone is the device's. Logging in to an existing one never changes it.
@@ -330,31 +347,37 @@ export class AppController {
    * user chose to let go of what the old one held, so it must not sync now.
    */
   async logInAgain(identifier: string, password: string): Promise<void> {
-    await this.left();
+    while (this.isLeaving()) await this.left();
     const state = this.current;
     if (state.kind !== 'ready' || !state.sessionEnded) throw new Error('session-not-ended');
+    await this.finishOwedLogout();
+    while (this.isLeaving()) await this.left();
+    if (this.current !== state) return; // Logged out meanwhile.
     const { token } = await this.api(null).logIn(identifier, password);
     const api = this.api(token);
     const me = await this.meOrEndSession(api);
-    await this.left();
+    while (this.isLeaving()) await this.left();
     if (me.userId !== state.me.userId || this.current !== state) {
       // End the session just made, so it isn't left behind. Failing to is harmless.
       await api.logOut().catch(() => undefined);
       if (me.userId !== state.me.userId) throw new ApiError(403, 'different-user');
       return; // Logged out meanwhile.
     }
-    if (state.replica.closed()) {
+    const startAfresh = async (): Promise<void> => {
       try {
         await this.wipe();
+        // A logout that failed since the request was made isn't the new session's. Signing out for
+        // it, as `finishOwedLogout` does, would end that session.
+        const { keyValue } = await this.openStorage();
+        await keyValue.delete(LOGOUT_OWED_KEY);
       } catch (error) {
         await api.logOut().catch(() => undefined);
         throw error;
       }
       await this.useTokenOrEndSession(token, api);
-      await this.enter(me);
-      return;
-    }
-    const store = async (): Promise<void> => {
+      await this.openAs(me);
+    };
+    const goOn = async (): Promise<void> => {
       await this.useTokenOrEndSession(token, api);
       // The same user's replica stays open, so edits made meanwhile stay in it; it syncs with the new session.
       state.replica.useTransport(this.transport());
@@ -363,7 +386,7 @@ export class AppController {
       this.setState({ ...state, me, sessionEnded: false });
     };
     // A logout asked for now waits for this, so nothing is stored after it deleted the data.
-    this.returning = store().finally(() => {
+    this.returning = (state.replica.closed() ? startAfresh() : goOn()).finally(() => {
       this.returning = null;
     });
     await this.returning;
@@ -378,6 +401,8 @@ export class AppController {
    * ending later would delete the data of whoever had logged in since.
    */
   async logOut(choice?: 'discard'): Promise<LogOutResult> {
+    // It may be opening a fresh replica, which is then the one to log out of.
+    await this.returning?.catch(() => undefined);
     const state = this.current;
     if (state.kind === 'ready') {
       // A held change is applied first, so it's counted, and synced if it can be.
@@ -419,23 +444,75 @@ export class AppController {
     await atMost(LAST_SYNC_TIMEOUT_MS, replica.sync().catch(() => undefined));
   }
 
-  /** Resolves once no logout is under way, whether it worked or not. */
-  private async left(): Promise<void> {
-    while (this.leaving !== null) await this.leaving.catch(() => undefined);
+  /**
+   * Whether a logout is under way. To go on only when none is, loop on this around `left()`: with
+   * no `await` after the last check, none can start in between.
+   */
+  private isLeaving(): boolean {
+    return this.leaving !== null;
   }
 
-  /** Ends the session and deletes the device's data (see `logOut`). */
+  /** Resolves once the logout under way, if any, has ended, whether it worked or not. */
+  private async left(): Promise<void> {
+    await this.leaving?.catch(() => undefined);
+  }
+
+  /**
+   * Ends the session and deletes the device's data (see `logOut`), with a note on the device that
+   * this is owed until it's done.
+   */
   private async leave(): Promise<void> {
+    // Each deletes the note, so this logout's own comes after them.
     await this.returning?.catch(() => undefined);
+    await this.finishing?.catch(() => undefined);
+    const { keyValue } = await this.openStorage();
+    await keyValue.set(LOGOUT_OWED_KEY, true).catch(this.onError);
     // Before the session ends: a sync still running would go on under the next user's, and in their data.
     await this.closeReplica();
+    // The data goes whatever sign-out answers: the server may be unreachable or failing.
+    const ended = await this.signOut().then(
+      () => true,
+      () => false,
+    );
+    await this.wipe();
+    // The data took a token with it, so no session is left on the device; a cookie would be.
+    // If the note can't be deleted, finishing the logout again does no harm.
+    if (ended || this.platform.auth === 'token') await keyValue.delete(LOGOUT_OWED_KEY).catch(this.onError);
+    this.setState({ kind: 'logged-out' });
+  }
+
+  /** Ends the session on the server, or finds it already ended; rejects if it can't tell within 5 seconds. */
+  private async signOut(): Promise<void> {
     try {
       await this.api().logOut(SIGN_OUT_TIMEOUT_MS);
-    } catch {
-      // The data goes whatever sign-out answers: the server may be unreachable or failing, or the session already ended.
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) throw error;
     }
-    await this.wipe();
-    this.setState({ kind: 'logged-out' });
+  }
+
+  /** Whether a logout has begun that isn't known to have finished. */
+  private async logoutOwed(): Promise<boolean> {
+    const { keyValue } = await this.openStorage();
+    return (await keyValue.get(LOGOUT_OWED_KEY)) !== null;
+  }
+
+  /**
+   * Finishes a logout that couldn't, if one is owed: deletes the device's data, and ends the
+   * session the browser still has a cookie for. Rejects if either fails, and it stays owed. Every
+   * login waits for it, or the late answer to the sign-out would clear the new session's cookie.
+   */
+  private finishOwedLogout(): Promise<void> {
+    const finish = async (): Promise<void> => {
+      if (!(await this.logoutOwed())) return;
+      await this.wipe();
+      if (this.platform.auth === 'cookie') await this.signOut();
+      const { keyValue } = await this.openStorage();
+      await keyValue.delete(LOGOUT_OWED_KEY);
+    };
+    this.finishing ??= finish().finally(() => {
+      this.finishing = null;
+    });
+    return this.finishing;
   }
 
   /** The server's API (sharing, invitations, sessions) with the current session. */
@@ -494,10 +571,15 @@ export class AppController {
 
   /** Opens the user's replica, caches their `me`, and syncs. */
   private async enter(me: Me): Promise<void> {
+    await this.openAs(me);
+    await this.goLive();
+  }
+
+  /** Opens the user's replica, and caches their `me`. */
+  private async openAs(me: Me): Promise<void> {
     await this.open(me);
     const { keyValue } = await this.openStorage();
     await keyValue.set(ME_KEY, { ...me });
-    await this.goLive();
   }
 
   /**
@@ -714,6 +796,13 @@ export class AppController {
 
   private requireLoggedOut(): void {
     if (this.current.kind !== 'logged-out') throw new Error('not-logged-out');
+  }
+
+  /** Finishes an owed logout, so a login can go ahead. Throws `not-logged-out` unless logged out, before and after. */
+  private async readyToLogIn(): Promise<void> {
+    this.requireLoggedOut();
+    await this.finishOwedLogout();
+    this.requireLoggedOut();
   }
 
   /** A sync transport with the current session. */
