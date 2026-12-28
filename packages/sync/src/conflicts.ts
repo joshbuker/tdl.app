@@ -59,7 +59,11 @@ function tellableEdits(chain: readonly FlaggableOp[]): Edit[] {
   return edits;
 }
 
-/** Flags outcomes that record the same thing for the same occurrence, each made without knowing of the other, wherever they are in the chain. */
+/**
+ * Flags outcomes that record the same thing for the same occurrence, wherever they are in the
+ * chain, when the later was made without knowing of the earlier: it replaced nothing, or an edit
+ * older than that one. The author of one that replaced a newer edit may have seen the earlier one.
+ */
 function flagSameOccurrence(edits: readonly Edit[], flags: Map<Id, ConflictFlag>): void {
   const groups = new Map<string, Edit[]>();
   for (const edit of edits) {
@@ -69,22 +73,14 @@ function flagSameOccurrence(edits: readonly Edit[], flags: Map<Id, ConflictFlag>
     const key = JSON.stringify(outcome);
     const same = groups.get(key) ?? [];
     groups.set(key, same);
-    const known = editsKnownTo(edit, same[0]);
-    for (const other of same) {
-      if (known.has(other)) continue;
+    const { replaced } = edit;
+    const firstUnseen = replaced === null ? 0 : same.findLastIndex((other) => byHlc(other.op, replaced.op) <= 0) + 1;
+    for (const other of same.slice(firstUnseen)) {
       if (!flags.has(other.op.id)) flags.set(other.op.id, { kind: 'twice', with: edit.op.id });
       if (!flags.has(edit.op.id)) flags.set(edit.op.id, { kind: 'twice', with: other.op.id });
     }
     same.push(edit);
   }
-}
-
-/** The edits that `edit` replaced, directly or through others, back to `oldest`; none if there is no `oldest`. */
-function editsKnownTo(edit: Edit, oldest: Edit | undefined): Set<Edit> {
-  const known = new Set<Edit>();
-  if (oldest === undefined) return known;
-  for (let next = edit.replaced; next !== null && byHlc(next.op, oldest.op) >= 0; next = next.replaced) known.add(next);
-  return known;
 }
 
 /** Flags each edit that nothing replaced, except the current one, and the edit kept over it when both made the same change. */

@@ -217,6 +217,53 @@ describe('outcomes of a recurring task', () => {
     expectFlags([first, between, again], []);
   });
 
+  test("the phone completes Monday and Tuesday offline, the laptop Monday last, then the phone Tuesday again after syncing: only the Mondays are twice", () => {
+    const phoneMonday = outcome('completed', monday, 1, 'phone');
+    const phoneTuesday = outcome('completed', tuesday, 2, 'phone', phoneMonday);
+    const laptopMonday = outcome('completed', monday, 3, 'laptop');
+    const synced = [phoneMonday, phoneTuesday, laptopMonday];
+    const flags = [
+      [phoneMonday, twiceWith(laptopMonday)],
+      [laptopMonday, twiceWith(phoneMonday)],
+      [phoneTuesday, overriddenBy(laptopMonday)],
+    ] as const;
+    expectFlags(synced, flags);
+    expectFlags([...synced, outcome('completed', tuesday, 4, 'phone', laptopMonday)], flags);
+  });
+
+  test("two complete an occurrence offline, a third completes it knowing of the later one: the third isn't twice", () => {
+    const alices = outcome('completed', monday, 1, alice);
+    const bobs = outcome('completed', monday, 2, bob);
+    const carols = outcome('completed', monday, 3, 'carol', bobs);
+    expectFlags([alices, bobs, carols], [[alices, twiceWith(bobs)], [bobs, twiceWith(alices)]]);
+  });
+
+  test("two complete an occurrence offline, then it is reopened and completed again: the last isn't twice", () => {
+    const alices = outcome('completed', monday, 1, alice);
+    const bobs = outcome('completed', monday, 2, bob);
+    const reopened = edit('outcome', null, 3, 'carol', bobs);
+    const again = outcome('completed', monday, 4, 'carol', reopened);
+    expectFlags([alices, bobs, reopened, again], [[alices, twiceWith(bobs)], [bobs, twiceWith(alices)]]);
+  });
+
+  test("alice and then bob complete Monday and Tuesday offline: the Mondays are twice, alice's Tuesday is overridden by bob's Monday", () => {
+    const alicesMonday = outcome('completed', monday, 1, alice);
+    const alicesTuesday = outcome('completed', tuesday, 2, alice, alicesMonday);
+    const bobsMonday = outcome('completed', monday, 3, bob);
+    const bobsTuesday = outcome('completed', tuesday, 4, bob, bobsMonday);
+    expectFlags(
+      [alicesMonday, alicesTuesday, bobsMonday, bobsTuesday],
+      [[alicesMonday, twiceWith(bobsMonday)], [bobsMonday, twiceWith(alicesMonday)], [alicesTuesday, overriddenBy(bobsMonday)]],
+    );
+  });
+
+  test('three people complete the same occurrence, none knowing of the others: all are twice', () => {
+    const alices = outcome('completed', monday, 1, alice);
+    const bobs = outcome('completed', monday, 2, bob);
+    const carols = outcome('completed', monday, 3, 'carol');
+    expectFlags([alices, bobs, carols], [[alices, twiceWith(bobs)], [bobs, twiceWith(alices)], [carols, twiceWith(alices)]]);
+  });
+
   test('completions of no known occurrence are only twice when one was kept over the other', () => {
     const first = outcome('completed', null, 1, alice);
     const second = outcome('completed', null, 2, alice, first);

@@ -83,7 +83,7 @@ An operation X that is not current and that no operation replaced lost to a conc
 
 - **Different values:** X is **Overridden**, naming who made the kept edit and its value.
 - **Same value:** both X and the kept operation are marked **Completed twice** for completions, and **Made twice** otherwise. Values are compared by meaning: any two completion times are both "completed", and two outcomes match when their result and occurrence match, whatever their time.
-- **Recurring outcomes are matched by occurrence first.** Two completions of the same occurrence, neither made with knowledge of the other, are both **Completed twice**, wherever they sit in the order. So when alice completes Monday and Tuesday offline and bob completes Monday, both Monday completions are marked. An outcome marked this way isn't also Overridden.
+- **Recurring outcomes are matched by occurrence first.** Two completions of the same occurrence, neither made with knowledge of the other, are both **Completed twice**, wherever they sit in the order. The later one counts as made without knowledge of the earlier one only if the edit it replaced is older than the earlier one, or it replaced none. If it replaced a newer edit, its author may have seen the earlier one too, so the two aren't matched. So when alice completes Monday and Tuesday offline and bob completes Monday, both Monday completions are marked. If bob completes Tuesday offline as well, after alice's edits, the Tuesdays aren't matched, since his replaced his own newer Monday: alice's Tuesday is Overridden by bob's Monday. An outcome marked this way isn't also Overridden.
 - **Can't tell:** if any later operation of the field replaced one this device doesn't hold (e.g. the server refused it), X gets no flag.
 
 Examples, which become unit tests:
@@ -96,6 +96,7 @@ Examples, which become unit tests:
 | both complete offline | both say Completed twice |
 | alice completes and marks incomplete offline, bob completes last | alice's "Marked incomplete" is Overridden |
 | both complete the same occurrence of a recurring task | both say Completed twice |
+| the phone completes Monday and Tuesday offline, the laptop completes Monday last, then the phone, synced, completes Tuesday again | both Mondays say Completed twice; the phone's first Tuesday is Overridden by the laptop's Monday; its second has no flag |
 | one completes an occurrence, the other skips it, later | the completion is Overridden |
 | one person's phone and laptop, both offline | the same rules apply |
 
