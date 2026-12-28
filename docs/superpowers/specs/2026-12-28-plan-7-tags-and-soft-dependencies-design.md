@@ -1,6 +1,6 @@
 # Plan 7: Tags and soft dependencies
 
-Date: 2026-12-28. Brainstormed on 2026-12-28. Calls the author didn't make are marked "builder's call".
+Date: 2026-12-28. Brainstormed on 2026-12-28. A builder check read it before the author; calls the author didn't make are marked "builder's call".
 
 ## Intent
 
@@ -21,9 +21,9 @@ The plan also starts with a fix the author asked for: an offline logout on the w
 ## Non-goals
 
 - **Sharing tags**, and being asked about it: plan 17.
-- **Filtering by several tags** (all, any, none) and "no tags": plan 8, with the other quick filters (builder's call). The Tags spec stays Specified until plans 8 and 17 have built the rest.
+- **Filtering by several tags** (all, any, none) and "no tags": plan 8, with the other quick filters (builder's call). The Tags spec isn't marked Implemented until plans 8 and 17 have built the rest.
 - **Typing `@tag` in a title:** plan 11.
-- **Dependency order:** plan 9. The Soft dependencies spec stays Specified until then.
+- **Dependency order:** plan 9. The Soft dependencies spec isn't marked Implemented until then.
 
 ## Anti-goals
 
@@ -50,11 +50,10 @@ Chosen by the author on 2026-12-28:
 
 ### Finishing an offline logout (`packages/app-core`)
 
-- Only on cookie platforms. Elsewhere the token is deleted with the device's data, so nothing can reopen the account.
-- When sign-out fails for lack of an answer (no network, the 5-second limit, or a server error), the browser stores that a sign-out is owed. It is stored so that deleting the device's data doesn't delete it, and before that deletion starts.
-- On start, an owed sign-out is made before anything else. Once the server answers that the session is ended, or was already, the note is cleared. Either way the app shows the login page, never the account.
-- Logging in or signing up while a sign-out is owed makes the sign-out first. If the server still can't be reached, logging in fails with the usual connection message, as it would anyway.
-- The note holds no user data.
+- Once a logout is certain, and before it signs out or deletes anything, the device stores that a logout is owed. The note survives deleting the device's data, and holds no user data. It is cleared when the server has answered that the session is ended, or was already, and the data is deleted.
+- **On start, an owed logout is finished before anything else:** the data is deleted if any is left, offline too, and the sign-out is made. Either way the app shows the login page, never the account.
+- **On every platform** (builder's call, after the builder check). The cookie is only left behind on the web, but a crash or a failed deletion can leave the data anywhere, and logging in as the same user would then sync changes they chose to discard. The same note closes that gap, which [Open items](../../open-items.md) lists under "Logging out, what is left". On token platforms, the session token is deleted with the data, so only the deletion can be owed.
+- Logging in or signing up while a logout is owed finishes it first. If the server still can't be reached, logging in fails with the usual connection message, as it would anyway.
 
 ### Tag records (`packages/domain`, `packages/sync`, `apps/server`)
 
@@ -70,7 +69,7 @@ Two new record types:
 - **Who may do what:** anyone creates tags; only the owner changes or deletes one. Adding or removing a tagging needs `edit` on the task and seeing the tag. A record the user can't see is `not-found`, as elsewhere.
 - **Who receives what:** a tag goes to its owner. A tagging goes to those who can see both its task and its tag, so until plan 17 that is the tag's owner, while they can see the task. Losing access to a task forgets its taggings, and regaining it brings them back, as for subtasks.
 - **The same tag added twice** by two devices makes two taggings (builder's call). The app shows the tag once, and removing it removes every tagging of that pair the device knows of. So nothing has to be refused or merged, as duplicate links do. If one device removes a tag while another, not knowing, adds it again, the tag stays.
-- **Deleting a tag** removes it and all its taggings from current state, on the server and on devices. Their operations stay, so history can still name it. A change to a deleted tag, or tagging with it, is refused as `not-found` and shows under "couldn't sync", as for removed links.
+- **Deleting a tag** removes it and all its taggings from current state, on the server and on devices. Their operations stay, so history can still name it. A change to a deleted tag, or tagging with it, is refused as `not-found` and shows under "couldn't sync", as for removed links. Removing a tagging that is already gone is dropped silently (builder's call), since the user got what they wanted.
 - **Trash and permanent deletion:** a trashed task keeps its taggings, and restoring it shows them again. Permanently deleting a task purges its taggings, as it does its subtasks.
 - **Order** is a synced setting, `tagOrder`, working as `listOrder` does.
 
@@ -97,7 +96,7 @@ Two new record types:
 
 - On screen, hard is "Required" and soft is "Preferred". The specs and code keep hard and soft.
 - **The linked task's ⋮ menu** has "Make preferred" or "Make required", from either end, when the user may change the link. It is held with Undo. Only soft links carry a "Preferred" label.
-- **Creating a linked task,** or linking an existing one from the dialog, offers Required or Preferred, starting at Required. The choice stays while the dialog is kept open for the next (builder's call). Task creation that isn't linking doesn't show it.
+- **Creating a linked task,** or linking an existing one from the dialog, offers Required or Preferred, starting at Required. The choice stays while the dialog is kept open for the next (builder's call). Task creation that isn't linking doesn't show it, and neither does converting a subtask, whose link is always Required (builder's call).
 - **The hint** "Ideally after Buy paint +1" shows in rows, search results excepted (builder's call), and in task detail, on incomplete tasks. It counts the incomplete soft prerequisites the user can see, leaving out trashed tasks and ignored links, and names the first in the order task detail lists them.
 
 ### History (`packages/sync`, `apps/client`)
@@ -113,13 +112,13 @@ Two new record types:
 - An acceptance test per scenario in scope, named after it, and unit tests for the logic in `packages/*`.
 - The conformance suite gains tags and taggings: two devices adding the same tag, adding while another removes, deleting a tag that an offline device uses, and gaining and losing access to a tagged task.
 - A server test that a collaborator's feed never holds another person's tag or tagging, through sharing, moving and history.
-- Offline logout: no answer, then a restart online, a restart still offline, and logging in as someone else.
+- Offline logout: no answer, then a restart online, a restart still offline, and logging in as someone else. A failed deletion, then a restart: the data is gone, and nothing discarded syncs.
 - Screens are compared with the wireframe, desktop and phone, dark and light.
 
 ## Docs to update
 
 - [Tags](../../features/organization/tags.md) and [Soft dependencies](../../features/dependencies/soft-dependencies.md): to Specified, with new scenarios for creating, reordering and deleting a tag, tags on shared tasks before plan 17, and the create dialog's choice.
-- [Login](../../features/account/login.md): finishing an offline logout, with scenarios. The item in [Open items](../../open-items.md) goes.
+- [Login](../../features/account/login.md): finishing an offline logout, with scenarios. The two items it settles in [Open items](../../open-items.md) go.
 - [Task history](../../features/tasks/task-history.md): the new entries.
 - [End-to-end encryption](../../design-decisions/end-to-end-encryption.md): what the server sees of taggings.
 - [Sync protocol](2026-11-11-sync-protocol-design.md): the two record types.
