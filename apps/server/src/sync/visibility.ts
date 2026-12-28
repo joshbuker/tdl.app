@@ -195,12 +195,13 @@ export async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> 
   const postrequisite = sql<string>`${operations.meta}->>'postrequisiteId'`;
   const found = await inChunks(taskIds, (chunk) =>
     tx
-      .select({ id: operations.recordId, prerequisiteId: prerequisite, postrequisiteId: postrequisite })
+      .select({ seq: operations.seq, id: operations.recordId, prerequisiteId: prerequisite, postrequisiteId: postrequisite })
       .from(operations)
       .where(and(sql`${operations.meta}->>'kind' = 'createLink'`, or(inArray(prerequisite, chunk), inArray(postrequisite, chunk)))),
   );
-  // A link whose tasks are in two chunks is found by both.
-  return [...new Map(found.map((link) => [link.id, link])).values()];
+  // A link whose tasks are in two chunks is found by both. Told apart by operation, as a hand-made
+  // client can use a removed link's ID again, for other tasks.
+  return [...new Map(found.map(({ seq, ...link }) => [seq, link])).values()];
 }
 
 /** Every subtask ever made on one of `taskIds`, removed ones included. Reads only `createSubtask` metadata. */

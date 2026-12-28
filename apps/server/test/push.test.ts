@@ -3,6 +3,7 @@ import { createClock, createHttpTransport, MemoryStore, Replica, type FetchLike,
 import { sql, type SQL } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { writeServerOps } from '../src/sync/apply.ts';
+import { linksTouching } from '../src/sync/visibility.ts';
 import { auth, bearerOf, logIn, protocol, signUp } from './auth-helpers.ts';
 import { testApp } from './db.ts';
 
@@ -387,6 +388,18 @@ describe('push', () => {
   test('moving a task bob cannot see is not found', async () => {
     const ops = [moveTask(paintFence, inbox)];
     expect(await push(bob, ops)).toEqual([{ id: ops[0]?.id, status: 'rejected', code: 'not-found' }]);
+  });
+
+  test("a removed link's ID used again gives a link of each use, also when both touch the tasks asked for", async () => {
+    const [a, b, c, d] = [newId(), newId(), newId(), newId()];
+    const link = newId();
+    await accepted(alice, [a, b, c, d].map((task) => createTask(task, house)));
+    // No app does this: a hand-made client can.
+    await accepted(alice, [createLink(link, a, b), removeLink(link), createLink(link, c, d)]);
+    const found = await server.db.transaction((tx) => linksTouching(tx, [a, b, c, d]));
+    expect(found).toHaveLength(2);
+    expect(found).toContainEqual({ id: link, prerequisiteId: a, postrequisiteId: b });
+    expect(found).toContainEqual({ id: link, prerequisiteId: c, postrequisiteId: d });
   });
 
   test('two devices racing to add the same link: one accepted, one duplicate-link; the reverse link is kept', async () => {

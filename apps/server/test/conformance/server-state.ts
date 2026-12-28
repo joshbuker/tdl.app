@@ -44,7 +44,11 @@ export async function serverTaggings(server: TestServer, user: User, taskIds: Id
   return new Map(rows.map((tagging) => [tagging.id, tagging]));
 }
 
-/** Feed entries of any kind about a tag or tagging that someone else made. There should never be one, until tags are shared. */
+/**
+ * Feed entries of any kind about a tag or tagging that someone else made. There should never be
+ * one, until tags are shared. The author comes from the operation that made the record, so entries
+ * about a record whose operations were purged are missed: tags.test.ts covers those.
+ */
 export function othersTagsInFeeds(server: TestServer) {
   return server.db
     .select({ userId: feed.userId, kind: feed.kind, recordType: feed.recordType, recordId: feed.recordId })
