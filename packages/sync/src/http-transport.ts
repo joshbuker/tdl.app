@@ -66,7 +66,8 @@ interface Platform {
 }
 const platform = globalThis as unknown as Platform;
 
-const platformSchedule: Schedule = (fn, ms) => {
+/** `Schedule` with the platform's own timers. */
+export const platformSchedule: Schedule = (fn, ms) => {
   const handle = platform.setTimeout(fn, ms);
   return () => {
     platform.clearTimeout(handle);

@@ -37,6 +37,7 @@ import {
 } from '@tdl/domain';
 import { Gate } from './gate.ts';
 import { createClock, deviceOf, type Clock } from './hlc.ts';
+import { platformSchedule, type Schedule } from './http-transport.ts';
 import { byHlc, chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
 import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
@@ -63,7 +64,18 @@ export interface ReplicaOptions {
    * or a bug). Defaults to rethrowing them as an unhandled rejection, so they are not hidden.
    */
   onError?: (error: unknown) => void;
+  /**
+   * Hears of a link the user removed while it was merged into one the server already had: that one,
+   * `linkId`, wasn't removed. The user may not know it's there.
+   */
+  onLinkKept?: (linkId: Id) => void;
+  /** Runs the retries of live syncs that failed on the device. Defaults to the platform's setTimeout. */
+  schedule?: Schedule;
 }
+
+// How long a live sync that failed on the device (e.g. its storage is full) waits before the next try: twice as long each time.
+const MIN_RETRY_MS = 5_000;
+const MAX_RETRY_MS = 5 * 60_000;
 
 const rethrow = (error: unknown): void => {
   // An unhandled rejection: ES has no queueMicrotask, and this package uses no platform globals.
@@ -125,6 +137,9 @@ function* chainIn(ops: Iterable<Operation>, record: RecordRef, field: string): I
   for (const op of ops) if (op.record.id === record.id && chainOf(op) === key) yield op;
 }
 
+/** Whether `ops` remove the link. */
+const removes = (ops: readonly Operation[], linkId: Id): boolean => ops.some((op) => op.record.type === 'link' && op.record.id === linkId && op.meta?.kind === 'removeLink');
+
 /** The operation with the highest clock. */
 function latestOf(ops: Iterable<Operation>): Operation | undefined {
   let latest: Operation | undefined;
@@ -171,7 +186,7 @@ export class Replica {
   /** Whether `foldLeftovers` is running. */
   private folding = false;
   /** A fold whose copies are stored, but whose originals may still be in the store too. */
-  private unfinishedFold: { originals: Operation[]; copies: Operation[]; reissued: Map<Id, Id> } | null = null;
+  private unfinishedFold: { localId: Id; existingId: Id; originals: Operation[]; copies: Operation[]; reissued: Map<Id, Id> } | null = null;
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -207,6 +222,11 @@ export class Replica {
   /** How many live subscriptions are running: while any is, local edits are pushed as they happen. */
   private live = 0;
   private running: Promise<void> | null = null;
+  private readonly schedule: Schedule;
+  private readonly onLinkKept: (linkId: Id) => void;
+  /** Syncs in a row that failed on the device, not at the server or on the way (see `retryLater`). */
+  private failures = 0;
+  private cancelRetry: (() => void) | null = null;
   /** Counts sync requests, so a run can tell whether another came in while it ran. */
   private requests = 0;
 
@@ -218,6 +238,8 @@ export class Replica {
     this.now = options.now ?? Date.now;
     this.newId = options.newId ?? domainNewId;
     this.onError = options.onError ?? rethrow;
+    this.schedule = options.schedule ?? platformSchedule;
+    this.onLinkKept = options.onLinkKept ?? (() => undefined);
     this.clock = createClock(options.deviceId, this.now);
   }
 
@@ -656,6 +678,8 @@ export class Replica {
       if (this.wipes !== wipes || this.held === null) return;
       this.held = null;
       this.recompute();
+      // A link whose removal was held while it merged (see `foldLeftovers`) is merged now.
+      if (this.outbox.some((op) => this.onFoldedLink(op))) this.pushIfLive();
     });
   }
 
@@ -713,6 +737,7 @@ export class Replica {
       if (stopped) return;
       stopped = true;
       this.live -= 1;
+      if (this.live === 0) this.stopRetry();
       unsubscribe();
     };
   }
@@ -735,20 +760,45 @@ export class Replica {
    * be wiped or given to another replica.
    */
   close(): Promise<void> {
+    this.stopRetry();
     return this.gate.close();
   }
 
   private syncInBackground(): void {
     // Classified failures already set `status`; anything else has set `stuck` and goes to onError.
-    this.sync().catch(this.onError);
+    // A run of failures is reported once, not at every retry.
+    this.sync().catch((error: unknown) => {
+      if (this.failures <= 1) this.onError(error);
+    });
+  }
+
+  /**
+   * A live sync failed on the device: it's tried again by itself, waiting longer each time, since
+   * nothing else may come along to start one. A sync the server refused isn't: the same request
+   * would be refused again. One that couldn't reach it waits for the transport, which reconnects.
+   */
+  private retryLater(): void {
+    if (this.live === 0 || this.gate.closed) return;
+    const wait = Math.min(MIN_RETRY_MS * 2 ** (this.failures - 1), MAX_RETRY_MS);
+    this.cancelRetry = this.schedule(() => {
+      this.cancelRetry = null;
+      this.syncInBackground();
+    }, wait);
+  }
+
+  private stopRetry(): void {
+    this.cancelRetry?.();
+    this.cancelRetry = null;
   }
 
   private async syncOnce(): Promise<void> {
     if (this.currentStatus === 'revoked') return;
+    this.stopRetry(); // This sync is the next try.
     const { transport } = this;
     try {
       await this.push();
       await this.pull();
+      this.failures = 0;
       this.setStatus('ok');
     } catch (error) {
       if (error instanceof NetworkError) {
@@ -767,7 +817,9 @@ export class Replica {
         this.setStatus('stuck', 'invalid-reply');
       } else {
         // A failing store, or a bug: sync has stopped, so the status says so, and the error goes on.
+        this.failures += 1;
         this.setStatus('stuck', 'unknown');
+        this.retryLater();
         throw error;
       }
     }
@@ -852,7 +904,8 @@ export class Replica {
     try {
       for (;;) {
         if (this.unfinishedFold !== null) await this.finishFold(this.unfinishedFold);
-        const next = this.outbox.find((op) => this.onFoldedLink(op));
+        // One whose removal is held waits until that is applied or undone, which decides what is kept of it.
+        const next = this.outbox.find((op) => this.onFoldedLink(op) && !removes(this.held?.ops ?? [], op.record.id));
         const existingId = next === undefined ? undefined : this.folded.get(next.record.id);
         if (next === undefined || existingId === undefined) return;
         await this.foldLink(next.record.id, existingId);
@@ -868,12 +921,13 @@ export class Replica {
    * new operation IDs, and all of the local link's operations are dropped. The first of each
    * field replaces nothing, as its author hadn't seen the existing link's value; later ones name
    * the re-issued one before them. One that names an operation no fold re-issued keeps it.
+   * Nothing is re-issued from a link the user removed: theirs goes, and the existing one stays as it is.
    */
   private async foldLink(localId: Id, existingId: Id): Promise<void> {
     const local = this.outbox.filter((op) => op.record.type === 'link' && op.record.id === localId);
     const copies: Operation[] = [];
     const reissued = new Map(this.reissued);
-    for (const op of local) {
+    for (const op of removes(local, localId) ? [] : local) {
       if (op.content !== null && (op.content.field === 'kind' || op.content.field === 'reason')) {
         const id = this.newId();
         const old = op.content.replaces;
@@ -885,23 +939,33 @@ export class Replica {
     // The copies are stored before the originals go: a crash or a failure leaves the originals
     // pending, to be folded again with the same HLCs and values.
     const wipes = this.wipes;
-    await this.store.putPending(copies);
-    if (this.wipes === wipes) this.unfinishedFold = { originals: local, copies, reissued };
+    if (copies.length > 0) await this.store.putPending(copies);
+    if (this.wipes === wipes) this.unfinishedFold = { localId, existingId, originals: local, copies, reissued };
   }
 
   /**
    * Removes a fold's originals from the store, then puts its copies in their place in memory. In
    * that order, as an original left in the store beside a copy already sent would be sent again
    * after a restart, and could bring back a link removed since. Until then the local link shows
-   * and can be edited.
+   * and can be edited. If the user removed the link since the copies were made, they go too, first,
+   * so a crash leaves the removal to be folded again.
    */
   private async finishFold(fold: NonNullable<typeof this.unfinishedFold>): Promise<void> {
+    const removed = (): boolean => removes(this.outbox, fold.localId);
+    const dropCopies = async (): Promise<void> => {
+      for (const op of fold.copies) await this.store.removePending(op.id);
+      fold.copies = [];
+    };
+    if (removed()) await dropCopies();
     for (const op of fold.originals) await this.store.removePending(op.id);
+    if (removed()) await dropCopies();
     if (this.unfinishedFold !== fold) return; // Wiped meanwhile.
     this.unfinishedFold = null;
     this.reissued = fold.reissued;
     this.outbox = [...this.outbox.filter((op) => !fold.originals.includes(op)), ...fold.copies];
     this.recompute();
+    // A removal made since is folded next, on its own, and reported then.
+    if (removes(fold.originals, fold.localId)) this.onLinkKept(fold.existingId);
   }
 
   /** The operation's ID now: its new one if a fold re-issued it. */
