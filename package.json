@@ -3,7 +3,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "packageManager": "pnpm@12.9.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=26"
   },
@@ -13,6 +13,7 @@
     "test": "vitest run --reporter=default --reporter=json --outputFile.json=reports/vitest.json",
     "check:scenarios": "node tools/scenario-check/src/cli.ts",
     "install:apps": "node tools/licence-check/src/install-apps.ts",
+    "check:audit": "pnpm audit --prod --audit-level high && pnpm -C apps/client/src-capacitor audit --prod --audit-level high && pnpm -C apps/client/src-electron audit --audit-level high",
     "check:licences": "node tools/licence-check/src/cli.ts",
     "test:e2e": "node apps/client/tools/build-if-changed.ts && pnpm --filter @tdl/client exec playwright test",
     "test:electron": "TDL_SERVER_URL=http://127.0.0.1:3917 pnpm --filter @tdl/client exec quasar build -m electron --skip-pkg && xvfb-run -a pnpm --filter @tdl/client exec playwright test -c e2e-electron",

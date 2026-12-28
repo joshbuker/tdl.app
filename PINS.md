@@ -5,7 +5,7 @@ Dependencies pinned to an exact version or held below their latest, why, and wha
 | Dependency | Pinned to | Latest | Why | Lift when |
 | --- | --- | --- | --- | --- |
 | `typescript` (root and `apps/client`) | 6.0.3 | 7.0.2 | typescript-eslint (8.72.2) supports TypeScript below 6.1 only, and its type-aware rules need it. The client matches the root. | typescript-eslint supports TypeScript 7. |
-| pnpm (`packageManager`) | 12.9.0 | 12.18.0 | Matches the pnpm that `shell.nix` gets from nixos-unstable, so local and CI installs agree. | nixos-unstable ships a newer pnpm; bump `packageManager` to match. |
+| pnpm (`packageManager`, `shell.nix`) | 12.30.1 | 12.31.0 | nixos-unstable's pnpm (12.9.0) has GHSA-jg5c-8mvg-5wph (critical), so `shell.nix` provides npm's static build at this version and checksum, and `packageManager` names the same version, so local and CI installs agree. 12.31.0 was 3 days old. | nixos-unstable ships 12.10.0 or later: use its pnpm again, and match `packageManager` to it. Until then, bump both by hand. |
 | `drizzle-orm` | 1.0.0-rc.5 | 1.0.0-rc.5 (release candidate) | Pinned to the 1.0 release candidate until 1.0 is stable (see [Drizzle](docs/design-decisions/drizzle.md)). | Drizzle 1.0 is stable. |
 | `drizzle-kit` | 1.0.0-rc.5 | 1.0.0-rc.5 (release candidate) | Must match `drizzle-orm`; same release candidate pin. | Drizzle 1.0 is stable; lift together with `drizzle-orm`. |
 | `@playwright/test` (`apps/client`) | 1.65.2 | 1.66.1 | Must match nixpkgs' `playwright-driver`, whose browsers `shell.nix` provides (Playwright's own downloads don't run on NixOS). | nixos-unstable updates `playwright-driver`; bump to its version. |

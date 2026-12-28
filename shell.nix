@@ -1,4 +1,4 @@
-# Development shell: Node 26, pnpm, Playwright's browsers and Electron from the nixos-unstable channel.
+# Development shell: Node 26, Playwright's browsers and Electron from the nixos-unstable channel, and pnpm.
 # `nix-shell --arg android true` adds the Android toolchain (JDK, SDK, emulator).
 # See docs/design-decisions/nix-dev-shell.md.
 {
@@ -26,11 +26,44 @@ let
       systemImageTypes = [ "google_apis" ];
       abiVersions = [ "x86_64" ];
     }).androidsdk;
+
+  # The pnpm of package.json's packageManager. nixos-unstable's (12.9.0) has GHSA-jg5c-8mvg-5wph, so on
+  # Linux this is npm's own static build, at the checksum npm lists (see PINS.md). Elsewhere it's
+  # nixpkgs' pnpm.
+  pnpmVersion = "12.30.1";
+  pnpmBuild =
+    {
+      x86_64-linux = {
+        name = "exe.linux-x64-musl";
+        hash = "sha512-LscuMHK2bXLBdDZFRmuNz6oNxFXtbdCxRZ4A5r0gEkhAhRa289H0addQWcWS55QrRA/scZ4sa/iFFfxqLmjwjw==";
+      };
+      aarch64-linux = {
+        name = "exe.linux-arm64-musl";
+        hash = "sha512-ekXoLYK9QA8SNjtjGbO88qP5o8foZOVIM/EvgaZZ2UwEKA83Ww9HWlJ4CP7fQgJnh77KoXD6T+z7xESlzmvbaQ==";
+      };
+    }
+    .${pkgs.stdenv.hostPlatform.system} or null;
+  pnpm =
+    if pnpmBuild == null then
+      pkgs.pnpm
+    else
+      pkgs.runCommand "pnpm-${pnpmVersion}"
+        {
+          src = pkgs.fetchurl {
+            url = "https://registry.npmjs.org/@pnpm/${pnpmBuild.name}/-/${pnpmBuild.name}-${pnpmVersion}.tgz";
+            inherit (pnpmBuild) hash;
+          };
+        }
+        ''
+          tar -xzf $src
+          install -Dm755 package/pnpm $out/bin/pnpm
+          ln -s pnpm $out/bin/pn
+        '';
 in
 pkgs.mkShell {
   buildInputs = [
     pkgs.nodejs_26
-    pkgs.pnpm
+    pnpm
     # Matches the pinned @playwright/test (see PINS.md).
     pkgs.playwright-driver.browsers
     # Electron's own download doesn't run on NixOS; see ELECTRON_OVERRIDE_DIST_PATH below.
