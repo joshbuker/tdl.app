@@ -5,7 +5,7 @@ import {
   validateTaskInput,
   type DateField,
   type Id,
-  type LinkRejection,
+  type LinkKind,
   type OccurrenceContext,
   type Recurrence,
   type Validated,
@@ -97,6 +97,8 @@ export class CreateEntry<T = void> {
 export interface CreateTarget {
   listId: Id;
   link: { taskId: Id; side: LinkSide } | null;
+  /** Whether that link is hard (when left out) or soft. Converting a subtask always makes a hard one. */
+  linkKind?: LinkKind;
   /** Dates to set on the new task, in the same action. */
   dates?: Partial<Record<DateField, string>>;
   /** Tags to put on it, new ones included, in the same action (`remove` is empty). */
@@ -134,17 +136,23 @@ export async function createTask(
       : link === null
         ? notices.taskCreated(title.trim())
         : notices.createdLinked(title.trim(), link.side);
+  const kind = target.fromSubtask === undefined ? (target.linkKind ?? 'hard') : 'hard';
   let action: EditOptions = {};
   const result = await undo.edit(notice, async (options): Promise<Validated<Id>> => {
     action = options;
-    // The tags start with the task, so a page about to go stores both or neither.
+    // The tags and the link start with the task, so a page about to go stores all or none.
     const id = newId();
-    const [created, tagged] = await Promise.all([
+    const [created, tagged, linked] = await Promise.all([
       replica.createTask(target.listId, title, notes, { ...options, id }),
       target.tags === undefined ? null : applyTagChanges(replica, id, target.tags, options),
+      link === null ? null : addLinkTo(replica, link, id, kind, options),
     ]);
     if (!created.ok) return created;
     if (tagged?.ok === false) return tagged;
+    if (linked?.ok === false) {
+      const code = linked.rejection.code === 'recurring' ? 'recurring' : 'forbidden';
+      return { ok: false, errors: [{ field: 'link', code }] };
+    }
     for (const [field, value] of Object.entries(target.dates ?? {})) {
       const set = await replica.setTaskField(created.value, field as DateField, value, options);
       if (!set.ok) return set;
@@ -164,13 +172,6 @@ export async function createTask(
         if (!moved.ok) return moved;
       }
     }
-    if (link === null) return created;
-    const { prerequisiteId, postrequisiteId } = linkEnds(link, created.value);
-    const linked = await replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options);
-    if (!linked.ok) {
-      const code = linked.rejection.code === 'recurring' ? 'recurring' : 'forbidden';
-      return { ok: false, errors: [{ field: 'link', code }] };
-    }
     if (target.fromSubtask === undefined) return created;
     const converted = await replica.convertSubtask(target.fromSubtask, created.value, options);
     return converted.ok ? created : converted;
@@ -181,17 +182,29 @@ export async function createTask(
   return result;
 }
 
+type Linked = Awaited<ReturnType<Replica['addLink']>>;
+
+/** Links `otherId` on `link`'s side of its task. */
+function addLinkTo(
+  replica: Replica,
+  link: { taskId: Id; side: LinkSide },
+  otherId: Id,
+  kind: LinkKind,
+  options: EditOptions,
+): Promise<Linked> {
+  const { prerequisiteId, postrequisiteId } = linkEnds(link, otherId);
+  return replica.addLink(prerequisiteId, postrequisiteId, kind, '', options);
+}
+
 /** Links an existing task on `link`'s side of its task, held with an Undo notice. */
 export function linkTask(
   undo: UndoController,
   replica: Replica,
   link: { taskId: Id; side: LinkSide },
   otherId: Id,
-): Promise<{ ok: true; id: Id } | { ok: false; rejection: LinkRejection }> {
-  const { prerequisiteId, postrequisiteId } = linkEnds(link, otherId);
-  return undo.edit(notices.linked(), (options) =>
-    replica.addLink(prerequisiteId, postrequisiteId, 'hard', '', options),
-  );
+  kind: LinkKind,
+): Promise<Linked> {
+  return undo.edit(notices.linked(), (options) => addLinkTo(replica, link, otherId, kind, options));
 }
 
 /** The create dialog's dates and the repeat set with the new task (`start`: its first occurrence). */

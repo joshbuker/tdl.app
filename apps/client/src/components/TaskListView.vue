@@ -35,6 +35,9 @@
             <span>{{ $t('list.subtaskCount', { ...task.subtasks }) }}</span>
           </span>
         </q-item-label>
+        <q-item-label v-if="task.idealAfter !== null" caption>
+          <IdealAfterHint :hint="task.idealAfter" />
+        </q-item-label>
         <q-item-label
           v-if="
             lines(task).schedule !== null ||
@@ -118,6 +121,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
+import IdealAfterHint from '@/components/IdealAfterHint.vue';
 import TagChips from '@/components/TagChips.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
@@ -130,7 +134,8 @@ import type { TaskRow } from '@/display/task-display.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
-// the tasks span several, its tags, whether it is next up, and when it was completed.
+// the tasks span several, its tags, what it's ideally after, whether it is next up, and when it was
+// completed.
 const props = defineProps<{ rows: TaskRow[]; today: Temporal.PlainDate }>();
 const { state } = useApp();
 const { locale, t } = useI18n();

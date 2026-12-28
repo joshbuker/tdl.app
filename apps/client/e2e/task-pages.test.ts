@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test';
 import {
   addLink,
   addTask,
+  chooseForLink,
   closeTask,
   expect,
   linkCandidates,
@@ -11,6 +12,7 @@ import {
   openNewTask,
   openTask,
   openTaskId,
+  shareTask,
   taskDialog,
   test,
   undoNotice,
@@ -48,6 +50,68 @@ test('a refused link shows why, and next up follows the links', async ({ page, s
       .filter({ has: page.getByRole('link', { name: title, exact: true }) });
   await expect(rowOf('A').getByRole('status')).toHaveText('Next up');
   await expect(rowOf('B').getByRole('status')).toHaveCount(0);
+});
+
+test("switching a link's kind, from either end, with one Undo even after a double click", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'pages-link-kind');
+  await addTask(page, 'Buy paint');
+  await openNewTask(page, 'Paint fence');
+  await addLink(page, 'Buy paint');
+  const dialog = taskDialog(page);
+  const badge = dialog.getByText('Preferred', { exact: true });
+  await expect(dialog.getByText('1 open prerequisite')).toBeVisible();
+
+  const more = dialog.getByRole('button', { name: 'More for Buy paint' });
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Open',
+    'Make preferred',
+    'Edit reason',
+    'Unlink',
+  ]);
+  await page.getByRole('menuitem', { name: 'Make preferred' }).dblclick();
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  // Focus is back on it: Quasar puts it on an element inside.
+  await expect(more.locator(':focus')).toHaveCount(1);
+  await expect(badge).toBeVisible();
+  await expect(dialog.getByText('Ideally after Buy paint')).toBeVisible();
+  await expect(dialog.getByText('1 open prerequisite')).toHaveCount(0);
+  await expect(undoNotice(page)).toContainText('Made the link preferred');
+  await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(badge).toHaveCount(0);
+  await expect(dialog.getByText('1 open prerequisite')).toBeVisible();
+
+  // From the other end.
+  await dialog.getByRole('link', { name: 'Buy paint', exact: true }).click();
+  await chooseForLink(page, 'Paint fence', 'Make preferred');
+  await expect(badge).toBeVisible();
+  await expect(dialog.getByText(/^Ideally after/)).toHaveCount(0);
+  await chooseForLink(page, 'Paint fence', 'Make required');
+  await expect(badge).toHaveCount(0);
+  await expect(undoNotice(page)).toContainText('Made the link required');
+});
+
+test("a viewer sees a link is preferred, but can't switch it", async ({
+  browser,
+  page,
+  signUp,
+}) => {
+  test.setTimeout(60_000);
+  const { bob } = await shareTask(browser, page, signUp, 'pages-kind-viewer', { role: 'Viewer' });
+  await closeTask(page);
+  await addTask(page, 'Buy paint');
+  await openTask(page, 'Paint fence');
+  await addLink(page, 'Buy paint', 'prerequisite', 'Preferred');
+
+  const seen = taskDialog(bob);
+  await expect(seen.getByText('Preferred', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(seen.getByText('Ideally after Buy paint')).toBeVisible();
+  await seen.getByRole('button', { name: 'More for Buy paint' }).click();
+  await expect(bob.getByRole('menuitem')).toHaveText(['Open']);
+  await bob.context().close();
 });
 
 test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({ page, signUp }) => {

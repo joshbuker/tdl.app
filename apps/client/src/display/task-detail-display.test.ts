@@ -236,6 +236,7 @@ describe('taskDetailView', () => {
         linkId: 'l1',
         taskId: 'paint',
         title: 'Buy paint',
+        kind: 'hard',
         reason: 'Need the right color first',
         done: false,
         nextUp: true,
@@ -249,6 +250,7 @@ describe('taskDetailView', () => {
         linkId: 'l2',
         taskId: 'colour',
         title: 'Pick a colour',
+        kind: 'hard',
         reason: '',
         done: true,
         nextUp: false,
@@ -264,6 +266,7 @@ describe('taskDetailView', () => {
         linkId: 'l3',
         taskId: 'brushes',
         title: 'Sell old brushes',
+        kind: 'hard',
         reason: '',
         done: false,
         nextUp: false,
@@ -1028,5 +1031,97 @@ describe("taskDetailView's tags", () => {
     // A new state, as the replica makes for each change.
     const trashed = taskDetailView({ ...state }, me, 'fence', noPeople, ctx);
     expect(trashed).toMatchObject({ editable: false, tags: [{ id: 'house' }, { id: 'weekend' }] });
+  });
+});
+
+describe('taskDetailView with soft links', () => {
+  /** "Paint fence" after soft "Borrow ladder" and "Buy paint" and hard "Ask Sam". */
+  function softState(): DeviceState {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    addTask(state, 'paint', 'Buy paint');
+    addTask(state, 'ladder', 'Borrow ladder');
+    addTask(state, 'sam', 'Ask Sam');
+    link(state, 'l1', 'paint', 'fence', { kind: 'soft' });
+    link(state, 'l2', 'ladder', 'fence', { kind: 'soft' });
+    link(state, 'l3', 'sam', 'fence');
+    return state;
+  }
+
+  test('each row says whether its link is hard or soft, from either end', () => {
+    const state = softState();
+
+    expect(
+      taskDetailView(state, me, 'fence', noPeople, ctx)?.prerequisites.map((l) => [
+        l.title,
+        l.kind,
+      ]),
+    ).toEqual([
+      ['Ask Sam', 'hard'],
+      ['Borrow ladder', 'soft'],
+      ['Buy paint', 'soft'],
+    ]);
+    expect(taskDetailView(state, me, 'paint', noPeople, ctx)?.postrequisites).toMatchObject([
+      { title: 'Paint fence', kind: 'soft' },
+    ]);
+  });
+
+  test('the hint names the first soft prerequisite of the rows, and counts the others', () => {
+    const view = taskDetailView(softState(), me, 'fence', noPeople, ctx);
+
+    expect(view?.idealAfter).toEqual({
+      title: view?.prerequisites.find((l) => l.kind === 'soft')?.title,
+      more: 1,
+    });
+    // Only the hard one blocks.
+    expect(view?.openPrerequisites).toBe(1);
+  });
+
+  test('of two with one title, the hint is of the one still open', () => {
+    const state = softState();
+    addTask(state, 'ladder-done', 'Borrow ladder', 'inbox', true);
+    link(state, 'l0', 'ladder-done', 'fence', { kind: 'soft' });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.idealAfter).toEqual({
+      title: 'Borrow ladder',
+      more: 1,
+    });
+  });
+
+  test("a prerequisite the user can't see is neither named nor counted", () => {
+    const state = softState();
+    addTask(state, 'secret', 'A secret', 'elsewhere');
+    link(state, 'l4', 'secret', 'fence', { kind: 'soft' });
+
+    expect(taskDetailView(state, me, 'fence', noPeople, ctx)?.idealAfter).toEqual({
+      title: 'Borrow ladder',
+      more: 1,
+    });
+  });
+
+  test('no hint on a completed or trashed task, nor from a trashed prerequisite', () => {
+    const done = softState();
+    const fence = done.tasks.get('fence');
+    if (fence === undefined) throw new Error('no task');
+    done.tasks.set('fence', { ...fence, completedAt: at(50) });
+    expect(taskDetailView(done, me, 'fence', noPeople, ctx)?.idealAfter).toBeNull();
+
+    const trashed = softState();
+    trashed.tasks.delete('fence');
+    trashed.trash.tasks.set('fence', { ...fence, trashed: { at: at(60), by: me.userId } });
+    expect(taskDetailView(trashed, me, 'fence', noPeople, ctx)?.idealAfter).toBeNull();
+
+    const without = softState();
+    const ladder = without.tasks.get('ladder');
+    const ladderLink = without.links.get('l2');
+    if (ladder === undefined || ladderLink === undefined) throw new Error('no ladder');
+    without.tasks.delete('ladder');
+    without.links.delete('l2');
+    without.trash.tasks.set('ladder', { ...ladder, trashed: { at: at(60), by: me.userId } });
+    without.trash.links.set('l2', ladderLink);
+    expect(taskDetailView(without, me, 'fence', noPeople, ctx)?.idealAfter).toEqual({
+      title: 'Buy paint',
+      more: 0,
+    });
   });
 });

@@ -260,12 +260,14 @@ export async function addLink(
   page: Page,
   title: string,
   direction: 'prerequisite' | 'postrequisite' = 'prerequisite',
+  kind: 'Required' | 'Preferred' = 'Required',
 ): Promise<void> {
   const name = direction === 'prerequisite' ? 'Add prerequisite' : 'Add postrequisite';
   await taskDialog(page).getByRole('button', { name }).click();
   const dialog = linkDialog(page, direction);
   const box = dialog.getByRole('textbox', { name: 'Task name' });
   await expect(box).toBeFocused();
+  if (kind !== 'Required') await dialog.getByRole('radio', { name: kind }).click();
   await box.fill(title);
   await linkCandidates(dialog).getByRole('button', { name: title, exact: true }).click();
   // It stays open for the next by default, cleared.
@@ -384,13 +386,25 @@ export async function toggleTags(page: Page, title: string, tags: string[]): Pro
   await closeTask(page);
 }
 
-/** The tags shown on a task's row, on the page. */
-export function rowTags(page: Page, title: string): Locator {
+/** A task's row, on the page. */
+export function taskRow(page: Page, title: string): Locator {
   return page
     .getByRole('main')
     .locator('[data-task-id]')
-    .filter({ has: page.getByRole('link', { name: title, exact: true }) })
-    .getByRole('group', { name: 'Tags' });
+    .filter({ has: page.getByRole('link', { name: title, exact: true }) });
+}
+
+/** The tags shown on a task's row, on the page. */
+export function rowTags(page: Page, title: string): Locator {
+  return taskRow(page, title).getByRole('group', { name: 'Tags' });
+}
+
+/** Chooses an item of a linked task's ⋮ menu, in the open task's detail. */
+export async function chooseForLink(page: Page, title: string, item: string): Promise<void> {
+  await taskDialog(page)
+    .getByRole('button', { name: `More for ${title}` })
+    .click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
 }
 
 /**

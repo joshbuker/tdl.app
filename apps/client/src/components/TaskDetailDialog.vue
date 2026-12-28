@@ -158,6 +158,11 @@
               :save="renameTask"
             />
           </div>
+          <IdealAfterHint
+            v-if="view.idealAfter !== null"
+            :hint="view.idealAfter"
+            class="ideal-after"
+          />
           <!-- Its open prerequisites and how far all of them have got (Edit a task spec). -->
           <div
             v-if="view.progress !== null || view.openPrerequisites > 0"
@@ -278,6 +283,7 @@
             :link-to="linkTo"
             @add="openAddLink('prerequisite')"
             @unlink="removeLink"
+            @set-kind="setLinkKind"
             @edit-reason="openEditReason"
           />
           <TaskLinks
@@ -288,6 +294,7 @@
             :link-to="linkTo"
             @add="openAddLink('postrequisite')"
             @unlink="removeLink"
+            @set-kind="setLinkKind"
             @edit-reason="openEditReason"
           />
 
@@ -403,6 +410,7 @@ import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import EditReasonDialog from '@/components/EditReasonDialog.vue';
+import IdealAfterHint from '@/components/IdealAfterHint.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import NoteText from '@/components/NoteText.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
@@ -760,6 +768,7 @@ const sharing = ref(false);
 const {
   openAddLink,
   removeLink,
+  setLinkKind,
   removeAllLinks,
   stopRepeating,
   editingReason,
@@ -880,6 +889,7 @@ watch(taskDetailRequest, (request) => {
 }
 
 /* Under the title's text, past its checkbox. */
+.ideal-after,
 .progress-line {
   padding-left: 44px;
   margin-top: 0;

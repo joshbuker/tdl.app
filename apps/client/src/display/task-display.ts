@@ -2,8 +2,10 @@ import {
   contrastText,
   listColor,
   orderLists,
+  prerequisitesOf,
   type DateContext,
   type DateValue,
+  type Graph,
   type Id,
   type Tag,
 } from '@tdl/domain';
@@ -43,6 +45,14 @@ export interface TaskRow {
   list: ListChip | null;
   /** Its tags, in the user's order; a tag's page leaves out those with its title. */
   tags: TagChip[];
+  /** What the user would like done first; see `idealAfter`. */
+  idealAfter: IdealAfter | null;
+}
+
+/** The "Ideally after Buy paint +1" hint: a task's title, and how many more there are. */
+export interface IdealAfter {
+  title: string;
+  more: number;
 }
 
 /** A list's chip on a task row: its icon's SVG, on its colour, in the text colour that contrasts. */
@@ -93,6 +103,35 @@ export function tagChips(state: DeviceState, taskId: Id, order: readonly Id[]): 
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The order of a task's links in task detail: by the title of the task at the other end. */
+export function byLinkedTitle(
+  a: { title: string; linkId: Id },
+  b: { title: string; linkId: Id },
+): number {
+  return a.title.localeCompare(b.title) || byText(a.linkId, b.linkId);
+}
+
+/**
+ * The task's incomplete soft prerequisites the user sees: the first, as task detail orders them,
+ * and how many more. Null when there are none, or the task is completed. `g` is the user's graph,
+ * which leaves out tasks they can't see and links with a recurring end.
+ */
+export function idealAfter(g: Graph, taskId: Id): IdealAfter | null {
+  if (g.tasks.get(taskId)?.completedAt !== null) return null;
+  const titles = new Map<Id, string>();
+  prerequisitesOf(g, taskId)
+    .flatMap((l) => {
+      const task = g.tasks.get(l.prerequisiteId);
+      return l.kind === 'soft' && task?.completedAt === null
+        ? [{ taskId: task.id, title: task.title, linkId: l.id }]
+        : [];
+    })
+    .sort(byLinkedTitle)
+    .forEach((l) => titles.set(l.taskId, l.title));
+  const [first] = titles.values();
+  return first === undefined ? null : { title: first, more: titles.size - 1 };
+}
 
 /** The user's lists, by title. */
 export function listRows(state: DeviceState): ListRow[] {

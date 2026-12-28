@@ -212,6 +212,7 @@ const titled = (replica: Replica, title: string) =>
   [...replica.state().tasks.values()].filter((t) => t.title === title);
 const linksOf = (replica: Replica) =>
   [...replica.state().links.values()].map((l) => [l.prerequisiteId, l.postrequisiteId]);
+const kindsOf = (replica: Replica) => [...replica.state().links.values()].map((l) => l.kind);
 
 describe('createTask', () => {
   test('without a link, creates the task alone, held with a notice naming it', async () => {
@@ -336,6 +337,54 @@ describe('createTask', () => {
     if (!result.ok) expect.fail('not created');
     expect(linksOf(replica)).toEqual([[fence, result.value]]);
     expect(undo.held()).toMatchObject({ notice: { key: 'undo.createdPostrequisite' } });
+  });
+
+  test('linked as soft, the kind is set in the same action, and Undo reverts it all', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const link = { taskId: fence, side: 'prerequisite' as const };
+
+    await createTask(undo, replica, { listId, link, linkKind: 'soft' }, 'Buy paint', '');
+
+    expect(kindsOf(replica)).toEqual(['soft']);
+    await undo.undo();
+    expect(titled(replica, 'Buy paint')).toEqual([]);
+    expect(linksOf(replica)).toEqual([]);
+  });
+
+  test('without a kind, the link is hard', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+
+    await createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' } },
+      'Buy paint',
+      '',
+    );
+
+    expect(kindsOf(replica)).toEqual(['hard']);
+  });
+
+  test('the task, its link and the kind are on their way to storage at once, for a page about to go', async () => {
+    const { store, replica, undo, listId, fence } = await withFence();
+    const written: unknown[] = [];
+    const putHeld = store.putHeld.bind(store);
+    store.putHeld = (action, ops) => {
+      written.push(...ops.map((op) => op.meta?.kind ?? op.content?.field));
+      return putHeld(action, ops);
+    };
+
+    const creating = createTask(
+      undo,
+      replica,
+      { listId, link: { taskId: fence, side: 'prerequisite' }, linkKind: 'soft' },
+      'Buy paint',
+      '',
+    );
+
+    // Before anything is awaited.
+    expect(written).toEqual(['createTask', 'title', 'createLink', 'kind']);
+    expect((await creating).ok).toBe(true);
   });
 
   test("a link that can't be made cancels the new task too", async () => {
@@ -523,6 +572,27 @@ describe('createTask from a subtask', () => {
     expect([...replica.state().subtasks.values()].map((s) => s.title)).toEqual(['Buy adapter']);
   });
 
+  test('the link is always hard', async () => {
+    const { replica, undo, listId, fence } = await withFence();
+    const added = await replica.addSubtask(fence, 'Buy adapter');
+    if (!added.ok) expect.fail('no subtask');
+
+    await createTask(
+      undo,
+      replica,
+      {
+        listId,
+        link: { taskId: fence, side: 'prerequisite' },
+        linkKind: 'soft',
+        fromSubtask: added.id,
+      },
+      'Buy adapter',
+      '',
+    );
+
+    expect(kindsOf(replica)).toEqual(['hard']);
+  });
+
   test('a subtask that cannot be removed cancels the task and its link too', async () => {
     const { replica, undo, listId, fence } = await withFence();
 
@@ -546,17 +616,32 @@ describe('linkTask', () => {
     const { replica, undo, fence, ids } = await withFence('Buy paint');
     const [paint] = ids as [Id];
 
-    const result = await linkTask(undo, replica, { taskId: fence, side: 'prerequisite' }, paint);
+    const link = { taskId: fence, side: 'prerequisite' as const };
+    const result = await linkTask(undo, replica, link, paint, 'hard');
 
     expect(result.ok).toBe(true);
     expect(linksOf(replica)).toEqual([[paint, fence]]);
+    expect(kindsOf(replica)).toEqual(['hard']);
     expect(undo.held()).toMatchObject({ notice: { key: 'undo.linked' } });
+  });
+
+  test('links as soft in the same action, which one Undo reverts', async () => {
+    const { replica, undo, fence, ids } = await withFence('Buy paint');
+    const [paint] = ids as [Id];
+
+    const link = { taskId: fence, side: 'prerequisite' as const };
+    await linkTask(undo, replica, link, paint, 'soft');
+
+    expect(kindsOf(replica)).toEqual(['soft']);
+    await undo.undo();
+    expect(linksOf(replica)).toEqual([]);
   });
 
   test('a refused link says why and holds nothing', async () => {
     const { replica, undo, fence } = await withFence();
 
-    const result = await linkTask(undo, replica, { taskId: fence, side: 'postrequisite' }, fence);
+    const link = { taskId: fence, side: 'postrequisite' as const };
+    const result = await linkTask(undo, replica, link, fence, 'hard');
 
     expect(result).toEqual({ ok: false, rejection: { code: 'self' } });
     expect(undo.held()).toBeNull();

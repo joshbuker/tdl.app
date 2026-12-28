@@ -35,6 +35,9 @@
         <div v-if="converting !== null" class="linked-to text-grey-4 ellipsis text-caption">
           {{ converting }}
         </div>
+        <div v-if="link !== null">
+          <LinkKindChoice v-model="linkKind" />
+        </div>
         <!-- One box: the title, larger, its line, then the notes, smaller. -->
         <div>
           <q-input
@@ -293,13 +296,14 @@
 </template>
 
 <script setup lang="ts">
-import type { Id, LinkRejection, Person } from '@tdl/domain';
+import type { Id, LinkKind, LinkRejection, Person } from '@tdl/domain';
 import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import CreateMatches from '@/components/CreateMatches.vue';
 import DatePicker from '@/components/DatePicker.vue';
+import LinkKindChoice from '@/components/LinkKindChoice.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import TagPicker from '@/components/TagPicker.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
@@ -531,6 +535,7 @@ watch(context, (opened) => {
     dateValues.value = pickerValuesOf(prefill.dates, timeZone.value);
   }
   settingError.value = null;
+  linkKind.value = 'hard';
   const defaults = createDefaults(opened, device.value, ready.value.me, settings.value);
   listId.value = defaults.listId;
   chosenTags.reset(defaults.tagIds, prefill?.tagIds ?? []);
@@ -560,6 +565,8 @@ const link = computed(() => {
   const opened = shown.value;
   return opened?.kind === 'linked' ? { taskId: opened.taskId, side: opened.side } : null;
 });
+/** Whether it's linked as hard or soft. It stays while the dialog does, for the next task too. */
+const linkKind = ref<LinkKind>('hard');
 /** Opened to convert a subtask: the original task and the subtask, or null. */
 const converted = computed(() => {
   const opened = shown.value;
@@ -660,6 +667,7 @@ async function submit(): Promise<void> {
     listId: listId.value,
     // The new task is a prerequisite of the original.
     link: from === null ? link.value : { taskId: from.taskId, side: 'prerequisite' },
+    linkKind: linkKind.value,
     dates,
     ...(tags === null ? {} : { tags }),
     ...(addedRepeat === null
@@ -716,7 +724,13 @@ async function choose(taskId: Id): Promise<void> {
   const current = ready.value;
   if (link.value !== null) {
     if (current === null) return;
-    const result = await linkTask(current.undo, current.replica, link.value, taskId);
+    const result = await linkTask(
+      current.undo,
+      current.replica,
+      link.value,
+      taskId,
+      linkKind.value,
+    );
     if (!result.ok) {
       entry.error = errorKey(result.rejection.code);
       return;

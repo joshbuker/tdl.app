@@ -26,7 +26,13 @@ import { listControls } from './sharing-display.ts';
 import { subtaskCounts } from './subtasks-display.ts';
 import { pageContent } from './sync-display.ts';
 import { listIcon, tagIcon } from '../shell/list-icons.ts';
-import { tagChips, type ListChip, type TaskRow, type ViewContext } from './task-display.ts';
+import {
+  idealAfter,
+  tagChips,
+  type ListChip,
+  type TaskRow,
+  type ViewContext,
+} from './task-display.ts';
 
 // What a preset's List page shows (Inbox, Shared with me, All tasks, a list or a tag), worked out from
 // the replica's state. Which tasks a preset matches is domain code (presetTasks); this module only
@@ -155,7 +161,7 @@ export function presetPageView(
   };
   const result =
     preset === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, preset, view);
-  const { hiddenCount, nextUp, dates } = result;
+  const { hiddenCount, nextUp, dates, graph } = result;
   const entries =
     'days' in result
       ? result.days.flatMap((day) => day.entries)
@@ -177,6 +183,7 @@ export function presetPageView(
     tags: tagChips(state, task.id, ctx.tagOrder).filter(
       (chip) => tag === undefined || !sameTitle(chip.title, tag.title),
     ),
+    idealAfter: idealAfter(graph, task.id),
   });
   const days =
     'days' in result

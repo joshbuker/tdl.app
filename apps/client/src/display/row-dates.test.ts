@@ -24,6 +24,7 @@ const row = (extra: Partial<TaskRow>): TaskRow => ({
   repeats: false,
   list: null,
   tags: [],
+  idealAfter: null,
   ...extra,
 });
 

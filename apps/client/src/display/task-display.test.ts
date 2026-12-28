@@ -1,8 +1,22 @@
-import { contrastText, listColor, type Id } from '@tdl/domain';
+import {
+  buildGraph,
+  contrastText,
+  listColor,
+  type Graph,
+  type Id,
+  type Recurrence,
+} from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { tagIcon } from '../shell/list-icons.ts';
-import { allTagChips, hlcTime, limitedChips, listRows, tagChips } from './task-display.ts';
+import {
+  allTagChips,
+  hlcTime,
+  idealAfter,
+  limitedChips,
+  listRows,
+  tagChips,
+} from './task-display.ts';
 
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 13, 0, 0, n)).toISOString();
 
@@ -194,5 +208,85 @@ describe('hlcTime', () => {
 
   test('refuses something that is not an HLC', () => {
     expect(() => hlcTime('nope')).toThrow('invalid-hlc');
+  });
+});
+
+describe('idealAfter', () => {
+  const weekly: Recurrence = {
+    kind: 'fixed',
+    unit: 'week',
+    every: 1,
+    weekdays: ['mon'],
+    anchor: '2026-11-16',
+  };
+
+  /** "Paint fence" with these prerequisites, soft unless they say otherwise. */
+  function fenceAfter(
+    prerequisites: {
+      id: Id;
+      title: string;
+      kind?: 'hard' | 'soft';
+      done?: boolean;
+      hidden?: boolean;
+      repeats?: boolean;
+    }[],
+    fence: { done?: boolean } = {},
+  ): Graph {
+    const { tasks } = stateOf([{ id: 'fence', title: 'Paint fence', ...fence }, ...prerequisites]);
+    for (const { id, hidden, repeats } of prerequisites) {
+      const task = tasks.get(id);
+      if (hidden === true) tasks.delete(id);
+      else if (repeats === true && task !== undefined) {
+        tasks.set(id, { ...task, schedule: '2026-11-16', recurrence: weekly });
+      }
+    }
+    return buildGraph(
+      tasks.values(),
+      prerequisites.map(({ id, kind }) => ({
+        id: `link-${id}`,
+        prerequisiteId: id,
+        postrequisiteId: 'fence',
+        kind: kind ?? 'soft',
+        reason: '',
+        createdAt: at(0),
+      })),
+    );
+  }
+
+  test('names the one soft prerequisite', () => {
+    const g = fenceAfter([{ id: 'paint', title: 'Buy paint' }]);
+
+    expect(idealAfter(g, 'fence')).toEqual({ title: 'Buy paint', more: 0 });
+  });
+
+  test('of three, names the first by title and counts the others', () => {
+    const g = fenceAfter([
+      { id: 'paint', title: 'Buy paint' },
+      { id: 'weather', title: 'Check the forecast' },
+      { id: 'ladder', title: 'borrow ladder' },
+    ]);
+
+    expect(idealAfter(g, 'fence')).toEqual({ title: 'borrow ladder', more: 2 });
+  });
+
+  test("completed, hidden, hard and recurring prerequisites don't count", () => {
+    const g = fenceAfter([
+      { id: 'a', title: 'A done', done: true },
+      { id: 'b', title: 'B hidden', hidden: true },
+      { id: 'c', title: 'C hard', kind: 'hard' },
+      { id: 'd', title: 'D repeats', repeats: true },
+      { id: 'paint', title: 'Paint' },
+    ]);
+
+    expect(idealAfter(g, 'fence')).toEqual({ title: 'Paint', more: 0 });
+  });
+
+  test('is null with none left, for a completed task and for one that is not in the graph', () => {
+    const paint = { id: 'paint', title: 'Buy paint' };
+
+    expect(idealAfter(fenceAfter([]), 'fence')).toBeNull();
+    expect(idealAfter(fenceAfter([{ ...paint, done: true }]), 'fence')).toBeNull();
+    expect(idealAfter(fenceAfter([paint], { done: true }), 'fence')).toBeNull();
+    expect(idealAfter(fenceAfter([paint]), 'missing')).toBeNull();
   });
 });

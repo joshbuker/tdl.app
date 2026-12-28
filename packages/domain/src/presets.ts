@@ -1,5 +1,6 @@
 import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts';
 import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
+import type { Graph } from './graph/graph.ts';
 import type { Id, Link, Tag, Tagging, Task } from './model.ts';
 import { nextUpTaskIds } from './next-up.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
@@ -42,6 +43,8 @@ export interface PresetResult {
   nextUp: Set<Id>;
   /** The dates of every task shown (see scheduling.ts). */
   dates: Map<Id, TaskDates>;
+  /** The graph the user sees, for what a row says of its links. */
+  graph: Graph;
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -114,6 +117,7 @@ function prepare(input: PresetInput) {
   const allDates = taskDates(g, { timeZone: input.timeZone, now: input.now });
   return {
     visibleTasks: tasks.filter((t) => visible.has(t.id)),
+    graph: g,
     allDates,
     nextUp: nextUpTaskIds(g),
     today: todayIn(input.timeZone, input.now),
@@ -142,7 +146,7 @@ function matcher(
 
 /** The tasks a preset shows the user, in display order, and how many its toggles hide. */
 export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcoming'>, view: PresetView): PresetResult {
-  const { visibleTasks, allDates, nextUp, today } = prepare(input);
+  const { visibleTasks, graph, allDates, nextUp, today } = prepare(input);
   const zone = input.timeZone;
   const matched = visibleTasks
     .filter(matcher(input, preset, allDates, today))
@@ -158,7 +162,7 @@ export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcom
     }
     return true;
   });
-  return { tasks: shown, hiddenCount: matched.length - shown.length, nextUp, dates: datesOfShown(allDates, shown) };
+  return { tasks: shown, hiddenCount: matched.length - shown.length, nextUp, dates: datesOfShown(allDates, shown), graph };
 }
 
 export interface UpcomingEntry {
@@ -178,7 +182,7 @@ export interface UpcomingResult extends Omit<PresetResult, 'tasks'> {
 
 /** Tasks scheduled after today, and unscheduled tasks with their own deadline after today, by day. */
 export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingResult {
-  const { visibleTasks, allDates, nextUp, today } = prepare(input);
+  const { visibleTasks, graph, allDates, nextUp, today } = prepare(input);
   const zone = input.timeZone;
   const order = new Map(visibleTasks.sort(byDisplayOrder).map((t, i) => [t.id, i]));
   const matched: { task: CreatedTask; asDeadline: boolean; value: DateValue }[] = [];
@@ -218,6 +222,7 @@ export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingRes
     hiddenCount: matched.length - shown.length,
     nextUp,
     dates: datesOfShown(allDates, shown.map((i) => i.task)),
+    graph,
   };
 }
 

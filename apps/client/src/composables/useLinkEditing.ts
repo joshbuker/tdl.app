@@ -1,4 +1,4 @@
-import type { Id } from '@tdl/domain';
+import type { Id, LinkKind } from '@tdl/domain';
 import { ref, type ComputedRef, type Ref } from 'vue';
 import type { LinkSide } from '../display/create-display.ts';
 import type { LinkedTask } from '../display/task-detail-display.ts';
@@ -11,9 +11,10 @@ import { useCreateDialog } from './useCreateDialog.ts';
 
 /**
  * Changing the open task's links in task detail, each held with an Undo notice: adding one
- * through the create dialog, linked to the task (a new task or an existing one), unlinking, and
- * editing a link's reason in a small dialog. It owns that dialog's open, error and saving state;
- * an unlink that fails reports to `error`, task detail's own error line.
+ * through the create dialog, linked to the task (a new task or an existing one), unlinking,
+ * switching one between hard and soft, and editing a link's reason in a small dialog. It owns that
+ * dialog's open, error and saving state; the others report to `error`, task detail's own error
+ * line, when they fail.
  */
 export function useLinkEditing(
   ready: ComputedRef<ReadyState | null>,
@@ -36,6 +37,29 @@ export function useLinkEditing(
         current.replica.removeLink(linkId, options),
       ),
     );
+  }
+
+  /** Links whose kind is being stored: until it is, the state still shows the old one. */
+  const settingKind = new Set<Id>();
+
+  /**
+   * Makes a link hard or soft. One that already is, or is being changed, is left alone: a second
+   * click would otherwise be a second action, and Undo would revert only that one.
+   */
+  async function setLinkKind(linkId: Id, kind: LinkKind): Promise<void> {
+    const current = ready.value;
+    if (current === null || settingKind.has(linkId)) return;
+    if (current.replica.state().links.get(linkId)?.kind === kind) return;
+    settingKind.add(linkId);
+    try {
+      error.value = failureKey(
+        await current.undo.edit(notices.linkKindChanged(kind), (options) =>
+          current.replica.setLinkField(linkId, 'kind', kind, options),
+        ),
+      );
+    } finally {
+      settingKind.delete(linkId);
+    }
   }
 
   /** The flag on a repeating task with links: "Remove links", one held action. */
@@ -100,6 +124,7 @@ export function useLinkEditing(
   return {
     openAddLink,
     removeLink,
+    setLinkKind,
     removeAllLinks,
     stopRepeating,
     editingReason,

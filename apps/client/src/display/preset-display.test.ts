@@ -176,6 +176,7 @@ describe('presetPageView', () => {
         subtasks: null,
         repeats: false,
         tags: [],
+        idealAfter: null,
         list: {
           id: 'groceries',
           title: 'Groceries',
@@ -196,6 +197,7 @@ describe('presetPageView', () => {
         subtasks: null,
         repeats: false,
         tags: [],
+        idealAfter: null,
         list: {
           id: 'house',
           title: 'House',
@@ -251,6 +253,32 @@ describe('presetPageView', () => {
       milk: false,
       ruled: false,
     });
+  });
+
+  test('rows hint at the soft prerequisites still open, which block nothing', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence', 'inbox');
+    // Not on the page: it's in another list.
+    addList(state, 'shop', 'Shop');
+    addTask(state, 'paint', 'Buy paint', 'shop');
+    addTask(state, 'ladder', 'Borrow ladder', 'inbox');
+    for (const id of ['paint', 'ladder']) {
+      state.links.set(id, {
+        id,
+        prerequisiteId: id,
+        postrequisiteId: 'fence',
+        kind: 'soft',
+        reason: '',
+        createdAt: at(0),
+      });
+    }
+
+    const { rows } = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
+
+    expect(rows).toMatchObject([
+      { id: 'fence', nextUp: true, idealAfter: { title: 'Borrow ladder', more: 1 } },
+      { id: 'ladder', nextUp: true, idealAfter: null },
+    ]);
   });
 
   test("rows don't carry their list when the tasks are all in one", () => {

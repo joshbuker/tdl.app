@@ -79,6 +79,14 @@
     "Others don't see your tags on a shared task",
     "Tags added at the same time are all kept"
   ],
+  "dependencies/soft-dependencies.md": [
+    "Soft prerequisite doesn't block",
+    "Soft links can't create cycles",
+    "Redundancy ignores hard and soft",
+    "Soft prerequisites are hinted",
+    "Switch a link to soft",
+    "Choose preferred when adding a link"
+  ],
   "dependencies/next-up.md": [
     "Unblocked task is next up",
     "Blocked task is not next up",

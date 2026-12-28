@@ -64,6 +64,10 @@ export const notices = {
   /** Deleting a tag that no task has; one that tasks have is confirmed first, and has no Undo. */
   tagDeleted: (title: string): NoticeText => ({ key: 'undo.tagDeleted', params: { title } }),
   linked: (): NoticeText => ({ key: 'undo.linked' }),
+  /** Switching a link between hard and soft. */
+  linkKindChanged: (kind: 'hard' | 'soft'): NoticeText => ({
+    key: kind === 'soft' ? 'undo.linkMadePreferred' : 'undo.linkMadeRequired',
+  }),
   unlinked: (): NoticeText => ({ key: 'undo.unlinked' }),
   /** Removing all the links of a recurring task. */
   linksRemoved: (count: number): NoticeText => ({
@@ -167,6 +171,8 @@ export const NOTICE_KEYS = [
   'undo.tagDeleted',
   'undo.tagsChanged',
   'undo.linked',
+  'undo.linkMadePreferred',
+  'undo.linkMadeRequired',
   'undo.unlinked',
   'undo.linksRemoved',
   'undo.repeatSet',
