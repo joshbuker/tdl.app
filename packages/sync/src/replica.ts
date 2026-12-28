@@ -295,9 +295,13 @@ export class Replica {
     return [...this.outbox];
   }
 
-  /** The outbox as the user knows it: without this device's description, which the app writes by itself. */
+  /**
+   * What the user made that hasn't synced: the outbox, with edits still being stored on the device
+   * (but not held ones), without this device's description, which the app writes by itself.
+   */
   userPending(): Operation[] {
-    return this.outbox.filter((op) => !this.describesDevice(op));
+    const storing = this.storing.filter((op) => op.action !== this.holding);
+    return [...this.outbox, ...storing].filter((op) => !this.describesDevice(op));
   }
 
   /** The action whose edits are held, or null if none is. */
@@ -762,6 +766,11 @@ export class Replica {
   close(): Promise<void> {
     this.stopRetry();
     return this.gate.close();
+  }
+
+  /** Whether it was closed: it takes no edits and never syncs again. */
+  closed(): boolean {
+    return this.gate.closed;
   }
 
   private syncInBackground(): void {

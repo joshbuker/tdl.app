@@ -11,6 +11,8 @@ interface RequestInit {
   method: 'GET' | 'POST' | 'DELETE';
   headers: Record<string, string>;
   body?: string;
+  /** Cancels the request: an `AbortSignal`. */
+  signal?: { readonly aborted: boolean };
   credentials?: 'include' | 'omit';
 }
 

@@ -656,6 +656,11 @@ describe('AppController logging out during a sync', () => {
       pushes: 0,
       pulls: 0,
       revoke: (name: Name) => revoked.add(name),
+      /** Whether syncs answer that the session expired, until the next login. */
+      expired: false,
+      signOuts: 0,
+      signOutWaits: null as Promise<void> | null,
+      signOutSignal: undefined as { aborted: boolean } | undefined,
     };
     const nameOf = (token: string | undefined): Name | null => (token === 'alice-token' ? 'alice' : token === 'bob-token' ? 'bob' : null);
     const fetch: FetchLike = (url, init) => {
@@ -663,10 +668,15 @@ describe('AppController logging out during a sync', () => {
       const reply = (status: number, body: unknown, token: string | null = null) => Promise.resolve({ status, headers: { get: (header: string) => (header === 'set-auth-token' ? token : null) }, json: () => Promise.resolve(body) });
       if (url.endsWith('/api/me')) return name === null ? reply(401, { code: 'session-expired' }) : reply(200, users[name]);
       if (url.endsWith('/api/auth/sign-out')) {
-        cookie = null;
-        return reply(200, { success: true });
+        device.signOuts += 1;
+        device.signOutSignal = init.signal as { aborted: boolean } | undefined;
+        return (device.signOutWaits ?? Promise.resolve()).then(() => {
+          cookie = null;
+          return reply(200, { success: true });
+        });
       }
       if (url.endsWith('/api/auth/sign-in/username')) {
+        device.expired = false;
         cookie = (JSON.parse(init.body ?? '{}') as { username: Name }).username;
         return reply(200, {}, `${cookie}-token`);
       }
@@ -684,7 +694,7 @@ describe('AppController logging out during a sync', () => {
         // The session is read when a request is sent; whether it's revoked, when it's answered.
         const session = (): Name | null => (auth === 'cookie' ? cookie : nameOf(options.token));
         const check = (name: Name | null): Name => {
-          if (name === null) throw new SessionError('session-expired');
+          if (name === null || device.expired) throw new SessionError('session-expired');
           if (revoked.has(name)) throw new SessionError('session-revoked');
           return name;
         };
@@ -840,6 +850,122 @@ describe('AppController logging out during a sync', () => {
     await settle();
 
     await expectBobsAlone(shared);
+  });
+
+  test('an edit still being stored is counted, so logging out asks first', async () => {
+    const store = new MemoryStore();
+    const { controller } = sharedDevice('token', store);
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    const landing = gate();
+    const putPending = store.putPending.bind(store);
+    vi.spyOn(store, 'putPending').mockImplementation(async (ops) => {
+      await landing.opened;
+      await putPending(ops);
+    });
+    const saving = ready(controller).replica.createList('House');
+    expect(await controller.logOut()).toMatchObject({ kind: 'unsynced', count: 2 });
+    landing.open();
+    await saving;
+  });
+
+  test.each([undefined, 'discard'] as const)("logging out twice (%s) is one logout, so the second can't wipe the next user's data", async (choice) => {
+    const shared = sharedDevice('cookie');
+    const { controller, device } = shared;
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    const answer = gate();
+    device.signOutWaits = answer.opened;
+    const first = controller.logOut(choice);
+    const second = controller.logOut(choice);
+    await settle();
+    const third = controller.logOut(choice);
+    answer.open();
+    expect(await first).toEqual({ kind: 'done' });
+    await controller.logIn('bob', 'secret');
+    expect(await Promise.all([second, third])).toEqual([{ kind: 'done' }, { kind: 'done' }]);
+    await settle();
+    await expectBobsAlone(shared);
+    expect(device.signOuts).toBe(1);
+  });
+
+  test("a logout that was waiting for a held change leaves the next user's data alone", async () => {
+    const shared = sharedDevice('cookie');
+    const { controller } = shared;
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    const { undo } = ready(controller);
+    const held = gate();
+    vi.spyOn(undo, 'apply').mockResolvedValueOnce(undefined).mockImplementationOnce(() => held.opened);
+    const first = controller.logOut();
+    const second = controller.logOut();
+    await first;
+    await controller.logIn('bob', 'secret');
+    held.open();
+    expect(await second).toEqual({ kind: 'done' });
+    await expectBobsAlone(shared);
+  });
+
+  test('a sign-out the server never answers is cancelled after 5 seconds, and the data goes', async () => {
+    const shared = sharedDevice('cookie');
+    const { controller, device, store } = shared;
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    device.signOutWaits = new Promise(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const loggedOut = controller.logOut();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(controller.state().kind).toBe('ready');
+      expect(device.signOutSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await loggedOut).toEqual({ kind: 'done' });
+      expect(device.signOutSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(controller.state()).toEqual({ kind: 'logged-out' });
+    expect(await store.load()).toBeNull();
+  });
+
+  describe('logging in again after "Log out and discard" failed to delete the data', () => {
+    async function failedDiscard() {
+      const shared = sharedDevice('token');
+      const { controller, device, store } = shared;
+      await controller.start();
+      await controller.logIn('alice', 'secret');
+      const { replica } = ready(controller);
+      device.expired = true;
+      await replica.sync();
+      expect(ready(controller).sessionEnded).toBe(true);
+      await replica.createList('Discarded');
+      const wiping = vi.spyOn(store, 'wipe').mockRejectedValueOnce(new Error('disk-gone'));
+      await expect(controller.logOut('discard')).rejects.toThrow('disk-gone');
+      return { ...shared, wiping };
+    }
+
+    test('finishes deleting it, then opens a fresh replica that takes edits', async () => {
+      const { controller, accepted } = await failedDiscard();
+      await controller.logInAgain('alice', 'secret');
+      const state = ready(controller);
+      expect(state.sessionEnded).toBe(false);
+      expect([...state.replica.state().lists.values()].map((l) => l.title)).toEqual([]);
+      await state.replica.createList('House');
+      await vi.waitFor(() => {
+        expect(accepted.map(({ op }) => op.content?.value)).toContain('House');
+      });
+      // What she chose to discard never syncs.
+      expect(accepted.map(({ op }) => op.content?.value)).not.toContain('Discarded');
+    });
+
+    test('if deleting fails again, it says so and nothing changes', async () => {
+      const { controller, wiping } = await failedDiscard();
+      const before = controller.state();
+      wiping.mockRejectedValueOnce(new Error('disk-still-gone'));
+      await expect(controller.logInAgain('alice', 'secret')).rejects.toThrow('disk-still-gone');
+      expect(controller.state()).toEqual(before);
+      expect(await controller.logOut('discard')).toEqual({ kind: 'done' });
+    });
   });
 
   test('a wipe that fails leaves a replica that refuses edits, and logging out again works', async () => {

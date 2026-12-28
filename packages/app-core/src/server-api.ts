@@ -94,9 +94,26 @@ export class ServerApi {
     return { token: tokenOf(reply) };
   }
 
-  /** Ends this session on the server. */
-  async logOut(): Promise<void> {
-    await this.send('POST', '/api/auth/sign-out');
+  /** Ends this session on the server. With `timeoutMs`, a request not answered by then is cancelled, and fails as if offline. */
+  async logOut(timeoutMs?: number): Promise<void> {
+    if (timeoutMs === undefined) {
+      await this.send('POST', '/api/auth/sign-out');
+      return;
+    }
+    const cancel = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Beside the signal, in case the platform's fetch doesn't follow it.
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        cancel.abort();
+        reject(new NetworkError());
+      }, timeoutMs);
+    });
+    try {
+      await Promise.race([this.send('POST', '/api/auth/sign-out', undefined, cancel.signal), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async me(): Promise<Me> {
@@ -139,7 +156,7 @@ export class ServerApi {
   }
 
   /** Sends a request with the session's credentials, returning a 2xx reply. */
-  private async send(method: Method, path: string, body?: unknown): Promise<Reply> {
+  private async send(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<Reply> {
     const headers: Record<string, string> = { [PROTOCOL_HEADER]: PROTOCOL_VERSION };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.token !== undefined) headers.authorization = `Bearer ${this.token}`;
@@ -149,6 +166,7 @@ export class ServerApi {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(signal === undefined ? {} : { signal }),
         ...(this.credentials === undefined ? {} : { credentials: this.credentials }),
       });
     } catch (error) {

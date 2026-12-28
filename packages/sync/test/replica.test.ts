@@ -3061,3 +3061,28 @@ describe('what each edit replaced', () => {
     expect(last(changes(replica, 'paint', 'moveTask')).replaces).toBe(theirs.id);
   });
 });
+
+describe('userPending', () => {
+  test('counts an edit still being stored, but not a held one', async () => {
+    const store = new MemoryStore();
+    const { replica } = await device(world(), { store, transport: offline() });
+    const putPending = store.putPending.bind(store);
+    let land!: () => void;
+    const landing = new Promise<void>((resolve) => (land = resolve));
+    store.putPending = async (ops) => {
+      await landing;
+      await putPending(ops);
+    };
+    const saving = replica.createList('House');
+    expect(replica.userPending()).toHaveLength(2);
+    expect(replica.pending()).toEqual([]);
+    land();
+    await saving;
+    expect(replica.userPending()).toHaveLength(2);
+
+    const holding = replica.createList('Garden', { action: replica.newAction() });
+    expect(replica.userPending()).toHaveLength(2);
+    await holding;
+    expect(replica.userPending()).toHaveLength(2);
+  });
+});

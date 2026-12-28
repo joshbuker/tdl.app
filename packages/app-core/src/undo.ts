@@ -201,12 +201,12 @@ export class UndoController {
   private make(request: HeldRequest): Promise<'done' | 'kept'> {
     const run = async (): Promise<'done' | 'kept'> => {
       try {
-        const server = this.server();
         if (request.kind === 'invite') {
-          await server.invite(request.target, request.username, request.role);
+          await this.server().invite(request.target, request.username, request.role);
         } else {
           for (const id of request.grantIds) {
-            await server.removeGrant(id).catch((error: unknown) => {
+            // Asked each time: once the user logs out, the next would go out in someone else's session.
+            await this.server().removeGrant(id).catch((error: unknown) => {
               if (!alreadyGone(error)) throw error;
             });
           }
