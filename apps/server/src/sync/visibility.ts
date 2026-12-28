@@ -1,6 +1,7 @@
 import { audienceOf, trashMarkChange, visibilityChange, visibleRecords, type AccessData, type Id, type RecordKey } from '@tdl/domain';
 import type { Operation } from '@tdl/sync';
 import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { chunks, inChunks } from '../db/chunks.ts';
 import { feed, grants, operations, tasks } from '../db/schema.ts';
 import type { LinkEnds, SubtaskRef, TaggingRef, TagRef } from './access-loader.ts';
 import type { Tx } from './apply.ts';
@@ -177,60 +178,61 @@ async function historyOf(tx: Tx, records: RecordKey[], seq: number) {
   }
   const history: { seq: number; recordType: string; recordId: Id }[] = [];
   for (const [type, ids] of idsByType) {
-    for (let start = 0; start < ids.length; start += CHUNK) {
-      const rows = await tx
+    const rows = await inChunks(ids, (chunk) =>
+      tx
         .select({ seq: operations.seq, recordType: operations.recordType, recordId: operations.recordId })
         .from(operations)
-        .where(and(eq(operations.recordType, type), inArray(operations.recordId, ids.slice(start, start + CHUNK)), lt(operations.seq, seq)));
-      for (const row of rows) history.push(row);
-    }
+        .where(and(eq(operations.recordType, type), inArray(operations.recordId, chunk), lt(operations.seq, seq))),
+    );
+    for (const row of rows) history.push(row);
   }
   return history.sort((a, b) => a.seq - b.seq);
 }
 
 /** Every link ever made with one end in `taskIds`, removed ones included. Reads only `createLink` metadata. */
 export async function linksTouching(tx: Tx, taskIds: Id[]): Promise<LinkEnds[]> {
-  if (taskIds.length === 0) return [];
   const prerequisite = sql<string>`${operations.meta}->>'prerequisiteId'`;
   const postrequisite = sql<string>`${operations.meta}->>'postrequisiteId'`;
-  return tx
-    .select({ id: operations.recordId, prerequisiteId: prerequisite, postrequisiteId: postrequisite })
-    .from(operations)
-    .where(and(sql`${operations.meta}->>'kind' = 'createLink'`, or(inArray(prerequisite, taskIds), inArray(postrequisite, taskIds))));
+  const found = await inChunks(taskIds, (chunk) =>
+    tx
+      .select({ id: operations.recordId, prerequisiteId: prerequisite, postrequisiteId: postrequisite })
+      .from(operations)
+      .where(and(sql`${operations.meta}->>'kind' = 'createLink'`, or(inArray(prerequisite, chunk), inArray(postrequisite, chunk)))),
+  );
+  // A link whose tasks are in two chunks is found by both.
+  return [...new Map(found.map((link) => [link.id, link])).values()];
 }
 
 /** Every subtask ever made on one of `taskIds`, removed ones included. Reads only `createSubtask` metadata. */
 export async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
-  if (taskIds.length === 0) return [];
   const taskId = sql<string>`${operations.meta}->>'taskId'`;
-  return tx
-    .select({ id: operations.recordId, taskId })
-    .from(operations)
-    .where(and(sql`${operations.meta}->>'kind' = 'createSubtask'`, inArray(taskId, taskIds)));
+  return inChunks(taskIds, (chunk) =>
+    tx
+      .select({ id: operations.recordId, taskId })
+      .from(operations)
+      .where(and(sql`${operations.meta}->>'kind' = 'createSubtask'`, inArray(taskId, chunk))),
+  );
 }
 
 /** Every tagging ever made on one of `taskIds`, removed ones and those of deleted tags included. Reads only `createTagging` metadata. */
 export async function taggingsOf(tx: Tx, taskIds: Id[]): Promise<TaggingRef[]> {
-  if (taskIds.length === 0) return [];
   const taskId = sql<string>`${operations.meta}->>'taskId'`;
-  return tx
-    .select({ id: operations.recordId, taskId, tagId: sql<string>`${operations.meta}->>'tagId'` })
-    .from(operations)
-    .where(and(eq(operations.recordType, 'tagging'), sql`${operations.meta}->>'kind' = 'createTagging'`, inArray(taskId, taskIds)));
+  return inChunks(taskIds, (chunk) =>
+    tx
+      .select({ id: operations.recordId, taskId, tagId: sql<string>`${operations.meta}->>'tagId'` })
+      .from(operations)
+      .where(and(eq(operations.recordType, 'tagging'), sql`${operations.meta}->>'kind' = 'createTagging'`, inArray(taskId, chunk))),
+  );
 }
 
 /** The tags of these taggings. A deleted tag has no row, so every tag's owner is read from the author of its `createTag`. */
 async function tagsOf(tx: Tx, of: readonly TaggingRef[]): Promise<TagRef[]> {
-  const tagIds = [...new Set(of.map((t) => t.tagId))];
-  const found: TagRef[] = [];
-  for (let start = 0; start < tagIds.length; start += CHUNK) {
-    const rows = await tx
+  return inChunks(of.map((t) => t.tagId), (chunk) =>
+    tx
       .select({ id: operations.recordId, ownerId: operations.authorId })
       .from(operations)
-      .where(and(eq(operations.recordType, 'tag'), inArray(operations.recordId, tagIds.slice(start, start + CHUNK)), sql`${operations.meta}->>'kind' = 'createTag'`));
-    for (const row of rows) found.push(row);
-  }
-  return found;
+      .where(and(eq(operations.recordType, 'tag'), inArray(operations.recordId, chunk), sql`${operations.meta}->>'kind' = 'createTag'`)),
+  );
 }
 
 /** The task each of these subtasks was made on, removed subtasks included. */
@@ -261,10 +263,7 @@ async function conversionsWhere(tx: Tx, by: 'subtaskId' | 'taskId', ids: Id[]): 
 
 type FeedRow = typeof feed.$inferInsert;
 
-// Keeps each statement well under Postgres's limit on bound parameters.
-const CHUNK = 1000;
-
 /** Appends rows to the feed in the given order. */
 export async function insertFeed(tx: Tx, rows: FeedRow[]): Promise<void> {
-  for (let start = 0; start < rows.length; start += CHUNK) await tx.insert(feed).values(rows.slice(start, start + CHUNK));
+  for (const chunk of chunks(rows)) await tx.insert(feed).values(chunk);
 }

@@ -1,6 +1,7 @@
 import type { AccessData, Grant, Id, Link, List } from '@tdl/domain';
 import type { Operation, RecordRef } from '@tdl/sync';
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
+import { inChunks } from '../db/chunks.ts';
 import { grants, links, lists, operations, subtasks, taggings, tags, tasks, user } from '../db/schema.ts';
 import type { Tx } from './apply.ts';
 
@@ -163,23 +164,20 @@ export interface CollectIds {
  */
 export async function collect(tx: Tx, ids: CollectIds): Promise<AccessData> {
   const taskIds = [...new Set(ids.taskIds ?? [])];
-  const taskRows = taskIds.length === 0 ? [] : await tx.select({ id: tasks.id, listId: tasks.listId }).from(tasks).where(inArray(tasks.id, taskIds));
+  const taskRows = await inChunks(taskIds, (chunk) => tx.select({ id: tasks.id, listId: tasks.listId }).from(tasks).where(inArray(tasks.id, chunk)));
   const listIds = [...new Set([...(ids.listIds ?? []), ...taskRows.map((t) => t.listId)])];
-  const listRows =
-    listIds.length === 0
-      ? []
-      : await tx
-          .select({ id: lists.id, ownerId: lists.ownerId, editorsCanShare: lists.editorsCanShare, trashedAt: lists.trashedAt })
-          .from(lists)
-          .where(inArray(lists.id, listIds));
-
-  const targets = [
-    ...(listIds.length === 0 ? [] : [and(eq(grants.targetKind, 'list'), inArray(grants.targetId, listIds))]),
-    ...(taskIds.length === 0 ? [] : [and(eq(grants.targetKind, 'task'), inArray(grants.targetId, taskIds))]),
-  ];
-  const grantRows = targets.length === 0 ? [] : await tx.select().from(grants).where(or(...targets));
-  const subtaskRows =
-    taskIds.length === 0 ? [] : await tx.select({ id: subtasks.id, taskId: subtasks.taskId }).from(subtasks).where(inArray(subtasks.taskId, taskIds));
+  const listRows = await inChunks(listIds, (chunk) =>
+    tx
+      .select({ id: lists.id, ownerId: lists.ownerId, editorsCanShare: lists.editorsCanShare, trashedAt: lists.trashedAt })
+      .from(lists)
+      .where(inArray(lists.id, chunk)),
+  );
+  const grantsOn = (kind: 'list' | 'task', ids: Id[]) =>
+    inChunks(ids, (chunk) => tx.select().from(grants).where(and(eq(grants.targetKind, kind), inArray(grants.targetId, chunk))));
+  const grantRows = [...(await grantsOn('list', listIds)), ...(await grantsOn('task', taskIds))];
+  const subtaskRows = await inChunks(taskIds, (chunk) =>
+    tx.select({ id: subtasks.id, taskId: subtasks.taskId }).from(subtasks).where(inArray(subtasks.taskId, chunk)),
+  );
 
   return {
     // List titles are content and never read; the resolver doesn't need them.
