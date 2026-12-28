@@ -4,6 +4,8 @@ import type { LoadedAccess } from './access-loader.ts';
 
 export type Decision = 'ok' | 'not-found' | 'forbidden' | 'invalid';
 
+const NO_CONTENT: readonly RecordRef['type'][] = ['grant', 'tag', 'tagging'];
+
 const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = {
   createList: ['list'],
   createTask: ['task'],
@@ -12,6 +14,11 @@ const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = 
   removeLink: ['link'],
   createSubtask: ['subtask'],
   removeSubtask: ['subtask'],
+  // The server doesn't store tags yet, so their changes fit no record.
+  createTag: [],
+  deleteTag: [],
+  createTagging: [],
+  removeTagging: [],
   grant: ['grant'],
   revokeGrant: ['grant'],
   trash: ['task', 'list'],
@@ -24,7 +31,7 @@ const recordTypesOf: Record<MetaChange['kind'], readonly RecordRef['type'][]> = 
  * types, and content targets a list, task, link, subtask or settings record. The operation schema doesn't check this.
  */
 export function shapeErrors(op: Operation): FieldError[] {
-  const expected = op.meta === null ? op.record.type !== 'grant' : recordTypesOf[op.meta.kind].includes(op.record.type);
+  const expected = op.meta === null ? !NO_CONTENT.includes(op.record.type) : recordTypesOf[op.meta.kind].includes(op.record.type);
   return expected ? [] : [{ field: 'record.type', code: 'invalid' }];
 }
 
@@ -84,6 +91,13 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
     case 'revokeGrant':
       return 'forbidden';
 
+    // Already refused by `shapeErrors`.
+    case 'createTag':
+    case 'deleteTag':
+    case 'createTagging':
+    case 'removeTagging':
+      return 'invalid';
+
     case 'trash':
     case 'restore':
     case 'deletePermanently':
@@ -112,6 +126,9 @@ export function authorize(loaded: LoadedAccess, userId: Id, op: Operation): Deci
       return subtaskDecision(loaded, userId, id);
     case 'grant':
       return 'forbidden';
+    case 'tag':
+    case 'tagging':
+      return 'invalid';
     // Another user's settings record is `not-found`, so it reveals nothing.
     case 'settings':
       return id === userId ? 'ok' : 'not-found';

@@ -93,11 +93,13 @@ export interface ReplicaStore {
 
 /**
  * The operations left after forgetting a record: its own operations go, and for a task, so do
- * the operations of every link whose createLink names it and every subtask whose createSubtask names it.
+ * the operations of every link whose createLink names it, every subtask whose createSubtask names it
+ * and every tagging whose createTagging names it. The tags of those taggings stay.
  */
 export function forgetOps<T extends Operation>(ops: readonly T[], record: RecordRef): T[] {
   const links = new Set<Id>();
   const subtasks = new Set<Id>();
+  const taggings = new Set<Id>();
   if (record.type === 'task') {
     for (const op of ops) {
       const meta = op.meta;
@@ -105,6 +107,8 @@ export function forgetOps<T extends Operation>(ops: readonly T[], record: Record
         links.add(op.record.id);
       } else if (meta?.kind === 'createSubtask' && meta.taskId === record.id) {
         subtasks.add(op.record.id);
+      } else if (meta?.kind === 'createTagging' && meta.taskId === record.id) {
+        taggings.add(op.record.id);
       }
     }
   }
@@ -112,19 +116,21 @@ export function forgetOps<T extends Operation>(ops: readonly T[], record: Record
     (op) =>
       !(op.record.type === record.type && op.record.id === record.id) &&
       !(op.record.type === 'link' && links.has(op.record.id)) &&
-      !(op.record.type === 'subtask' && subtasks.has(op.record.id)),
+      !(op.record.type === 'subtask' && subtasks.has(op.record.id)) &&
+      !(op.record.type === 'tagging' && taggings.has(op.record.id)),
   );
 }
 
 /**
  * The operations left after permanently deleting a record: its own operations go, and for a task,
- * so do the operations of every subtask whose createSubtask names it. Unlike `forgetOps`, a link's
+ * so do those of its subtasks and taggings, as in `forgetOps`. Unlike there, a link's
  * operations stay while its other end is still here: that task keeps them in its history. Once
  * neither end is left (the other was purged earlier, e.g. the tasks of one list, which the server
  * purges one by one), they go too. A list's own purge drops only the list's operations.
  */
 export function purgeOps<T extends Operation>(ops: readonly T[], record: RecordRef): T[] {
   const subtasks = new Set<Id>();
+  const taggings = new Set<Id>();
   const links = new Set<Id>();
   if (record.type === 'task') {
     const tasks = new Set<Id>();
@@ -135,6 +141,8 @@ export function purgeOps<T extends Operation>(ops: readonly T[], record: RecordR
       const meta = op.meta;
       if (meta?.kind === 'createSubtask' && meta.taskId === record.id) {
         subtasks.add(op.record.id);
+      } else if (meta?.kind === 'createTagging' && meta.taskId === record.id) {
+        taggings.add(op.record.id);
       } else if (meta?.kind === 'createLink' && (meta.prerequisiteId === record.id || meta.postrequisiteId === record.id)) {
         const otherEnd = meta.prerequisiteId === record.id ? meta.postrequisiteId : meta.prerequisiteId;
         if (!tasks.has(otherEnd)) links.add(op.record.id);
@@ -145,6 +153,7 @@ export function purgeOps<T extends Operation>(ops: readonly T[], record: RecordR
     (op) =>
       !(op.record.type === record.type && op.record.id === record.id) &&
       !(op.record.type === 'subtask' && subtasks.has(op.record.id)) &&
+      !(op.record.type === 'tagging' && taggings.has(op.record.id)) &&
       !(op.record.type === 'link' && links.has(op.record.id)),
   );
 }

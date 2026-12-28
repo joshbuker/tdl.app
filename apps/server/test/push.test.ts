@@ -22,7 +22,7 @@ const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { 
 const createLink = (linkId: Id, prerequisiteId: Id, postrequisiteId: Id) =>
   op({ type: 'link', id: linkId }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId } });
 const removeLink = (linkId: Id) => op({ type: 'link', id: linkId }, { meta: { kind: 'removeLink' } });
-const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) =>
+const set = (type: 'list' | 'task' | 'link' | 'settings' | 'tag' | 'tagging', id: Id, field: string, value: JsonValue) =>
   op({ type, id }, { content: { field, value, replaces: null } });
 
 describe('push', () => {
@@ -499,6 +499,21 @@ describe('push', () => {
   test('a metadata change on a settings record is invalid', async () => {
     const meta = op({ type: 'settings', id: aliceId }, { meta: { kind: 'createList' } });
     expect(await push(alice, [meta])).toEqual([{ id: meta.id, status: 'rejected', code: 'invalid', errors: [{ field: 'record.type', code: 'invalid' }] }]);
+  });
+
+  test('tags and taggings are invalid until the server stores them', async () => {
+    const [tag, tagging] = [newId(), newId()];
+    const ops = [
+      op({ type: 'tag', id: tag }, { meta: { kind: 'createTag' } }),
+      set('tag', tag, 'title', 'Phone'),
+      op({ type: 'tagging', id: tagging }, { meta: { kind: 'createTagging', taskId: paintFence, tagId: tag } }),
+      set('tagging', tagging, 'title', 'Phone'),
+      op({ type: 'tagging', id: tagging }, { meta: { kind: 'removeTagging' } }),
+      op({ type: 'tag', id: tag }, { meta: { kind: 'deleteTag' } }),
+    ];
+    const before = [await count('operations'), await count('feed')];
+    expect(await push(alice, ops)).toEqual(ops.map(({ id }) => ({ id, status: 'rejected', code: 'invalid', errors: [{ field: 'record.type', code: 'invalid' }] })));
+    expect([await count('operations'), await count('feed')]).toEqual(before);
   });
 
   test('pushing without a session is 401', async () => {

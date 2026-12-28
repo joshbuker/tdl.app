@@ -1,20 +1,26 @@
 import { describe, expect, test } from 'vitest';
 import { buildGraph, nextUpTaskIds } from '@tdl/domain';
-import { accessData, historyOf, listTrashMark, materialize, recordTitle } from '../src/state.ts';
+import { seededRandom } from '../src/random.ts';
+import { accessData, historyOf, listTrashMark, materialize, recordTitle, tagIdsOf, taskCountOfTag } from '../src/state.ts';
 import {
   at,
   createLink,
   createList,
   createSubtask,
+  createTag,
+  createTagging,
   createTask,
+  deleteTag,
   grant,
   moveTask,
   removeLink,
   removeSubtask,
+  removeTagging,
   restore,
   revokeGrant,
   setField,
   trash,
+  type TestOp,
 } from './ops.ts';
 
 const alice = 'alice';
@@ -212,6 +218,185 @@ describe('materialize subtasks', () => {
   });
 });
 
+describe('materialize tags', () => {
+  const inInbox = (...ids: string[]) => ids.map((id) => createTask(id, 'inbox', at(1), alice));
+  /** The live taggings' IDs, sorted. */
+  const taggingIds = (state: ReturnType<typeof materialize>): string[] => [...state.taggings.keys()].sort();
+
+  test('createTag and content give a tag of its creator, with the defaults of a list', () => {
+    const state = materialize([
+      createTag('phone', at(2_000), alice),
+      setField('tag', 'phone', 'title', 'Phone', at(2_001), alice),
+      createTag('garden', at(2_002), alice),
+      setField('tag', 'garden', 'color', '#66bb6a', at(2_003), alice),
+      setField('tag', 'garden', 'icon', 'flower', at(2_004), alice),
+      setField('tag', 'garden', 'title', 5, at(2_005), alice),
+    ]);
+    expect(state.tags.get('phone')).toEqual({ id: 'phone', ownerId: alice, title: 'Phone', color: '', icon: '', createdAt: new Date(2_000).toISOString() });
+    expect(state.tags.get('garden')).toMatchObject({ title: '', color: '#66bb6a', icon: 'flower' });
+    expect(state.deletedTagTitles.size).toBe(0);
+  });
+
+  test('a tagging can arrive before its tag and its task', () => {
+    const ops = [
+      ...inInbox('call'),
+      createTag('phone', at(2), alice),
+      setField('tag', 'phone', 'title', 'Phone', at(3), alice),
+      createTagging('g1', 'call', 'phone', at(4), alice),
+    ];
+    const state = materialize(ops);
+    expect(state.taggings.get('g1')).toEqual({ id: 'g1', taskId: 'call', tagId: 'phone' });
+    expect(materialize([...ops].reverse())).toEqual(state);
+  });
+
+  test("a tagging whose tag or task the device doesn't have, or that was deleted, isn't in the state", () => {
+    const deletedTask = { ...trash('task', 'gone', at(6), alice), id: 'del-gone', meta: { kind: 'deletePermanently' } } as const;
+    const state = materialize([
+      ...inInbox('call', 'gone'),
+      createTag('phone', at(2), alice),
+      createTagging('g1', 'call', 'ghost', at(3), alice),
+      createTagging('g2', 'ghost', 'phone', at(3), alice),
+      createTagging('g3', 'gone', 'phone', at(3), alice),
+      trash('task', 'gone', at(5), alice),
+      deletedTask,
+    ]);
+    expect(state.taggings.size).toBe(0);
+    expect(state.trash.taggings.size).toBe(0);
+  });
+
+  test('removeTagging removes it, and it is not created again', () => {
+    const state = materialize([
+      ...inInbox('call'),
+      createTag('phone', at(2), alice),
+      createTagging('g1', 'call', 'phone', at(3), alice),
+      removeTagging('g1', at(4), alice),
+      createTagging('g1', 'call', 'phone', at(5), alice),
+    ]);
+    expect(state.taggings.size).toBe(0);
+  });
+
+  test('deleteTag removes the tag and its taggings, one created later by the clock too, and keeps its last title', () => {
+    const ops = [
+      ...inInbox('call', 'text'),
+      createTag('phone', at(2), alice),
+      setField('tag', 'phone', 'title', 'Fone', at(3), alice),
+      setField('tag', 'phone', 'title', 'Phone', at(4), alice),
+      createTag('garden', at(5), alice),
+      createTagging('g1', 'call', 'phone', at(6), alice),
+      createTagging('g2', 'call', 'garden', at(6), alice),
+      deleteTag('phone', at(7), alice),
+      createTagging('g3', 'text', 'phone', at(8, 'b'), alice),
+    ];
+    for (const order of [ops, [...ops].reverse()]) {
+      const state = materialize(order);
+      expect([...state.tags.keys()]).toEqual(['garden']);
+      expect(taggingIds(state)).toEqual(['g2']);
+      expect(state.deletedTagTitles).toEqual(new Map([['phone', 'Phone']]));
+    }
+  });
+
+  test('an edit to a tag after it was deleted, or a second deletion, changes nothing', () => {
+    const ops = [
+      createTag('phone', at(2), alice),
+      setField('tag', 'phone', 'title', 'Phone', at(3), alice),
+      deleteTag('phone', at(4), alice),
+      setField('tag', 'phone', 'title', 'Mobile', at(5, 'b'), alice),
+      deleteTag('phone', at(6, 'b'), alice),
+      createTag('phone', at(7, 'b'), alice),
+    ];
+    for (const order of [ops, [...ops].reverse()]) {
+      const state = materialize(order);
+      expect(state.tags.size).toBe(0);
+      expect(state.deletedTagTitles).toEqual(new Map([['phone', 'Phone']]));
+    }
+  });
+
+  test("a trashed task's taggings are in the trash, and back once it's restored", () => {
+    const ops = [
+      ...inInbox('call', 'text'),
+      createTag('phone', at(2), alice),
+      createTagging('g1', 'call', 'phone', at(3), alice),
+      createTagging('g2', 'text', 'phone', at(3), alice),
+      trash('task', 'call', at(4), alice),
+    ];
+    const trashed = materialize(ops);
+    expect(taggingIds(trashed)).toEqual(['g2']);
+    expect([...trashed.trash.taggings.keys()]).toEqual(['g1']);
+    expect(tagIdsOf(trashed, 'call')).toEqual(new Set(['phone']));
+    expect(taskCountOfTag(trashed, 'phone')).toBe(2);
+    expect([...(accessData(trashed).taggings?.keys() ?? [])].sort()).toEqual(['g1', 'g2']);
+    expect(accessData(trashed).tags?.get('phone')?.ownerId).toBe(alice);
+
+    const restored = materialize([...ops, restore('task', 'call', at(5), alice)]);
+    expect(taggingIds(restored)).toEqual(['g1', 'g2']);
+    expect(restored.trash.taggings.size).toBe(0);
+  });
+
+  test('two taggings of one pair count as one, and removing one leaves the tag', () => {
+    const ops = [
+      ...inInbox('call'),
+      createTag('phone', at(2), alice),
+      createTagging('g1', 'call', 'phone', at(3, 'a'), alice),
+      createTagging('g2', 'call', 'phone', at(3, 'b'), alice),
+    ];
+    const twice = materialize(ops);
+    expect(twice.taggings.size).toBe(2);
+    expect(tagIdsOf(twice, 'call')).toEqual(new Set(['phone']));
+    expect(taskCountOfTag(twice, 'phone')).toBe(1);
+    const once = materialize([...ops, removeTagging('g1', at(4), alice)]);
+    expect(tagIdsOf(once, 'call')).toEqual(new Set(['phone']));
+    const none = materialize([...ops, removeTagging('g1', at(4), alice), removeTagging('g2', at(5), alice)]);
+    expect(tagIdsOf(none, 'call')).toEqual(new Set());
+    expect(taskCountOfTag(none, 'phone')).toBe(0);
+  });
+
+  test("recordTitle names a tag by its title, its last one once deleted, and a tagging by its task", () => {
+    const ops = [
+      ...inInbox('call'),
+      setField('task', 'call', 'title', 'Call mum', at(2), alice),
+      createTag('phone', at(2), alice),
+      setField('tag', 'phone', 'title', 'Phone', at(3), alice),
+      createTagging('g1', 'call', 'phone', at(4), alice),
+    ];
+    const state = materialize(ops);
+    expect(recordTitle(state, { type: 'tag', id: 'phone' })).toBe('Phone');
+    expect(recordTitle(state, { type: 'tagging', id: 'g1' })).toBe('Call mum');
+    const trashed = materialize([...ops, trash('task', 'call', at(5), alice)]);
+    expect(recordTitle(trashed, { type: 'tagging', id: 'g1' })).toBe('Call mum');
+    const deleted = materialize([...ops, deleteTag('phone', at(5), alice)]);
+    expect(recordTitle(deleted, { type: 'tag', id: 'phone' })).toBe('Phone');
+    expect(recordTitle(deleted, { type: 'tagging', id: 'g1' })).toBeUndefined();
+  });
+
+  test('random edits to tags and taggings give one state in every order', () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const random = seededRandom(seed);
+      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
+      const tags = ['x', 'y', 'z'];
+      const taggings = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'];
+      const ops = inInbox('t1', 't2', 't3');
+      // Few clock values, so some operations share one and some come before what they change.
+      const clock = (): string => at(1 + Math.floor(random() * 12), pick(['a', 'b']));
+      for (const id of tags) ops.push(createTag(id, at(1), alice), setField('tag', id, 'title', id, at(1), alice));
+      for (const id of taggings) ops.push(createTagging(id, pick(['t1', 't2', 't3']), pick(tags), clock(), alice));
+      for (let n = 0; n < 3; n += 1) ops.push(setField('tag', pick(tags), 'title', `title ${String(n)}`, clock(), alice));
+      for (let n = 0; n < 2; n += 1) ops.push(removeTagging(pick(taggings), clock(), alice), deleteTag(pick(tags), clock(), alice));
+      ops.push(trash('task', 't1', clock(), alice));
+
+      const expected = materialize(ops);
+      for (let shuffle = 0; shuffle < 5; shuffle += 1) {
+        const order = [...ops];
+        for (let i = order.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(random() * (i + 1));
+          [order[i], order[j]] = [order[j] as TestOp, order[i] as TestOp];
+        }
+        expect(materialize(order), `seed ${String(seed)}`).toEqual(expected);
+      }
+      for (const { tagId } of [...expected.taggings.values(), ...expected.trash.taggings.values()]) expect(expected.tags.has(tagId)).toBe(true);
+    }
+  });
+});
+
 describe('materialize the Trash', () => {
   /** Alice's list "House" with "A" before "B", and a subtask of "A". */
   const house = () => [
@@ -355,6 +540,48 @@ describe('historyOf', () => {
     const entries = historyOf(ops, 't1').filter((e) => e.recordType === 'subtask');
     expect(entries.map((e) => e.recordId)).toEqual(['s1', 's1', 's1']);
     expect(entries.map((e) => ('kind' in e.change ? e.change.kind : e.change.field))).toEqual(['createSubtask', 'title', 'removeSubtask']);
+  });
+
+  test("includes the task's taggings, removed ones too, and no other change to their tags", () => {
+    const ops = [
+      createTask('t1', 'l1', at(1), alice),
+      createTag('phone', at(2), alice),
+      setField('tag', 'phone', 'title', 'Phone', at(3), alice),
+      createTagging('g1', 't1', 'phone', at(4), alice),
+      removeTagging('g1', at(5), alice),
+      createTagging('g2', 'other', 'phone', at(6), alice),
+      removeTagging('g2', at(7), alice),
+    ];
+    expect(historyOf(ops, 't1').slice(1)).toMatchObject([
+      { recordType: 'tagging', recordId: 'g1', change: { kind: 'createTagging', taskId: 't1', tagId: 'phone' }, flag: null, replaces: undefined },
+      { recordType: 'tagging', recordId: 'g1', change: { kind: 'removeTagging' }, flag: null, replaces: undefined },
+    ]);
+    expect(historyOf(ops, 't1')).toHaveLength(3);
+  });
+
+  test("includes a tag's deletion only if the task had the tag then, by the clock", () => {
+    const deletions = (...ops: TestOp[]) => {
+      const all = [createTask('t1', 'l1', at(1), alice), createTag('phone', at(2), alice), ...ops];
+      const told = historyOf(all, 't1').filter((e) => e.recordType === 'tag');
+      expect(historyOf([...all].reverse(), 't1').filter((e) => e.recordType === 'tag')).toEqual(told);
+      return told;
+    };
+    const gone = deleteTag('phone', at(10), alice);
+    const had = createTagging('g1', 't1', 'phone', at(4, 'a'), alice);
+    const hadTwice = createTagging('g2', 't1', 'phone', at(4, 'b'), alice);
+    const entry = [{ opId: gone.id, recordId: 'phone', change: { kind: 'deleteTag' }, flag: null, replaces: undefined }];
+
+    expect(deletions(had, gone)).toMatchObject(entry);
+    expect(deletions(had, hadTwice, removeTagging('g1', at(5), alice), gone)).toMatchObject(entry);
+    // Deleted on another device too: told once.
+    expect(deletions(had, gone, deleteTag('phone', at(11, 'b'), alice))).toHaveLength(1);
+    // Removed only after the deletion, by the clock.
+    expect(deletions(had, gone, removeTagging('g1', at(11, 'b'), alice))).toMatchObject(entry);
+
+    expect(deletions(gone)).toEqual([]);
+    expect(deletions(had, removeTagging('g1', at(5), alice), gone)).toEqual([]);
+    expect(deletions(createTagging('g3', 't1', 'phone', at(11, 'b'), alice), gone)).toEqual([]);
+    expect(deletions(createTagging('g4', 'other', 'phone', at(4), alice), gone)).toEqual([]);
   });
 
   test('lists the link create and remove entries for both tasks', () => {

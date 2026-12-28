@@ -151,6 +151,12 @@ async function updateCurrentState(tx: Tx, op: Operation, actor: Actor): Promise<
     case 'revokeGrant':
       await tx.delete(grants).where(eq(grants.id, id));
       return false;
+    // Never authorized (see `shapeErrors`): nothing may be stored of them without their tables.
+    case 'createTag':
+    case 'deleteTag':
+    case 'createTagging':
+    case 'removeTagging':
+      throw new Error('tags are not stored yet');
     case 'trash':
     case 'restore':
       await markTrash(tx, op, meta.kind, actor.userId);

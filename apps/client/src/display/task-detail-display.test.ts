@@ -39,6 +39,9 @@ function syncedState(): DeviceState {
     tasks: new Map(),
     links: new Map(),
     subtasks: new Map(),
+    tags: new Map(),
+    taggings: new Map(),
+    deletedTagTitles: new Map(),
     grants: new Map(),
     settings: new Map(),
     trash: {
@@ -46,6 +49,7 @@ function syncedState(): DeviceState {
       lists: new Map(),
       links: new Map(),
       subtasks: new Map(),
+      taggings: new Map(),
       listMarks: new Map(),
     },
   };
