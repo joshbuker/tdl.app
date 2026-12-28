@@ -18,7 +18,7 @@ Tags are shared the same way as lists and tasks (see [Container and item grants]
 
 Sharing tags is built with the rest of [Sharing](../app/sharing.md) (plan 17 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md), decided 2026-12-28). Until then, each user sees only their own tags, also on shared tasks.
 
-- Tag titles don't have to be unique. Typing a title that matches several tags offers a choice (see [IDs, not titles](../../design-decisions/ids-not-titles.md)).
+- Tag titles follow the same rules as list titles: required, at most 500 characters, and spaces are allowed (decided 2026-12-28). They don't have to be unique. Typing a title that matches several tags offers a choice (see [IDs, not titles](../../design-decisions/ids-not-titles.md)).
 - Each tag has one owner: the user who created it.
 - Each tag on a task is a record of its own, so adding or removing one is its own change, recorded in the task's history. Two people tagging the same task at the same time both keep their tags. If both add the same tag, the task has it once. Someone who can't see a tag is never sent that the task has it, so they can't remove it by accident either (decided 2026-12-28; #1 and #2 stored tags this way too).
 - When the owner deletes a tag, after confirming if any tasks use it, the tag is removed from every task at once. There is no Trash for tags. The tasks' history still shows the tag being added and removed, under its last title (see [Current state and history](../../design-decisions/current-state-and-history.md)).

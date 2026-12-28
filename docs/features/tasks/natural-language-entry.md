@@ -22,6 +22,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - a deadline, written `{date}`;
   - reminders, written `!time`;
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
+- List and tag names can contain spaces, so a typed `#List` or `@tag` can't simply end at the first one. How it ends is settled in plan 11: picking from suggestions, or the longest matching name.
 - The symbols above (`#`, `@`, `{}`, `!`) are placeholders, to be finalized during implementation.
 - Recognized parts are highlighted while typing, before the task is saved.
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
