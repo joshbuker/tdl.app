@@ -1,6 +1,7 @@
 <template>
   <div class="change">
-    <div v-if="diff?.kind === 'words'" class="text">
+    <div v-if="empty" class="caption">{{ $t('activity.noText') }}</div>
+    <div v-else-if="diff?.kind === 'words'" class="text">
       <template v-for="(part, i) in diff.parts" :key="i">
         <template v-if="part.kind === 'same'">{{ part.text }}</template>
         <component :is="part.kind === 'added' ? 'ins' : 'del'" v-else :class="part.kind"
@@ -17,7 +18,8 @@
       </template>
       <div v-else class="caption">{{ $t('activity.beforeUnknown') }}</div>
       <div class="caption">{{ $t('activity.after') }}</div>
-      <div class="text">{{ notes.after }}</div>
+      <div v-if="notes.after === ''" class="caption">{{ $t('activity.noText') }}</div>
+      <div v-else class="text">{{ notes.after }}</div>
     </template>
     <q-btn
       v-if="copy !== null"
@@ -50,6 +52,8 @@ const copyText = useCopy();
 const before = computed(() => props.notes.before);
 const after = computed(() => props.notes.after);
 const diff = computed(() => (before.value === null ? null : notesDiff(before.value, after.value)));
+/** There were no notes before, and none after. */
+const empty = computed(() => before.value === '' && after.value === '');
 const copy = computed(() => notesCopy(props.notes));
 </script>
 
@@ -99,15 +103,5 @@ const copy = computed(() => notesCopy(props.notes));
 .copy {
   margin: 4px 0 0 -4px;
   font-size: 0.8125rem;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  user-select: none;
 }
 </style>

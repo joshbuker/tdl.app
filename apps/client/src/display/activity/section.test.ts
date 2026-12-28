@@ -4,6 +4,7 @@ import type { Text } from '../date-text.ts';
 import type { ActivityEntry } from './entries.ts';
 import {
   activityContext,
+  countShown,
   flagKey,
   isPlaceholder,
   keptLine,
@@ -69,6 +70,23 @@ describe('peopleNamed', () => {
 
   test('nobody when the user made everything', () => {
     expect(peopleNamed([entry()])).toEqual([]);
+  });
+});
+
+describe('countShown', () => {
+  const list = (...ids: string[]) => ids.map((id) => entry({ id }));
+
+  test('the newest at first, or all when there are fewer', () => {
+    expect(countShown(list('d', 'c', 'b', 'a'), new Set(), 2)).toBe(2);
+    expect(countShown(list('a'), new Set(), 2)).toBe(1);
+  });
+
+  test('entries shown before stay as newer ones arrive', () => {
+    expect(countShown(list('e', 'd', 'c', 'b', 'a'), new Set(['d', 'c']), 2)).toBe(3);
+  });
+
+  test('the others stay when the oldest one shown is gone', () => {
+    expect(countShown(list('d', 'c', 'a'), new Set(['d', 'c', 'b']), 1)).toBe(2);
   });
 });
 

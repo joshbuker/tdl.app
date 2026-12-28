@@ -41,6 +41,17 @@ async function renameOnServer(page: Page, taskId: string, count: number): Promis
   expect(reply.ok()).toBe(true);
 }
 
+/** Waits until the server has a save of the task's notes. `contentChanges` is the fixture of that name. */
+async function untilNotes(
+  contentChanges: (recordId: string) => Promise<unknown[]>,
+  taskId: string,
+  text: string,
+): Promise<void> {
+  await expect
+    .poll(() => contentChanges(taskId), { timeout: 15_000 })
+    .toContainEqual(expect.objectContaining({ field: 'notes', value: text }));
+}
+
 test.describe('Activity', () => {
   test('changes are hidden until asked for, and stay shown after a reload', async ({
     page,
@@ -122,6 +133,110 @@ test.describe('Activity', () => {
     await page.keyboard.press('Space');
     await expect(button).toHaveAttribute('aria-expanded', 'false');
     await expect(entry.getByRole('insertion')).toHaveCount(0);
+  });
+
+  test('a long history scrolls in the dialog, not past its end', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await signUp(page, 'activity-long');
+    const taskId = await openNewTask(page, 'Paint fence');
+    await taskDialog(page).getByRole('textbox', { name: 'Notes' }).fill('Two coats');
+    await untilNotes(contentChanges, taskId, 'Two coats');
+    await renameOnServer(page, taskId, 29);
+    await showChanges(page);
+    await expect(activityEntries(page)).toHaveCount(30);
+    await activityEntries(page)
+      .getByRole('button', { name: /^Edited the notes/ })
+      .click();
+    await expect(activityEntries(page).getByRole('insertion')).toBeVisible();
+
+    const card = page.locator('.task-detail');
+    for (const size of [
+      { width: 1280, height: 720 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    }
+  });
+
+  test('a change that arrives leaves the open entry, its focus and the entries shown', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await signUp(page, 'activity-arrives');
+    const taskId = await openNewTask(page, 'Paint fence');
+    await taskDialog(page).getByRole('textbox', { name: 'Notes' }).fill('Two coats');
+    await untilNotes(contentChanges, taskId, 'Two coats');
+    await renameOnServer(page, taskId, 29);
+    await showChanges(page);
+    const entries = activityEntries(page);
+    await expect(entries.first()).toContainText('Name 29');
+    await expect(entries).toHaveCount(30);
+    // The oldest one shown, with only the task's creation before it.
+    const button = entries.last().getByRole('button', { name: /^Edited the notes/ });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+
+    await renameOnServer(page, taskId, 1);
+
+    await expect(entries.first()).toContainText('Name 1');
+    await expect(entries).toHaveCount(31);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    // Its author hadn't seen the others. The flag is words in the entry, not announced on its own.
+    await expect(activity(page).getByText('Overridden')).toBeVisible();
+    await expect(activity(page).getByRole('status')).toHaveCount(0);
+  });
+
+  test('notes written and removed again open to say there is no text', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await signUp(page, 'activity-no-text');
+    const taskId = await openNewTask(page, 'Paint fence');
+    const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
+    await notes.fill('Two coats');
+    await untilNotes(contentChanges, taskId, 'Two coats');
+    await notes.fill('');
+    await untilNotes(contentChanges, taskId, '');
+    await showChanges(page);
+    const entry = activityEntries(page).filter({ hasText: 'Edited the notes' });
+    await entry.getByRole('button').click();
+    await expect(entry).toContainText('No text');
+  });
+
+  test('a copy the browser refuses says so', async ({ page, signUp, contentChanges }) => {
+    await signUp(page, 'activity-refused');
+    const taskId = await openNewTask(page, 'Paint fence');
+    await untilOnServer(contentChanges, taskId);
+    await setTaskFields(page, taskId, { notes: 'One coat' });
+    await expect(notesView(page)).toContainText('One coat');
+    // Replaces nothing, so the first is overridden, and is there to recover.
+    await setTaskFields(page, taskId, { notes: 'Two coats' });
+    await showChanges(page);
+    const lost = activityEntries(page).filter({ hasText: 'Overridden' });
+    await lost.getByRole('button', { name: /^Edited the notes/ }).click();
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+    });
+
+    const refused = page.getByRole('alert').filter({ hasText: 'It couldn’t be copied.' });
+    await lost.getByRole('button', { name: 'Copy this version' }).click();
+    await expect(refused).toBeVisible();
+    await expect(page.getByText('Text copied')).toHaveCount(0);
+    await refused.getByRole('button').click();
+    await expect(refused).toHaveCount(0);
+
+    // Copy link too.
+    await taskDialog(page).getByRole('button', { name: 'Copy link' }).click();
+    await expect(refused).toBeVisible();
+    await expect(page.getByText('Link copied')).toHaveCount(0);
   });
 
   test('a viewer sees the same changes', async ({ browser, page, signUp }) => {

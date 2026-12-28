@@ -35,6 +35,19 @@ export function peopleNamed(entries: readonly ActivityEntry[]): Id[] {
   return [...ids].sort();
 }
 
+/**
+ * How many of the entries (newest first) show: the newest `page`, and all down to the oldest one
+ * `shown` before, so newer ones that arrive don't push any out.
+ */
+export function countShown(
+  entries: readonly ActivityEntry[],
+  shown: ReadonlySet<Id>,
+  page: number,
+): number {
+  const oldest = entries.findLastIndex(({ id }) => shown.has(id));
+  return Math.min(entries.length, Math.max(page, oldest + 1));
+}
+
 const who = (authorId: Id, mine: boolean, person: PersonOf): Text =>
   peopleLabel(person(authorId), mine, 'short', HISTORY_PEOPLE_KEYS);
 

@@ -11,7 +11,7 @@
         @update:model-value="setShowChanges"
       />
     </div>
-    <template v-for="{ day, entries: made } in days" :key="made[0]?.id">
+    <template v-for="{ date, day, entries: made } in days" :key="date.toString()">
       <h3 class="day">{{ renderText(t, day) }}</h3>
       <!-- The role: Safari doesn't treat a list without bullets as one. -->
       <ul role="list" class="entries" :style="{ '--activity-time-width': timeWidth }">
@@ -28,7 +28,7 @@
       </ul>
     </template>
     <q-btn
-      v-if="entries.length > shown"
+      v-if="entries.length > visible.length"
       flat
       dense
       no-caps
@@ -50,7 +50,7 @@ import { useClock } from '@/composables/useClock.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { byDay } from '@/display/activity/days.ts';
 import { activityEntries } from '@/display/activity/entries.ts';
-import { activityContext, peopleNamed, timeOf } from '@/display/activity/section.ts';
+import { activityContext, countShown, peopleNamed, timeOf } from '@/display/activity/section.ts';
 import { hour12Of, renderText, type DateTextOptions } from '@/display/date-text.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
 
@@ -83,8 +83,15 @@ const devices = computed(() =>
   deviceInfos(state.value.kind === 'ready' ? state.value.replica.state().settings : new Map()),
 );
 
-const shown = ref(PAGE);
-const visible = computed(() => entries.value.slice(0, shown.value));
+/** The entries shown so far: they stay while the dialog shows this task. */
+const shown = ref(new Set<Id>());
+const visible = computed(() =>
+  entries.value.slice(0, countShown(entries.value, shown.value, PAGE)),
+);
+const show = (added: readonly { id: Id }[]): void => {
+  for (const { id } of added) shown.value.add(id);
+};
+watch(visible, show, { immediate: true });
 const days = computed(() => byDay(visible.value, options.value));
 /** Room for the longest time, so the entries line up in either format ("14:12", "12:30 PM"). */
 const timeWidth = computed(() => {
@@ -115,8 +122,9 @@ async function setShowChanges(value: boolean): Promise<void> {
 const section = ref<HTMLElement | null>(null);
 /** Shows the next entries, and goes to the first of them: the button moves away, or is gone. */
 async function showOlder(): Promise<void> {
-  const next = entries.value[shown.value];
-  shown.value += PAGE;
+  const older = entries.value.slice(visible.value.length, visible.value.length + PAGE);
+  const next = older[0];
+  show(older);
   await nextTick();
   if (next === undefined) return;
   section.value?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(next.id)}"]`)?.focus();

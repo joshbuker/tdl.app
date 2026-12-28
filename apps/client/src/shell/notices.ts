@@ -106,6 +106,8 @@ export const notices = {
     key: 'notices.defaultListNotDeleted',
     params: { title },
   }),
+  /** An error notice: the browser refused to copy. */
+  notCopied: (): NoticeText => ({ key: 'notices.notCopied' }),
   /** A plain notice: `title` restored from the Trash (no Undo). */
   restored: (title: string): NoticeText => ({ key: 'notices.restored', params: { title } }),
   /** A plain notice: `title`, a task in a trashed list, restored with its list `list`. */
@@ -167,6 +169,7 @@ export const NOTICE_KEYS = [
   'undo.listDeleted',
   'notices.undo',
   'notices.defaultListNotDeleted',
+  'notices.notCopied',
   'notices.restored',
   'notices.restoredCount',
   'notices.restoredWithList',

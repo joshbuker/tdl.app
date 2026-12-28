@@ -138,14 +138,3 @@ async function resetToggles(): Promise<void> {
   settingError.value = await changeSettings(controller, resetToggleChanges(shown.value.preset));
 }
 </script>
-
-<style scoped>
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-</style>

@@ -503,13 +503,4 @@ async function deleteConfirmed(): Promise<void> {
 .bg-selection {
   background: rgb(10 132 255 / 15%);
 }
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 </style>

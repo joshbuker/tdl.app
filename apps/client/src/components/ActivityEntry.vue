@@ -36,8 +36,7 @@
             aria-hidden="true"
           />
           <template v-if="entry.flag !== null">
-            {{ ' '
-            }}<q-badge color="brown-9" text-color="amber-2" :label="$t(flagKey(entry.flag))" />
+            {{ ' ' }}<span class="flag bg-brown-9 text-amber-2">{{ $t(flagKey(entry.flag)) }}</span>
           </template>
         </span>
         <span v-if="kept !== null" class="line dim">{{ renderText(t, kept) }}</span>
@@ -76,6 +75,8 @@ const kept = computed(() => keptLine(props.entry, person.value, (text) => render
 
 <style scoped>
 .entry {
+  /* Holds the visually hidden words, which would otherwise stretch the dialog. */
+  position: relative;
   gap: 10px;
   padding: 6px 0;
   line-height: 1.4;
@@ -117,16 +118,17 @@ const kept = computed(() => keptLine(props.entry, person.value, (text) => render
   cursor: pointer;
 }
 
-.chevron.closed {
-  transform: rotate(-90deg);
+/* As the task's badges look (TaskBadges), but QBadge is a live region, which would announce each flag. */
+.flag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.chevron.closed {
+  transform: rotate(-90deg);
 }
 </style>

@@ -51,15 +51,19 @@ async function rename(page: Page, title: string): Promise<void> {
   await waitForApplied(page);
 }
 
-/** Writes the open task's notes, and waits until they are saved on the device. */
+/** Writes the open task's notes. They save after a pause of a second: wait for it (`savedOffline`, or the server). */
 async function writeNotes(page: Page, text: string): Promise<void> {
   const box = taskDialog(page).getByRole('textbox', { name: 'Notes' });
   const edit = notesView(page).getByRole('button', { name: 'Edit notes' });
   await expect(box.or(edit)).toBeVisible();
   if (await edit.isVisible()) await edit.click();
   await box.fill(text);
-  // They save after a pause of a second, with nothing on the page to say so.
-  await page.waitForTimeout(1500);
+}
+
+/** Waits until the one change made offline is saved on the device. */
+async function savedOffline(page: Page): Promise<void> {
+  const status = page.getByRole('status', { name: 'Sync status', includeHidden: true });
+  await expect(status).toContainText('1 change waiting', { timeout: 15_000 });
 }
 
 test.describe('Task history', () => {
@@ -137,18 +141,24 @@ test.describe('Task history', () => {
     await bob.context().close();
   });
 
-  test('Notes edits are grouped', async ({ page, signUp }) => {
+  test('Notes edits are grouped', async ({ page, signUp, contentChanges }) => {
     await signUp(page, 'session');
-    await openNewTask(page, 'Paint fence');
-    await writeNotes(page, 'Two coats. Use the grey.');
+    const taskId = await openNewTask(page, 'Paint fence');
+    const write = async (text: string): Promise<void> => {
+      await writeNotes(page, text);
+      await expect
+        .poll(() => contentChanges(taskId), { timeout: 15_000 })
+        .toContainEqual(expect.objectContaining({ field: 'notes', value: text }));
+    };
+    await write('Two coats. Use the grey.');
 
     // Given "alice" edits the notes of "Paint fence", pausing several times while writing
     await moveClock(page, '11:00');
-    await writeNotes(page, 'Two coats. Use the green.');
+    await write('Two coats. Use the green.');
     await moveClock(page, '11:04');
-    await writeNotes(page, 'Two coats. Use the green. Check');
+    await write('Two coats. Use the green. Check');
     await moveClock(page, '11:09');
-    await writeNotes(page, 'Two coats. Use the green. Check the forecast.');
+    await write('Two coats. Use the green. Check the forecast.');
 
     // When "alice" opens the history of "Paint fence"
     await showChanges(page);
@@ -179,7 +189,9 @@ test.describe('Task history', () => {
     // Given "alice" and "bob" both edit the notes of "Paint fence" while offline, "bob" last
     for (const of of [page, bob]) await of.context().setOffline(true);
     await writeNotes(page, 'Two coats.\n\nUse the green in the shed.');
+    await savedOffline(page);
     await writeNotes(bob, 'One coat is enough');
+    await savedOffline(bob);
 
     // When both devices sync
     for (const of of [page, bob]) await of.context().setOffline(false);
