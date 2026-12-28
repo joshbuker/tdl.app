@@ -15,6 +15,7 @@ The slice's history list mostly says only that something changed ("Changed the d
 - **Conflicts detected:** "Overridden" and "Completed twice", worked out on the device, offline included.
 - **Notes edits** grouped by writing session, opening to what was added and removed, with the old text available to copy.
 - **Your own devices named** on your own changes, never on anyone else's.
+- **The server and the devices agree on moves:** when a task is moved twice offline, the newest move wins on both (added by the author on 2026-12-27, after the builder check found that they can disagree).
 - **Plan 4's leftovers:** a converted subtask says so, and link entries name the other task, or "a deleted task".
 
 ## Non-goals
@@ -35,7 +36,7 @@ The slice's history list mostly says only that something changed ("Changed the d
 
 - Offline first, WCAG 2.2 AA, translations from day one, business logic out of components.
 - The protocol changes freely until v1: development databases are reset and nothing is migrated.
-- What replaced what is about content, so it belongs with the content that v2 encrypts, not with the plaintext metadata in [End-to-end encryption](../../design-decisions/end-to-end-encryption.md).
+- [End-to-end encryption](../../design-decisions/end-to-end-encryption.md) (v2) lists exactly what the server may see. The author added two things to it on 2026-12-27: which operations belong to one action, and which earlier move, trash or restore a new one replaced. For every other field, what replaced what is encrypted with the content.
 - Any new dependency goes through [Dependency safety](../../design-decisions/dependency-safety.md).
 
 ## Approaches
@@ -64,9 +65,15 @@ Builder's call: **device names live in the user's private synced settings**, ove
 - A content change becomes `{ field, value, replaces }`. `replaces` is the ID of the operation that gave the field the value the author was looking at (pending, held and storing edits included), or null if nothing had set it. It is required.
 - **Typing over a change that arrives meanwhile:** the notes box, the title field and open date pickers keep what the user is typing when someone else's edit comes in. So an editor notes which operation it started from, and its save replaces that one, not the unseen edit. The unseen edit is then Overridden, as it should be. Later saves of the same typing replace the editor's own previous save. Once the editor shows the incoming value, it starts from that. Edits made in one tap use the current operation.
 - `moveTask`, `trash` and `restore` carry `replaces` too. A task's moves form one chain, starting at null for the list it was created in. `trash` and `restore` share one chain.
-- The server checks only the shape and stores it. It never uses it to accept, refuse or merge. Merging stays newest-wins by clock.
+- The server checks only the shape of `replaces` and `action`, and stores them. It never uses them to accept, refuse or merge. Merging stays newest-wins by clock.
 - **Folding a duplicate link** gives edits new IDs. The first re-issued edit of each field has `replaces: null`, since its author hadn't seen the other link's values. Later ones, including edits still held, point to the new IDs.
 - Server-made content operations fill it in the same way.
+
+### Moves on the server (`apps/server`)
+
+- Today devices apply moves in clock order, but the server sets the task's list in arrival order. If the older of two offline moves arrives last, the server authorizes and routes the task by a list the devices don't show it in.
+- The server keeps the clock of the operation that last set each task's list (its creation or a move), as it already does for trash marks. A move with an older clock is accepted and stored, so it shows in history as Overridden, but changes neither the task's list nor who can see it. It goes to the people who can see the task now.
+- What a move is allowed to do is checked as today, against the task's current list.
 
 ### Working out flags (`packages/sync`, pure functions)
 
@@ -133,6 +140,7 @@ A framework-independent module turns a task's operations into display entries, n
 
 - An acceptance test per scenario in the spec, named after it. The conflict scenarios use two devices offline.
 - Unit tests for the flag rules (the table above, plus refused and missing operations, several occurrences completed offline, and a next date that differs), typing over an incoming edit, the link folding, and entries: folding, sessions, links, conversion, moves to hidden lists.
+- Server tests for two offline moves arriving in either order: same list on the server and every device, and the same people can see the task.
 - The conformance suite covers `action` and `replaces` on every operation that carries them.
 - Tests that a collaborator's device never receives a device name, and that a purged or hidden task's title never shows.
 - Screenshots of the built section beside the wireframe, desktop and phone, before it's called done.
@@ -145,4 +153,4 @@ A framework-independent module turns a task's operations into display entries, n
 
 ## Docs to update with the build
 
-[Task history](../../features/tasks/task-history.md) (flag, link and conversion rules, then its status), [Personalization](../../features/app/personalization.md) (Show changes), [Synced settings](../../design-decisions/synced-settings.md) (device names), the [sync protocol design](2026-11-11-sync-protocol-design.md), and the plan 4 follow-up in [Open items](../../open-items.md).
+[Task history](../../features/tasks/task-history.md) (flag, link and conversion rules, then its status), [Personalization](../../features/app/personalization.md) (Show changes), [Synced settings](../../design-decisions/synced-settings.md) (device names), [Offline use](../../features/app/offline.md) (a scenario for two offline moves), the [sync protocol design](2026-11-11-sync-protocol-design.md), and the plan 4 follow-up in [Open items](../../open-items.md).
