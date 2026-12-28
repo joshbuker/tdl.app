@@ -120,6 +120,10 @@ Findings from plan 2's final review, deferred.
 - **Global feed-write lock.** Every write on the server takes one lock, so writes run one at a time. Fine for the slice. Options if write load grows:
   - **Keep the global lock.**
   - **Pull watermark with finer-grained locks:** pulls stop at the highest feed ID below which every ID has committed, so writers no longer need to commit in order.
+- **Pushing is slow per operation:** the server applies each pushed operation in its own transaction, with about 15 statements sent one after another (measured 2026-12-27 on the Catch-up conformance test: 2,000 pushed operations took 13 to 14 s with a normal Postgres, 3.7 s of it waiting for commits to reach the disk, and about 9 s with `fsync=off`). A device back from a long time offline waits about 7 ms per change, under the global lock above. The device's own state rebuilds took only 0.65 s of that test. Options:
+  - **One transaction per batch, with a savepoint per operation:** one commit, lock and feed check instead of one per operation, and a rejected operation still doesn't abort the others. The lock is held for the whole batch, and devices are notified once, at the end.
+  - **Fewer statements per operation:** load the task, its list and their grants in one query, and take the lock once (`applyOperation` takes it again).
+  - **Leave it:** ordinary pushes are a few operations.
 - **Unindexed scans on `operations`**, run under the global lock on every `moveTask`, grant and revoke: the history query filters `record_id` without `record_type`, so the `(record_type, record_id)` index isn't used, and `linksTouching` filters `meta->>'kind'` with no index. Options:
   - **Add an index** on `operations(record_id)`, and expression indexes on the two ends of `createLink`.
   - **Filter by type and ID pairs**, so the existing index applies.
