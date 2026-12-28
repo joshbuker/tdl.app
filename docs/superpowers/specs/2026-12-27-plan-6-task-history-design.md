@@ -22,7 +22,7 @@ The slice's history list mostly says only that something changed ("Changed the d
 
 - **Comments** in Activity (plan 18). The wireframe draws them to show how they mix in.
 - **A Restore button** on old values. They are restored by hand, as [Offline use](../../features/app/offline.md) says.
-- **History of lists, grants or settings.** Sharing's activity is plan 17.
+- **History of lists, grants or settings.** Sharing's activity is plan 17. So moving a whole list to the Trash or restoring it adds no entry to its tasks: it's a change to the list.
 - **Metrics** such as cycle time, and **merging notes text**: v2.
 
 ## Anti-goals

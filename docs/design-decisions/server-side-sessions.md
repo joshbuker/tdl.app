@@ -21,4 +21,5 @@
 ## Consequences
 
 - Every sync request checks the session on the server.
+- Logging out closes the open copy first (`Replica.close`): a sync still running then sends and stores nothing more, so it can't act under the next user's session or on their data.
 - A revoked device deletes its local data, including unsynced changes, the next time it reaches the server, since revoking is for lost or stolen devices. The app then drops its open copy and goes to the login page, so nothing edits the wiped data. A device that never reconnects keeps what it synced, which can't be prevented. A session that expires, or ends for any other reason, keeps the device's data and asks the user to log in again (see [Login](../features/account/login.md)). From v2, revoking someone's access also changes keys for shared data (see [End-to-end encryption](end-to-end-encryption.md)).

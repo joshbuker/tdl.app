@@ -16,7 +16,7 @@ Offline sync and sharing mean several people and devices can change a task concu
 
 ### What is recorded and who sees it
 
-- Every change to a task is recorded: the field, the old and new values, who made it, on which device, and when.
+- Every change to a task is recorded: the field, the old and new values, who made it, on which device, and when. Moving a whole list to the Trash or restoring it adds no entry to its tasks: it's a change to the list, and the history of lists isn't part of this.
 - Changes to the task's links, subtasks and completion are included. Each completion of a recurring task is recorded (see [Recurring tasks](../scheduling/recurring-tasks.md)).
 - Comments added or edited are included too. A deleted comment shows only that it was deleted, who wrote it, who deleted it, and when (see [Comments](comments.md)). This comes with comments, in plan 18 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md).
 - Anyone who can view the task can see its history, including while the task is in the Trash. History entries about tasks or links the user can't see are not shown (see [Sharing](../app/sharing.md)). Entries about a removed link are shown to anyone who can now see both of its tasks.
