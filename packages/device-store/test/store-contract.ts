@@ -184,6 +184,15 @@ export function describeReplicaStore(name: string, make: () => Promise<ReplicaSt
       expect((await store.load())?.rejected).toEqual([without]);
     });
 
+    test('putRejected again replaces what was kept for that operation', async () => {
+      const store = await initialized();
+      const op = ops.createTask('t', 'gone');
+      await store.putRejected({ op, code: 'not-found', at: '2026-11-13T10:00:00.000Z' });
+      const again: RejectedOp = { op, code: 'forbidden', at: '2026-11-13T10:01:00.000Z' };
+      await store.putRejected(again);
+      expect((await store.load())?.rejected).toEqual([again]);
+    });
+
     test('unknown entries round-trip, skipping IDs already stored', async () => {
       const store = await initialized();
       const first = { id: 4, kind: 'op', op: { record: { type: 'calendar', id: 'c' }, future: [1, true, null] } };

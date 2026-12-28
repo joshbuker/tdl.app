@@ -1867,6 +1867,125 @@ describe('close', () => {
   });
 });
 
+describe('a store write that fails during a sync', () => {
+  /** Makes the store refuse the next call of `method`. */
+  function failNext(store: ReplicaStore, method: Mutation): void {
+    vi.spyOn(store, method).mockImplementationOnce(() => Promise.reject(new Error('store-full')));
+  }
+
+  /** What a device shows and would send, whatever order its operations came in. */
+  const shown = (replica: Replica) => {
+    const { lists, tasks, links, subtasks, trash } = replica.state();
+    const sorted = <T>(map: ReadonlyMap<string, T>) => [...map].sort(([a], [b]) => a.localeCompare(b));
+    return {
+      lists: sorted(lists),
+      tasks: sorted(tasks),
+      links: sorted(links),
+      subtasks: sorted(subtasks),
+      trash: sorted(trash.tasks),
+      history: sorted(tasks).map(([id]) => replica.history(id)),
+      pending: replica.pending(),
+      rejected: replica.rejected(),
+    };
+  };
+
+  /** Checks that the device, and one reopened from its store, are as one that starts afresh. */
+  async function expectLikeFresh(server: FakeServer, { replica, store }: { replica: Replica; store: ReplicaStore }): Promise<void> {
+    const reopened = (await device(server, { store, transport: offline() })).replica;
+    const fresh = (await device(server)).replica;
+    expect(shown(replica)).toEqual(shown(fresh));
+    expect(shown(reopened)).toEqual(shown(fresh));
+    expect((await store.load())?.cursor).toBe(server.entries.length);
+  }
+
+  const milk = [createTask('milk', 'inbox', at(20), alice), setField('task', 'milk', 'title', 'Milk', at(21), alice)] as const;
+  const eggs = [createTask('eggs', 'inbox', at(30), alice), setField('task', 'eggs', 'title', 'Eggs', at(31), alice)] as const;
+
+  test('pulled operations that were not stored come again', async () => {
+    const server = world();
+    const phone = await device(server);
+    server.seed(...milk);
+    failNext(phone.store, 'appendConfirmed');
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    expect(phone.replica.status()).toBe('stuck');
+    await phone.replica.sync();
+    server.seed(...eggs);
+    await phone.replica.sync();
+
+    expect(phone.replica.status()).toBe('ok');
+    expect(titles(phone.replica)).toEqual(expect.arrayContaining(['Milk', 'Eggs']));
+    await expectLikeFresh(server, phone);
+  });
+
+  test.each([
+    ['forget', 'forget'],
+    ['forget', 'appendConfirmed'],
+    ['purge', 'purge'],
+    ['purge', 'appendConfirmed'],
+  ] as const)('a page with a %s comes again when %s fails', async (kind, method) => {
+    const server = world();
+    const phone = await device(server);
+    server.seed(...milk);
+    server[kind]({ type: 'task', id: 'fence' });
+    server.seed(...eggs);
+    failNext(phone.store, method);
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    await phone.replica.sync();
+
+    expect(titles(phone.replica)).not.toContain('Paint fence');
+    // The fake server's feed keeps what was forgotten, so a fresh device is told to forget it too.
+    await expectLikeFresh(server, phone);
+  });
+
+  test('entries it does not know that were not stored come again', async () => {
+    const server = world();
+    const phone = await device(server);
+    server.seedUnknown({ kind: 'merge' });
+    server.seed(...milk);
+    failNext(phone.store, 'putUnknown');
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    await phone.replica.sync();
+
+    expect((await phone.store.load())?.unknown).toHaveLength(1);
+    await expectLikeFresh(server, phone);
+  });
+
+  test.each(['appendConfirmed', 'removePending'] as const)('an accepted change is kept when %s fails, and sent once', async (method) => {
+    const server = world();
+    const phone = await device(server);
+    await phone.replica.setTaskField('paint', 'title', 'Buy white paint');
+    failNext(phone.store, method);
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    expect(titles(phone.replica)).toContain('Buy white paint');
+    await phone.replica.sync();
+
+    expect(phone.replica.pending()).toEqual([]);
+    expect((await phone.store.load())?.pending).toEqual([]);
+    await expectLikeFresh(server, phone);
+  });
+
+  test.each(['putRejected', 'removePending'] as const)('a refused change is listed once when %s fails', async (method) => {
+    const server = world();
+    const phone = await device(server);
+    server.reject = () => ({ code: 'forbidden' });
+    await phone.replica.setTaskField('paint', 'title', 'Buy white paint');
+    failNext(phone.store, method);
+
+    await expect(phone.replica.sync()).rejects.toThrow('store-full');
+    await phone.replica.sync();
+
+    expect(phone.replica.rejected()).toHaveLength(1);
+    expect(phone.replica.pending()).toEqual([]);
+    const stored = await phone.store.load();
+    expect(stored?.rejected).toHaveLength(1);
+    expect(stored?.pending).toEqual([]);
+  });
+});
+
 describe('push batching', () => {
   test('large operations are pushed in batches that stay within the size bound', async () => {
     const server = world();

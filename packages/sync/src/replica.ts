@@ -794,33 +794,35 @@ export class Replica {
     return batch;
   }
 
+  /** Each result is stored before memory changes: when a write fails, the operation stays in the outbox and is sent again. */
   private async applyResult(result: PushResult): Promise<void> {
     const op = this.outbox.find((o) => o.id === result.id);
     if (op === undefined || this.onFoldedLink(op)) return; // Already folded with its duplicate link, or about to be.
     if (result.status === 'accepted') {
       // Confirm it now, so the state doesn't lose it until the feed echoes it back.
       const confirmed: FeedOp = { ...op, seq: result.seq, authorId: this.userId };
-      this.confirmed.set(op.id, confirmed);
       await this.store.appendConfirmed([confirmed], this.cursor);
-      await this.dropPending([op.id]);
+      this.confirmed.set(op.id, confirmed);
+      await this.dropPending(op.id);
     } else if (result.code === 'duplicate-link' && result.existingLinkId !== undefined && op.meta?.kind === 'createLink') {
       this.folded.set(op.record.id, result.existingLinkId);
       await this.foldLeftovers();
     } else if (result.code === 'not-found' && op.meta?.kind === 'deletePermanently') {
       // Already gone (deleted from another device, or by the 30-day purge), or no longer visible:
       // either way it's gone from here, as the user asked, so there's nothing to show under "couldn't sync".
-      await this.dropPending([op.id]);
+      await this.dropPending(op.id);
     } else if (this.describesDevice(op)) {
       // The app wrote it by itself, and a server older than the app refuses it: nothing to tell the user.
-      await this.dropPending([op.id]);
+      await this.dropPending(op.id);
     } else {
       const rejected: RejectedOp = { op, code: result.code, at: new Date(this.now()).toISOString() };
       if (result.errors !== undefined) rejected.errors = result.errors;
       const title = recordTitle(this.current, op.record);
       if (title !== undefined) rejected.title = title;
-      this.refused.push(rejected);
       await this.store.putRejected(rejected);
-      await this.dropPending([op.id]);
+      // Listed once, even if it was refused before and then couldn't be dropped from the outbox.
+      this.refused = [...this.refused.filter((r) => r.op.id !== op.id), rejected];
+      await this.dropPending(op.id);
     }
   }
 
@@ -931,39 +933,43 @@ export class Replica {
     return this.applyEntries(page.entries, page.cursor);
   }
 
+  /**
+   * Applies feed entries in order. Each part is stored before it counts as known, and the cursor
+   * is always the stored one: when a write fails, what wasn't stored is pulled again.
+   */
   private async applyEntries(entries: (FeedEntry | UnknownEntry)[], pageCursor: number): Promise<void> {
-    let fresh: FeedOp[] = [];
+    let fresh = new Map<Id, FeedOp>();
     let freshUnknown: JsonValue[] = [];
-    // The cursor the store holds: unknown entries are stored before it passes them.
-    let stored = this.cursor;
-    let cursor = this.cursor;
+    /** Stores what's been read so far, up to `cursor`. */
+    const storeFresh = async (cursor: number): Promise<void> => {
+      // Unknown entries are stored before the cursor passes them.
+      if (freshUnknown.length > 0) await this.store.putUnknown(freshUnknown, this.cursor);
+      freshUnknown = [];
+      await this.store.appendConfirmed([...fresh.values()], cursor);
+      for (const [id, op] of fresh) this.confirmed.set(id, op);
+      fresh = new Map();
+      this.cursor = cursor;
+    };
+    let read = this.cursor;
     for (const entry of entries) {
+      const upTo = Math.max(read, entry.id);
       if (entry.kind === 'unknown') {
         freshUnknown.push(entry.raw);
       } else if (entry.kind === 'op') {
         this.receive(entry.op.hlc);
-        if (!this.confirmed.has(entry.op.id)) {
-          this.confirmed.set(entry.op.id, entry.op);
-          fresh.push(entry.op);
-        }
+        if (!this.confirmed.has(entry.op.id)) fresh.set(entry.op.id, entry.op);
       } else {
-        // Store the operations before the forget or purge first, so the store applies them in feed order.
-        if (freshUnknown.length > 0) await this.store.putUnknown(freshUnknown, stored);
-        freshUnknown = [];
-        if (fresh.length > 0) await this.store.appendConfirmed(fresh, cursor);
-        fresh = [];
+        // What came before the forget or purge first, so the store applies them in feed order.
+        if (fresh.size > 0 || freshUnknown.length > 0) await storeFresh(read);
         const drop = entry.kind === 'forget' ? forgetOps : purgeOps;
-        const kept = drop([...this.confirmed.values()], entry.record);
-        this.confirmed = new Map(kept.map((op) => [op.id, op]));
-        stored = Math.max(cursor, entry.id);
-        if (entry.kind === 'forget') await this.store.forget(entry.record, stored);
-        else await this.store.purge(entry.record, stored);
+        if (entry.kind === 'forget') await this.store.forget(entry.record, upTo);
+        else await this.store.purge(entry.record, upTo);
+        this.confirmed = new Map(drop([...this.confirmed.values()], entry.record).map((op) => [op.id, op]));
+        this.cursor = upTo;
       }
-      cursor = Math.max(cursor, entry.id);
+      read = upTo;
     }
-    this.cursor = Math.max(cursor, pageCursor);
-    if (freshUnknown.length > 0) await this.store.putUnknown(freshUnknown, stored);
-    await this.store.appendConfirmed(fresh, this.cursor);
+    await storeFresh(Math.max(read, pageCursor));
     this.recompute();
   }
 
@@ -1219,10 +1225,9 @@ export class Replica {
     if (this.live > 0 && this.currentStatus !== 'logged-out') this.syncInBackground();
   }
 
-  private async dropPending(ids: Id[]): Promise<void> {
-    const drop = new Set(ids);
-    this.outbox = this.outbox.filter((op) => !drop.has(op.id));
-    for (const id of ids) await this.store.removePending(id);
+  private async dropPending(id: Id): Promise<void> {
+    await this.store.removePending(id);
+    this.outbox = this.outbox.filter((op) => op.id !== id);
   }
 
   /** Confirmed operations, plus pending ones not yet confirmed and held ones, authored by this user. */
