@@ -2,7 +2,7 @@
   <section :aria-label="heading">
     <!-- A one-line heading with its "+ Add", even when empty, so the order never shifts. -->
     <div class="row items-center no-wrap">
-      <h2 class="text-overline text-grey col q-my-none">{{ heading }}</h2>
+      <h2 class="text-overline muted col q-my-none">{{ heading }}</h2>
       <q-btn
         v-if="canAdd"
         flat

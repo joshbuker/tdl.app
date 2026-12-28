@@ -15,7 +15,7 @@
         <router-link
           :to="linkTo(link.taskId)"
           class="linked-title"
-          :class="{ 'text-strike text-grey': link.done }"
+          :class="{ 'text-strike muted': link.done }"
           >{{ link.title }}</router-link
         >
         <q-badge
@@ -53,7 +53,14 @@
       >
         <q-menu @before-show="otherKind = link.kind === 'soft' ? 'hard' : 'soft'">
           <q-list dense style="min-width: 160px">
-            <q-item v-close-popup clickable role="menuitem" :to="linkTo(link.taskId)">
+            <!-- Not marked as the open page, which it is but for the task in its address. -->
+            <q-item
+              v-close-popup
+              clickable
+              role="menuitem"
+              :active="false"
+              :to="linkTo(link.taskId)"
+            >
               <q-item-section>{{ $t('task.open') }}</q-item-section>
             </q-item>
             <template v-if="link.editable">
@@ -101,8 +108,11 @@ const otherKind = ref<LinkKind>('soft');
 
 <style scoped>
 .linked-title {
-  color: inherit;
   text-decoration: none;
+}
+
+.linked-title:not(.muted) {
+  color: inherit;
 }
 
 .linked-title:hover {

@@ -166,7 +166,7 @@
           <!-- Its open prerequisites and how far all of them have got (Edit a task spec). -->
           <div
             v-if="view.progress !== null || view.openPrerequisites > 0"
-            class="row items-center q-gutter-x-sm text-caption text-grey-5 progress-line"
+            class="row items-center q-gutter-x-sm text-caption muted progress-line"
             :class="{ 'no-checkbox': view.inTrash }"
           >
             <TaskBadges :open-prerequisites="view.openPrerequisites" />
@@ -228,7 +228,7 @@
             @click="view.editable && editNotesFromClick($event)"
           >
             <div class="row items-center no-wrap">
-              <span class="col text-caption text-grey-5">{{ $t('task.notes') }}</span>
+              <span class="col text-caption muted">{{ $t('task.notes') }}</span>
               <q-btn
                 v-if="view.editable"
                 flat
@@ -300,7 +300,7 @@
 
           <!-- A placeholder until its plan: comments (18). -->
           <section :aria-label="$t('task.comments')" class="row items-center no-wrap">
-            <h2 class="text-overline text-grey col q-my-none">{{ $t('task.comments') }}</h2>
+            <h2 class="text-overline muted col q-my-none">{{ $t('task.comments') }}</h2>
             <q-btn
               v-if="!view.inTrash"
               flat
@@ -317,7 +317,7 @@
 
         <!-- Wide screens: the attributes on the right. The list, the tags and the Dates. -->
         <div v-if="!phone" class="task-detail-side">
-          <h2 class="text-overline text-grey q-my-none">{{ $t('task.organize') }}</h2>
+          <h2 class="text-overline muted q-my-none">{{ $t('task.organize') }}</h2>
           <div class="row items-center no-wrap attribute">
             <span class="col muted">{{ $t('task.list') }}</span>
             <q-btn

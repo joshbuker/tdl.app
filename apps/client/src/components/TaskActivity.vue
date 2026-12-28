@@ -1,7 +1,7 @@
 <template>
   <section ref="section" class="activity" :aria-label="$t('task.activity')">
     <div class="row items-center no-wrap q-mb-sm">
-      <h2 class="text-overline text-grey col q-my-none">{{ $t('task.activity') }}</h2>
+      <h2 class="text-overline muted col q-my-none">{{ $t('task.activity') }}</h2>
       <q-checkbox
         dense
         size="sm"

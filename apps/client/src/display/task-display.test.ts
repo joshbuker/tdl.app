@@ -1,6 +1,7 @@
 import {
   buildGraph,
   contrastText,
+  LIST_PALETTE,
   listColor,
   type Graph,
   type Id,
@@ -9,6 +10,7 @@ import {
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { tagIcon } from '../shell/list-icons.ts';
+import { contrast } from '../shell/test-contrast.ts';
 import {
   allTagChips,
   hlcTime,
@@ -159,6 +161,17 @@ describe('tagChips', () => {
         textColor: contrastText(color),
       },
     ]);
+  });
+});
+
+describe("a chip's title on its colour, which is the same in both themes", () => {
+  test.each(LIST_PALETTE)('keeps 4.5:1 on %s', (color) => {
+    const state = stateOf([]);
+    const tag = { id: 'phone', ownerId: 'u', title: 'Phone', color, icon: '', createdAt: at(0) };
+    state.tags.set('phone', tag);
+    const [chip] = allTagChips(state, []);
+    expect(chip?.color).toBe(color);
+    expect(contrast(chip?.textColor ?? '', color)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

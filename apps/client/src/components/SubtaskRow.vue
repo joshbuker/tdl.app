@@ -34,7 +34,7 @@
         hide-bottom-space
         :readonly="!editable"
         :aria-label="$t('task.subtaskTitle')"
-        :input-class="{ 'text-strike text-grey': row.checked }"
+        :input-class="{ 'text-strike muted': row.checked }"
         :error="edit.error !== null"
         :error-message="edit.error === null ? undefined : $t(refusedKey ?? edit.error)"
         @update:model-value="(value) => edit.type(String(value ?? ''))"

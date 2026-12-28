@@ -25,5 +25,17 @@ body .q-notifications__list--bottom {
 }
 
 .body--dark .muted {
-  color: #e0e0e0;
+  color: #bdbdbd;
+}
+
+/* Red text and icons, the errors under fields included: Quasar's red is 2.5:1 on the dark
+   surfaces. Red fills (buttons, badges, notices) keep it, under white text. */
+.body--dark .q-field--error .q-field__bottom,
+.body--dark .text-negative {
+  color: #ef9a9a !important;
+}
+
+/* A chip's icon in its text's colour in the light theme too, not Quasar's half black. */
+.q-chip__icon {
+  color: inherit;
 }

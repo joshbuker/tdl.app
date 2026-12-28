@@ -4,6 +4,7 @@
       :model-value="edit.typed"
       :readonly="readonly"
       :label="label"
+      hide-bottom-space
       :error="edit.error !== null"
       :error-message="edit.error === null ? undefined : $t(edit.error)"
       @update:model-value="(value) => edit.type(String(value ?? ''))"
