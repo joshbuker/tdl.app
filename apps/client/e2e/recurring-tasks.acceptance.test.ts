@@ -47,7 +47,7 @@ test.describe('Recurring tasks', () => {
 
     // When the user types "every monday" into it instead
     picker = await openPicker(page, 'Schedule');
-    await type(picker, 'every monday', /Every Mon · first Monday/);
+    await type(picker, 'every monday', /Every Mon · first Mon, Dec 28/);
     await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
 
@@ -85,12 +85,31 @@ test.describe('Recurring tasks', () => {
 
     // When the user types "every week" into its schedule
     const picker = await openPicker(page, 'Schedule');
-    await type(picker, 'every week', /Every Sat · first Saturday/);
+    await type(picker, 'every week', /Every Sat · first Sat, Dec 26/);
     await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
 
     // Then it recurs every Saturday, starting this Saturday
     await expect(dateRow(page, 'Schedule')).toHaveAccessibleName('Schedule: Saturday · Every Sat');
+  });
+
+  test('A typed repeat keeps the time', async ({ page, signUp, contentChanges }) => {
+    await signUp(page, 'repeat-keeps-time');
+    // Given "Do laundry" is scheduled for Saturday at 9:00
+    const laundry = await openNewTask(page, 'Do laundry');
+    await untilOnServer(contentChanges, laundry);
+    await setTaskFields(page, laundry, { schedule: '2026-12-26T09:00+00:00[Europe/London]' });
+    await expect(dateRow(page, 'Schedule')).toHaveAccessibleName(/^Schedule: Saturday 9:00\sAM$/);
+
+    // When the user types "every week" into its schedule
+    const picker = await openPicker(page, 'Schedule');
+    await type(picker, 'every week', /Every Sat at 9:00\sAM · first Sat, Dec 26/);
+    await page.keyboard.press('Enter');
+
+    // Then it recurs every Saturday at 9:00
+    await expect(dateRow(page, 'Schedule')).toHaveAccessibleName(
+      /^Schedule: Saturday 9:00\sAM · Every Sat at 9:00\sAM$/,
+    );
   });
 
   test("Interval in Todoist's phrasing", async ({ page, signUp }) => {
@@ -99,7 +118,7 @@ test.describe('Recurring tasks', () => {
 
     // When the user types "every! 2 weeks" into a task's schedule
     const picker = await openPicker(page, 'Schedule');
-    await type(picker, 'every! 2 weeks', /2 weeks after completion · first Today/);
+    await type(picker, 'every! 2 weeks', /2 weeks after completion · first Thu, Dec 24/);
     await page.keyboard.press('Enter');
 
     // Then it recurs 2 weeks after each completion

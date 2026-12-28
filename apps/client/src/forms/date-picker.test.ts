@@ -8,6 +8,7 @@ import {
   customDuration,
   customDurationOf,
   dayLabel,
+  nextRepeatDay,
   defaultMonthText,
   createDateFields,
   dateChips,
@@ -312,7 +313,7 @@ describe('calendarDay', () => {
       { date: date('2026-11-21'), kind: 'prioritize' },
     ]);
     expect(marks.events).toEqual(['2026/11/16', '2026/11/19', '2026/11/20', '2026/11/21']);
-    expect(marks.colorOf('2026/11/16')).toBe('grey');
+    expect(marks.colorOf('2026/11/16')).toBe('picker-today');
     expect(marks.colorOf('2026/11/19')).toBe('primary');
     expect(marks.colorOf('2026/11/20')).toBe('orange');
     expect(marks.colorOf('2026/11/21')).toBe('purple');
@@ -324,6 +325,41 @@ describe('calendarDay', () => {
     ]);
     expect(marks.events).toEqual(['2026/11/16']);
     expect(marks.colorOf('2026/11/16')).toBe('primary');
+  });
+});
+
+describe('nextRepeatDay', () => {
+  const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+  const saturdays: Recurrence = {
+    kind: 'fixed',
+    unit: 'week',
+    every: 1,
+    weekdays: ['sat'],
+    anchor: '2026-12-26',
+  };
+
+  test('is the day completing the task would bring', () => {
+    expect(nextRepeatDay(saturdays, '2026-12-26', '2026-12-26', ctx)?.toString()).toBe(
+      '2027-01-02',
+    );
+  });
+
+  test('counts from the occurrence, not the day it was moved to', () => {
+    expect(nextRepeatDay(saturdays, '2026-12-25', '2026-12-26', ctx)?.toString()).toBe(
+      '2027-01-02',
+    );
+  });
+
+  test('is none without a repeat or a schedule', () => {
+    expect(nextRepeatDay(null, '2026-12-26', null, ctx)).toBeNull();
+    expect(nextRepeatDay(saturdays, null, null, ctx)).toBeNull();
+  });
+
+  test('is marked on the calendar, unless another date is on that day', () => {
+    const next = date('2027-01-02');
+    expect(calendarMarks(date('2026-12-24'), [], next).colorOf('2027/01/02')).toBe('picker-next');
+    const others = [{ date: next, kind: 'deadline' as const }];
+    expect(calendarMarks(date('2026-12-24'), others, next).colorOf('2027/01/02')).toBe('orange');
   });
 });
 
@@ -651,7 +687,8 @@ describe('typedDate', () => {
         rule: { kind: 'fixed', unit: 'week', weekdays: ['sat'] },
         start: '2026-12-26',
       },
-      line: { key: 'datePicker.typed.repeat' },
+      // The first date is spelled out: "first Saturday" reads like the month's first.
+      line: { key: 'datePicker.typed.repeat', params: { date: { text: 'Sat, Dec 26' } } },
     });
   });
 
@@ -667,7 +704,7 @@ describe('typedDate', () => {
       typedDate('every saturday', 'schedule', empty, { ...typedCtx, repeatable: false }, o),
     ).toEqual({
       kind: 'rejected',
-      code: 'recurring',
+      code: 'linked-cannot-repeat',
     });
     // A one-off date is still fine.
     expect(

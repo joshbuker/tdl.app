@@ -37,6 +37,12 @@ async function pickDay(picker: Locator, day: number): Promise<void> {
   await picker.getByRole('button', { name: `${day} November 2026`, exact: true }).click();
 }
 
+/** Opens the picker's Time or Duration row, and gives its choices. */
+async function openRow(picker: Locator, row: 'Time' | 'Duration'): Promise<Locator> {
+  await picker.getByRole('button', { name: new RegExp(`^${row}: `) }).click();
+  return picker.getByRole('group', { name: row });
+}
+
 test.describe('Schedule', () => {
   test('Schedule a date only', async ({ page, signUp }) => {
     await signUp(page, 'sched-date');
@@ -85,10 +91,7 @@ test.describe('Schedule', () => {
     // When the user gives "Write report" a duration of 2 hours
     await openNewTask(page, 'Write report');
     const picker = await openSchedule(page);
-    await picker
-      .getByRole('group', { name: 'Duration' })
-      .getByRole('button', { name: '2 hours' })
-      .click();
+    await (await openRow(picker, 'Duration')).getByRole('button', { name: '2 hours' }).click();
     await page.keyboard.press('Escape');
 
     // Then "Write report" shows its duration and has no date
@@ -102,10 +105,7 @@ test.describe('Schedule', () => {
     await openNewTask(page, 'Call plumber');
     // When the user tries to give it a time of 09:00 only
     const picker = await openSchedule(page);
-    await picker
-      .getByRole('group', { name: 'Time' })
-      .getByRole('button', { name: /^9:00/ })
-      .click();
+    await (await openRow(picker, 'Time')).getByRole('button', { name: /^9:00/ }).click();
 
     // Then the time is not saved and the user is asked for a date
     await expect(picker.getByText('Pick a date first: a time needs one.')).toBeVisible();
@@ -119,14 +119,8 @@ test.describe('Schedule', () => {
     await openNewTask(page, 'Dentist');
     const picker = await openSchedule(page);
     await pickDay(picker, 19);
-    await picker
-      .getByRole('group', { name: 'Time' })
-      .getByRole('button', { name: /^5:00/ })
-      .click();
-    await picker
-      .getByRole('group', { name: 'Duration' })
-      .getByRole('button', { name: '1 hour' })
-      .click();
+    await (await openRow(picker, 'Time')).getByRole('button', { name: /^5:00/ }).click();
+    await (await openRow(picker, 'Duration')).getByRole('button', { name: '1 hour' }).click();
     await page.keyboard.press('Escape');
 
     // Then "Dentist" shows Thursday 17:00 to 18:00 (as the account shows times)
@@ -138,7 +132,7 @@ test.describe('Schedule', () => {
     // When the user gives "Paint fence" a duration of 2 days
     await openNewTask(page, 'Paint fence');
     const picker = await openSchedule(page);
-    const duration = picker.getByRole('group', { name: 'Duration' });
+    const duration = await openRow(picker, 'Duration');
     await duration.getByRole('button', { name: 'Other…' }).click();
     await picker.getByRole('spinbutton', { name: 'Amount' }).fill('2');
     await picker.getByRole('button', { name: 'Days', exact: true }).click();

@@ -290,10 +290,23 @@ describe('parseDateInput, a repeat that names no day takes the schedule\'s', () 
       repeats({ kind: 'fixed', unit: 'year', every: 1, month: 2, day: 3, anchor: '2027-02-03' }, '2027-02-03'),
     );
   });
-  test('a timed schedule gives its own day, in its own zone', () => {
+  test('a timed schedule gives its own day and time, in its own zone', () => {
     // Saturday 01:00 in Tokyo is still Friday in Paris.
-    const result = parse('every week', { schedule: '2026-12-26T01:00+09:00[Asia/Tokyo]' });
-    expect(result).toEqual(repeats(weekly(['sat'], '2026-12-26'), '2026-12-26'));
+    const schedule = '2026-12-26T01:00+09:00[Asia/Tokyo]';
+    expect(parse('every week', { schedule })).toEqual(repeats({ ...weekly(['sat'], '2026-12-26'), time: '01:00' }, schedule));
+  });
+  test.each(['every week', 'every day', 'every 2 months', 'every year', 'every! 2 weeks'])('%s keeps the schedule\'s time', (text) => {
+    const schedule = paris('2026-12-26T09:00');
+    expect(parse(text, { schedule })).toMatchObject({ rule: { time: '09:00' }, schedule });
+  });
+  test('a typed time wins over the schedule\'s', () => {
+    expect(parse('every week at 10', { schedule: paris('2026-12-26T09:00') })).toMatchObject({
+      rule: { time: '10:00' },
+      schedule: paris('2026-12-26T10:00'),
+    });
+  });
+  test('a repeat that names its day takes no time from the schedule', () => {
+    expect(parse('every saturday', { schedule: paris('2026-12-26T09:00') })).toEqual(repeats(weekly(['sat'], '2026-12-26'), '2026-12-26'));
   });
   test('a named day or a typed start wins over the schedule', () => {
     expect(parse('every monday', { schedule: '2026-12-26' })).toMatchObject({ schedule: '2026-12-28' });

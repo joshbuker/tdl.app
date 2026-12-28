@@ -317,7 +317,7 @@ test.describe('the create dialog', () => {
     await expect(picker).toBeVisible();
     await expect(picker.getByRole('button', { name: /^Repeat/ })).toHaveCount(0);
     await picker.getByRole('textbox', { name: 'Type a date' }).fill('every monday');
-    await expect(picker.getByText("Repeats, so it can't be linked.")).toBeVisible();
+    await expect(picker.getByText("A linked task can't repeat.")).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();
     await page.keyboard.press('Escape');

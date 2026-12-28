@@ -22,12 +22,41 @@
   >
     <!-- The dialog role is on the sheet (QDialog's own) or the popover, not here: a second one
     would nest. -->
-    <q-card class="date-picker">
+    <q-card class="date-picker" :class="{ popover: !phone, main: view === 'main' }">
       <q-card-section class="q-pb-none">
         <div class="text-subtitle1 text-weight-bold">
           {{ view === 'custom' ? $t('datePicker.custom.title') : $t(`datePicker.title.${kind}`) }}
         </div>
       </q-card-section>
+
+      <!-- Type a date ("monday 3pm") or, in the schedule, a repeat ("every saturday"); the line
+      under it says what was understood, and Enter saves that. It stays put while the rest scrolls. -->
+      <div v-if="view === 'main'" class="q-px-md q-pt-sm typed">
+        <q-input
+          ref="typedInput"
+          v-model="typed"
+          dense
+          outlined
+          autocomplete="off"
+          :aria-label="$t('datePicker.typed.label')"
+          :aria-describedby="typedLineId"
+          :placeholder="
+            kind === 'schedule'
+              ? $t('datePicker.typed.placeholder')
+              : $t('datePicker.typed.placeholderOneOff')
+          "
+          @keydown.enter.prevent="saveTyped"
+          @keyup.enter="closeTyped"
+        />
+        <div
+          :id="typedLineId"
+          class="typed-line"
+          :class="typedState.kind === 'understood' ? 'text-primary' : 'text-negative'"
+          aria-live="polite"
+        >
+          {{ typedLine }}
+        </div>
+      </div>
 
       <div v-if="view === 'custom' && custom !== null" class="date-picker-body scroll">
         <RepeatCustom
@@ -41,35 +70,7 @@
         />
       </div>
 
-      <div v-else class="date-picker-body scroll">
-        <!-- Type a date ("monday 3pm") or, in the schedule, a repeat ("every saturday"); the line
-        under it says what was understood, and Enter saves that. -->
-        <div class="q-px-md q-pt-sm">
-          <q-input
-            ref="typedInput"
-            v-model="typed"
-            dense
-            outlined
-            autocomplete="off"
-            :aria-label="$t('datePicker.typed.label')"
-            :aria-describedby="typedLineId"
-            :placeholder="
-              kind === 'schedule'
-                ? $t('datePicker.typed.placeholder')
-                : $t('datePicker.typed.placeholderOneOff')
-            "
-            @keydown.enter.prevent="saveTyped"
-          />
-          <div
-            :id="typedLineId"
-            class="typed-line"
-            :class="typedState.kind === 'understood' ? 'text-primary' : 'text-negative'"
-            aria-live="polite"
-          >
-            {{ typedLine }}
-          </div>
-        </div>
-        <q-separator />
+      <div v-else ref="body" class="date-picker-body scroll">
         <q-list dense role="group" :aria-label="$t(`datePicker.title.${kind}`)">
           <q-item
             v-for="choice in choices"
@@ -79,6 +80,9 @@
             class="quick"
             @click="pickQuick(choice.date)"
           >
+            <q-item-section side class="quick-icon">
+              <q-icon :name="QUICK_ICONS[choice.id]" size="18px" aria-hidden="true" />
+            </q-item-section>
             <q-item-section>{{ quickLabel(choice.id) }}</q-item-section>
             <q-item-section v-if="choice.date !== null" side class="text-grey-5">
               {{ dayLabel(choice.date, locale) }}
@@ -103,135 +107,193 @@
           @update:model-value="pickDate"
         />
 
+        <!-- Time, Duration and Repeat: a row each, showing what's set and opening its choices. One
+        is open at a time, so the picker stays short. -->
         <div class="q-px-md q-pb-sm">
-          <div class="row items-center justify-between field">
-            <span>{{ $t('datePicker.time') }}</span>
-            <q-btn
-              v-if="modelValue.time !== null"
-              flat
-              dense
-              no-caps
-              icon-right="close"
-              :label="timeText(modelValue.time)"
-              :aria-label="$t('datePicker.clearTime')"
-              @click="pickTime(null)"
-            />
-          </div>
-          <div class="row q-gutter-xs q-mt-xs" role="group" :aria-label="$t('datePicker.time')">
-            <q-btn
-              v-for="choice in TIME_CHOICES"
-              :key="choice"
-              dense
-              no-caps
-              rounded
-              size="sm"
-              :outline="!timeIs(choice)"
-              :color="timeIs(choice) ? 'secondary' : undefined"
-              :aria-pressed="timeIs(choice)"
-              :label="timeChoiceText(choice, locale, hour12)"
-              @click="pickTime(timeOfText(choice))"
-            />
-            <q-btn
-              dense
-              no-caps
-              rounded
-              size="sm"
-              outline
-              :aria-expanded="otherTime"
-              :label="$t('datePicker.other')"
-              @click="otherTime = !otherTime"
-            />
-          </div>
-          <q-time
-            v-if="otherTime"
-            :model-value="modelValue.time?.toString({ smallestUnit: 'minute' }) ?? null"
-            mask="HH:mm"
-            flat
-            :format24h="format24h"
-            @update:model-value="(v: string | null) => pickTime(timeOfText(v))"
-          />
-          <div v-if="timeError" class="text-negative q-mt-xs" role="alert">
-            {{ $t('datePicker.timeNeedsDate') }}
-          </div>
-
-          <template v-if="hasDuration">
-            <div class="field q-mt-sm">{{ $t('datePicker.duration') }}</div>
-            <div
-              class="row q-gutter-xs q-mt-xs"
-              role="group"
-              :aria-label="$t('datePicker.duration')"
-            >
-              <q-btn
-                v-for="choice in durationChoices"
-                :key="choice.id"
-                dense
-                no-caps
-                rounded
-                size="sm"
-                :outline="!choice.on"
-                :color="choice.on ? 'secondary' : undefined"
-                :aria-pressed="choice.on"
-                :label="choice.label"
-                @click="pickDuration(choice.on ? null : choice.duration)"
-              />
-              <q-btn
-                dense
-                no-caps
-                rounded
-                size="sm"
-                outline
-                :aria-expanded="otherDuration"
-                :label="$t('datePicker.other')"
-                @click="otherDuration = !otherDuration"
-              />
-            </div>
-            <form
-              v-if="otherDuration"
-              class="row items-center q-gutter-xs q-mt-xs"
-              @submit.prevent="setCustom"
-            >
-              <q-input
-                v-model.number="amount"
-                type="number"
-                dense
-                outlined
-                min="1"
-                class="amount"
-                :label="$t('datePicker.amount')"
-                :error="durationError"
-                :error-message="$t('datePicker.durationInvalid')"
-              />
-              <q-btn-toggle
-                v-model="unit"
-                dense
-                no-caps
-                toggle-color="secondary"
-                :aria-label="$t('datePicker.unit.label')"
-                :options="unitOptions"
-              />
-              <q-btn dense no-caps color="secondary" type="submit" :label="$t('datePicker.set')" />
-            </form>
-          </template>
-
-          <!-- The schedule's Repeat: quick repeats worded from its date, Custom, Don't repeat. -->
-          <template v-if="showsRepeat(kind, repeatable)">
+          <q-separator />
+          <div class="row no-wrap items-center">
             <q-btn
               flat
               dense
               no-caps
               align="between"
-              class="full-width q-mt-sm repeat-row"
-              icon="repeat"
-              icon-right="arrow_drop_down"
-              :aria-expanded="repeatOpen"
-              :aria-label="`${$t('datePicker.repeat.label')}: ${repeatLabel}`"
-              @click="repeatOpen = !repeatOpen"
+              class="col attribute-row"
+              :aria-expanded="section === 'time'"
+              :aria-label="rowLabel($t('datePicker.time'), timeValue)"
+              @click="toggle('time')"
             >
-              <span class="col text-left q-ml-sm">{{ $t('datePicker.repeat.label') }}</span>
+              <span>{{ $t('datePicker.time') }}</span>
+              <span v-if="timeValue !== null" class="text-weight-bold">{{ timeValue }}</span>
+              <span v-else class="text-grey-5">
+                <q-icon name="add" size="16px" aria-hidden="true" />{{ $t('task.addAttribute') }}
+              </span>
+            </q-btn>
+            <q-btn
+              v-if="timeValue !== null"
+              flat
+              dense
+              round
+              size="sm"
+              icon="close"
+              :aria-label="$t('datePicker.clearTime')"
+              @click="pickTime(null)"
+            />
+          </div>
+          <div v-if="section === 'time'" data-row-choices class="q-pb-sm">
+            <div class="row q-gutter-xs" role="group" :aria-label="$t('datePicker.time')">
+              <q-btn
+                v-for="choice in TIME_CHOICES"
+                :key="choice"
+                dense
+                no-caps
+                rounded
+                class="choice"
+                :outline="!timeIs(choice)"
+                :color="timeIs(choice) ? 'secondary' : undefined"
+                :aria-pressed="timeIs(choice)"
+                :label="timeChoiceText(choice, locale, hour12)"
+                @click="pickTime(timeOfText(choice))"
+              />
+              <q-btn
+                dense
+                no-caps
+                rounded
+                class="choice"
+                outline
+                :aria-expanded="otherTime"
+                :label="$t('datePicker.other')"
+                @click="otherTime = !otherTime"
+              />
+            </div>
+            <q-time
+              v-if="otherTime"
+              :model-value="modelValue.time?.toString({ smallestUnit: 'minute' }) ?? null"
+              mask="HH:mm"
+              flat
+              :format24h="format24h"
+              @update:model-value="(v: string | null) => pickTime(timeOfText(v))"
+            />
+            <div v-if="timeError" class="text-negative q-mt-xs" role="alert">
+              {{ $t('datePicker.timeNeedsDate') }}
+            </div>
+          </div>
+
+          <template v-if="hasDuration">
+            <q-separator />
+            <div class="row no-wrap items-center">
+              <q-btn
+                flat
+                dense
+                no-caps
+                align="between"
+                class="col attribute-row"
+                :aria-expanded="section === 'duration'"
+                :aria-label="rowLabel($t('datePicker.duration'), durationValue)"
+                @click="toggle('duration')"
+              >
+                <span>{{ $t('datePicker.duration') }}</span>
+                <span v-if="durationValue !== null" class="text-weight-bold">{{
+                  durationValue
+                }}</span>
+                <span v-else class="text-grey-5">
+                  <q-icon name="add" size="16px" aria-hidden="true" />{{ $t('task.addAttribute') }}
+                </span>
+              </q-btn>
+              <q-btn
+                v-if="durationValue !== null"
+                flat
+                dense
+                round
+                size="sm"
+                icon="close"
+                :aria-label="$t('datePicker.clearDuration')"
+                @click="pickDuration(null)"
+              />
+            </div>
+            <div v-if="section === 'duration'" data-row-choices class="q-pb-sm">
+              <div class="row q-gutter-xs" role="group" :aria-label="$t('datePicker.duration')">
+                <q-btn
+                  v-for="choice in durationChoices"
+                  :key="choice.id"
+                  dense
+                  no-caps
+                  rounded
+                  class="choice"
+                  :outline="!choice.on"
+                  :color="choice.on ? 'secondary' : undefined"
+                  :aria-pressed="choice.on"
+                  :label="choice.label"
+                  @click="pickDuration(choice.on ? null : choice.duration)"
+                />
+                <q-btn
+                  dense
+                  no-caps
+                  rounded
+                  class="choice"
+                  outline
+                  :aria-expanded="otherDuration"
+                  :label="$t('datePicker.other')"
+                  @click="otherDuration = !otherDuration"
+                />
+              </div>
+              <form
+                v-if="otherDuration"
+                class="row items-center q-gutter-xs q-mt-xs"
+                @submit.prevent="setCustom"
+              >
+                <q-input
+                  v-model.number="amount"
+                  type="number"
+                  dense
+                  outlined
+                  min="1"
+                  class="amount"
+                  :label="$t('datePicker.amount')"
+                  :error="durationError"
+                  :error-message="$t('datePicker.durationInvalid')"
+                />
+                <q-btn-toggle
+                  v-model="unit"
+                  dense
+                  no-caps
+                  toggle-color="secondary"
+                  :aria-label="$t('datePicker.unit.label')"
+                  :options="unitOptions"
+                />
+                <q-btn
+                  dense
+                  no-caps
+                  color="secondary"
+                  type="submit"
+                  :label="$t('datePicker.set')"
+                />
+              </form>
+            </div>
+          </template>
+
+          <!-- The schedule's Repeat: quick repeats worded from its date, Custom, Don't repeat. -->
+          <template v-if="showsRepeat(kind, repeatable)">
+            <q-separator />
+            <q-btn
+              flat
+              dense
+              no-caps
+              align="between"
+              class="full-width attribute-row"
+              icon-right="arrow_drop_down"
+              :aria-expanded="section === 'repeat'"
+              :aria-label="rowLabel($t('datePicker.repeat.label'), repeatLabel)"
+              @click="toggle('repeat')"
+            >
+              <span class="col text-left">
+                <q-icon name="repeat" size="16px" aria-hidden="true" />
+                {{ $t('datePicker.repeat.label') }}
+              </span>
               <span class="text-weight-bold">{{ repeatLabel }}</span>
             </q-btn>
             <q-list
-              v-if="repeatOpen"
+              v-if="section === 'repeat'"
+              data-row-choices
               dense
               class="repeat-menu"
               role="group"
@@ -263,7 +325,7 @@
       </div>
 
       <q-card-actions v-if="phone && view === 'main'" align="right">
-        <q-btn v-close-popup flat no-caps :label="$t('datePicker.close')" />
+        <q-btn v-close-popup flat no-caps :label="$t('datePicker.done')" />
       </q-card-actions>
     </q-card>
   </component>
@@ -274,7 +336,7 @@ import { parseDateValue, type Recurrence } from '@tdl/domain';
 import { durationText, hour12Of, renderText, scheduleText } from '../display/date-text.ts';
 import { recurrenceText } from '../display/recurrence-text.ts';
 import { QDialog, QInput, QMenu, useQuasar } from 'quasar';
-import { computed, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId } from 'vue';
 import RepeatCustom from './RepeatCustom.vue';
 import { useI18n } from 'vue-i18n';
 import { useSettings } from '../composables/useApp.ts';
@@ -285,6 +347,7 @@ import {
   calendarLocale,
   customDurationOf,
   dayLabel,
+  nextRepeatDay,
   defaultMonthText,
   durationChoicesFor,
   pickedDates,
@@ -323,10 +386,12 @@ const props = withDefaults(
     otherDates: { date: Temporal.PlainDate; kind: PickerKind }[];
     /** How the schedule repeats now, or null; only the schedule's picker shows it. */
     repeat?: Recurrence | null;
+    /** The occurrence a repeating task is on, when its schedule may have been moved from it. */
+    occurrence?: string | null;
     /** False for a task that will be linked: no Repeat row, and a typed repeat is refused. */
     repeatable?: boolean;
   }>(),
-  { repeat: null, repeatable: true },
+  { repeat: null, occurrence: null, repeatable: true },
 );
 const emit = defineEmits<{
   /** A change to save: dates, or a repeat (see `PickerResult`). */
@@ -353,11 +418,15 @@ const amount = ref<number | ''>('');
 const unit = ref<'minutes' | 'hours' | 'days'>('minutes');
 const durationError = ref(false);
 
-// The text box, the Repeat menu and the Custom form.
+// Which row is open: Time, Duration, Repeat, or none.
+type Section = 'time' | 'duration' | 'repeat';
+const section = ref<Section | null>(null);
+const body = ref<HTMLElement | null>(null);
+
+// The text box and the Custom form.
 const typed = ref('');
 const typedInput = ref<QInput | null>(null);
 const typedLineId = `typed-line-${useId()}`;
-const repeatOpen = ref(false);
 const view = ref<'main' | 'custom'>('main');
 const custom = ref<CustomRepeat | null>(null);
 
@@ -367,7 +436,10 @@ function open(anchor: HTMLElement): void {
   offset.value = [0, anchor.getBoundingClientRect().top - 8];
   timeError.value = false;
   typed.value = '';
-  repeatOpen.value = false;
+  savedTyped = false;
+  section.value = null;
+  otherTime.value = false;
+  otherDuration.value = false;
   view.value = 'main';
   shown.value = true;
 }
@@ -383,22 +455,60 @@ function close(): void {
 }
 defineExpose({ open, close });
 
+/** Opens a row's choices and closes any other's; closes them when they're open. */
+function toggle(row: Section): void {
+  timeError.value = false;
+  section.value = section.value === row ? null : row;
+  // The last rows open below the fold in a short window.
+  void nextTick(() =>
+    body.value?.querySelector('[data-row-choices]')?.scrollIntoView({ block: 'nearest' }),
+  );
+}
+/** "Time: 9:00 AM", or "Time: not set". */
+function rowLabel(field: string, value: string | null): string {
+  return t('task.dateRow', { field, value: value ?? t('task.dateNotSet') });
+}
+
 const weekStart = computed(() => weekStartOf(settings.value.weekStart, locale.value));
 const hour12 = computed(() => hour12Of(settings.value.timeFormat));
 const format24h = computed(() => uses24Hour(hour12.value, locale.value));
 const calendarNames = computed(() => calendarLocale(locale.value));
 const choices = computed(() => quickChoices(today.value, weekStart.value, props.kind));
-const marks = computed(() => calendarMarks(today.value, props.otherDates));
+const nextRepeat = computed(() => {
+  void now.value;
+  const stored = storedDate(props.modelValue, timeZone.value);
+  return nextRepeatDay(
+    props.repeat,
+    stored.ok ? stored.value : null,
+    props.occurrence,
+    occurrenceContext(),
+  );
+});
+const marks = computed(() => calendarMarks(today.value, props.otherDates, nextRepeat.value));
 const defaultMonth = computed(() => defaultMonthText(props.modelValue.date ?? today.value));
 const title = computed(() => t(`datePicker.title.${props.kind}`));
 const hasDuration = computed(() => pickerHasDuration(props.kind));
 
+const QUICK_ICONS: Record<QuickChoice['id'], string> = {
+  today: 'today',
+  tomorrow: 'arrow_forward',
+  weekend: 'weekend',
+  nextWeek: 'next_week',
+  endOfNextWeek: 'next_week',
+  none: 'block',
+};
 function quickLabel(id: QuickChoice['id']): string {
   return id === 'none' ? t(`datePicker.none.${props.kind}`) : t(`datePicker.quick.${id}`);
 }
 function timeText(time: Temporal.PlainTime): string {
   return timeChoiceText(time.toString({ smallestUnit: 'minute' }), locale.value, hour12.value);
 }
+const timeValue = computed(() =>
+  props.modelValue.time === null ? null : timeText(props.modelValue.time),
+);
+const durationValue = computed(() =>
+  props.modelValue.duration === null ? null : render(durationText(props.modelValue.duration)),
+);
 function timeIs(choice: string): boolean {
   return props.modelValue.time?.toString({ smallestUnit: 'minute' }) === choice;
 }
@@ -461,7 +571,15 @@ function saveTyped(event: KeyboardEvent): void {
   const state = typedState.value;
   if (state.kind !== 'understood') return;
   emit('pick', state.result);
-  close();
+  savedTyped = true;
+}
+/**
+ * Closes once Enter is released, not when it's pressed: closing gives focus back to the chip that
+ * opened the picker, and a chip opens on Enter's release, so it would open the picker again.
+ */
+let savedTyped = false;
+function closeTyped(): void {
+  if (savedTyped) close();
 }
 
 /** Where the Repeat menu's choices start from: the schedule's date and time, else today. */
@@ -571,8 +689,56 @@ function setCustom(): void {
 .quick {
   min-height: 36px;
 }
-.field {
+/* One width, or the calendar, which fills it, would widen the popover; Custom may need more. */
+.date-picker.popover {
+  min-width: 318px;
+}
+.date-picker.popover.main {
+  width: 318px;
+}
+.typed {
+  flex: none;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.4);
+}
+/* Holds its line's place while empty, so nothing jumps when typing starts. */
+.typed-line {
+  min-height: 1.5rem;
+}
+.quick-icon {
+  padding-right: 12px;
+}
+/* The row's label at the start and its value at the end, in line with the picker's other text. */
+.date-picker .attribute-row {
+  min-height: 36px;
+  padding: 0;
+}
+.choice {
   font-size: 0.8125rem;
+  padding: 0 10px;
+}
+/* The calendar fills the sheet on phones; Quasar's is 290px wide. */
+.date-picker :deep(.q-date) {
+  width: 100%;
+}
+.date-picker :deep(.q-date__view) {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+/* Today and the repeat's next occurrence are rings around the day, not Quasar's dots. */
+:deep(.q-date__event.bg-picker-today),
+:deep(.q-date__event.bg-picker-next) {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 50%;
+  transform: none;
+  background: transparent;
+}
+:deep(.q-date__event.bg-picker-today) {
+  border: 1px solid currentColor;
+}
+:deep(.q-date__event.bg-picker-next) {
+  border: 1px dashed var(--q-primary);
 }
 :deep(.q-date__today) {
   box-shadow: none;

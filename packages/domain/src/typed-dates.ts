@@ -179,6 +179,7 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
   const after = afterCompletion(rest);
   if (after !== null) {
     if (startText !== null) return null;
+    time ??= timeOfSchedule(ctx.schedule);
     const rule: Recurrence = { kind: 'afterCompletion', unit: after.unit, every: after.every, ...(time ? { time } : {}) };
     return { kind: 'recurrence', rule, schedule: firstOccurrence(rule, ctx.schedule, ctx) };
   }
@@ -206,6 +207,8 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
   // A repeat that names no day ("every week") takes the typed start's, else the schedule's, else today's.
   const scheduled = schedule === null ? null : parseDateValue(schedule);
   const dayFrom = scheduled === null ? startDate : scheduled.kind === 'date' ? scheduled.date : scheduled.at.toPlainDate();
+  // It keeps the schedule's time too, unless one was typed.
+  if (parsedShape.unnamed) time ??= timeOfSchedule(schedule);
   const base = { ...parsedShape.make(dayFrom), anchor: startDate.toString() } as Recurrence;
   const timed = time === undefined ? base : { ...base, time };
   // The anchor is the first occurrence's date, so "every other week" keeps the parity it starts on.
@@ -214,6 +217,12 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
   const anchor = (first.kind === 'date' ? first.date : first.at.toPlainDate()).toString();
   const rule = { ...timed, every: parsedShape.every, anchor } as Recurrence;
   return { kind: 'recurrence', rule, schedule: firstOccurrence(rule, schedule, startCtx) };
+}
+
+/** The schedule's time of day in its own zone, 'HH:MM', or none for a date. */
+function timeOfSchedule(schedule: string | null): string | undefined {
+  const value = schedule === null ? null : parseDateValue(schedule);
+  return value?.kind === 'dateTime' ? value.at.toPlainTime().toString({ smallestUnit: 'minute' }) : undefined;
 }
 
 /** "every! 2 weeks", "2 weeks after I finish it", "every week after completion". */
@@ -231,8 +240,8 @@ function afterCompletion(text: string): { unit: Unit; every: number } | null {
   return every === null ? null : { unit: m[2] as Unit, every };
 }
 
-/** The part after "every": how often (`every`), and the rule at every 1. */
-function shape(body: string): { every: number; make: Shape } | null {
+/** The part after "every": how often (`every`), the rule at every 1, and whether it names no day ("2 weeks"). */
+function shape(body: string): { every: number; make: Shape; unnamed?: boolean } | null {
   // "day", "2 weeks", "other week on mon and thu", "3 months on the 15th", "year on 26 dec"
   const interval = new RegExp(`^(?:${COUNT} )?${UNIT}(?: on (.+))?$`).exec(body);
   if (interval) {
@@ -240,24 +249,26 @@ function shape(body: string): { every: number; make: Shape } | null {
     const unit = interval[2] as Unit;
     const on = interval[3];
     if (every === null) return null;
+    const unnamed = on === undefined;
     switch (unit) {
       case 'day':
-        return on === undefined ? { every, make: () => ({ kind: 'fixed', unit: 'day', every: 1, anchor: '' }) } : null;
+        return on === undefined ? { every, unnamed, make: () => ({ kind: 'fixed', unit: 'day', every: 1, anchor: '' }) } : null;
       case 'week': {
         const days = on === undefined ? null : weekdayList(on);
         if (on !== undefined && days === null) return null;
-        return { every, make: (dayFrom) => weekly(days ?? [WEEKDAYS[dayFrom.dayOfWeek - 1] as Weekday]) };
+        return { every, unnamed, make: (dayFrom) => weekly(days ?? [WEEKDAYS[dayFrom.dayOfWeek - 1] as Weekday]) };
       }
       case 'month': {
         const monthly = on === undefined ? null : monthlyOn(on);
         if (on !== undefined && monthly === null) return null;
-        return { every, make: (dayFrom) => ({ kind: 'fixed', unit: 'month', every: 1, on: monthly ?? { day: dayFrom.day }, anchor: '' }) };
+        return { every, unnamed, make: (dayFrom) => ({ kind: 'fixed', unit: 'month', every: 1, on: monthly ?? { day: dayFrom.day }, anchor: '' }) };
       }
       case 'year': {
         const day = on === undefined ? null : monthDay(on);
         if (on !== undefined && day === null) return null;
         return {
           every,
+          unnamed,
           make: (dayFrom) => ({ kind: 'fixed', unit: 'year', every: 1, ...(day ?? { month: dayFrom.month, day: dayFrom.day }), anchor: '' }),
         };
       }
