@@ -2154,6 +2154,77 @@ describe('what each edit replaced', () => {
       expectChain(reasons);
     });
 
+    /** Makes the next call of a store write fail, once. */
+    const failOnce = (store: MemoryStore, method: 'putPending' | 'removePending'): void => {
+      const write = store[method].bind(store);
+      (store as unknown as Record<string, () => Promise<void>>)[method] = () => {
+        (store as unknown as Record<string, unknown>)[method] = write;
+        return Promise.reject(new Error('store-full'));
+      };
+    };
+
+    test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])("a fold whose %s failed once doesn't bring the link back after it's removed", async (method) => {
+      const store = new MemoryStore();
+      const { server, replica } = await linkedByBob(store);
+      // Refused only while L0 is there, as the real server decides.
+      const refuse = server.reject;
+      server.reject = (op) =>
+        op.meta?.kind === 'createLink' && server.entries.some((e) => e.kind === 'op' && e.op.record.id === 'L0' && e.op.meta?.kind === 'removeLink') ? undefined : refuse?.(op);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      failOnce(store, method);
+      await expect(replica.sync()).rejects.toThrow('store-full');
+
+      await replica.sync();
+      expect(mine(replica, 'reason')).toHaveLength(1);
+      expect(await replica.removeLink('L0')).toEqual({ ok: true, value: undefined });
+      await replica.sync();
+
+      const restarted = await Replica.open({ store, transport: server.transport(alice), userId: alice, deviceId: 'phone' });
+      await restarted.sync();
+      expect([...restarted.state().links.keys()]).toEqual([]);
+      expect(restarted.rejected()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
+    test('an edit made after a fold failed to store its copies names one that was stored', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const base = replica.writer({ type: 'link', id: added.id }, 'reason');
+      failOnce(store, 'putPending');
+      await expect(replica.sync()).rejects.toThrow('store-full');
+
+      await replica.setLinkField(added.id, 'reason', 'Need the color', { basedOn: { reason: base } });
+      await replica.sync();
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+      expect(replica.pending()).toEqual([]);
+      expect(replica.rejected()).toEqual([]);
+    });
+
+    test('the link can still be edited while the fold stores its copies, with another edit being stored', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const putPending = store.putPending.bind(store);
+      const edits: Promise<unknown>[] = [];
+      store.putPending = (ops) => {
+        store.putPending = putPending;
+        edits.push(replica.setTaskField('paint', 'notes', 'unrelated'), replica.setLinkField(added.id, 'reason', 'Need the color'));
+        return putPending(ops);
+      };
+      await replica.sync();
+      expect(await Promise.all(edits)).toEqual([{ ok: true, value: undefined }, { ok: true, value: undefined }]);
+      await replica.sync();
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+      expect(replica.rejected()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
     test('an edit stored while the fold is storing the copies is folded without copying the others again', async () => {
       const store = new MemoryStore();
       const { replica } = await linkedByBob(store);
@@ -2225,6 +2296,28 @@ describe('what each edit replaced', () => {
     await expect(replica.undoHeld()).rejects.toThrow('store-full');
     await replica.setTaskField('paint', 'title', 'next');
     expectChain(changes(replica, 'paint', 'title').slice(1), changes(replica, 'paint', 'title')[0]?.opId ?? null);
+  });
+
+  test.each([
+    ['both fail, and a third works', [false, false], true],
+    ['only the first fails', [false, true], false],
+    ['only the second fails', [true, false], false],
+  ])("Undo asked for twice at once: %s; an edit after doesn't name what was undone", async (_, answers, third) => {
+    const store = new MemoryStore();
+    const { replica, net } = await device(world(), { store });
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    const dropHeld = store.dropHeld.bind(store);
+    const left = [...answers];
+    store.dropHeld = () => (left.shift() === false ? Promise.reject(new Error('store-full')) : dropHeld());
+    const undos = await Promise.allSettled([replica.undoHeld(), replica.undoHeld()]);
+    expect(undos.map((undo) => undo.status === 'fulfilled')).toEqual(answers);
+
+    await Promise.all([...(third ? [replica.undoHeld()] : []), replica.setTaskField('paint', 'title', 'kept')]);
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['kept']);
+    expectChain(titles, seeded);
   });
 
   test("an edit right after retrying an Undo that failed doesn't name the operation being undone", async () => {

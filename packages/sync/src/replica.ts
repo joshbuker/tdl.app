@@ -157,12 +157,19 @@ export class Replica {
   private failedWrites = new Map<Operation, unknown>();
   /** Counts wipes, so an edit whose write ends after one is dropped with everything else. */
   private wipes = 0;
-  /** Local links folded into the server's, so link edits still storing can follow them. */
+  /**
+   * Local links folded into the server's (or being folded), by ID, with the server's link. Their
+   * operations left in the outbox are never sent: `foldLeftovers` folds them.
+   */
   private folded = new Map<Id, Id>();
   /** The operations a fold re-issued, by their old IDs, so edits that named those name the new ones. */
   private reissued = new Map<Id, Id>();
   /** The last operation a fold re-issued, by its chain on the local link. */
   private lastReissued = new Map<ChainKey, Id>();
+  /** Whether `foldLeftovers` is running. */
+  private folding = false;
+  /** Originals already folded, still to be removed from the store. */
+  private foldedAway: Id[] = [];
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -182,6 +189,8 @@ export class Replica {
    * operation; that's accepted.
    */
   private undone = new Map<Id, Id | null>();
+  /** What each Undo still running would drop: the same group twice, if it was asked for twice. */
+  private undoing: Operation[][] = [];
   /** Steps that hold, apply or undo, run one at a time in the order they were asked for. */
   private queue: Promise<void> = Promise.resolve();
   private queued = 0;
@@ -594,21 +603,22 @@ export class Replica {
   /** Drops the held group, if any: it was never sent, so nothing else needs undoing. */
   undoHeld(): Promise<void> {
     this.holding = null;
-    const undoing = this.undoable;
-    const cleared: Operation[] = [];
-    this.undoable = cleared;
-    for (const op of undoing) this.undone.set(op.id, replacesOf(op) ?? null);
+    const ops = this.undoable;
+    for (const op of ops) this.undone.set(op.id, replacesOf(op) ?? null);
+    this.undoing.push(ops);
     const wipes = this.wipes;
     const dropped = this.started(this.store.dropHeld());
     return this.enqueue(async () => {
       try {
         await dropped;
       } catch (error) {
-        // Still held after all, so it can be undone again, unless something was held or applied since.
-        for (const op of undoing) this.undone.delete(op.id);
-        if (this.undoable === cleared) this.undoable = undoing;
+        this.undoing.splice(this.undoing.indexOf(ops), 1);
+        // Still held after all, unless another Undo of the same group dropped it, or still may.
+        if (this.held !== null && !this.undoing.includes(ops)) for (const op of ops) this.undone.delete(op.id);
         throw error;
       }
+      this.undoing.splice(this.undoing.indexOf(ops), 1);
+      if (this.undoable === ops) this.undoable = [];
       if (this.wipes !== wipes || this.held === null) return;
       this.held = null;
       this.recompute();
@@ -716,6 +726,7 @@ export class Replica {
     // Operations added while pushing (including folded links) go out in a later batch.
     const sent = new Set<Id>();
     for (;;) {
+      await this.foldLeftovers();
       const batch = this.nextBatch(sent);
       if (batch.length === 0) return;
       for (const op of batch) sent.add(op.id);
@@ -730,7 +741,7 @@ export class Replica {
     const batch: Operation[] = [];
     let bytes = 0;
     for (const op of this.outbox) {
-      if (sent.has(op.id)) continue;
+      if (sent.has(op.id) || this.onFoldedLink(op)) continue;
       bytes += JSON.stringify(op).length * 3;
       if (batch.length > 0 && (bytes > PUSH_MAX_ESTIMATED_BYTES || batch.length >= PUSH_MAX_OPS)) break;
       batch.push(op);
@@ -740,7 +751,7 @@ export class Replica {
 
   private async applyResult(result: PushResult): Promise<void> {
     const op = this.outbox.find((o) => o.id === result.id);
-    if (op === undefined) return; // Already handled, e.g. dropped by folding a duplicate link.
+    if (op === undefined || this.onFoldedLink(op)) return; // Already folded with its duplicate link, or about to be.
     if (result.status === 'accepted') {
       // Confirm it now, so the state doesn't lose it until the feed echoes it back.
       const confirmed: FeedOp = { ...op, seq: result.seq, authorId: this.userId };
@@ -748,7 +759,8 @@ export class Replica {
       await this.store.appendConfirmed([confirmed], this.cursor);
       await this.dropPending([op.id]);
     } else if (result.code === 'duplicate-link' && result.existingLinkId !== undefined && op.meta?.kind === 'createLink') {
-      await this.foldLink(op.record.id, result.existingLinkId);
+      this.folded.set(op.record.id, result.existingLinkId);
+      await this.foldLeftovers();
     } else if (result.code === 'not-found' && op.meta?.kind === 'deletePermanently') {
       // Already gone (deleted from another device, or by the 30-day purge), or no longer visible:
       // either way it's gone from here, as the user asked, so there's nothing to show under "couldn't sync".
@@ -764,6 +776,36 @@ export class Replica {
     }
   }
 
+  private onFoldedLink(op: Operation): boolean {
+    return op.record.type === 'link' && this.folded.has(op.record.id);
+  }
+
+  /**
+   * Folds what the outbox holds for folded links: all of a link's operations when it's first
+   * folded or when that failed, and later edits that were storing or held meanwhile. Only one runs
+   * at a time, so nothing is folded twice; what's added while it runs, it folds too.
+   */
+  private async foldLeftovers(): Promise<void> {
+    if (this.folding) return;
+    this.folding = true;
+    try {
+      for (;;) {
+        // First, also after a failure: an original left in the store beside its copy would be sent
+        // again after a restart, and could bring back a link removed since.
+        for (let id = this.foldedAway[0]; id !== undefined; id = this.foldedAway[0]) {
+          await this.store.removePending(id);
+          this.foldedAway.shift();
+        }
+        const next = this.outbox.find((op) => this.onFoldedLink(op));
+        const existingId = next === undefined ? undefined : this.folded.get(next.record.id);
+        if (next === undefined || existingId === undefined) return;
+        await this.foldLink(next.record.id, existingId);
+      }
+    } finally {
+      this.folding = false;
+    }
+  }
+
   /**
    * Folds a local link into the server's existing one: its pending `kind` and `reason` are
    * re-issued on the existing link with their original HLCs (so newest-wins stays fair) and
@@ -772,28 +814,31 @@ export class Replica {
    * the re-issued one before them. One that names an operation no fold re-issued keeps it.
    */
   private async foldLink(localId: Id, existingId: Id): Promise<void> {
-    this.folded.set(localId, existingId);
     const local = this.outbox.filter((op) => op.record.type === 'link' && op.record.id === localId);
-    const reissued: Operation[] = [];
+    const copies: Operation[] = [];
+    const reissued = new Map(this.reissued);
+    const lastReissued = new Map(this.lastReissued);
     for (const op of local) {
       if (op.content !== null && (op.content.field === 'kind' || op.content.field === 'reason')) {
         const id = this.newId();
         const key = chainKey(op.record, op.content.field);
         const old = op.content.replaces;
         // An edit made while an earlier fold was dropping the originals found nothing to replace.
-        const replaces = old === null ? (this.lastReissued.get(key) ?? null) : this.afterFold(old);
-        this.reissued.set(op.id, id);
-        this.lastReissued.set(key, id);
-        reissued.push({ id, action: op.action, hlc: op.hlc, record: { type: 'link', id: existingId }, meta: null, content: { ...op.content, replaces } });
+        const replaces = old === null ? (lastReissued.get(key) ?? null) : (reissued.get(old) ?? old);
+        reissued.set(op.id, id);
+        lastReissued.set(key, id);
+        copies.push({ id, action: op.action, hlc: op.hlc, record: { type: 'link', id: existingId }, meta: null, content: { ...op.content, replaces } });
       }
     }
-    // In memory the copies take the originals' place at once, so an edit that finishes storing
-    // meanwhile, and folds in turn, doesn't copy them again. In the store the copies go in before
-    // the originals go: a crash in between leaves the originals pending, and the next push folds
-    // them again with the same HLCs and values.
-    this.outbox = [...this.outbox.filter((op) => !local.includes(op)), ...reissued];
-    await this.store.putPending(reissued);
-    await this.dropPending(local.map((op) => op.id));
+    // The copies are stored before anything else changes: a crash or a failure leaves the
+    // originals pending, to be folded again with the same HLCs and values.
+    const wipes = this.wipes;
+    await this.store.putPending(copies);
+    if (this.wipes !== wipes) return;
+    this.reissued = reissued;
+    this.lastReissued = lastReissued;
+    this.outbox = [...this.outbox.filter((op) => !local.includes(op)), ...copies];
+    this.foldedAway.push(...local.map((op) => op.id));
   }
 
   /** The operation's ID now: its new one if a fold re-issued it. */
@@ -875,6 +920,7 @@ export class Replica {
     this.folded = new Map();
     this.reissued = new Map();
     this.lastReissued = new Map();
+    this.foldedAway = [];
     this.confirmed = new Map();
     this.outbox = [];
     this.held = null;
@@ -1107,10 +1153,7 @@ export class Replica {
   private async addToOutbox(ops: Operation[]): Promise<void> {
     this.outbox.push(...ops);
     // A link folded while this edit was storing (or held): fold the edit into the server's link too.
-    for (const id of new Set(ops.filter((op) => op.record.type === 'link').map((op) => op.record.id))) {
-      const existing = this.folded.get(id);
-      if (existing !== undefined) await this.foldLink(id, existing);
-    }
+    await this.foldLeftovers();
   }
 
   private pushIfLive(): void {

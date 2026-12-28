@@ -9,7 +9,8 @@ type Rejection = Omit<Extract<PushResult, { status: 'rejected' }>, 'id' | 'statu
 /**
  * An in-memory stand-in for the server. It only assigns sequence numbers and echoes every
  * operation to one shared feed: no access rules, no validation. Tests script rejections
- * through `reject`.
+ * through `reject`. As on the real server, an accepted operation pushed again gets its first
+ * result, and a refused one is decided again.
  */
 export interface FakeServer {
   readonly entries: (FeedEntry | UnknownEntry)[];
@@ -75,7 +76,7 @@ export function createFakeServer(): FakeServer {
               rejection === undefined
                 ? { id: op.id, status: 'accepted', seq: append({ ...op, authorId: userId }) }
                 : { id: op.id, status: 'rejected', ...rejection };
-            results.set(op.id, result);
+            if (result.status === 'accepted') results.set(op.id, result);
             return result;
           });
           notify();
