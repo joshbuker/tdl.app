@@ -2129,6 +2129,55 @@ describe('what each edit replaced', () => {
       expect(last(mine(replica, 'reason')).action).toBe(action);
     });
 
+    test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('a save made during %s of the fold replaces the held save of the same typing', async (method) => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const options = { action: replica.newAction(), basedOn: { reason: replica.writer({ type: 'link', id: added.id }, 'reason') } };
+      await replica.setLinkField(added.id, 'reason', 'save 1', options);
+      const edits: Promise<unknown>[] = [];
+      const write = (store[method] as (arg: unknown) => Promise<void>).bind(store);
+      (store as unknown as Record<string, (arg: unknown) => Promise<void>>)[method] = (arg) => {
+        if (edits.length === 0) {
+          edits.push(Promise.resolve()); // The edit's own write mustn't start another.
+          edits.push(replica.setLinkField(added.id, 'reason', 'save 2', options));
+        }
+        return write(arg);
+      };
+      await replica.sync();
+      expect((await Promise.all(edits))[1]).toEqual({ ok: true, value: undefined });
+      await replica.applyHeld();
+
+      const reasons = mine(replica, 'reason');
+      expect(reasons.map((e) => (e.change as { value: unknown }).value)).toEqual(['Need color', 'save 1', 'save 2']);
+      expectChain(reasons);
+    });
+
+    test('an edit stored while the fold is storing the copies is folded without copying the others again', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const putPending = store.putPending.bind(store);
+      let editing = false;
+      store.putPending = async (ops) => {
+        await putPending(ops);
+        if (editing) return;
+        editing = true;
+        // Finishes while the fold waits for this write.
+        await replica.setLinkField(added.id, 'reason', 'Need the color');
+      };
+      await replica.sync();
+      await replica.sync();
+
+      const reasons = mine(replica, 'reason');
+      expect(reasons.map((e) => (e.change as { value: unknown }).value)).toEqual(['Need color', 'Need the color']);
+      expectChain(reasons);
+      expect(replica.pending()).toEqual([]);
+      expect((await store.load())?.pending).toEqual([]);
+    });
+
     test('an edit made while the fold is dropping the originals names the re-issued operation', async () => {
       const store = new MemoryStore();
       const { replica } = await linkedByBob(store);
@@ -2176,6 +2225,23 @@ describe('what each edit replaced', () => {
     await expect(replica.undoHeld()).rejects.toThrow('store-full');
     await replica.setTaskField('paint', 'title', 'next');
     expectChain(changes(replica, 'paint', 'title').slice(1), changes(replica, 'paint', 'title')[0]?.opId ?? null);
+  });
+
+  test("an edit right after retrying an Undo that failed doesn't name the operation being undone", async () => {
+    const store = new MemoryStore();
+    const { replica, net } = await device(world(), { store });
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    const dropHeld = store.dropHeld.bind(store);
+    store.dropHeld = () => Promise.reject(new Error('store-full'));
+    await expect(replica.undoHeld()).rejects.toThrow('store-full');
+    store.dropHeld = dropHeld;
+
+    await Promise.all([replica.undoHeld(), replica.setTaskField('paint', 'title', 'kept')]);
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['kept']);
+    expectChain(titles, seeded);
   });
 
   test("edits an Undo doesn't take back are still named", async () => {

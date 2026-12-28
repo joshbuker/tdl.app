@@ -176,7 +176,11 @@ export class Replica {
   private holding: ActionId | null = null;
   /** The operations of `holding`, stored or not: what `undoHeld` would drop. */
   private undoable: Operation[] = [];
-  /** Operations dropped by Undo, or about to be, with what each replaced: no later edit names them. */
+  /**
+   * Operations dropped by Undo, or about to be, with what each replaced: no later edit names them.
+   * An edit made while an Undo is failing can't know the outcome, so it may skip the held
+   * operation; that's accepted.
+   */
   private undone = new Map<Id, Id | null>();
   /** Steps that hold, apply or undo, run one at a time in the order they were asked for. */
   private queue: Promise<void> = Promise.resolve();
@@ -591,7 +595,8 @@ export class Replica {
   undoHeld(): Promise<void> {
     this.holding = null;
     const undoing = this.undoable;
-    this.undoable = [];
+    const cleared: Operation[] = [];
+    this.undoable = cleared;
     for (const op of undoing) this.undone.set(op.id, replacesOf(op) ?? null);
     const wipes = this.wipes;
     const dropped = this.started(this.store.dropHeld());
@@ -599,7 +604,9 @@ export class Replica {
       try {
         await dropped;
       } catch (error) {
-        for (const op of undoing) this.undone.delete(op.id); // Still held after all.
+        // Still held after all, so it can be undone again, unless something was held or applied since.
+        for (const op of undoing) this.undone.delete(op.id);
+        if (this.undoable === cleared) this.undoable = undoing;
         throw error;
       }
       if (this.wipes !== wipes || this.held === null) return;
@@ -774,17 +781,24 @@ export class Replica {
         const key = chainKey(op.record, op.content.field);
         const old = op.content.replaces;
         // An edit made while an earlier fold was dropping the originals found nothing to replace.
-        const replaces = old === null ? (this.lastReissued.get(key) ?? null) : (this.reissued.get(old) ?? old);
+        const replaces = old === null ? (this.lastReissued.get(key) ?? null) : this.afterFold(old);
         this.reissued.set(op.id, id);
         this.lastReissued.set(key, id);
         reissued.push({ id, action: op.action, hlc: op.hlc, record: { type: 'link', id: existingId }, meta: null, content: { ...op.content, replaces } });
       }
     }
-    // Store the copies before dropping the originals: a crash in between leaves the originals
-    // pending, and the next push folds them again with the same HLCs and values.
-    this.outbox.push(...reissued);
+    // In memory the copies take the originals' place at once, so an edit that finishes storing
+    // meanwhile, and folds in turn, doesn't copy them again. In the store the copies go in before
+    // the originals go: a crash in between leaves the originals pending, and the next push folds
+    // them again with the same HLCs and values.
+    this.outbox = [...this.outbox.filter((op) => !local.includes(op)), ...reissued];
     await this.store.putPending(reissued);
     await this.dropPending(local.map((op) => op.id));
+  }
+
+  /** The operation's ID now: its new one if a fold re-issued it. */
+  private afterFold(id: Id): Id {
+    return this.reissued.get(id) ?? id;
   }
 
   private async pull(): Promise<void> {
@@ -973,10 +987,14 @@ export class Replica {
   private lastSaveFrom(base: Id | null, record: RecordRef, field: string): Id | null {
     let last = base;
     while (last !== null && this.undone.has(last)) last = this.undone.get(last) ?? null;
-    if (last !== null) last = this.reissued.get(last) ?? last;
+    if (last !== null) last = this.afterFold(last);
     // An edit's clock is later than that of the one it replaced, so one pass follows them all.
     const own = this.editable(record, field).filter((op) => deviceOf(op.hlc) === this.deviceId).sort(byHlc);
-    for (const op of own) if (replacesOf(op) === last) last = op.id;
+    // A held save may still name an operation by its ID from before a fold.
+    for (const op of own) {
+      const replaced = replacesOf(op) ?? null;
+      if ((replaced === null ? null : this.afterFold(replaced)) === last) last = op.id;
+    }
     return last;
   }
 
