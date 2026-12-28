@@ -6,12 +6,15 @@ import { replacesOf, type Operation, type Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startServer, type TestServer } from '../acceptance/harness.ts';
 import { runScript, type Outcome } from './script.ts';
-import { serverLists, serverState } from './server-state.ts';
+import { othersTagsInFeeds, serverLists, serverState, serverTaggings, serverTags } from './server-state.ts';
 
 const STEPS = 200;
 
 /** Every task on the device, in the Trash or not. */
 const tasksOn = (replica: Replica) => [...replica.state().tasks.values(), ...replica.state().trash.tasks.values()];
+
+/** Every tagging on the device, in the Trash or not. */
+const taggingsOn = (replica: Replica) => new Map([...replica.state().taggings, ...replica.state().trash.taggings]);
 
 /** What a history entry says of the operation it came from, taken from the operation as a device sent it. */
 function asPushed(pushed: ReadonlyMap<Id, Operation>, opId: Id) {
@@ -56,7 +59,15 @@ export function conformanceSeeds(seeds: number[]): void {
         expect(first.state()).toEqual(await serverState(server, user));
         const lists = new Map(tasksOn(first).map((task) => [task.id, task.listId]));
         expect(await serverLists(server, [...lists.keys()])).toEqual(lists);
+        expect(await serverTags(server, user)).toEqual(new Map([...first.state().tags.values()].map(({ id, ownerId }) => [id, { ownerId }])));
+        expect(await serverTaggings(server, user, [...lists.keys()])).toEqual(taggingsOn(first));
       }
+    });
+
+    // The states above wouldn't tell: a device leaves out a tagging whose tag it doesn't have.
+    test.each(seeds)("No one is sent another user's tags (seed %i)", async (seed) => {
+      await run(seed);
+      expect(await othersTagsInFeeds(server)).toEqual([]);
     });
 
     // Users with different access hold different histories by design, so only one user's devices are compared.
@@ -74,7 +85,7 @@ export function conformanceSeeds(seeds: number[]): void {
 
     test.each(seeds)('Shared records match across users (seed %i)', async (seed) => {
       const states = (await run(seed)).parties.map(({ devices }) => (devices[0] as Replica).state());
-      for (const kind of ['lists', 'tasks', 'links', 'grants'] as const) {
+      for (const kind of ['lists', 'tasks', 'links', 'grants', 'tags', 'taggings'] as const) {
         for (const [i, mine] of states.entries()) {
           for (const theirs of states.slice(i + 1)) {
             for (const [id, record] of mine[kind]) {

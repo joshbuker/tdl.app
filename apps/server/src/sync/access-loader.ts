@@ -1,7 +1,7 @@
 import type { AccessData, Grant, Id, Link, List } from '@tdl/domain';
-import type { Operation } from '@tdl/sync';
+import type { Operation, RecordRef } from '@tdl/sync';
 import { and, eq, inArray, or } from 'drizzle-orm';
-import { grants, links, lists, operations, subtasks, tasks, user } from '../db/schema.ts';
+import { grants, links, lists, operations, subtasks, taggings, tags, tasks, user } from '../db/schema.ts';
 import type { Tx } from './apply.ts';
 
 export type LinkEnds = Pick<Link, 'id' | 'prerequisiteId' | 'postrequisiteId'>;
@@ -10,6 +10,19 @@ export type LinkEnds = Pick<Link, 'id' | 'prerequisiteId' | 'postrequisiteId'>;
 export interface SubtaskRef {
   id: Id;
   taskId: Id;
+}
+
+/** A tagging, with its task and its tag. */
+export interface TaggingRef {
+  id: Id;
+  taskId: Id;
+  tagId: Id;
+}
+
+/** A tag and its owner, who alone sees it. */
+export interface TagRef {
+  id: Id;
+  ownerId: Id;
 }
 
 /** A task's or list's Trash columns: `trashedAt` is null when it isn't trashed. */
@@ -82,18 +95,29 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
   if (type === 'subtask') {
     const [subtask] = await tx.select({ taskId: subtasks.taskId }).from(subtasks).where(eq(subtasks.id, id));
     if (op.meta?.kind === 'createSubtask') {
-      // A removed subtask has no row but keeps its operations: its ID counts as taken, so it can't be created again.
-      const [earlier] = await tx
-        .select({ seq: operations.seq })
-        .from(operations)
-        .where(and(eq(operations.recordType, 'subtask'), eq(operations.recordId, id)))
-        .limit(1);
       const access = await collect(tx, { taskIds: [op.meta.taskId] });
-      return { access, links: [], exists: subtask !== undefined || earlier !== undefined, isDefaultList: false, trash: noTrash };
+      return { access, links: [], exists: subtask !== undefined || (await wasUsed(tx, op.record)), isDefaultList: false, trash: noTrash };
     }
     if (subtask === undefined) return none();
     const access = await collect(tx, { taskIds: [subtask.taskId] });
     return { access, links: [], exists: true, isDefaultList: false, trash: noTrash };
+  }
+
+  if (type === 'tag') {
+    const [tag] = await tx.select().from(tags).where(eq(tags.id, id));
+    const access = await collect(tx, { tags: tag === undefined ? [] : [tag] });
+    const exists = tag !== undefined || (op.meta?.kind === 'createTag' && (await wasUsed(tx, op.record)));
+    return { access, links: [], exists, isDefaultList: false, trash: noTrash };
+  }
+
+  if (type === 'tagging') {
+    const [stored] = await tx.select().from(taggings).where(eq(taggings.id, id));
+    const pair = op.meta?.kind === 'createTagging' ? op.meta : stored;
+    if (pair === undefined) return none();
+    const tagRows = await tx.select().from(tags).where(eq(tags.id, pair.tagId));
+    const access = await collect(tx, { taskIds: [pair.taskId], tags: tagRows, taggings: stored === undefined ? [] : [stored] });
+    const exists = stored !== undefined || (await wasUsed(tx, op.record));
+    return { access, links: [], exists, isDefaultList: false, trash: noTrash };
   }
 
   // A grant record: its target, as stored, or as the `grant` operation names it.
@@ -102,6 +126,16 @@ export async function loadAccess(tx: Tx, op: Operation): Promise<LoadedAccess> {
   if (target === null) return none();
   const access = await collectTarget(tx, target);
   return { access, links: [], exists: stored !== undefined, isDefaultList: false, trash: noTrash };
+}
+
+/** Whether the record has operations: a removed one has no row but keeps them, so its ID counts as taken and can't be created again. */
+async function wasUsed(tx: Tx, record: RecordRef): Promise<boolean> {
+  const [earlier] = await tx
+    .select({ seq: operations.seq })
+    .from(operations)
+    .where(and(eq(operations.recordType, record.type), eq(operations.recordId, record.id)))
+    .limit(1);
+  return earlier !== undefined;
 }
 
 /** Nothing loaded: no such record, or one with no access data. */
@@ -114,11 +148,20 @@ export function collectTarget(tx: Tx, target: { kind: string; id: Id }): Promise
 
 const empty = (): AccessData => ({ lists: new Map(), tasks: new Map(), grants: [], subtasks: new Map() });
 
+export interface CollectIds {
+  listIds?: Id[];
+  taskIds?: Id[];
+  subtasks?: readonly SubtaskRef[];
+  tags?: readonly TagRef[];
+  taggings?: readonly TaggingRef[];
+}
+
 /**
  * The given tasks and lists (plus each task's list), every grant on them, and the given tasks'
  * subtasks: their current ones, plus `subtasks` (e.g. removed ones, which a visibility scope carries).
+ * Tags and taggings are only those given: they decide nothing about other records, and a task may have many.
  */
-export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[]; subtasks?: readonly SubtaskRef[] }): Promise<AccessData> {
+export async function collect(tx: Tx, ids: CollectIds): Promise<AccessData> {
   const taskIds = [...new Set(ids.taskIds ?? [])];
   const taskRows = taskIds.length === 0 ? [] : await tx.select({ id: tasks.id, listId: tasks.listId }).from(tasks).where(inArray(tasks.id, taskIds));
   const listIds = [...new Set([...(ids.listIds ?? []), ...taskRows.map((t) => t.listId)])];
@@ -146,6 +189,8 @@ export async function collect(tx: Tx, ids: { listIds?: Id[]; taskIds?: Id[]; sub
       (g): Grant => ({ id: g.id, userId: g.userId, target: { kind: g.targetKind as Grant['target']['kind'], id: g.targetId }, role: g.role as Grant['role'] }),
     ),
     subtasks: new Map([...(ids.subtasks ?? []), ...subtaskRows].map((s) => [s.id, { taskId: s.taskId }])),
+    tags: new Map((ids.tags ?? []).map((t) => [t.id, { ownerId: t.ownerId }])),
+    taggings: new Map((ids.taggings ?? []).map((t) => [t.id, { taskId: t.taskId, tagId: t.tagId }])),
     trashedLists: new Set(listRows.filter((l) => l.trashedAt !== null).map((l) => l.id)),
   };
 }

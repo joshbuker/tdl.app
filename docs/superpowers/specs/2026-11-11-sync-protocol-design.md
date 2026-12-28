@@ -100,7 +100,7 @@ When the server rejects an operation, the device moves it from pending to reject
 **Storage** (Postgres, through Drizzle):
 
 - An `operations` table that keeps every accepted operation, numbered by a global sequence. Operations are only removed when their record is permanently deleted, which the slice doesn't build.
-- Current-state tables for authorization: lists, tasks, links and grants, holding only the metadata of records that exist now. Removing a link or revoking a grant deletes its row.
+- Current-state tables for authorization: lists, tasks, links, subtasks, tags, taggings and grants, holding only the metadata of records that exist now. Removing a link, subtask or tagging, or revoking a grant, deletes its row. Deleting a tag deletes its row and its taggings'.
 - A `feed` table: one row per user per operation they can see, plus `forget` rows.
 - Better Auth's own tables, and a `revoked_sessions` tombstone table.
 
@@ -116,15 +116,15 @@ When the server rejects an operation, the device moves it from pending to reject
    - `createLink`, `removeLink` and link content: `edit` on both tasks.
    - `createTag`: always allowed; the author becomes the owner.
    - `deleteTag` and tag content: only the tag's owner.
-   - `createTagging` and `removeTagging`: `edit` on the task, and seeing the tag. A tag the user can't see is rejected exactly as one that never existed.
+   - `createTagging` and `removeTagging`: `edit` on the task, and seeing the tag. A tag the user can't see is rejected exactly as one that never existed. So is a deleted tag: changing it, or tagging with it, is `not-found` for its owner too.
    - Settings content: only on the user's own settings record. Another user's is rejected as `not-found`, so it reveals nothing.
 
    A record the user can't see is rejected as `not-found`, and one they can see but can't change as `forbidden` (see [Error contract](../../design-decisions/error-contract.md)).
 3. **Validation** of content with the shared field validators (settings with `@tdl/domain`'s `validateSetting`; see [Strict validation](../../design-decisions/strict-validation.md)), rejected as `invalid` with field errors. This is one isolated step that v2 drops.
-4. **Uniqueness.** `createLink` is rejected as `duplicate-link` if a link already runs between the same two tasks in the same direction (a unique index on the pair). The reply includes `existingLinkId`. An operation on a link or grant that no longer exists, such as an offline edit to a removed link's reason, is rejected as `not-found`, so the device shows it under "couldn't sync".
+4. **Uniqueness.** `createLink` is rejected as `duplicate-link` if a link already runs between the same two tasks in the same direction (a unique index on the pair). The reply includes `existingLinkId`. An operation on a link or grant that no longer exists, such as an offline edit to a removed link's reason, is rejected as `not-found`, so the device shows it under "couldn't sync". So is an edit to a deleted tag, or tagging with one. Only a removal of something already gone (`deleteTag`, `removeTagging` or `deletePermanently`) is dropped by the device without a word. The same tag on the same task twice is accepted.
 5. **Store and fan out.** Assign the next sequence number, update the metadata tables, and add a feed row for each user who can now see the record. An `editorsCanShare` edit older (by HLC) than the one that last set it is stored and fanned out, but doesn't change the server's copy, as with an older `moveTask`. A subtask's `convertedTo` goes only to its author and those who can see the task it names, since nothing may reveal a hidden task; whoever gains that task later is sent it then.
    - **Audience:** a list's audience is its owner and its list grantees. A task's audience is its list's audience plus its task grantees. A link's audience is everyone who can see both of its tasks. A tag's audience is its owner, and a tagging's is everyone who can see both its task and its tag. A settings record's audience is its user alone.
-   - **Visibility changes:** `grant`, `revokeGrant` and `moveTask` can change who sees which records. For each affected user, the server compares what they could see before and after. Records that became visible get all their earlier operations added to that user's feed. Records that stopped being visible get a `forget` row. Removed links whose two tasks just became visible are included too, so a new collaborator sees the same task history as everyone else.
+   - **Visibility changes:** `grant`, `revokeGrant` and `moveTask` can change who sees which records. For each affected user, the server compares what they could see before and after. Records that became visible get all their earlier operations added to that user's feed. Records that stopped being visible get a `forget` row. Removed links whose two tasks just became visible are included too, so a new collaborator sees the same task history as everyone else. So are removed subtasks, and for a tag's owner, its removed taggings and those of a tag they have deleted since. The tags themselves are neither sent again nor forgotten.
    - **Late moves:** the server keeps the HLC of the operation that last set each task's list (its creation or a move). A `moveTask` with an older HLC is stored and goes to the people who can see the task now, but changes neither its list nor who can see it, as on devices.
 
 The server never undoes a link for breaking a graph rule. Graph rules run on devices ([Offline first](../../design-decisions/offline-first.md)).

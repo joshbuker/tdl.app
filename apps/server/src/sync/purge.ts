@@ -2,20 +2,20 @@
 // hand, through an accepted `deletePermanently`, and by the purge 30 days after an item was trashed.
 import { audienceOf, TRASH_DAYS, trashMarkAudienceOf, type Id, type RecordKey } from '@tdl/domain';
 import { and, eq, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
-import { feed, grants, invitations, links, lists, operations, subtasks, tasks } from '../db/schema.ts';
+import { feed, grants, invitations, links, lists, operations, subtasks, taggings, tasks } from '../db/schema.ts';
 import { collect } from './access-loader.ts';
 import { lockFeedWrites, type Tx } from './apply.ts';
 import type { FeedTransaction } from './feed-transaction.ts';
-import { insertFeed, linksTouching, subtasksOf } from './visibility.ts';
+import { insertFeed, linksTouching, subtasksOf, taggingsOf } from './visibility.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Permanently deletes a task, or a list with every task in it. Current state goes: the records,
- * the tasks' subtasks, links touching the tasks, and grants and invitations on any of them. On the
- * server, the records', their subtasks' (removed ones too) and those grants' operations go, with
- * every feed row that named one of them; a link's operations stay while its other end survives,
- * so that task keeps them in its history, and go once neither end is left. Everyone who could see
+ * the tasks' subtasks and taggings (the tags stay), links touching the tasks, and grants and
+ * invitations on any of them. On the server, the records', their subtasks' and taggings' (removed
+ * ones too) and those grants' operations go, with every feed row that named one of them; a link's
+ * operations stay while its other end survives, so that task keeps them in its history, and go once neither end is left. Everyone who could see
  * a grant gets a `forget` for it, and everyone who could see a task or the list gets a `purge` for
  * it, so their devices drop them too.
  * Call it inside a `FeedTransaction`, so they are told once it commits.
@@ -28,6 +28,7 @@ export async function purgeRecord(tx: Tx, record: { type: 'task' | 'list'; id: I
   // Who could see what, from before anything is deleted.
   const access = await collect(tx, { listIds, taskIds });
   const subtaskIds = (await subtasksOf(tx, taskIds)).map((s) => s.id);
+  const taggingIds = (await taggingsOf(tx, taskIds)).map((t) => t.id);
   // Only grants on the purged records: a task's access data also holds its list's grants.
   const purgedGrants = access.grants.filter((g) => (g.target.kind === 'list' ? listIds : taskIds).includes(g.target.id));
   const grantIds = purgedGrants.map((g) => g.id);
@@ -39,6 +40,7 @@ export async function purgeRecord(tx: Tx, record: { type: 'task' | 'list'; id: I
     ...recordsWhere('list', listIds),
     ...recordsWhere('task', taskIds),
     ...recordsWhere('subtask', subtaskIds),
+    ...recordsWhere('tagging', taggingIds),
     ...recordsWhere('grant', grantIds),
     ...recordsWhere('link', linkIds),
   );
@@ -50,6 +52,7 @@ export async function purgeRecord(tx: Tx, record: { type: 'task' | 'list'; id: I
   if (taskIds.length > 0) {
     await tx.delete(links).where(or(inArray(links.prerequisiteId, taskIds), inArray(links.postrequisiteId, taskIds)));
     await tx.delete(subtasks).where(inArray(subtasks.taskId, taskIds));
+    await tx.delete(taggings).where(inArray(taggings.taskId, taskIds));
   }
   if (grantIds.length > 0) await tx.delete(grants).where(inArray(grants.id, grantIds));
   const invited = [...targetsWhere('list', listIds), ...targetsWhere('task', taskIds)];

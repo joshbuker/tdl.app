@@ -2,20 +2,24 @@ import { audienceOf, trashMarkChange, visibilityChange, visibleRecords, type Acc
 import type { Operation } from '@tdl/sync';
 import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { feed, grants, operations, tasks } from '../db/schema.ts';
-import type { LinkEnds, SubtaskRef } from './access-loader.ts';
+import type { LinkEnds, SubtaskRef, TaggingRef, TagRef } from './access-loader.ts';
 import type { Tx } from './apply.ts';
 
 /**
  * The records a visibility-changing operation can affect: the moved task, or the granted list's
  * tasks (for a task grant, every task of its list), every link touching them (removed ones too, found through `createLink` metadata), the tasks at
  * the links' other ends, every subtask of those tasks (removed ones too, found through
- * `createSubtask` metadata), and through `collect`, their lists and every grant on them.
+ * `createSubtask` metadata), every tagging of those tasks (removed ones too, found through
+ * `createTagging` metadata) with its tag, and through `collect`, their lists and every grant on them.
  */
 export interface VisibilityScope {
   listIds: Id[];
   taskIds: Id[];
   links: LinkEnds[];
   subtasks: SubtaskRef[];
+  taggings: TaggingRef[];
+  /** The tags of those taggings, deleted ones too. */
+  tags: TagRef[];
   /** The conversions of those subtasks, and into the tasks `op` is about. Both of their tasks are in `taskIds`. */
   conversions: Conversion[];
 }
@@ -62,8 +66,18 @@ export async function loadVisibilityScope(tx: Tx, op: Operation): Promise<Visibi
   const taskIds = [...new Set([...target.taskIds, ...ends, ...parents])];
   const scopeSubtasks = await subtasksOf(tx, taskIds);
   const conversions = await conversionsWhere(tx, 'subtaskId', scopeSubtasks.map((s) => s.id));
-  // The tasks they became, so the access data says who sees those.
-  return { listIds: target.listIds, taskIds: [...new Set([...taskIds, ...conversions.map((c) => c.taskId)])], links, subtasks: scopeSubtasks, conversions };
+  const scopeTaggings = await taggingsOf(tx, taskIds);
+  const scopeTags = await tagsOf(tx, scopeTaggings);
+  return {
+    listIds: target.listIds,
+    // The tasks they became, so the access data says who sees those.
+    taskIds: [...new Set([...taskIds, ...conversions.map((c) => c.taskId)])],
+    links,
+    subtasks: scopeSubtasks,
+    taggings: scopeTaggings,
+    tags: scopeTags,
+    conversions,
+  };
 }
 
 /** The users whose view `op` can change: a moved task's audiences before and after, or a grant's grantee. */
@@ -155,12 +169,23 @@ async function trashMarksOf(tx: Tx, listIds: Id[], seq: number) {
 
 /** The records' operations before `seq`, in `seq` order. Matches type and ID together: IDs can collide across types (a settings record's ID is its user's ID). */
 async function historyOf(tx: Tx, records: RecordKey[], seq: number) {
-  if (records.length === 0) return [];
-  return tx
-    .select({ seq: operations.seq, recordType: operations.recordType, recordId: operations.recordId })
-    .from(operations)
-    .where(and(or(...records.map((r) => and(eq(operations.recordType, r.type), eq(operations.recordId, r.id)))), lt(operations.seq, seq)))
-    .orderBy(asc(operations.seq));
+  const idsByType = new Map<RecordKey['type'], Id[]>();
+  for (const { type, id } of records) {
+    const ids = idsByType.get(type);
+    if (ids === undefined) idsByType.set(type, [id]);
+    else ids.push(id);
+  }
+  const history: { seq: number; recordType: string; recordId: Id }[] = [];
+  for (const [type, ids] of idsByType) {
+    for (let start = 0; start < ids.length; start += CHUNK) {
+      const rows = await tx
+        .select({ seq: operations.seq, recordType: operations.recordType, recordId: operations.recordId })
+        .from(operations)
+        .where(and(eq(operations.recordType, type), inArray(operations.recordId, ids.slice(start, start + CHUNK)), lt(operations.seq, seq)));
+      for (const row of rows) history.push(row);
+    }
+  }
+  return history.sort((a, b) => a.seq - b.seq);
 }
 
 /** Every link ever made with one end in `taskIds`, removed ones included. Reads only `createLink` metadata. */
@@ -182,6 +207,30 @@ export async function subtasksOf(tx: Tx, taskIds: Id[]): Promise<SubtaskRef[]> {
     .select({ id: operations.recordId, taskId })
     .from(operations)
     .where(and(sql`${operations.meta}->>'kind' = 'createSubtask'`, inArray(taskId, taskIds)));
+}
+
+/** Every tagging ever made on one of `taskIds`, removed ones and those of deleted tags included. Reads only `createTagging` metadata. */
+export async function taggingsOf(tx: Tx, taskIds: Id[]): Promise<TaggingRef[]> {
+  if (taskIds.length === 0) return [];
+  const taskId = sql<string>`${operations.meta}->>'taskId'`;
+  return tx
+    .select({ id: operations.recordId, taskId, tagId: sql<string>`${operations.meta}->>'tagId'` })
+    .from(operations)
+    .where(and(eq(operations.recordType, 'tagging'), sql`${operations.meta}->>'kind' = 'createTagging'`, inArray(taskId, taskIds)));
+}
+
+/** The tags of these taggings. A deleted tag has no row, so every tag's owner is read from the author of its `createTag`. */
+async function tagsOf(tx: Tx, of: readonly TaggingRef[]): Promise<TagRef[]> {
+  const tagIds = [...new Set(of.map((t) => t.tagId))];
+  const found: TagRef[] = [];
+  for (let start = 0; start < tagIds.length; start += CHUNK) {
+    const rows = await tx
+      .select({ id: operations.recordId, ownerId: operations.authorId })
+      .from(operations)
+      .where(and(eq(operations.recordType, 'tag'), inArray(operations.recordId, tagIds.slice(start, start + CHUNK)), sql`${operations.meta}->>'kind' = 'createTag'`));
+    for (const row of rows) found.push(row);
+  }
+  return found;
 }
 
 /** The task each of these subtasks was made on, removed subtasks included. */
@@ -212,7 +261,7 @@ async function conversionsWhere(tx: Tx, by: 'subtaskId' | 'taskId', ids: Id[]): 
 
 type FeedRow = typeof feed.$inferInsert;
 
-// Keeps each insert well under Postgres's limit on bound parameters.
+// Keeps each statement well under Postgres's limit on bound parameters.
 const CHUNK = 1000;
 
 /** Appends rows to the feed in the given order. */

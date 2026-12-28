@@ -164,6 +164,31 @@ class Script {
     if (task !== undefined && list !== undefined) await replica.moveTask(task, list);
   }
 
+  async createTag({ replica }: Device, label: string): Promise<void> {
+    await replica.createTag({ title: `tag ${label}` });
+  }
+
+  async renameTag({ replica }: Device, label: string): Promise<void> {
+    const tag = this.randomTag(replica);
+    if (tag !== undefined) await replica.setTagField(tag, 'title', `renamed ${label}`);
+  }
+
+  async deleteTag({ replica }: Device): Promise<void> {
+    const tag = this.randomTag(replica);
+    if (tag !== undefined) await replica.deleteTag(tag);
+  }
+
+  /** Refusals (e.g. of a task the user may only view) are ignored. */
+  async tag({ replica }: Device): Promise<void> {
+    const [task, tag] = [this.randomTask(replica), this.randomTag(replica)];
+    if (task !== undefined && tag !== undefined) await replica.addTag(task, tag);
+  }
+
+  async untag({ replica }: Device): Promise<void> {
+    const tagging = this.choose.pick([...replica.state().taggings.values()]);
+    if (tagging !== undefined) await replica.removeTag(tagging.taskId, tagging.tagId);
+  }
+
   async trash({ replica }: Device): Promise<void> {
     const task = this.randomTask(replica);
     if (task !== undefined) await replica.trashTask(task);
@@ -208,6 +233,10 @@ class Script {
   private randomTask(replica: Replica): Id | undefined {
     return this.choose.pick([...replica.state().tasks.keys()]);
   }
+
+  private randomTag(replica: Replica): Id | undefined {
+    return this.choose.pick([...replica.state().tags.keys()]);
+  }
 }
 
 /** Notes in `pushed` every operation sent through `inner`. */
@@ -233,6 +262,11 @@ const ACTIONS: Action[] = [
   ...weighted(2, (s, d) => s.link(d)),
   ...weighted(1, (s, d) => s.unlink(d)),
   ...weighted(3, (s, d) => s.move(d)),
+  ...weighted(2, (s, d, label) => s.createTag(d, label)),
+  ...weighted(1, (s, d, label) => s.renameTag(d, label)),
+  ...weighted(1, (s, d) => s.deleteTag(d)),
+  ...weighted(4, (s, d) => s.tag(d)),
+  ...weighted(1, (s, d) => s.untag(d)),
   ...weighted(1, (s, d) => s.trash(d)),
   ...weighted(1, (s, d) => s.restore(d)),
   ...weighted(1, (s, d) => s.share(d)),
