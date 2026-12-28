@@ -9,6 +9,7 @@
     "Session expires in place",
     "Revoke a lost device",
     "Log out",
+    "Log out right after a change",
     "Log out with unsynced changes",
     "Discard unsynced changes",
     "Log in again to keep unsynced changes",
