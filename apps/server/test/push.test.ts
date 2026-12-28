@@ -269,6 +269,64 @@ describe('push', () => {
     expect(await feedUsers(ops[0]?.id ?? '')).toEqual([aliceId]);
   });
 
+  describe('moves arriving out of clock order', () => {
+    const garden = newId();
+    const work = newId();
+    let carolId: Id;
+    const view = (userId: Id, listId: Id) =>
+      server.db.execute(sql`insert into grants (id, user_id, target_kind, target_id, role) values (${newId()}, ${userId}, 'list', ${listId}, 'viewer')`);
+    const listOf = (task: Id) => rows(sql`select list_id, list_hlc from tasks where id = ${task}`);
+    /** The user's feed about the task: the ID of each operation, or the kind of any other entry. */
+    const feedOf = async (userId: Id, task: Id) =>
+      (
+        await rows(sql`
+          select f.kind, o.id from feed f left join operations o on o.seq = f.op_seq
+          where f.user_id = ${userId} and f.record_id = ${task} order by f.id`)
+      ).map((row) => row.id ?? row.kind);
+
+    beforeAll(async () => {
+      ({ userId: carolId } = await me(await signUp(server.app, 'carol')));
+      await accepted(alice, [createList(garden), createList(work)]);
+      await view(bobId, garden);
+      await view(carolId, work);
+    });
+
+    test('a move older than the one that set the list is stored, but changes neither the list nor who sees the task', async () => {
+      const task = newId();
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      await accepted(alice, [create, newer, older]);
+      expect(await listOf(task)).toEqual([{ list_id: work, list_hlc: newer.hlc }]);
+      expect(await feedOf(aliceId, task)).toEqual([create.id, newer.id, older.id]);
+      expect(await feedOf(carolId, task)).toEqual([create.id, newer.id, older.id]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+    });
+
+    test("a move older than the task's creation is stored, but changes neither the list nor who sees the task", async () => {
+      const task = newId();
+      const older = moveTask(task, garden);
+      const create = createTask(task, work);
+      await accepted(alice, [create, older]);
+      expect(await listOf(task)).toEqual([{ list_id: work, list_hlc: create.hlc }]);
+      expect(await feedOf(aliceId, task)).toEqual([create.id, older.id]);
+      expect(await feedOf(carolId, task)).toEqual([create.id, older.id]);
+      expect(await feedOf(bobId, task)).toEqual([]);
+    });
+
+    test('a newer move after an ignored one still moves the task, and who sees it', async () => {
+      const task = newId();
+      const create = createTask(task, inbox);
+      const older = moveTask(task, garden);
+      const newer = moveTask(task, work);
+      const newest = moveTask(task, garden);
+      await accepted(alice, [create, newer, older, newest]);
+      expect(await listOf(task)).toEqual([{ list_id: garden, list_hlc: newest.hlc }]);
+      expect(await feedOf(carolId, task)).toEqual([create.id, newer.id, older.id, 'forget']);
+      expect(await feedOf(bobId, task)).toEqual([create.id, newer.id, older.id, newest.id]);
+    });
+  });
+
   test('moving a task bob cannot see is not found', async () => {
     const ops = [moveTask(paintFence, inbox)];
     expect(await push(bob, ops)).toEqual([{ id: ops[0]?.id, status: 'rejected', code: 'not-found' }]);

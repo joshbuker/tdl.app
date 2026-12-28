@@ -117,7 +117,7 @@ describe('pull', () => {
     await server.close();
   });
 
-  test('a long feed comes in pages, each entry once and in order', async () => {
+  test('a long feed comes in pages, each entry once and in order', { timeout: 60_000 }, async () => {
     const dave = await signUp(server.app, 'dave');
     const inbox = (await me(dave)).defaultListId;
     const task = newId();

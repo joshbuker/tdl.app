@@ -256,7 +256,7 @@ describe('the purge job', () => {
     const now = Date.parse('2026-12-24T12:00:00Z');
     await database.db.insert(user).values({ id: userId, name: 'alice', email: `${userId}@example.com`, givenName: 'Alice', familyName: 'Example' });
     await database.db.insert(lists).values({ id: listId, ownerId: userId });
-    await database.db.insert(tasks).values({ id: taskId, listId, trashedAt: new Date(now - days * DAY_MS), trashedBy: userId, trashHlc: hlcAt(now - days * DAY_MS) });
+    await database.db.insert(tasks).values({ id: taskId, listId, listHlc: hlcAt(now - days * DAY_MS), trashedAt: new Date(now - days * DAY_MS), trashedBy: userId, trashHlc: hlcAt(now - days * DAY_MS) });
     const remaining = async () => (await database.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId))).length;
     return { database, now, remaining };
   }

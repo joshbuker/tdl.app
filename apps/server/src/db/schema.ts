@@ -120,6 +120,8 @@ export const tasks = pgTable(
     listId: uuid('list_id')
       .notNull()
       .references(() => lists.id),
+    // The HLC of the operation that last set `listId` (the task's creation, or a move), so an older move arriving late is ignored.
+    listHlc: text('list_hlc').notNull(),
     ...trashColumns(),
   },
   (t) => [index().on(t.listId)],

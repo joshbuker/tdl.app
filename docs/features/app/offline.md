@@ -63,6 +63,13 @@ Everything works without a connection. Changes made offline sync when the device
 - Then the task is called "Stain fence"
 - And its history shows both renames
 
+### Two offline moves keep the newest
+
+- Given "Paint fence" is in "alice"'s "Home", and one offline device moves it to "Garden", and later another moves it to "Work"
+- When both devices sync, in either order
+- Then "Paint fence" is in "Work" on every device
+- And only people who can see "Work" can see it
+
 ### Links that together form a cycle
 
 - Given "A" and "B" are unlinked, and two devices are offline

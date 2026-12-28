@@ -119,6 +119,57 @@ describe('Offline use', () => {
     }
   });
 
+  test('Two offline moves keep the newest', async () => {
+    for (const [firstToSync, shared] of [
+      ['phone', 'Garden'],
+      ['laptop', 'Garden'],
+      ['phone', 'Work'],
+      ['laptop', 'Work'],
+    ] as const) {
+      const label = `${firstToSync} syncs first, ${shared} shared with bob`;
+      const alice = await server.signUp('alice');
+      const bob = await server.signUp('bob');
+      let time = Date.now();
+      const clock = () => time;
+      const phoneNetwork = new Network();
+      const laptopNetwork = new Network();
+      const phone = await server.device(alice, { network: phoneNetwork, now: clock });
+      const laptop = await server.device(alice, { network: laptopNetwork, now: clock });
+
+      // Given "Paint fence" is in "alice"'s "Home"
+      const home = ok(await phone.createList('Home'));
+      const lists = { Garden: ok(await phone.createList('Garden')), Work: ok(await phone.createList('Work')) };
+      const paintFence = ok(await phone.createTask(home, 'Paint fence'));
+      await settle(phone, laptop);
+      await server.share(alice, { kind: 'list', id: lists[shared] }, bob, 'viewer');
+      const bobPhone = await server.device(bob);
+      await settle(phone, laptop, bobPhone);
+
+      // And one offline device moves it to "Garden", and later another moves it to "Work"
+      phoneNetwork.online = false;
+      laptopNetwork.online = false;
+      time += 1000;
+      ok(await phone.moveTask(paintFence, lists.Garden));
+      time += 1000;
+      ok(await laptop.moveTask(paintFence, lists.Work));
+
+      // When both devices sync, in either order
+      phoneNetwork.online = true;
+      laptopNetwork.online = true;
+      await settle(...(firstToSync === 'phone' ? [phone, laptop] : [laptop, phone]), bobPhone);
+
+      // Then "Paint fence" is in "Work" on every device
+      for (const replica of [phone, laptop, await server.device(alice)]) {
+        expect(replica.state().tasks.get(paintFence)?.listId, label).toBe(lists.Work);
+      }
+
+      // And only people who can see "Work" can see it
+      for (const replica of [bobPhone, await server.device(bob)]) {
+        expect(replica.state().tasks.get(paintFence)?.listId, label).toBe(shared === 'Work' ? lists.Work : undefined);
+      }
+    }
+  });
+
   test('Links that together form a cycle', async () => {
     const alice = await server.signUp('alice');
     const phoneNetwork = new Network();

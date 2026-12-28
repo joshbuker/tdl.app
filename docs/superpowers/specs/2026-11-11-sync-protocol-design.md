@@ -112,6 +112,7 @@ When the server rejects an operation, the device moves it from pending to reject
 5. **Store and fan out.** Assign the next sequence number, update the metadata tables, and add a feed row for each user who can now see the record.
    - **Audience:** a list's audience is its owner and its list grantees. A task's audience is its list's audience plus its task grantees. A link's audience is everyone who can see both of its tasks. A settings record's audience is its user alone.
    - **Visibility changes:** `grant`, `revokeGrant` and `moveTask` can change who sees which records. For each affected user, the server compares what they could see before and after. Records that became visible get all their earlier operations added to that user's feed. Records that stopped being visible get a `forget` row. Removed links whose two tasks just became visible are included too, so a new collaborator sees the same task history as everyone else.
+   - **Late moves:** the server keeps the HLC of the operation that last set each task's list (its creation or a move). A `moveTask` with an older HLC is stored and goes to the people who can see the task now, but changes neither its list nor who can see it, as on devices.
 
 The server never undoes a link for breaking a graph rule. Graph rules run on devices ([Offline first](../../design-decisions/offline-first.md)).
 
