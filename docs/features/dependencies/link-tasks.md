@@ -21,6 +21,7 @@ The rules keep the graph meaningful. A cycle would mean nothing can ever be star
 - A recurring task cannot be linked (see [Recurring tasks](../scheduling/recurring-tasks.md)): its task detail offers no "+ Add prerequisite" or "+ Add postrequisite", and a create dialog opened to link a new task has no Repeat (a typed repeat is rejected, explaining why). One linked anyway, by changes made at the same time on different devices, is flagged, and its links are ignored until it is fixed. Those links still count in the cycle check, so stopping the repeat can never close a loop, but not in the redundancy check, as they order nothing.
 - Adding or removing a link needs edit access to both tasks. The two tasks can be in different lists, owned by different users. Links to tasks other people can't see are invisible to them and don't block for them (see [Sharing](../app/sharing.md)).
 - A link that already exists cannot be added again.
+- When two devices add the same link while offline, they become one link when they sync. If the user removes their own link while it is being merged into one that already exists, the existing link stays, with its reason, and a notice says it already existed and wasn't removed (decided 2026-12-28). The user can then remove it like any other. The notice comes with the follow-up to plan 6 (see [Open items](../../open-items.md)).
 - A link that would create a cycle the user can see is rejected (B already comes before A, so A before B is rejected). The cycle check includes completed tasks, so marking a task incomplete can never create a cycle.
 - A redundant link is rejected (A already comes before C through incomplete tasks, so a direct A before C is rejected). The redundancy check ignores completed tasks: a path through finished work no longer orders anything, so making the remaining ordering explicit is allowed.
 - Rejections explain why, naming both tasks. The rules only consider tasks and links the user can see, so a rejection never reveals anything hidden (see [Sharing](../app/sharing.md)). A loop the user adding the link can't see, or one formed by changes made at the same time on different devices, is allowed and flagged instead (see [Sharing](../app/sharing.md) and [Offline use](../app/offline.md)).
@@ -112,6 +113,13 @@ The rules keep the graph meaningful. A cycle would mean nothing can ever be star
 - Given "A" is a prerequisite of "B"
 - When the user searches for a prerequisite to add to "B"
 - Then "A" is shown but can't be chosen, with the reason that it is already linked
+
+### Removing a link while it is merged keeps the existing one
+
+- Given "alice" and "bob" both make "Buy paint" a prerequisite of "Paint fence" while offline, and bob's link has synced
+- When "alice" removes their link while it is being merged into bob's
+- Then bob's link stays, with its reason
+- And "alice" sees a notice that the link already existed and wasn't removed
 
 ### Both tasks must be editable
 
