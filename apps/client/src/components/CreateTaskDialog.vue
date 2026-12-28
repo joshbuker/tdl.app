@@ -15,7 +15,7 @@
     <div
       class="create column no-wrap"
       :class="phone ? 'phone full-width' : 'wide'"
-      @keydown.capture="pressed = false"
+      @keydown="pressed = false"
     >
       <!-- The whole sheet, the matches above it included, so notices sit above both. -->
       <q-resize-observer v-if="phone" @resize="(size) => (sheetHeight = size.height)" />
