@@ -22,7 +22,7 @@ The user logs in with a username and password, and can log out.
 - Each device has its own session, which lasts until it logs out or is revoked, and expires after 90 days without syncing. Settings list every logged-in device with when it last synced, and the user can revoke any of them (see [Server-side sessions](../../design-decisions/server-side-sessions.md)).
 - A revoked device deletes its local data, including changes that haven't synced, as soon as it next reaches the server, in case it was lost or stolen. A session that expires, or that ends for any other reason, keeps the device's data and unsynced changes, and asks the user to log in again.
 - Logging out ends the session on the server. A logged-out session can't be reused.
-- Logging out clears local data even if the server can't be reached. If there are changes that haven't synced yet, the user is warned first and chooses: log in again so they sync (or, if still logged in, stay so they sync), or discard them and log out. What the user has typed but not saved yet is saved first, so it counts; if it can't be saved, it counts as a change that would be lost.
+- Logging out clears local data even if the server can't be reached. If there are changes that haven't synced yet, the app first tries to sync them, for at most 5 seconds, so a change made just before doesn't cause a warning. If any are left, the user is warned and chooses: log in again so they sync (or, if still logged in, stay so they sync), or discard them and log out. What the user has typed but not saved yet is saved first, so it counts; if it can't be saved, it counts as a change that would be lost.
 - The app waits at most 5 seconds for the server to end the session, showing that it is logging out. If a sharing change is still held for Undo, it is sent first, with its own limit of 5 seconds. If the device's data can't be deleted, the app says so and the user can log out again. Logging in again instead finishes deleting it first, so changes the user chose to discard don't sync. After a restart in between, they still can (see [Open items](../../open-items.md)).
 - Pages other than login require being logged in.
 - A logged-in user who opens the login or sign-up page is taken to their tasks.
@@ -85,6 +85,12 @@ The user logs in with a username and password, and can log out.
 - Given a logged-in user
 - When they log out
 - Then they are on the login page and the old session no longer works
+
+### Log out right after a change
+
+- Given "alice" is logged in and online
+- When she adds "Paint fence" and logs out at once
+- Then she is logged out without a warning, and "Paint fence" is on her other device
 
 ### Log out with unsynced changes
 

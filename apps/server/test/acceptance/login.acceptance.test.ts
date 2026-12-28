@@ -163,6 +163,27 @@ describe('Login', () => {
     expect(laptop.status()).toBe('logged-out');
   });
 
+  test('Log out right after a change', async () => {
+    // Given "alice" is logged in and online
+    const alice = await server.signUp('alice');
+    const laptop = await server.device(alice);
+    const app = new AppController({ baseUrl: server.url, platform: tokenPlatform(new MemoryStore()) });
+    controllers.push(app);
+    await app.start();
+    await app.logIn(alice.username, PASSWORD);
+
+    // When she adds "Paint fence" and logs out at once
+    const { replica, undo } = ready(app);
+    await undo.edit({ key: 'notices.taskAdded' }, (options) => replica.createTask(alice.defaultListId, 'Paint fence', '', options));
+    const result = await app.logOut();
+
+    // Then she is logged out without a warning, and "Paint fence" is on her other device
+    expect(result).toEqual({ kind: 'done' });
+    expect(app.state()).toEqual({ kind: 'logged-out' });
+    await settle(laptop);
+    expect(titles(laptop)).toEqual(['Paint fence']);
+  });
+
   test('Log out with unsynced changes', async () => {
     // Given "alice"'s session has expired, and she edited "Paint fence" since it last synced
     const { app } = await unsyncedAfterExpiry();
