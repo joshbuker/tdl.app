@@ -31,7 +31,7 @@ function replicaWith(
   return {
     status: () => status,
     statusReason: () => reason,
-    pending: () =>
+    userPending: () =>
       Array.from({ length: pending }, (_, i) => op(`p${String(i)}`, { type: 'task', id: 't' })),
     rejected: () =>
       Array.from({ length: rejected }, (_, i) => ({

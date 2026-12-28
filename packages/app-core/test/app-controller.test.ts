@@ -1,5 +1,5 @@
 import { deviceField, deviceInfos, newId, type DeviceInfo } from '@tdl/domain';
-import { deviceOf, MemoryStore, NetworkError, SessionError, type HttpTransportOptions, type Operation, type PullPage, type Transport } from '@tdl/sync';
+import { deviceOf, MemoryStore, NetworkError, SessionError, type HttpTransportOptions, type Operation, type PullPage, type RejectedOp, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { AppController, type AppState } from '../src/app-controller.ts';
 import { MemoryKeyValue, type Platform } from '../src/platform.ts';
@@ -23,6 +23,8 @@ class TestPlatform implements Platform {
   pushes = 0;
   /** The operations those pushes sent. */
   readonly pushed: Operation[] = [];
+  /** Which operations the server refuses. */
+  refuses: (op: Operation) => boolean = () => false;
   /** While set, pulls wait for it (and fail if it rejects). */
   pullGate: Promise<void> | null = null;
 
@@ -52,7 +54,7 @@ class TestPlatform implements Platform {
         this.pushes += 1;
         const error = fail();
         if (error === null) this.pushed.push(...ops);
-        return error === null ? Promise.resolve(ops.map((op, i) => ({ id: op.id, status: 'accepted' as const, seq: i + 1 }))) : Promise.reject(error);
+        return error === null ? Promise.resolve(ops.map((op, i) => (this.refuses(op) ? { id: op.id, status: 'rejected' as const, code: 'invalid' as const } : { id: op.id, status: 'accepted' as const, seq: i + 1 }))) : Promise.reject(error);
       },
       pull: () => {
         const error = fail();
@@ -1111,6 +1113,112 @@ describe('AppController device', () => {
     await moment();
     expect(platform.pushed).toEqual([]);
     expect(ready(controller).replica.state().settings.size).toBe(0);
+  });
+
+  test("a server that refuses it, as an older one does, is tried once per start and never listed as couldn't sync", async () => {
+    const alice = meOf('alice');
+    const platform = await storedPlatform(alice);
+    platform.device = FIREFOX;
+    platform.mode = 'ok';
+    platform.refuses = (op) => op.content?.field.startsWith('device.') === true || op.content?.value === 'Refused';
+    const deviceId = (await platform.store.load())?.deviceId ?? '';
+    // Left by an earlier version of the app, beside a change of the user's.
+    const refused = (field: string, value: string | { kind: string }, type: 'settings' | 'task'): RejectedOp => ({
+      op: { id: newId(), action: newId(), hlc: `000000000000001:000000:${deviceId}`, record: { type, id: alice.userId }, meta: null, content: { field, value, replaces: null } },
+      code: 'invalid',
+      at: '2026-12-27T00:00:00.000Z',
+    });
+    const theirs = refused('title', 'Paint fence', 'task');
+    await platform.store.putRejected(refused(deviceField(deviceId), { kind: 'android' }, 'settings'));
+    await platform.store.putRejected(theirs);
+
+    const server = new FakeFetch().on('GET /api/me', { status: 200, body: alice });
+    const listed = new Set<string>();
+    for (const start of [1, 2]) {
+      const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+      controller.onChange(() => {
+        const state = controller.state();
+        if (state.kind === 'ready') for (const { op } of state.replica.rejected()) listed.add(op.content?.field ?? '');
+      });
+      await controller.start();
+      await vi.waitFor(() => {
+        expect(sent(platform)).toHaveLength(start);
+      });
+      const { replica } = ready(controller);
+      await replica.createList(start === 1 ? 'Refused' : 'House');
+      await vi.waitFor(() => {
+        expect(replica.pending()).toEqual([]);
+      });
+      await replica.sync();
+      await moment();
+      expect(sent(platform)).toHaveLength(start);
+      expect(replica.rejected().map((r) => r.op.content?.value)).toEqual(['Paint fence', 'Refused']);
+      controller.close();
+    }
+    expect([...listed]).toEqual(['title']);
+    expect((await platform.store.load())?.rejected.map((r) => r.op.content?.value)).toEqual(['Paint fence', 'Refused']);
+  });
+
+  test("isn't counted as unsynced when logging out, as the user didn't make it", async () => {
+    const { platform, server, controller } = await started({ mode: 'offline' });
+    server.on('POST /api/auth/sign-out', { status: 200, body: {} });
+    const { replica, undo } = ready(controller);
+    await undo.edit(NOTICE, (options) => replica.createList('House', options));
+    platform.mode = 'ok';
+    await replica.sync();
+    platform.mode = 'offline';
+    await undo.undo();
+    await vi.waitFor(() => {
+      expect(replica.pending().map((op) => op.content?.value)).toEqual([FIREFOX]);
+    });
+    await replica.createList('Shed');
+    expect(await controller.logOut()).toEqual({ kind: 'unsynced', count: 2, sessionEnded: false });
+
+    platform.mode = 'ok';
+    await replica.sync();
+    expect(await controller.logOut()).toEqual({ kind: 'done' });
+  });
+
+  test("alone, doesn't hold up logging out", async () => {
+    const { platform, server, controller } = await started({ mode: 'offline' });
+    server.on('POST /api/auth/sign-out', { status: 200, body: {} });
+    const { replica, undo } = ready(controller);
+    await undo.edit(NOTICE, (options) => replica.createList('House', options));
+    platform.mode = 'ok';
+    await replica.sync();
+    platform.mode = 'offline';
+    await undo.undo();
+    await vi.waitFor(() => {
+      expect(replica.pending()).toHaveLength(1);
+    });
+    expect(await controller.logOut()).toEqual({ kind: 'done' });
+  });
+
+  test('logging out while it waits, then in as another user, writes only the new device', async () => {
+    const { platform, server, controller } = await started({ mode: 'offline' });
+    const alice = ready(controller);
+    const aliceDevice = (await platform.store.load())?.deviceId;
+    await alice.undo.edit(NOTICE, (options) => alice.replica.createList('House', options));
+    platform.mode = 'ok';
+    await alice.replica.sync();
+    expect(sent(platform)).toEqual([]);
+
+    server.on('POST /api/auth/sign-out', { status: 200, body: {} });
+    expect(await controller.logOut('discard')).toEqual({ kind: 'done' });
+    await moment();
+    const before = platform.pushed.length;
+    const bob = meOf('bob');
+    server.on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'bob-token' } }).on('GET /api/me', { status: 200, body: bob });
+    await controller.logIn('bob', 'secret');
+    await vi.waitFor(() => {
+      expect(platform.pushed.length).toBeGreaterThan(before);
+    });
+    await moment();
+
+    const bobDevice = (await platform.store.load())?.deviceId ?? '';
+    expect(bobDevice).not.toBe(aliceDevice);
+    expect(platform.pushed.slice(before)).toMatchObject([{ record: { type: 'settings', id: bob.userId }, content: { field: deviceField(bobDevice), value: FIREFOX } }]);
+    expect(deviceInfos(ready(controller).replica.state().settings)).toEqual(new Map([[bobDevice, FIREFOX]]));
   });
 
   test('a write that fails is reported, and tried again at the next start', async () => {

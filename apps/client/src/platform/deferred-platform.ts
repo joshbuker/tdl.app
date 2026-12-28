@@ -2,8 +2,9 @@ import type { Platform } from '@tdl/app-core';
 
 /**
  * A platform whose real implementation loads later. `auth` is known at once, and `device` once it
- * has loaded (null until then); everything else waits for `loaded` and calls through. `transport` is synchronous, so it needs the platform to
- * have loaded already, which holds once `start()` has opened the store.
+ * has loaded (null until then); everything else waits for `loaded` and calls through. `transport`
+ * is synchronous, so it needs the platform to have loaded already, which holds once `start()` has
+ * opened the store.
  */
 export function deferredPlatform(
   auth: 'cookie' | 'token',

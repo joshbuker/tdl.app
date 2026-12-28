@@ -5,6 +5,7 @@ import {
   canRestore,
   canTrashList,
   checkNewLink,
+  deviceField,
   firstOccurrence,
   isOccurrence,
   isRecurring,
@@ -228,7 +229,9 @@ export class Replica {
       const held = stored.held?.ops ?? [];
       if (held.length > 0) await options.store.releaseHeld();
       replica.outbox = [...stored.pending, ...held];
-      replica.refused = [...stored.rejected];
+      replica.refused = stored.rejected.filter((r) => !replica.describesDevice(r.op));
+      // Listed by a build that didn't drop these when refused (see `applyResult`).
+      for (const { op } of stored.rejected) if (replica.describesDevice(op)) await options.store.removeRejected(op.id);
       for (const op of [...stored.confirmed, ...replica.outbox, ...stored.rejected.map((r) => r.op)]) {
         replica.receive(op.hlc);
       }
@@ -260,6 +263,11 @@ export class Replica {
 
   pending(): Operation[] {
     return [...this.outbox];
+  }
+
+  /** The outbox as the user knows it: without this device's description, which the app writes by itself. */
+  userPending(): Operation[] {
+    return this.outbox.filter((op) => !this.describesDevice(op));
   }
 
   /** The action whose edits are held, or null if none is. */
@@ -782,6 +790,9 @@ export class Replica {
       // Already gone (deleted from another device, or by the 30-day purge), or no longer visible:
       // either way it's gone from here, as the user asked, so there's nothing to show under "couldn't sync".
       await this.dropPending([op.id]);
+    } else if (this.describesDevice(op)) {
+      // The app wrote it by itself, and a server older than the app refuses it: nothing to tell the user.
+      await this.dropPending([op.id]);
     } else {
       const rejected: RejectedOp = { op, code: result.code, at: new Date(this.now()).toISOString() };
       if (result.errors !== undefined) rejected.errors = result.errors;
@@ -791,6 +802,11 @@ export class Replica {
       await this.store.putRejected(rejected);
       await this.dropPending([op.id]);
     }
+  }
+
+  /** Whether the operation records what this device is (see `deviceField`). */
+  private describesDevice(op: Operation): boolean {
+    return op.record.type === 'settings' && op.content?.field === deviceField(this.deviceId);
   }
 
   private onFoldedLink(op: Operation): boolean {

@@ -37,7 +37,7 @@ const icons: Record<ReplicaStatus, string> = {
 };
 
 export function syncStatusView(
-  replica: Pick<Replica, 'status' | 'statusReason' | 'pending' | 'rejected'>,
+  replica: Pick<Replica, 'status' | 'statusReason' | 'userPending' | 'rejected'>,
 ): SyncStatusView {
   const status = replica.status();
   const reason = replica.statusReason();
@@ -46,7 +46,7 @@ export function syncStatusView(
     icon: icons[status],
     color: status === 'ok' ? 'positive' : status === 'offline' ? 'grey' : 'negative',
     reasonKey: status === 'stuck' && reason !== null ? errorKey(reason) : null,
-    pending: replica.pending().length,
+    pending: replica.userPending().length,
     rejected: replica.rejected().length,
     reload: status === 'app-outdated',
   };

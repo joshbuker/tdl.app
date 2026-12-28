@@ -323,7 +323,7 @@ export class AppController {
     // A held change is applied first, so it's counted, and synced if it can be.
     if (state.kind === 'ready') await state.undo.apply();
     if (state.kind === 'ready' && choice === undefined) {
-      const count = state.replica.pending().length;
+      const count = state.replica.userPending().length;
       if (count > 0) return { kind: 'unsynced', count, sessionEnded: state.sessionEnded };
     }
     try {
@@ -427,7 +427,8 @@ export class AppController {
   /**
    * Records what this device is in the user's settings, for their own task history, once a sync has
    * worked and if it isn't what's stored. It waits while edits are held: writing a setting would
-   * apply them early. Tried once per opened replica, so a refused write isn't repeated.
+   * apply them early. Tried once per opened replica: a server older than the app refuses it, which
+   * the replica drops without listing it, and the next start tries again.
    */
   private recordDevice(): void {
     const state = this.current;
