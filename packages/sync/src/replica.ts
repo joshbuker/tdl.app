@@ -35,7 +35,7 @@ import {
   type Validated,
 } from '@tdl/domain';
 import { createClock, deviceOf, type Clock } from './hlc.ts';
-import { chainKey, chainOf, parseFeedEntry, replacesOf, type ChainKey, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
+import { chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
 import { accessData, byHlc, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
@@ -164,12 +164,10 @@ export class Replica {
   private folded = new Map<Id, Id>();
   /** The operations a fold re-issued, by their old IDs, so edits that named those name the new ones. */
   private reissued = new Map<Id, Id>();
-  /** The last operation a fold re-issued, by its chain on the local link. */
-  private lastReissued = new Map<ChainKey, Id>();
   /** Whether `foldLeftovers` is running. */
   private folding = false;
-  /** Originals already folded, still to be removed from the store. */
-  private foldedAway: Id[] = [];
+  /** A fold whose copies are stored, but whose originals may still be in the store too. */
+  private unfinishedFold: { originals: Operation[]; copies: Operation[]; reissued: Map<Id, Id> } | null = null;
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -790,12 +788,7 @@ export class Replica {
     this.folding = true;
     try {
       for (;;) {
-        // First, also after a failure: an original left in the store beside its copy would be sent
-        // again after a restart, and could bring back a link removed since.
-        for (let id = this.foldedAway[0]; id !== undefined; id = this.foldedAway[0]) {
-          await this.store.removePending(id);
-          this.foldedAway.shift();
-        }
+        if (this.unfinishedFold !== null) await this.finishFold(this.unfinishedFold);
         const next = this.outbox.find((op) => this.onFoldedLink(op));
         const existingId = next === undefined ? undefined : this.folded.get(next.record.id);
         if (next === undefined || existingId === undefined) return;
@@ -817,28 +810,35 @@ export class Replica {
     const local = this.outbox.filter((op) => op.record.type === 'link' && op.record.id === localId);
     const copies: Operation[] = [];
     const reissued = new Map(this.reissued);
-    const lastReissued = new Map(this.lastReissued);
     for (const op of local) {
       if (op.content !== null && (op.content.field === 'kind' || op.content.field === 'reason')) {
         const id = this.newId();
-        const key = chainKey(op.record, op.content.field);
         const old = op.content.replaces;
-        // An edit made while an earlier fold was dropping the originals found nothing to replace.
-        const replaces = old === null ? (lastReissued.get(key) ?? null) : (reissued.get(old) ?? old);
+        const replaces = old === null ? null : (reissued.get(old) ?? old);
         reissued.set(op.id, id);
-        lastReissued.set(key, id);
         copies.push({ id, action: op.action, hlc: op.hlc, record: { type: 'link', id: existingId }, meta: null, content: { ...op.content, replaces } });
       }
     }
-    // The copies are stored before anything else changes: a crash or a failure leaves the
-    // originals pending, to be folded again with the same HLCs and values.
+    // The copies are stored before the originals go: a crash or a failure leaves the originals
+    // pending, to be folded again with the same HLCs and values.
     const wipes = this.wipes;
     await this.store.putPending(copies);
-    if (this.wipes !== wipes) return;
-    this.reissued = reissued;
-    this.lastReissued = lastReissued;
-    this.outbox = [...this.outbox.filter((op) => !local.includes(op)), ...copies];
-    this.foldedAway.push(...local.map((op) => op.id));
+    if (this.wipes === wipes) this.unfinishedFold = { originals: local, copies, reissued };
+  }
+
+  /**
+   * Removes a fold's originals from the store, then puts its copies in their place in memory. In
+   * that order, as an original left in the store beside a copy already sent would be sent again
+   * after a restart, and could bring back a link removed since. Until then the local link shows
+   * and can be edited.
+   */
+  private async finishFold(fold: NonNullable<typeof this.unfinishedFold>): Promise<void> {
+    for (const op of fold.originals) await this.store.removePending(op.id);
+    if (this.unfinishedFold !== fold) return; // Wiped meanwhile.
+    this.unfinishedFold = null;
+    this.reissued = fold.reissued;
+    this.outbox = [...this.outbox.filter((op) => !fold.originals.includes(op)), ...fold.copies];
+    this.recompute();
   }
 
   /** The operation's ID now: its new one if a fold re-issued it. */
@@ -919,8 +919,7 @@ export class Replica {
     this.checked = null;
     this.folded = new Map();
     this.reissued = new Map();
-    this.lastReissued = new Map();
-    this.foldedAway = [];
+    this.unfinishedFold = null;
     this.confirmed = new Map();
     this.outbox = [];
     this.held = null;
@@ -1153,7 +1152,9 @@ export class Replica {
   private async addToOutbox(ops: Operation[]): Promise<void> {
     this.outbox.push(...ops);
     // A link folded while this edit was storing (or held): fold the edit into the server's link too.
-    await this.foldLeftovers();
+    // These operations are stored either way, so a fold that fails is left for the next push, which
+    // tries again and reports the error.
+    await this.foldLeftovers().catch(() => undefined);
   }
 
   private pushIfLive(): void {

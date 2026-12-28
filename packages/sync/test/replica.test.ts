@@ -2187,6 +2187,84 @@ describe('what each edit replaced', () => {
       expect((await store.load())?.pending).toEqual([]);
     });
 
+    describe.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('while a fold keeps failing at %s', (method) => {
+      /** A sync has failed to fold alice's link; `recover` makes the store work again. `held` is made before that. */
+      async function failingFold(held?: (replica: Replica) => Promise<unknown>) {
+        const store = new MemoryStore();
+        const { server, replica } = await linkedByBob(store);
+        const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+        if (!added.ok) throw new Error('expected ok');
+        await held?.(replica);
+        const removePending = store.removePending.bind(store);
+        const putPending = store.putPending.bind(store);
+        const originals = new Set(replica.pending().map((op) => op.id));
+        if (method === 'putPending') store.putPending = (ops) => (ops.some((op) => op.record.id === 'L0') ? Promise.reject(new Error('store-full')) : putPending(ops));
+        else store.removePending = (id) => (originals.has(id) ? Promise.reject(new Error('store-full')) : removePending(id));
+        await expect(replica.sync()).rejects.toThrow('store-full');
+        let calls = 0;
+        replica.onChange(() => (calls += 1));
+        return {
+          server,
+          replica,
+          linkId: added.id,
+          calls: () => calls,
+          /** The store works again: the fold completes, and nothing is left or refused. */
+          recover: async () => {
+            await expect(replica.sync()).rejects.toThrow('store-full');
+            expect([replica.status(), replica.statusReason()]).toEqual(['stuck', 'unknown']);
+            store.putPending = putPending;
+            store.removePending = removePending;
+            await replica.sync();
+            expect(replica.status()).toBe('ok');
+            expect([...replica.state().links.keys()]).toEqual(['L0']);
+            expect(replica.pending()).toEqual([]);
+            expect(replica.rejected()).toEqual([]);
+            expect((await store.load())?.pending).toEqual([]);
+            expectChain(mine(replica, 'reason'));
+          },
+        };
+      }
+      const sentTitles = (server: FakeServer, title: string) => server.entries.filter((e) => e.kind === 'op' && e.op.content?.value === title);
+
+      test('an unrelated edit is kept and shown, and syncs once', async () => {
+        const { server, replica, calls, recover } = await failingFold();
+        unwrap(await replica.createTask('inbox', 'Milk'));
+        expect(titles(replica).filter((title) => title === 'Milk')).toHaveLength(1);
+        expect(calls()).toBe(1);
+        await recover();
+        expect(sentTitles(server, 'Milk')).toHaveLength(1);
+      });
+
+      test('applying the held group works and tells listeners', async () => {
+        const { server, replica, calls, recover } = await failingFold((r) => r.createTask('inbox', 'Milk', '', { action: r.newAction() }));
+        await replica.applyHeld();
+        expect(replica.heldAction()).toBeNull();
+        expect(calls()).toBe(1);
+        expect(titles(replica).filter((title) => title === 'Milk')).toHaveLength(1);
+        await recover();
+        expect(sentTitles(server, 'Milk')).toHaveLength(1);
+      });
+
+      test('an edit that applies the held group first is kept, and so is the group', async () => {
+        const { server, replica, calls, recover } = await failingFold((r) => r.createTask('inbox', 'Milk', '', { action: r.newAction() }));
+        unwrap(await replica.createTask('inbox', 'Bread'));
+        expect(calls()).toBe(1);
+        expect(titles(replica).filter((title) => title === 'Milk' || title === 'Bread')).toEqual(['Milk', 'Bread']);
+        await recover();
+        expect(sentTitles(server, 'Milk')).toHaveLength(1);
+        expect(sentTitles(server, 'Bread')).toHaveLength(1);
+      });
+
+      test('an edit of the folded link itself is kept, and folded with the rest', async () => {
+        const { server, replica, linkId, recover } = await failingFold();
+        unwrap(await replica.setLinkField(linkId, 'reason', 'Need the color'));
+        expect(replica.state().links.get(linkId)?.reason).toBe('Need the color');
+        await recover();
+        expect(mine(replica, 'reason')).toHaveLength(2);
+        expect(sentTitles(server, 'Need the color')).toHaveLength(1);
+      });
+    });
+
     test('an edit made after a fold failed to store its copies names one that was stored', async () => {
       const store = new MemoryStore();
       const { replica } = await linkedByBob(store);
@@ -2204,17 +2282,17 @@ describe('what each edit replaced', () => {
       expect(replica.rejected()).toEqual([]);
     });
 
-    test('the link can still be edited while the fold stores its copies, with another edit being stored', async () => {
+    test.each<'putPending' | 'removePending'>(['putPending', 'removePending'])('the link can still be edited while the fold waits on %s, with another edit being stored', async (method) => {
       const store = new MemoryStore();
       const { replica } = await linkedByBob(store);
       const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
       if (!added.ok) throw new Error('expected ok');
-      const putPending = store.putPending.bind(store);
+      const write = (store[method] as (arg: unknown) => Promise<void>).bind(store);
       const edits: Promise<unknown>[] = [];
-      store.putPending = (ops) => {
-        store.putPending = putPending;
+      (store as unknown as Record<string, (arg: unknown) => Promise<void>>)[method] = (arg) => {
+        (store as unknown as Record<string, unknown>)[method] = write;
         edits.push(replica.setTaskField('paint', 'notes', 'unrelated'), replica.setLinkField(added.id, 'reason', 'Need the color'));
-        return putPending(ops);
+        return write(arg);
       };
       await replica.sync();
       expect(await Promise.all(edits)).toEqual([{ ok: true, value: undefined }, { ok: true, value: undefined }]);
