@@ -1,6 +1,6 @@
 # Plan 7: Tags and soft dependencies
 
-Date: 2026-12-28. Brainstormed on 2026-12-28. A builder check read it before the author; calls the author didn't make are marked "builder's call".
+Date: 2026-12-28. Brainstormed and approved on 2026-12-28. A builder check read it before the author; calls the author didn't make are marked "builder's call".
 
 ## Intent
 
@@ -73,7 +73,7 @@ Two new record types:
 - **Trash and permanent deletion:** a trashed task keeps its taggings, and restoring it shows them again. Permanently deleting a task purges its taggings, as it does its subtasks.
 - **Order** is a synced setting, `tagOrder`, working as `listOrder` does.
 
-**What the server can see.** Taggings are routed like links, so the server sees which task IDs share a tag ID, though never the tag's name, colour or icon. The [End-to-end encryption](../../design-decisions/end-to-end-encryption.md) record lists exactly what the server may see from v2, so this is added to it: "which tasks each tag is on". Hiding it would mean the server couldn't tell who may receive a tagging. This follows from storing each tag separately, and needs the author's approval.
+**What the server can see.** Taggings are routed like links, so the server sees which task IDs share a tag ID, though never the tag's name, colour or icon. The [End-to-end encryption](../../design-decisions/end-to-end-encryption.md) record lists exactly what the server may see from v2, so this is added to it: "which tasks each tag is on". Hiding it would mean the server couldn't tell who may receive a tagging. This follows from storing each tag separately. Approved by the author on 2026-12-28.
 
 ### Navigation and the tag's page (`apps/client`)
 
@@ -120,7 +120,7 @@ Two new record types:
 - [Tags](../../features/organization/tags.md) and [Soft dependencies](../../features/dependencies/soft-dependencies.md): to Specified, with new scenarios for creating, reordering and deleting a tag, tags on shared tasks before plan 17, and the create dialog's choice.
 - [Login](../../features/account/login.md): finishing an offline logout, with scenarios. The two items it settles in [Open items](../../open-items.md) go.
 - [Task history](../../features/tasks/task-history.md): the new entries.
-- [End-to-end encryption](../../design-decisions/end-to-end-encryption.md): what the server sees of taggings.
+- [End-to-end encryption](../../design-decisions/end-to-end-encryption.md): what the server sees of taggings (done).
 - [Sync protocol](2026-11-11-sync-protocol-design.md): the two record types.
 
 ## Left to the builder
