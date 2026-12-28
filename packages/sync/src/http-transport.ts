@@ -7,12 +7,15 @@ import { PROTOCOL_HEADER, PROTOCOL_VERSION } from './version.ts';
 // Electron), so fetch, WebSocket and timers are described by the little of them it uses.
 // The platform `fetch`, `WebSocket` and `setTimeout` all fit.
 
+/** The platform's `AbortSignal` where its types are loaded, as its `fetch` takes no less; here, the little of it that's needed. */
+type PlatformAbortSignal = typeof globalThis extends { AbortSignal: { prototype: infer Signal } } ? Signal : { readonly aborted: boolean };
+
 interface RequestInit {
   method: 'GET' | 'POST' | 'DELETE';
   headers: Record<string, string>;
   body?: string;
-  /** Cancels the request: an `AbortSignal`. */
-  signal?: { readonly aborted: boolean };
+  /** Cancels the request. */
+  signal?: PlatformAbortSignal;
   credentials?: 'include' | 'omit';
 }
 

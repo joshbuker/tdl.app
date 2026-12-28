@@ -9,7 +9,7 @@
   },
   "scripts": {
     "lint": "eslint . && pnpm --filter @tdl/client lint:check",
-    "typecheck": "tsc -b && pnpm --filter @tdl/client typecheck",
+    "typecheck": "tsc -b --force && pnpm --filter @tdl/client typecheck",
     "test": "vitest run --reporter=default --reporter=json --outputFile.json=reports/vitest.json",
     "check:scenarios": "node tools/scenario-check/src/cli.ts",
     "install:apps": "node tools/licence-check/src/install-apps.ts",
