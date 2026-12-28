@@ -20,10 +20,12 @@ export function outcomeIn(op: HistoryEntry): Outcome | null {
 }
 
 export function groupActions(history: readonly HistoryEntry[]): Grouping {
-  const actions = new Map<Id, HistoryEntry[]>();
+  const actions = new Map<string, HistoryEntry[]>();
   for (const op of history) {
-    const action = actions.get(op.action);
-    if (action === undefined) actions.set(op.action, [op]);
+    // By author too: the server doesn't check that an action's ID is its author's own.
+    const key = `${op.authorId} ${op.action}`;
+    const action = actions.get(key);
+    if (action === undefined) actions.set(key, [op]);
     else action.push(op);
   }
   const mainOf = new Map<Id, HistoryEntry>();

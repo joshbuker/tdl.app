@@ -94,6 +94,29 @@ describe('dates', () => {
   });
 });
 
+test('a repeat: set, changed, stopped, and one whose old rule is not known', () => {
+  const rule = (weekday: string) => ({
+    kind: 'fixed',
+    unit: 'week',
+    every: 1,
+    weekdays: [weekday],
+    anchor: '2026-12-07',
+  });
+  const set = (n: number, value: ReturnType<typeof rule> | null, replaces: Id | null) =>
+    setField('task', 't', 'recurrence', value, at(n), 'alice', { replaces });
+  const first = set(2, rule('mon'), null);
+  const second = set(3, rule('sat'), first.id);
+  const third = set(4, null, second.id);
+  const again = set(5, rule('mon'), third.id);
+  expect(told([first, second, third, again, set(6, rule('sun'), 'refused')])).toEqual([
+    'Changed the repeat: Every Sun',
+    'Set to repeat every Mon',
+    'Stopped repeating: Every Sat →',
+    'Changed the repeat: Every Mon → Every Sat',
+    'Set to repeat every Mon',
+  ]);
+});
+
 describe('completion, the Trash and moves', () => {
   test('completed, and marked incomplete', () => {
     expect(told(chain('completedAt', '2026-12-07T10:00:00Z', null))).toEqual([
@@ -199,10 +222,13 @@ describe('links', () => {
       must(await alice.setLinkField(link, 'reason', reason));
     }
     expect(told(fence).slice(0, 3)).toEqual([
-      'alice: Changed the reason for the prerequisite “Buy paint”: Needs a day →',
+      'alice: Cleared the reason for the prerequisite “Buy paint”: Needs a day →',
       'alice: Changed the reason for the prerequisite “Buy paint”: Dries slowly → Needs a day',
       'alice: Changed the reason for the prerequisite “Buy paint”: Dries slowly',
     ]);
+    expect(told(paint)[0]).toBe(
+      'alice: Cleared the reason for the postrequisite “Paint fence”: Needs a day →',
+    );
     expect(told(paint)[2]).toBe(
       'alice: Changed the reason for the postrequisite “Paint fence”: Dries slowly',
     );

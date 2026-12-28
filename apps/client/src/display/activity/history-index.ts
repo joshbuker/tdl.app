@@ -49,7 +49,9 @@ export function indexHistory(history: readonly HistoryEntry[]): HistoryIndex | n
       titles.set(recordId, title);
       // Its first title is written just after it's created, in the same action.
       const creation = created.get(recordId);
-      if (creation?.action === op.action) subtaskTitles.set(creation.opId, title);
+      if (creation?.action === op.action && creation.authorId === op.authorId) {
+        subtaskTitles.set(creation.opId, title);
+      }
     }
     if (kindOf(op) === 'createSubtask') created.set(recordId, op);
     subtaskTitles.set(opId, titles.get(recordId) ?? '');

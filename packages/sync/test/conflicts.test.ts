@@ -19,7 +19,7 @@ const monday = '2026-12-28';
 const tuesday = '2026-12-29';
 
 const overriddenBy = (kept: FlaggableOp): ConflictFlag => ({ kind: 'overridden', kept: kept.id });
-const twiceWith = (other: FlaggableOp): ConflictFlag => ({ kind: 'twice', with: other.id });
+const twiceWith = (...others: FlaggableOp[]): ConflictFlag => ({ kind: 'twice', with: others.map((op) => op.id) });
 
 function expectFlags(ops: readonly FlaggableOp[], expected: readonly (readonly [FlaggableOp, ConflictFlag])[]): void {
   expect(flagsOf(ops)).toEqual(new Map(expected.map(([op, flag]) => [op.id, flag])));
@@ -181,11 +181,11 @@ describe('made twice', () => {
     );
   });
 
-  test('three people make the same change: the kept one names the earliest other', () => {
+  test('three people make the same change: the kept one names both others, oldest first', () => {
     const alices = edit('completedAt', completed(1), 1, alice);
     const bobs = edit('completedAt', completed(2), 2, bob);
     const carols = edit('completedAt', completed(3), 3, 'carol');
-    expectFlags([alices, bobs, carols], [[alices, twiceWith(carols)], [bobs, twiceWith(carols)], [carols, twiceWith(alices)]]);
+    expectFlags([alices, bobs, carols], [[alices, twiceWith(carols)], [bobs, twiceWith(carols)], [carols, twiceWith(alices, bobs)]]);
   });
 });
 
@@ -257,11 +257,11 @@ describe('outcomes of a recurring task', () => {
     );
   });
 
-  test('three people complete the same occurrence, none knowing of the others: all are twice', () => {
+  test('three people complete the same occurrence, none knowing of the others: each is twice with both others, oldest first', () => {
     const alices = outcome('completed', monday, 1, alice);
     const bobs = outcome('completed', monday, 2, bob);
     const carols = outcome('completed', monday, 3, 'carol');
-    expectFlags([alices, bobs, carols], [[alices, twiceWith(bobs)], [bobs, twiceWith(alices)], [carols, twiceWith(alices)]]);
+    expectFlags([alices, bobs, carols], [[alices, twiceWith(bobs, carols)], [bobs, twiceWith(alices, carols)], [carols, twiceWith(alices, bobs)]]);
   });
 
   test('completions of no known occurrence are only twice when one was kept over the other', () => {

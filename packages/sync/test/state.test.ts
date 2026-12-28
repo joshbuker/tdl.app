@@ -405,8 +405,8 @@ describe('historyOf', () => {
       null,
       { kind: 'overridden', kept: id(6) },
       null,
-      { kind: 'twice', with: id(8) },
-      { kind: 'twice', with: id(7) },
+      { kind: 'twice', with: [id(8)] },
+      { kind: 'twice', with: [id(7)] },
     ]);
   });
 

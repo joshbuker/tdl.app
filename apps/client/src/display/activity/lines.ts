@@ -27,7 +27,13 @@ export interface ActivityContext extends DateTextOptions {
   userId: Id;
   /** Null: the viewer can't see it. */
   listTitle(id: Id): string | null;
-  /** Null: it was permanently deleted. */
+  /**
+   * The current title of a task at the other end of a link in the history, or of one a subtask
+   * became. For a link's, null means permanently deleted, never hidden or not loaded: losing access
+   * to a task drops its links' operations, so when a link is still in the history and its task is
+   * neither live nor in the Trash (`Replica.state()`), that task was permanently deleted. For a
+   * task a subtask became, null can also mean the viewer can't see it, and nothing is said of it.
+   */
   taskTitle(id: Id): string | null;
 }
 
@@ -75,6 +81,7 @@ export const ACTIVITY_KEYS = [
   'activity.prioritizeDateSet',
   'activity.prioritizeDateChanged',
   'activity.prioritizeDateCleared',
+  'activity.repeatChanged',
   'activity.moved',
   'activity.anotherList',
   'activity.trashed',
@@ -82,9 +89,11 @@ export const ACTIVITY_KEYS = [
   'activity.prerequisiteAdded',
   'activity.prerequisiteRemoved',
   'activity.prerequisiteReason',
+  'activity.prerequisiteReasonCleared',
   'activity.postrequisiteAdded',
   'activity.postrequisiteRemoved',
   'activity.postrequisiteReason',
+  'activity.postrequisiteReasonCleared',
   'activity.quoted',
   'activity.deletedTask',
   'activity.subtaskConverted',
@@ -129,10 +138,15 @@ function line(label: Text, from: Text | null = null, to: Text | null = null): Ac
   return { label, ...(from === null ? {} : { from }), ...(to === null ? {} : { to }) };
 }
 
-/** What an operation changed, in words. */
-export function lineOf(op: HistoryEntry, index: HistoryIndex, ctx: LineContext): ActivityLine {
+/** What an operation changed, in words. `parts`: the operations that are part of its entry. */
+export function lineOf(
+  op: HistoryEntry,
+  index: HistoryIndex,
+  ctx: LineContext,
+  parts: readonly HistoryEntry[],
+): ActivityLine {
   if (op.recordType === 'link') return linkLine(op, index, ctx);
-  if (op.recordType === 'subtask') return line(subtaskLabel(op, index));
+  if (op.recordType === 'subtask') return line(subtaskLabel(op, index, ctx, parts));
   const { change } = op;
   if ('field' in change) return fieldLine(op, change.field, change.value, index, ctx);
   switch (change.kind) {
@@ -189,7 +203,7 @@ function fieldLine(
       );
     }
     case 'recurrence':
-      return line(repeatLabel(value, ctx));
+      return repeatLine(old, value, ctx);
     case 'outcome': {
       const outcome = outcomeIn(op);
       return line(outcome === null ? say('history.other') : outcomeLabel(outcome, ctx));
@@ -211,13 +225,23 @@ function dateFieldText(field: DateFieldName, value: JsonValue, ctx: LineContext)
   return ctx.dateText(value);
 }
 
-function repeatLabel(value: JsonValue, ctx: LineContext): Text {
-  // Values come from the feed: a malformed rule has no words.
+/** A valid repeat rule; null for none, undefined for a malformed one (values come from the feed). */
+function ruleIn(value: JsonValue): Recurrence | null | undefined {
   const valid = validateField('task', 'recurrence', value);
-  if (!valid.ok) return say('history.other');
-  const rule = valid.value as Recurrence | null;
-  if (rule === null) return say('history.repeatStopped');
-  return say('history.repeatSet', { rule: recurrenceText(rule, ctx, 'inline') });
+  return valid.ok ? (valid.value as Recurrence | null) : undefined;
+}
+
+/** "Set to repeat every Mon", "Changed the repeat: Every Mon → Every Sat" or "Stopped repeating: Every Sat". */
+function repeatLine(old: JsonValue | undefined, value: JsonValue, ctx: LineContext): ActivityLine {
+  const rule = ruleIn(value);
+  if (rule === undefined) return line(say('history.other'));
+  const oldRule = old === undefined ? undefined : ruleIn(old);
+  const from = oldRule === null || oldRule === undefined ? null : recurrenceText(oldRule, ctx);
+  if (rule === null) return line(say('history.repeatStopped'), from);
+  if (oldRule === null) {
+    return line(say('history.repeatSet', { rule: recurrenceText(rule, ctx, 'inline') }));
+  }
+  return line(say('activity.repeatChanged'), from, recurrenceText(rule, ctx));
 }
 
 function outcomeLabel({ result, occurrence }: Outcome, ctx: LineContext): Text {
@@ -256,13 +280,20 @@ function linkLine(op: HistoryEntry, index: HistoryIndex, ctx: LineContext): Acti
   const task = title === null ? say('activity.deletedTask') : quoted(title);
   if ('field' in change) {
     const old = written(oldValue(op, index) ?? null);
-    return line(say(`activity.${side}Reason`, { task }), old, written(change.value));
+    const reason = written(change.value);
+    const cleared = reason === null ? 'Cleared' : '';
+    return line(say(`activity.${side}Reason${cleared}`, { task }), old, reason);
   }
   const how = change.kind === 'createLink' ? 'Added' : 'Removed';
   return line(say(`activity.${side}${how}`, { task }));
 }
 
-function subtaskLabel({ opId, change }: HistoryEntry, { subtaskTitles }: HistoryIndex): Text {
+function subtaskLabel(
+  { opId, change }: HistoryEntry,
+  { subtaskTitles }: HistoryIndex,
+  ctx: LineContext,
+  parts: readonly HistoryEntry[],
+): Text {
   const params = { title: subtaskTitles.get(opId) ?? '' };
   if ('kind' in change) {
     return say(
@@ -280,8 +311,14 @@ function subtaskLabel({ opId, change }: HistoryEntry, { subtaskTitles }: History
         change.value === true ? 'history.subtaskChecked' : 'history.subtaskUnchecked',
         params,
       );
-    case 'convertedTo':
-      return say('activity.subtaskConverted', params);
+    case 'convertedTo': {
+      // Only to someone who can see the task it became, or its link, which only those who could see
+      // it have: for anyone else, nothing says that a task was made.
+      const seesTask =
+        (typeof change.value === 'string' && ctx.taskTitle(change.value) !== null) ||
+        parts.some((part) => part.recordType === 'link');
+      return say(seesTask ? 'activity.subtaskConverted' : 'history.subtaskRemoved', params);
+    }
     default:
       return say('history.other');
   }

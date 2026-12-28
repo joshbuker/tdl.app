@@ -5,8 +5,11 @@ import type { AuthoredOperation } from './state.ts';
 export type ConflictFlag =
   /** `kept` is the operation whose change was kept over this one. */
   | { kind: 'overridden'; kept: Id }
-  /** `with` is another operation that made the same change. */
-  | { kind: 'twice'; with: Id };
+  /**
+   * `with`: the operations it was matched with, oldest first, as they made the same change: the
+   * one kept over it, those it was kept over, or the other outcomes of the same occurrence.
+   */
+  | { kind: 'twice'; with: readonly Id[] };
 
 /** What `flagsOf` reads, so that both operations and history entries can be passed. */
 export type FlaggableOp = Pick<AuthoredOperation, 'id' | 'hlc' | 'record' | 'authorId' | 'meta' | 'content'>;
@@ -18,6 +21,8 @@ interface Edit {
   replaced: Edit | null;
   /** Whether another edit replaced this one. */
   wasReplaced: boolean;
+  /** The edits that made the same change, not knowing of it, nor it of them. */
+  same: Edit[];
 }
 
 /**
@@ -37,8 +42,12 @@ export function flagsOf(ops: readonly FlaggableOp[]): Map<Id, ConflictFlag> {
   const flags = new Map<Id, ConflictFlag>();
   for (const chain of chains.values()) {
     const edits = tellableEdits(chain.sort(byHlc));
-    flagSameOccurrence(edits, flags);
+    pairSameOccurrence(edits);
     flagLosers(edits, flags);
+    for (const { op, same } of edits) {
+      if (same.length === 0) continue;
+      flags.set(op.id, { kind: 'twice', with: same.map((other) => other.op).sort(byHlc).map(({ id }) => id) });
+    }
   }
   return flags;
 }
@@ -52,19 +61,25 @@ function tellableEdits(chain: readonly FlaggableOp[]): Edit[] {
     const replaced = replaces === null ? null : (earlier.get(replaces) ?? null);
     if (replaced !== null) replaced.wasReplaced = true;
     else if (replaces !== null) edits = [];
-    const edit: Edit = { op, replaced, wasReplaced: false };
+    const edit: Edit = { op, replaced, wasReplaced: false, same: [] };
     earlier.set(op.id, edit);
     edits.push(edit);
   }
   return edits;
 }
 
+/** Records that two edits made the same change. */
+function pair(a: Edit, b: Edit): void {
+  a.same.push(b);
+  b.same.push(a);
+}
+
 /**
- * Flags outcomes that record the same thing for the same occurrence, wherever they are in the
+ * Pairs outcomes that record the same thing for the same occurrence, wherever they are in the
  * chain, when the later was made without knowing of the earlier: it replaced nothing, or an edit
  * older than that one. The author of one that replaced a newer edit may have seen the earlier one.
  */
-function flagSameOccurrence(edits: readonly Edit[], flags: Map<Id, ConflictFlag>): void {
+function pairSameOccurrence(edits: readonly Edit[]): void {
   const groups = new Map<string, Edit[]>();
   for (const edit of edits) {
     const outcome = outcomeIn(edit.op);
@@ -75,15 +90,12 @@ function flagSameOccurrence(edits: readonly Edit[], flags: Map<Id, ConflictFlag>
     groups.set(key, same);
     const { replaced } = edit;
     const firstUnseen = replaced === null ? 0 : same.findLastIndex((other) => byHlc(other.op, replaced.op) <= 0) + 1;
-    for (const other of same.slice(firstUnseen)) {
-      if (!flags.has(other.op.id)) flags.set(other.op.id, { kind: 'twice', with: edit.op.id });
-      if (!flags.has(edit.op.id)) flags.set(edit.op.id, { kind: 'twice', with: other.op.id });
-    }
+    for (const other of same.slice(firstUnseen)) pair(other, edit);
     same.push(edit);
   }
 }
 
-/** Flags each edit that nothing replaced, except the current one, and the edit kept over it when both made the same change. */
+/** Flags each edit that nothing replaced, except the current one, as overridden, or pairs it with the edit kept over it when both made the same change. Outcomes already paired are left. */
 function flagLosers(edits: readonly Edit[], flags: Map<Id, ConflictFlag>): void {
   // From the newest edit back, `kept` follows the winning line: the current edit and those it replaced, directly or through others.
   let kept = edits.at(-1);
@@ -91,10 +103,9 @@ function flagLosers(edits: readonly Edit[], flags: Map<Id, ConflictFlag>): void 
   for (const edit of edits.slice(0, -1).reverse()) {
     if (edit === kept.replaced) {
       kept = edit;
-    } else if (!edit.wasReplaced && !flags.has(edit.op.id)) {
+    } else if (!edit.wasReplaced && edit.same.length === 0) {
       if (sameJson(meaningOf(edit.op), meaningOf(kept.op))) {
-        flags.set(edit.op.id, { kind: 'twice', with: kept.op.id });
-        flags.set(kept.op.id, { kind: 'twice', with: edit.op.id });
+        pair(edit, kept);
       } else {
         flags.set(edit.op.id, { kind: 'overridden', kept: kept.op.id });
       }

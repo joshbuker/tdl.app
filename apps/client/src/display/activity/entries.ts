@@ -44,6 +44,7 @@ export function activityEntries(
   if (index === null) return [];
   const grouping = groupActions(history);
   const lines = lineContext(ctx);
+  const leads = (op: HistoryEntry): boolean => leadsEntry(op, grouping, sessions);
   const hasEntry = (op: HistoryEntry): boolean =>
     !grouping.mainOf.has(op.opId) && !isOccurrence(op);
   const sessions = notesSessions(history.filter((op) => isNotes(op) && hasEntry(op)));
@@ -53,7 +54,7 @@ export function activityEntries(
     if (!hasEntry(op)) continue;
     const firstSave = isNotes(op) ? sessions.get(op.opId) : op;
     if (firstSave === undefined) continue;
-    const { flag, kept } = flagOf(op, index, grouping);
+    const { flag, kept } = flagOf(op, index, grouping, leads);
     const mine = op.authorId === ctx.userId;
     const device = deviceOf(op.hlc);
     entries.push({
@@ -62,7 +63,7 @@ export function activityEntries(
       authorId: op.authorId,
       mine,
       deviceId: mine && device !== SERVER_DEVICE ? device : null,
-      line: lineOf(op, index, lines),
+      line: lineOf(op, index, lines, grouping.partsOf.get(op.opId) ?? []),
       flag,
       kept:
         kept === null
@@ -127,6 +128,7 @@ function flagOf(
   main: HistoryEntry,
   { byId }: HistoryIndex,
   { mainOf, partsOf }: Grouping,
+  leads: (op: HistoryEntry) => boolean,
 ): { flag: ActivityEntry['flag']; kept: HistoryEntry | null } {
   const parts = partsOf.get(main.opId) ?? [];
   const own = decisive(main, parts);
@@ -134,15 +136,13 @@ function flagOf(
     return { flag: 'overridden', kept: byId.get(own.flag.kept) ?? null };
   }
   if (own?.flag?.kind === 'twice') {
-    const other = byId.get(own.flag.with);
-    const otherMain = other === undefined ? undefined : (mainOf.get(other.opId) ?? other);
-    // The same date worked out by a completion, say, isn't the same change made twice.
-    if (
-      otherMain !== undefined &&
-      decisive(otherMain, partsOf.get(otherMain.opId) ?? []) === other
-    ) {
+    const others = own.flag.with.flatMap((id) => byId.get(id) ?? []);
+    if (others.some(leads)) {
       return { flag: isCompletion(own) ? 'completedTwice' : 'madeTwice', kept: null };
     }
+    // The same text as one its author went on from: what stayed is that session's, which reads differently.
+    const goneOnFrom = isNotes(own) ? others[0] : undefined;
+    if (goneOnFrom !== undefined) return { flag: 'overridden', kept: goneOnFrom };
   }
   // A part's flag shows only when it lost to a change made on its own. Those of subtasks never do.
   for (const { recordType, flag } of parts) {
@@ -163,6 +163,21 @@ function flagOf(
 function decisive(main: HistoryEntry, parts: readonly HistoryEntry[]): HistoryEntry | undefined {
   if (outcomeIn(main)?.result !== 'completedForever') return main;
   return parts.find((op) => fieldOf(op) === 'completedAt');
+}
+
+/**
+ * Whether an entry's own flag is this operation's, so that another change made twice with it can be
+ * seen beside it. The same date worked out by a completion, say, or a save in the middle of a notes
+ * session, can't.
+ */
+function leadsEntry(
+  op: HistoryEntry,
+  { mainOf, partsOf }: Grouping,
+  sessions: ReadonlyMap<Id, HistoryEntry>,
+): boolean {
+  if (isNotes(op)) return sessions.has(op.opId);
+  const main = mainOf.get(op.opId) ?? op;
+  return decisive(main, partsOf.get(main.opId) ?? []) === op;
 }
 
 const isCompletion = (op: HistoryEntry): boolean =>

@@ -9,7 +9,7 @@ import {
   type TestOp,
 } from '../../../../../packages/sync/test/ops.ts';
 import { activityEntries, type ActivityContext } from './entries.ts';
-import { asOneAction, everyMonday, house, must } from './test-devices.ts';
+import { asOneAction, everyMonday, house, inWords, must } from './test-devices.ts';
 
 const daily: Recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-07' };
 
@@ -76,6 +76,53 @@ describe('one user action, one entry', () => {
     ]);
   });
 
+  test("another author's change with the same action ID keeps its own entry", () => {
+    const action = { action: 'a' };
+    const ops = [
+      createTask('t', 'l', at(1), 'alice', action),
+      createSubtask('s', 't', at(2), 'alice', action),
+      setField('subtask', 's', 'title', 'Sand it', at(3), 'alice', action),
+      setField('task', 't', 'title', 'Stain fence', at(4, 'b'), 'bob', action),
+      setField('subtask', 's', 'title', 'Prime it', at(5, 'b'), 'bob', action),
+    ];
+    const told = activityEntries(historyOf(ops, 't'), plain).map((e) => inWords(e, (id) => id));
+    expect(told).toEqual([
+      'Renamed a subtask to “Prime it”',
+      'Renamed it: Stain fence',
+      'Added the subtask “Sand it”',
+      'Created the task',
+    ]);
+  });
+
+  test('a conversion says so only to those who can tell a task was made: they see it, or its link', async () => {
+    const { server, alice, bob, fence, sync, told } = await house();
+    const secret = must(await alice.createList('Secret'));
+    const convert = async (title: string, linked: boolean): Promise<Id> => {
+      const subtask = must(await alice.addSubtask(fence, title));
+      let task: Id = '';
+      await asOneAction(alice, async (options) => {
+        task = must(await alice.createTask(secret, title, '', options));
+        if (linked) must(await alice.addLink(task, fence, 'hard', '', options));
+        must(await alice.convertSubtask(subtask, task, options));
+      });
+      return task;
+    };
+    // The fake server sends everything, so what bob may not see is taken from his device here.
+    const hidden = await convert('Buy a gift', false);
+    await sync(alice, bob);
+    server.forget({ type: 'task', id: hidden });
+    await bob.sync();
+    expect(told(fence, bob, 'bob')[0]).toBe('alice: Removed the subtask “Buy a gift”');
+    expect(told()[0]).toBe('alice: Converted the subtask “Buy a gift” to a task');
+
+    // Permanently deleted later: its link is still in the history, so they could see it.
+    const deleted = await convert('Buy brushes', true);
+    await sync(alice, bob);
+    server.purge({ type: 'task', id: deleted });
+    await sync(alice, bob);
+    expect(told(fence, bob, 'bob')[0]).toBe('alice: Converted the subtask “Buy brushes” to a task');
+  });
+
   test('completing an occurrence: the next dates and the unchecked subtasks are part of it', async () => {
     const { alice, fence, since, occurrence } = await repeatingHouse();
     const subtask = must(await alice.addSubtask(fence, 'Sand it'));
@@ -96,7 +143,7 @@ describe('one user action, one entry', () => {
     // Clearing the schedule of a repeating task also stops the repeat.
     must(await alice.setTaskField(fence, 'schedule', null));
     expect(told()).toEqual([
-      'alice: Stopped repeating',
+      'alice: Stopped repeating: Every Mon →',
       'alice: Cleared the schedule: Mon, Dec 7 →',
       'alice: Set to repeat every Mon',
       'alice: Created the task',
@@ -211,7 +258,10 @@ describe('flags', () => {
     wait(1);
     must(await bob.setRecurrence(fence, daily, occurrence()));
     await sync(alice, bob);
-    expect(since()).toEqual(['bob: Set to repeat every day', 'alice: Completed, for Mon, Dec 7']);
+    expect(since()).toEqual([
+      'bob: Changed the repeat: Every Mon → Every day',
+      'alice: Completed, for Mon, Dec 7',
+    ]);
   });
 
   test('two completions that worked out different next dates only say completed twice', async () => {
@@ -294,7 +344,7 @@ describe('flags', () => {
     await sync(alice, bob);
     expect(since()).toEqual([
       'bob: Completed it [completedTwice]',
-      'bob: Stopped repeating',
+      'bob: Stopped repeating: Every Mon →',
       'alice: Completed forever [completedTwice]',
     ]);
   });
@@ -325,6 +375,37 @@ describe('flags', () => {
       'alice: Changed the schedule: Mon, Dec 7 → Mon, Dec 14',
     ]);
   });
+
+  test.each([
+    // Made twice shows when any of the same changes is an entry of its own.
+    ['completion', 'alice', 'bob', 'madeTwice'],
+    ['alice', 'completion', 'bob', 'madeTwice'],
+    // Kept last, the completion is the only change the other two were matched with.
+    ['alice', 'bob', 'completion', null],
+  ])(
+    'a completion and two reschedules to one date, in the order %s, %s, %s: %s',
+    async (...given) => {
+      const flag = given.pop();
+      const h = await repeatingHouse();
+      const tablet = await h.device('alice', 'alice-tablet');
+      for (const who of given) {
+        if (who === 'completion') {
+          must(await tablet.completeOccurrence(h.fence, 'completed', h.occurrence()));
+        } else {
+          const replica = who === 'alice' ? h.alice : h.bob;
+          must(await replica.setTaskField(h.fence, 'schedule', '2026-12-14'));
+        }
+        h.wait(1);
+      }
+      await h.sync(h.alice, h.bob, tablet, h.alice);
+      const flags = h.entries().slice(0, 3);
+      const labels = flags.map((entry) => 'key' in entry.line.label && entry.line.label.key);
+      expect(labels).toContain('history.completedOccurrence');
+      expect(flags.map((entry) => entry.flag)).toEqual(
+        labels.map((label) => (label === 'history.completedOccurrence' ? null : flag)),
+      );
+    },
+  );
 
   test('a subtask unchecked by a completion and by hand elsewhere: neither is flagged', async () => {
     const { alice, bob, fence, sync, wait, told, occurrence } = await repeatingHouse();
@@ -451,6 +532,37 @@ describe('notes', () => {
     expect(entries().map((entry) => entry.notes)).toEqual([
       { before: '', after: 'Use the grey', lost: false },
       { before: '', after: 'Use the green', lost: true },
+      null,
+    ]);
+  });
+
+  test('the same text on two sessions is made twice, on both', async () => {
+    const { alice, bob, fence, sync, wait, told } = await house();
+    must(await alice.setTaskField(fence, 'notes', 'Use the'));
+    wait(1);
+    must(await bob.setTaskField(fence, 'notes', 'Use the'));
+    await sync(alice, bob);
+    expect(told().slice(0, 2)).toEqual([
+      'bob: Edited the notes [madeTwice]',
+      `${NOTES} [madeTwice]`,
+    ]);
+  });
+
+  test('the same text as one in the middle of another session is overridden by that session', async () => {
+    const { alice, bob, fence, sync, wait, entries, told } = await house();
+    must(await alice.setTaskField(fence, 'notes', 'Use the'));
+    wait(1);
+    must(await bob.setTaskField(fence, 'notes', 'Use the'));
+    wait(1);
+    must(await bob.setTaskField(fence, 'notes', 'Use the grey'));
+    await sync(alice, bob);
+    expect(told().slice(0, 2)).toEqual([
+      'bob: Edited the notes',
+      `${NOTES} [overridden] bob’s version was kept`,
+    ]);
+    expect(entries().map((entry) => entry.notes)).toEqual([
+      { before: '', after: 'Use the grey', lost: false },
+      { before: '', after: 'Use the', lost: true },
       null,
     ]);
   });
