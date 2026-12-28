@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { compareHlc } from '../src/hlc.ts';
+import { ReplicaClosedError } from '../src/gate.ts';
 import { Replica } from '../src/replica.ts';
 import { MemoryStore, type ReplicaStore } from '../src/store.ts';
 import { InvalidReplyError, RefusedError, SessionError, VersionError, type Transport } from '../src/transport.ts';
@@ -109,6 +110,11 @@ function crashingStore(): {
     },
   };
 }
+
+/** Lets whatever is ready to run do so. */
+const ticks = async (): Promise<void> => {
+  for (let tick = 0; tick < 50; tick += 1) await Promise.resolve();
+};
 
 const titles = (replica: Replica): string[] => [...replica.state().tasks.values()].map((t) => t.title);
 
@@ -1394,6 +1400,49 @@ describe('Replica', () => {
       expect(replica.status()).toBe('ok');
       expect(replica.pending()).toEqual([]);
     });
+
+    test('a sync asked for while the session is found expired sends nothing more', async () => {
+      const { replica, net } = await device(world());
+      await replica.createTask('inbox', 'Buy milk');
+      let pushes = 0;
+      net.use({
+        ...failing(new SessionError('session-expired')),
+        push: () => {
+          pushes += 1;
+          if (pushes === 1) void replica.sync();
+          return Promise.reject(new SessionError('session-expired'));
+        },
+      });
+
+      await replica.sync();
+
+      expect(replica.status()).toBe('logged-out');
+      expect(pushes).toBe(1);
+    });
+
+    test("the old session's late session-expired doesn't stop the sync after logging in again", async () => {
+      const server = world();
+      const { replica, net } = await device(server);
+      await replica.createTask('inbox', 'Buy milk');
+      let expire = (): void => undefined;
+      net.use({
+        ...failing(new SessionError('session-expired')),
+        push: () => new Promise((_resolve, reject) => {
+          expire = () => { reject(new SessionError('session-expired')); };
+        }),
+      });
+      const syncing = replica.sync();
+      await ticks();
+
+      replica.useTransport(server.transport(alice));
+      const again = replica.sync();
+      expire();
+      await syncing;
+      await again;
+
+      expect(replica.status()).toBe('ok');
+      expect(replica.pending()).toEqual([]);
+    });
   });
 
   describe('refused syncs', () => {
@@ -1632,6 +1681,189 @@ describe('Replica', () => {
       expect((await store.load())?.unknown).toEqual([stillUnknown]);
       expect((await store.load())?.cursor).toBe(101);
     });
+  });
+});
+
+describe('close', () => {
+  /** A transport whose next push or pull waits until `answer` is called; the requests made are counted. */
+  function waiting(inner: Transport, kind: 'push' | 'pull') {
+    const calls = { push: 0, pull: 0 };
+    let answer = (): void => undefined;
+    let gate: Promise<void> | null = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const through = async <T>(of: 'push' | 'pull', call: () => Promise<T>): Promise<T> => {
+      calls[of] += 1;
+      const wait = of === kind ? gate : null;
+      if (wait !== null) gate = null;
+      const reply = call();
+      reply.catch(() => undefined);
+      await wait;
+      return reply;
+    };
+    const transport: Transport = {
+      ...inner,
+      push: (ops) => through('push', () => inner.push(ops)),
+      pull: (after, limit) => through('pull', () => inner.pull(after, limit)),
+    };
+    return { transport, calls, answer: () => { answer(); } };
+  }
+
+  /** The store's state, for comparing before and after. */
+  const stored = async (store: ReplicaStore) => JSON.stringify(await store.load());
+
+  test('a push answered after closing changes nothing, and nothing more is sent', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    const slow = waiting(server.transport(alice), 'push');
+    net.use(slow.transport);
+    await replica.createTask('inbox', 'Buy milk');
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(slow.calls.push).toBe(1); });
+    await replica.createList('Private');
+    const before = await stored(store);
+    const listener = vi.fn();
+    replica.onChange(listener);
+
+    // It doesn't wait for the server's answer.
+    await replica.close();
+    slow.answer();
+    await syncing;
+
+    expect(slow.calls).toEqual({ push: 1, pull: 0 });
+    expect(await stored(store)).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('a page pulled after closing is not stored, and the cursor stays', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    const slow = waiting(server.transport(alice), 'pull');
+    net.use(slow.transport);
+    server.seed(createTask('milk', 'inbox', at(20, 'b'), bob));
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(slow.calls.pull).toBe(1); });
+    const before = await stored(store);
+
+    await replica.close();
+    slow.answer();
+    await syncing;
+
+    expect(await stored(store)).toBe(before);
+    expect(replica.status()).toBe('ok');
+  });
+
+  test.each(['session-revoked', 'session-expired'] as const)('a late %s neither wipes nor changes the status', async (code) => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    const slow = waiting(failing(new SessionError(code)), 'pull');
+    net.use(slow.transport);
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(slow.calls.pull).toBe(1); });
+    const before = await stored(store);
+
+    await replica.close();
+    slow.answer();
+    await syncing;
+
+    expect(await stored(store)).toBe(before);
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('waits for the store writes already made, and makes no more', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    let land = (): void => undefined;
+    const landing = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    const append = store.appendConfirmed.bind(store);
+    const appending = vi.fn(async (...args: Parameters<typeof append>) => {
+      await landing;
+      await append(...args);
+    });
+    store.appendConfirmed = appending;
+    const removing = vi.spyOn(store, 'removePending');
+    net.use(server.transport(alice));
+    await replica.createTask('inbox', 'Buy milk');
+    const syncing = replica.sync();
+    await vi.waitFor(() => { expect(appending).toHaveBeenCalledTimes(1); });
+
+    let closed = false;
+    const closing = replica.close().then(() => {
+      closed = true;
+    });
+    await ticks();
+    expect(closed).toBe(false);
+    land();
+    await closing;
+    await syncing;
+
+    expect(appending).toHaveBeenCalledTimes(1);
+    expect(removing).not.toHaveBeenCalled();
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('a store write that fails after closing goes nowhere', async () => {
+    const onError = vi.fn();
+    const server = world();
+    const { replica, store } = await device(server, { onError });
+    let fail = (): void => undefined;
+    const appending = vi.fn(() => new Promise<void>((_resolve, reject) => {
+      fail = () => { reject(new Error('store-full')); };
+    }));
+    store.appendConfirmed = appending;
+    replica.startLive();
+    await replica.createTask('inbox', 'Buy milk');
+    await vi.waitFor(() => { expect(appending).toHaveBeenCalledTimes(1); });
+
+    const closing = replica.close();
+    fail();
+    await closing;
+    await replica.sync();
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(replica.status()).toBe('ok');
+  });
+
+  test('edits, Undo and discarding reject once closed, and change nothing', async () => {
+    const server = world();
+    const { replica, store, net } = await device(server);
+    server.reject = () => ({ code: 'forbidden' });
+    await replica.createList('Refused');
+    await replica.sync();
+    net.use(offline());
+    const [refused] = replica.rejected();
+    const action = replica.newAction();
+    await replica.createList('Held', { action });
+    const before = await stored(store);
+    const shown = replica.state();
+
+    await replica.close();
+
+    await expect(replica.createList('House')).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.setTaskField('paint', 'title', 'Paint')).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.undoHeld()).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.applyHeld()).rejects.toBeInstanceOf(ReplicaClosedError);
+    await expect(replica.discardRejected(refused?.op.id ?? '')).rejects.toBeInstanceOf(ReplicaClosedError);
+    expect(replica.rejected()).toContain(refused);
+    expect(replica.state()).toBe(shown);
+    expect(await stored(store)).toBe(before);
+    // Closing again is fine.
+    await replica.close();
+  });
+
+  test('a closed replica starts no live updates and no sync', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    await replica.close();
+    const transport = { ...server.transport(alice), subscribe: vi.fn(() => () => undefined), pull: vi.fn() };
+    replica.useTransport(transport);
+    replica.startLive()();
+    await replica.sync();
+    expect(transport.subscribe).not.toHaveBeenCalled();
+    expect(transport.pull).not.toHaveBeenCalled();
   });
 });
 

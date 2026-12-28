@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MemoryStore, type RejectedOp } from '@tdl/sync';
-import { afterEach, describe, expect, test } from 'vitest';
+import { MemoryStore, Replica, type PullPage, type RejectedOp } from '@tdl/sync';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { openDeviceStore } from '../src/index.ts';
 import { migrate } from '../src/migrate.ts';
 import { nodeSqliteDriver } from '../src/node-driver.ts';
@@ -38,6 +38,51 @@ describe('SQLite store', () => {
     await replicaStore.putPending([ops.createList('b')]);
 
     expect(statements.map((sql) => sql.split(' ')[0]?.toLowerCase())).toEqual(['insert']);
+  });
+
+  test('closing a replica waits for a purge in progress, so it never reaches the next user', async () => {
+    const driver = nodeSqliteDriver();
+    // The purge's delete waits, once what to drop has been read.
+    let purgeTo: number | null = 91;
+    let waiting: (() => void) | null = null;
+    const { replicaStore } = await openDeviceStore({
+      exec: (sql, params, method) => driver.exec(sql, params, method),
+      batch: async (queries) => {
+        if (purgeTo !== null && queries.some(({ params }) => params.includes(purgeTo))) {
+          purgeTo = null;
+          await new Promise<void>((resolve) => {
+            waiting = resolve;
+          });
+        }
+        return driver.batch(queries);
+      },
+    });
+    const page: PullPage = { entries: [{ kind: 'purge', id: 91, record: { type: 'list', id: 'a' } }], cursor: 91, more: false };
+    const replica = await Replica.open({
+      store: replicaStore,
+      userId: 'alice',
+      deviceId: 'phone',
+      transport: { push: () => Promise.resolve([]), pull: () => Promise.resolve(page), subscribe: () => () => undefined, serverVersion: () => null },
+    });
+    const syncing = replica.sync();
+    await vi.waitFor(() => {
+      expect(waiting).not.toBeNull();
+    });
+
+    let closed = false;
+    const closing = replica.close().then(() => {
+      closed = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(closed).toBe(false);
+    (waiting as (() => void) | null)?.();
+    await closing;
+    await replicaStore.wipe();
+    await replicaStore.init('bob', 'phone-2');
+    await syncing;
+
+    expect(await replicaStore.load()).toMatchObject({ userId: 'bob', cursor: 0 });
+    driver.close();
   });
 
   test('a reopened store loads everything written before', async () => {

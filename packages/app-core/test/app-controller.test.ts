@@ -1,5 +1,5 @@
 import { deviceField, deviceInfos, newId, type DeviceInfo } from '@tdl/domain';
-import { deviceOf, MemoryStore, NetworkError, SessionError, type HttpTransportOptions, type Operation, type PullPage, type RejectedOp, type Transport } from '@tdl/sync';
+import { deviceOf, MemoryStore, NetworkError, SessionError, type FetchLike, type HttpTransportOptions, type Operation, type PullPage, type RejectedOp, type ReplicaStore, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { AppController, type AppState } from '../src/app-controller.ts';
 import { MemoryKeyValue, type Platform } from '../src/platform.ts';
@@ -614,6 +614,253 @@ describe('AppController', () => {
     await controller.logInAgain('alice', 'secret');
     expect(ready(controller).replica.pending()).toEqual([]);
     expect(await pendingCount(platform)).toBe(0);
+  });
+});
+
+describe('AppController logging out during a sync', () => {
+  const users = { alice: meOf('alice'), bob: meOf('bob') };
+  type Name = keyof typeof users;
+
+  /** Until opened, holds whatever waits for it. */
+  function gate() {
+    let open = (): void => undefined;
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { opened, open: () => { open(); } };
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  /**
+   * One device that alice and then bob log in to. Requests are made under the session as the
+   * platform sends it: the browser's cookie at the time, or the token the transport was made with.
+   */
+  function sharedDevice(auth: Platform['auth'], store: ReplicaStore = new MemoryStore()) {
+    let cookie: Name | null = null;
+    const revoked = new Set<Name>();
+    const keyValue = new MemoryKeyValue();
+    const accepted: { as: Name; op: Operation }[] = [];
+    const errors: unknown[] = [];
+    const device = {
+      auth,
+      store,
+      keyValue,
+      accepted,
+      errors,
+      /** What this device is; null, unless a test is about recording it. */
+      info: null as DeviceInfo | null,
+      pushWaits: null as Promise<void> | null,
+      pullWaits: null as Promise<void> | null,
+      page: (after: number): PullPage => ({ entries: [], cursor: after, more: false }),
+      pushes: 0,
+      pulls: 0,
+      revoke: (name: Name) => revoked.add(name),
+    };
+    const nameOf = (token: string | undefined): Name | null => (token === 'alice-token' ? 'alice' : token === 'bob-token' ? 'bob' : null);
+    const fetch: FetchLike = (url, init) => {
+      const name = auth === 'cookie' ? cookie : nameOf(init.headers.authorization?.replace('Bearer ', ''));
+      const reply = (status: number, body: unknown, token: string | null = null) => Promise.resolve({ status, headers: { get: (header: string) => (header === 'set-auth-token' ? token : null) }, json: () => Promise.resolve(body) });
+      if (url.endsWith('/api/me')) return name === null ? reply(401, { code: 'session-expired' }) : reply(200, users[name]);
+      if (url.endsWith('/api/auth/sign-out')) {
+        cookie = null;
+        return reply(200, { success: true });
+      }
+      if (url.endsWith('/api/auth/sign-in/username')) {
+        cookie = (JSON.parse(init.body ?? '{}') as { username: Name }).username;
+        return reply(200, {}, `${cookie}-token`);
+      }
+      return Promise.reject(new TypeError('fetch failed'));
+    };
+    const platform: Platform = {
+      auth,
+      get device() {
+        return device.info;
+      },
+      openStore: () => Promise.resolve({ replicaStore: store, keyValue }),
+      loadToken: () => Promise.resolve(null),
+      saveToken: () => Promise.resolve(),
+      transport: (options) => {
+        // The session is read when a request is sent; whether it's revoked, when it's answered.
+        const session = (): Name | null => (auth === 'cookie' ? cookie : nameOf(options.token));
+        const check = (name: Name | null): Name => {
+          if (name === null) throw new SessionError('session-expired');
+          if (revoked.has(name)) throw new SessionError('session-revoked');
+          return name;
+        };
+        return {
+          push: async (operations) => {
+            device.pushes += 1;
+            const as = check(session());
+            for (const op of operations) accepted.push({ as, op });
+            await device.pushWaits;
+            check(as);
+            return operations.map((op, i) => ({ id: op.id, status: 'accepted' as const, seq: i + 1 }));
+          },
+          pull: async (after) => {
+            device.pulls += 1;
+            const as = check(session());
+            const page = as === 'alice' ? device.page(after) : { entries: [], cursor: after, more: false };
+            await device.pullWaits;
+            check(as);
+            return page;
+          },
+          subscribe: () => () => undefined,
+          serverVersion: () => null,
+        };
+      },
+    };
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch, onError: (error) => errors.push(error) });
+    return { ...device, device, controller };
+  }
+
+  /** What alice's history sends: a list of hers, far along the feed. */
+  const alicesPage = (): PullPage => {
+    const id = newId();
+    const op = { id, action: id, hlc: '000001700000000:000000:x', record: { type: 'list' as const, id: newId() }, meta: { kind: 'createList' as const }, content: null, seq: 90, authorId: users.alice.userId };
+    return { entries: [{ kind: 'op', id: 90, op }], cursor: 90, more: false };
+  };
+
+  /** Bob's replica, untouched by alice's: nothing of hers stored, and his own place in the feed. */
+  const expectBobsAlone = async ({ store, controller, accepted, errors }: ReturnType<typeof sharedDevice>): Promise<void> => {
+    expect(ready(controller).me).toEqual(users.bob);
+    expect(await store.load()).toMatchObject({ userId: users.bob.userId, cursor: 0, confirmed: [], pending: [], rejected: [] });
+    expect(accepted.filter(({ as }) => as === 'bob')).toEqual([]);
+    expect(errors).toEqual([]);
+  };
+
+  describe.each(['cookie', 'token'] as const)('on a %s platform', (auth) => {
+    test('a late push answer reaches neither the next user nor their session', async () => {
+      const shared = sharedDevice(auth);
+      const { controller, device } = shared;
+      await controller.start();
+      await controller.logIn('alice', 'secret');
+      const { replica } = ready(controller);
+      const answer = gate();
+      device.pushWaits = answer.opened;
+      await replica.createList('House');
+      await vi.waitFor(() => { expect(device.pushes).toBe(1); });
+      await replica.createList('Private');
+
+      await controller.logOut('discard');
+      await controller.logIn('bob', 'secret');
+      answer.open();
+      await settle();
+
+      await expectBobsAlone(shared);
+      expect(device.pushes).toBe(1);
+    });
+
+    test("a late pull doesn't move the next user's place in the feed", async () => {
+      const shared = sharedDevice(auth);
+      const { controller, device } = shared;
+      await controller.start();
+      await controller.logIn('alice', 'secret');
+      const answer = gate();
+      device.pullWaits = answer.opened;
+      device.page = alicesPage;
+      const before = device.pulls;
+      void ready(controller).replica.sync();
+      await vi.waitFor(() => { expect(device.pulls).toBe(before + 1); });
+
+      expect(await controller.logOut()).toEqual({ kind: 'done' });
+      device.pullWaits = null;
+      await controller.logIn('bob', 'secret');
+      answer.open();
+      await settle();
+
+      await expectBobsAlone(shared);
+    });
+
+    test("a late session-revoked doesn't wipe the next user's data", async () => {
+      const shared = sharedDevice(auth);
+      const { controller, device } = shared;
+      await controller.start();
+      await controller.logIn('alice', 'secret');
+      const answer = gate();
+      device.pullWaits = answer.opened;
+      const before = device.pulls;
+      void ready(controller).replica.sync();
+      await vi.waitFor(() => { expect(device.pulls).toBe(before + 1); });
+
+      await controller.logOut();
+      device.pullWaits = null;
+      await controller.logIn('bob', 'secret');
+      device.revoke('alice');
+      answer.open();
+      await settle();
+
+      await expectBobsAlone(shared);
+    });
+
+    test("logging out while only the device's description is unanswered leaves the next user alone", async () => {
+      const shared = sharedDevice(auth);
+      const { controller, device } = shared;
+      device.info = { kind: 'browser', browser: 'Firefox', os: 'Linux' };
+      await controller.start();
+      const answer = gate();
+      device.pushWaits = answer.opened;
+      await controller.logIn('alice', 'secret');
+      await vi.waitFor(() => { expect(device.pushes).toBe(1); });
+
+      // Nothing the user made is unsynced, so it doesn't ask.
+      expect(await controller.logOut()).toEqual({ kind: 'done' });
+      device.info = null;
+      await controller.logIn('bob', 'secret');
+      answer.open();
+      await settle();
+
+      await expectBobsAlone(shared);
+    });
+  });
+
+  test('a purge in progress ends before the data goes', async () => {
+    // As the SQLite store does, it reads what to drop first, and sets the cursor later.
+    const store = new MemoryStore();
+    const shared = sharedDevice('token', store);
+    const { controller, device } = shared;
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    const reading = gate();
+    const purge = store.purge.bind(store);
+    const purging = vi.spyOn(store, 'purge').mockImplementation(async (record, cursor) => {
+      await reading.opened;
+      await purge(record, cursor);
+    });
+    device.page = () => ({ entries: [{ kind: 'purge', id: 91, record: { type: 'list', id: newId() } }], cursor: 91, more: false });
+    void ready(controller).replica.sync();
+    await vi.waitFor(() => { expect(purging).toHaveBeenCalledTimes(1); });
+
+    const loggedOut = controller.logOut();
+    await settle();
+    expect((await store.load())?.userId).toBe(users.alice.userId);
+    reading.open();
+    await loggedOut;
+    await controller.logIn('bob', 'secret');
+    await settle();
+
+    await expectBobsAlone(shared);
+  });
+
+  test('a wipe that fails leaves a replica that refuses edits, and logging out again works', async () => {
+    const shared = sharedDevice('token');
+    const { controller, store, keyValue } = shared;
+    await controller.start();
+    await controller.logIn('alice', 'secret');
+    const { replica } = ready(controller);
+    const wiping = vi.spyOn(store, 'wipe').mockRejectedValueOnce(new Error('disk-gone'));
+
+    await expect(controller.logOut()).rejects.toThrow('disk-gone');
+
+    expect(ready(controller).replica).toBe(replica);
+    await expect(replica.createList('House')).rejects.toThrow('replica-closed');
+    await expect(controller.setAccountSetting('theme', 'dark')).rejects.toThrow('replica-closed');
+
+    expect(await controller.logOut()).toEqual({ kind: 'done' });
+    expect(wiping).toHaveBeenCalledTimes(2);
+    expect(controller.state()).toEqual({ kind: 'logged-out' });
+    expect(await store.load()).toBeNull();
+    expect(await keyValue.get('me')).toBeNull();
   });
 });
 

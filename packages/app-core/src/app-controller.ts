@@ -1,5 +1,5 @@
 import { deviceField, deviceTimeZone, newId, noticeDurationMs, validateSetting, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
-import { NetworkError, Replica, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
 import { PeopleCache } from './people-cache.ts';
 import { RecentItems } from './recent-items.ts';
 import type { KeyValue, Platform } from './platform.ts';
@@ -86,7 +86,11 @@ export class AppController {
     this.baseUrl = options.baseUrl;
     this.platform = options.platform;
     this.fetch = options.fetch;
-    this.onError = options.onError ?? rethrow;
+    const report = options.onError ?? rethrow;
+    this.onError = (error) => {
+      // Work the app does by itself (recording the device, a notice running out) that logging out cut short.
+      if (!(error instanceof ReplicaClosedError)) report(error);
+    };
     this.idle = options.idle;
     this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
     this.settingsStore = new SettingsStore(this.deviceTimeZone);
@@ -316,7 +320,9 @@ export class AppController {
 
   /**
    * Logs out: ends the session on the server if it can, and deletes the device's data either way. With
-   * unsynced changes and no `choice`, changes nothing and reports them, so the user can choose.
+   * unsynced changes and no `choice`, changes nothing and reports them, so the user can choose. If
+   * deleting fails it rejects, and the state stays `ready` with a closed replica: edits reject,
+   * and logging out again tries again.
    */
   async logOut(choice?: 'discard'): Promise<LogOutResult> {
     const state = this.current;
@@ -326,6 +332,8 @@ export class AppController {
       const count = state.replica.userPending().length;
       if (count > 0) return { kind: 'unsynced', count, sessionEnded: state.sessionEnded };
     }
+    // Before the session ends: a sync still running would go on under the next user's, and in their data.
+    await this.closeReplica();
     try {
       await this.api().logOut();
     } catch {
@@ -350,6 +358,12 @@ export class AppController {
   }
 
   // Helpers
+
+  /** Stops live updates, and ends the open replica for good (see `Replica.close`), once its store writes have ended. */
+  private async closeReplica(): Promise<void> {
+    this.close();
+    if (this.current.kind === 'ready') await this.current.replica.close();
+  }
 
   /** Checks a new session's token with `me()`, and only then saves it and opens the user's replica. */
   private async enterWith(token: string | null): Promise<void> {
@@ -450,6 +464,7 @@ export class AppController {
    * values kept beside it.
    */
   private async open(me: Me): Promise<void> {
+    await this.closeReplica();
     const { replicaStore, keyValue } = await this.openStorage();
     const stored = await replicaStore.load();
     if (stored !== null && stored.userId !== me.userId) await keyValue.clear();
@@ -476,7 +491,8 @@ export class AppController {
           this.settleFirstSync = resolve;
         });
 
-    this.close();
+    // Again, in case another was opened meanwhile.
+    await this.closeReplica();
     this.stopRelay = replica.onChange(() => {
       this.replicaChanged(replica);
     });
@@ -567,7 +583,7 @@ export class AppController {
   /** Closes the replica and deletes the device's data and session token, with any held change. */
   private async wipe(): Promise<void> {
     if (this.current.kind === 'ready') await this.current.undo.undo().catch(this.onError);
-    this.close();
+    await this.closeReplica();
     this.settleFirstSync();
     this.settingsStore.reset();
     this.peopleCache.reset();

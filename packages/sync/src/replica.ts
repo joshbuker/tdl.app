@@ -35,6 +35,7 @@ import {
   type Task,
   type Validated,
 } from '@tdl/domain';
+import { Gate } from './gate.ts';
 import { createClock, deviceOf, type Clock } from './hlc.ts';
 import { byHlc, chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
 import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
@@ -142,6 +143,8 @@ const toJson = (value: Recurrence | Outcome): JsonValue => value as unknown as J
  * outbox and `undoHeld` drops it.
  */
 export class Replica {
+  /** What the store and the transport are reached through, so nothing gets past `close`. */
+  private readonly gate = new Gate();
   private readonly store: ReplicaStore;
   private transport: Transport;
   private readonly userId: Id;
@@ -208,8 +211,8 @@ export class Replica {
   private requests = 0;
 
   private constructor(options: ReplicaOptions) {
-    this.store = options.store;
-    this.transport = options.transport;
+    this.store = this.gate.store(options.store);
+    this.transport = this.gate.transport(options.transport);
     this.userId = options.userId;
     this.deviceId = options.deviceId;
     this.now = options.now ?? Date.now;
@@ -221,24 +224,24 @@ export class Replica {
   /** Opens the stored replica, or starts an empty one if none is stored for this user and device. */
   static async open(options: ReplicaOptions): Promise<Replica> {
     const replica = new Replica(options);
-    const stored = await options.store.load();
+    const stored = await replica.store.load();
     if (stored?.userId === options.userId && stored.deviceId === options.deviceId) {
       replica.cursor = stored.cursor;
       for (const op of stored.confirmed) replica.confirmed.set(op.id, op);
       // A group held when the app closed is applied now, before anything syncs.
       const held = stored.held?.ops ?? [];
-      if (held.length > 0) await options.store.releaseHeld();
+      if (held.length > 0) await replica.store.releaseHeld();
       replica.outbox = [...stored.pending, ...held];
       replica.refused = stored.rejected.filter((r) => !replica.describesDevice(r.op));
       // Listed by a build that didn't drop these when refused (see `applyResult`).
-      for (const { op } of stored.rejected) if (replica.describesDevice(op)) await options.store.removeRejected(op.id);
+      for (const { op } of stored.rejected) if (replica.describesDevice(op)) await replica.store.removeRejected(op.id);
       for (const op of [...stored.confirmed, ...replica.outbox, ...stored.rejected.map((r) => r.op)]) {
         replica.receive(op.hlc);
       }
       await replica.reparseUnknown(stored.unknown, stored.cursor);
       replica.recompute();
     } else {
-      await options.store.init(options.userId, options.deviceId);
+      await replica.store.init(options.userId, options.deviceId);
     }
     return replica;
   }
@@ -652,8 +655,8 @@ export class Replica {
 
   /** Forgets a rejected operation, by its operation ID. */
   async discardRejected(opId: Id): Promise<void> {
-    this.refused = this.refused.filter((r) => r.op.id !== opId);
     await this.store.removeRejected(opId);
+    this.refused = this.refused.filter((r) => r.op.id !== opId);
     this.notify();
   }
 
@@ -677,7 +680,11 @@ export class Replica {
         do {
           handled = this.requests;
           await this.syncOnce();
-        } while (this.requests !== handled && this.currentStatus !== 'revoked');
+          // With no session left, asking again would only be refused again, or be under another user's.
+        } while (this.requests !== handled && this.currentStatus !== 'revoked' && this.currentStatus !== 'logged-out' && !this.gate.closed);
+      } catch (error) {
+        // Once closed, how the sync ended is nobody's concern.
+        if (!this.gate.closed) throw error;
       } finally {
         this.running = null;
       }
@@ -710,8 +717,19 @@ export class Replica {
    * old transport: stop them first, and start them again after.
    */
   useTransport(transport: Transport): void {
-    this.transport = transport;
+    this.transport = this.gate.transport(transport);
     this.setStatus('ok');
+  }
+
+  /**
+   * Ends this replica for good, e.g. when its user logs out: from now on it writes nothing to the
+   * store and sends nothing, whatever a sync is in the middle of, and later edits reject with
+   * `ReplicaClosedError`. A running sync ends without an error or a new status. Resolves once the
+   * store writes already started have ended, without waiting for the network, so the store can then
+   * be wiped or given to another replica.
+   */
+  close(): Promise<void> {
+    return this.gate.close();
   }
 
   private syncInBackground(): void {
@@ -721,6 +739,7 @@ export class Replica {
 
   private async syncOnce(): Promise<void> {
     if (this.currentStatus === 'revoked') return;
+    const { transport } = this;
     try {
       await this.push();
       await this.pull();
@@ -736,7 +755,8 @@ export class Replica {
       } else if (error instanceof SessionError && error.code === 'session-revoked') {
         await this.wipe();
       } else if (error instanceof SessionError) {
-        this.setStatus('logged-out');
+        // Not if it's the session before the last `useTransport` that expired.
+        if (this.transport === transport) this.setStatus('logged-out');
       } else if (error instanceof InvalidReplyError) {
         this.setStatus('stuck', 'invalid-reply');
       } else {
@@ -983,6 +1003,7 @@ export class Replica {
   }
 
   private setStatus(status: ReplicaStatus, reason: string | null = null): void {
+    if (this.gate.closed) return;
     const changed = this.currentStatus !== status || this.currentReason !== reason;
     this.currentStatus = status;
     this.currentReason = reason;
