@@ -52,6 +52,34 @@ test.describe('Schedule', () => {
     await expect(scheduleRow(page)).not.toContainText(/\d:\d\d/);
   });
 
+  test('Phones open the picker without the keyboard', async ({ page, signUp }) => {
+    // Given "alice" is on a phone
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signUp(page, 'sched-phone-focus');
+    await openNewTask(page, 'Call plumber');
+
+    // When "alice" opens a task's schedule picker
+    await taskDialog(page).getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Schedule' }).click();
+    let picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await expect(picker).toBeVisible();
+    const box = () => picker.getByRole('textbox', { name: 'Type a date' });
+
+    // Then its text box isn't focused, so the keyboard stays down (focus is in the sheet itself)
+    await expect
+      .poll(() => picker.evaluate((el) => el.contains(document.activeElement)))
+      .toBe(true);
+    await page.waitForTimeout(500); // past the sheet's opening animation, when focus would move
+    await expect(box()).not.toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+
+    // And on desktop the text box is focused, ready to type
+    await page.setViewportSize({ width: 1280, height: 720 });
+    picker = await openSchedule(page);
+    await expect(box()).toBeFocused();
+  });
+
   test('Duration without a date', async ({ page, signUp }) => {
     await signUp(page, 'sched-duration');
     // When the user gives "Write report" a duration of 2 hours

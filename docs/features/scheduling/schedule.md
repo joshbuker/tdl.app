@@ -24,6 +24,7 @@ The schedule says when the user intends to do a task. Views such as Today or Upc
 - Changing one part of the schedule keeps the others.
 - A task can be scheduled earlier than one of its prerequisites. Both dates are kept, and the task shows a warning that a prerequisite is scheduled after it.
 - Dates, times and durations can be typed in natural language, in a new task's title or in the schedule field, as well as set with pickers (see [Natural-language entry](../tasks/natural-language-entry.md)).
+- On desktop a date picker opens with its text box focused, ready to type. On phones it doesn't: the on-screen keyboard would cover the calendar and the other choices, so it comes up only when the user taps the text box.
 
 ## Scenarios
 
@@ -84,6 +85,13 @@ The schedule says when the user intends to do a task. Views such as Today or Upc
 - When "alice" schedules it for Thursday 2026-11-19 at 15:00
 - Then "alice" sees Thursday 15:00
 - And "bob" sees Thursday 01:00
+
+### Phones open the picker without the keyboard
+
+- Given "alice" is on a phone
+- When "alice" opens a task's schedule picker
+- Then its text box isn't focused, so the keyboard stays down
+- And on desktop the text box is focused, ready to type
 
 ### Scheduled before a prerequisite
 

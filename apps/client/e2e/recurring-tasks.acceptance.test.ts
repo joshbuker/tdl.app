@@ -75,6 +75,24 @@ test.describe('Recurring tasks', () => {
     await expect(dateRow(page, 'Schedule')).toHaveAccessibleName('Schedule: Saturday · Every Sat');
   });
 
+  test('A typed repeat without a day', async ({ page, signUp, contentChanges }) => {
+    await signUp(page, 'repeat-no-day');
+    // Given it is Thursday, and "Do laundry" is scheduled for Saturday
+    const laundry = await openNewTask(page, 'Do laundry');
+    await untilOnServer(contentChanges, laundry);
+    await setTaskFields(page, laundry, { schedule: '2026-12-26' });
+    await expect(dateRow(page, 'Schedule')).toHaveAccessibleName('Schedule: Saturday');
+
+    // When the user types "every week" into its schedule
+    const picker = await openPicker(page, 'Schedule');
+    await type(picker, 'every week', /Every Sat · first Saturday/);
+    await page.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+
+    // Then it recurs every Saturday, starting this Saturday
+    await expect(dateRow(page, 'Schedule')).toHaveAccessibleName('Schedule: Saturday · Every Sat');
+  });
+
   test("Interval in Todoist's phrasing", async ({ page, signUp }) => {
     await signUp(page, 'repeat-interval');
     await openNewTask(page, 'Get a haircut');

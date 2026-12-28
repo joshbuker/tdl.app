@@ -153,11 +153,8 @@ Findings from plan 2's final review, deferred.
 
 Deferred review findings and questions from plan 5 of the v1 build order.
 
-- **Question: the day for "every week|month|year" with no "on …".** Typed on its own, it takes its day from today (like Todoist), not from the task's current schedule. Options: today (current), or the schedule's day.
-- **Question: "every day starting dec 20" typed on Dec 24.** It starts on 2027-12-20, because a typed date is always read as in the future. Options: next year (current), or allow a start in the recent past, which then means the first occurrence that hasn't passed.
 - **Merge edge case, accepted:** if "clear the date" comes before a concurrent completion in the sync order, a one-off task can land on the next occurrence with no rule. Nothing breaks (a rule never exists without a schedule), and rewriting the rule on completion would undo another device's "Stop repeating". Cost if wrong: a task meant to be unscheduled shows up next week, visibly, and is easy to clear.
 - **Typed repeats not understood yet:** "every weekdays", number words beyond a, an and one, "every monday for 1 hour", "next friday 3pm to 4:30pm" (a time range), and "in 2 hours and 30 minutes" (compound lengths).
-- **Question: "Convert to task" on a subtask of a recurring task.** The new task would be linked as a prerequisite of a task that repeats, and a recurring task can't be linked. Options: convert without linking (the new task stands alone); refuse with an explanation (current: "Repeats, so it can't be linked."); stop the repeat first, then convert and link.
 - **Typed repeats too forgiving:** the optional space in the "in N units" pattern accepts "in ah", "in am" and "in ad"; a rule with mixed "on" keys (a monthly `on` with both a day and a weekday) is accepted by `validateField`'s `monthlyOn` in `packages/domain/src/fields.ts`.
 - **Repeat conflict banner only for editors:** the flag on a task that repeats with links shows only to users who can edit it; viewers see the links marked ignored, with no explanation.
 - **"No date" on a recurring task:** clearing the schedule also stops the repeat, but the notice says the date changed, not that it stopped repeating.

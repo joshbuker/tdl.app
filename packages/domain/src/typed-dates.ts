@@ -155,8 +155,8 @@ function looksRecurring(input: string): boolean {
   );
 }
 
-/** A rule at every 1, from a start date that gives a weekly, monthly or yearly rule its default day; anchored later. */
-type Shape = (start: Temporal.PlainDate) => Recurrence;
+/** A rule at every 1; a weekly, monthly or yearly rule that names no day takes the given date's. Anchored later. */
+type Shape = (dayFrom: Temporal.PlainDate) => Recurrence;
 
 function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDateInput, { kind: 'recurrence' }> | null {
   // "… starting jan 11", then "… at 9am".
@@ -203,7 +203,10 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
     if (Temporal.PlainDate.compare(startDate, today) > 0) startCtx = { now: startOfDay(startDate, ctx.timeZone), timeZone: ctx.timeZone };
   }
 
-  const base = { ...parsedShape.make(startDate), anchor: startDate.toString() } as Recurrence;
+  // A repeat that names no day ("every week") takes the typed start's, else the schedule's, else today's.
+  const scheduled = schedule === null ? null : parseDateValue(schedule);
+  const dayFrom = scheduled === null ? startDate : scheduled.kind === 'date' ? scheduled.date : scheduled.at.toPlainDate();
+  const base = { ...parsedShape.make(dayFrom), anchor: startDate.toString() } as Recurrence;
   const timed = time === undefined ? base : { ...base, time };
   // The anchor is the first occurrence's date, so "every other week" keeps the parity it starts on.
   const first = parseDateValue(firstOccurrence(timed, schedule, startCtx));
@@ -228,7 +231,7 @@ function afterCompletion(text: string): { unit: Unit; every: number } | null {
   return every === null ? null : { unit: m[2] as Unit, every };
 }
 
-/** The part after "every": how often (`every`), and the rule at every 1 from a start date. */
+/** The part after "every": how often (`every`), and the rule at every 1. */
 function shape(body: string): { every: number; make: Shape } | null {
   // "day", "2 weeks", "other week on mon and thu", "3 months on the 15th", "year on 26 dec"
   const interval = new RegExp(`^(?:${COUNT} )?${UNIT}(?: on (.+))?$`).exec(body);
@@ -243,19 +246,19 @@ function shape(body: string): { every: number; make: Shape } | null {
       case 'week': {
         const days = on === undefined ? null : weekdayList(on);
         if (on !== undefined && days === null) return null;
-        return { every, make: (start) => weekly(days ?? [WEEKDAYS[start.dayOfWeek - 1] as Weekday]) };
+        return { every, make: (dayFrom) => weekly(days ?? [WEEKDAYS[dayFrom.dayOfWeek - 1] as Weekday]) };
       }
       case 'month': {
         const monthly = on === undefined ? null : monthlyOn(on);
         if (on !== undefined && monthly === null) return null;
-        return { every, make: (start) => ({ kind: 'fixed', unit: 'month', every: 1, on: monthly ?? { day: start.day }, anchor: '' }) };
+        return { every, make: (dayFrom) => ({ kind: 'fixed', unit: 'month', every: 1, on: monthly ?? { day: dayFrom.day }, anchor: '' }) };
       }
       case 'year': {
         const day = on === undefined ? null : monthDay(on);
         if (on !== undefined && day === null) return null;
         return {
           every,
-          make: (start) => ({ kind: 'fixed', unit: 'year', every: 1, ...(day ?? { month: start.month, day: start.day }), anchor: '' }),
+          make: (dayFrom) => ({ kind: 'fixed', unit: 'year', every: 1, ...(day ?? { month: dayFrom.month, day: dayFrom.day }), anchor: '' }),
         };
       }
     }

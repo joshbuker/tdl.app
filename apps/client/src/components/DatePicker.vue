@@ -371,9 +371,12 @@ function open(anchor: HTMLElement): void {
   view.value = 'main';
   shown.value = true;
 }
-/** The text box has focus once the picker shows, ready for typing. */
+/**
+ * On desktop the text box has focus once the picker shows, ready for typing. Not on phones, where
+ * the on-screen keyboard would cover the calendar and the choices; the sheet itself has focus.
+ */
 function focusTyped(): void {
-  typedInput.value?.focus();
+  if (!phone.value) typedInput.value?.focus();
 }
 function close(): void {
   shown.value = false;
