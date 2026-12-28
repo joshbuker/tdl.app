@@ -6,7 +6,7 @@ Earlier attempts pinned some dependency versions to work around problems, and th
 
 ## Decision
 
-Any dependency pinned below its latest version records, next to the pin, why it's pinned and what would let it be lifted (e.g. "until upstream fixes issue #123").
+Any dependency pinned below its latest version records, next to the pin, why it's pinned and what would let it be lifted (e.g. "until upstream fixes issue #123"). A high or critical advisory in the pinned version overrides that condition: move to a fixed version at once, even if it means providing the tool another way.
 
 ## Alternatives considered
 
