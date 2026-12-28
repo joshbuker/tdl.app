@@ -22,7 +22,7 @@ Everything works without a connection. Changes made offline sync when the device
 - The user can see whether there are changes waiting to sync.
 - Each change is accepted or rejected on its own, so one rejected change never holds back the others.
 - When the server refuses a sync as a whole (rather than individual changes), and retrying won't help, the app shows that sync is stuck, with the reason (e.g. the app needs updating, see [Version compatibility](version-compatibility.md)). Every change stays queued, in order, and syncs once the cause is fixed.
-- When the device can't save what it synced (e.g. its storage is full), the app shows that sync is stuck and tries again by itself, waiting longer after each failure (decided 2026-12-28). The retry comes with the follow-up to plan 6 (see [Open items](../../open-items.md)).
+- When the device can't save what it synced (e.g. its storage is full), the app shows that sync is stuck and tries again by itself, waiting longer after each failure (from 5 seconds, up to 5 minutes; decided 2026-12-28).
 - A device can stay offline for any length of time. Its unsynced changes are always kept and synced, and the server keeps the full change history so any device can catch up.
 - Conflicting edits are resolved automatically when there is a clear answer, and the user is asked when there isn't:
   - Edits to different fields of the same task are both kept.

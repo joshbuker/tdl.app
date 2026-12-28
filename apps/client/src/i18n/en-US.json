@@ -389,6 +389,7 @@
   },
   "logOut": {
     "discard": "Discard and log out",
+    "inProgress": "Logging out…",
     "logInAgain": "Log in again",
     "message": "1 change hasn't synced yet. Logging out deletes it. | {count} changes haven't synced yet. Logging out deletes them.",
     "stay": "Stay logged in",

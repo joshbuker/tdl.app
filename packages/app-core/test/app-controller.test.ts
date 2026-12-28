@@ -660,7 +660,7 @@ describe('AppController logging out during a sync', () => {
       expired: false,
       signOuts: 0,
       signOutWaits: null as Promise<void> | null,
-      signOutSignal: undefined as { aborted: boolean } | undefined,
+      signOutSignal: undefined as { readonly aborted: boolean } | undefined,
     };
     const nameOf = (token: string | undefined): Name | null => (token === 'alice-token' ? 'alice' : token === 'bob-token' ? 'bob' : null);
     const fetch: FetchLike = (url, init) => {
@@ -669,7 +669,7 @@ describe('AppController logging out during a sync', () => {
       if (url.endsWith('/api/me')) return name === null ? reply(401, { code: 'session-expired' }) : reply(200, users[name]);
       if (url.endsWith('/api/auth/sign-out')) {
         device.signOuts += 1;
-        device.signOutSignal = init.signal as { aborted: boolean } | undefined;
+        device.signOutSignal = init.signal;
         return (device.signOutWaits ?? Promise.resolve()).then(() => {
           cookie = null;
           return reply(200, { success: true });

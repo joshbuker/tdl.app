@@ -606,7 +606,11 @@ async function savePending(): Promise<void> {
   await pendingNotes.flush();
 }
 onBeforeRouteUpdate(savePending);
-useSaveWhenHidden(savePending);
+useSaveWhenHidden(async () => {
+  await savePending();
+  // Refused (e.g. too long), so it's only on the screen.
+  if (notesError.value !== null) throw new Error(notesError.value);
+});
 onBeforeUnmount(() => {
   savePending().catch((failed: unknown) => {
     console.error(failed);
