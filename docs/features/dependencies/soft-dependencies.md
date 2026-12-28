@@ -28,6 +28,8 @@ Here, hard and soft are an attribute of the one link between two tasks, not sepa
 - Hard and soft links form one graph for the cycle and redundancy rules, which ignore whether a link is hard or soft. A link that would create a cycle, or that duplicates an existing path, is rejected whatever mix of hard and soft links is involved.
 - Soft links never expire automatically.
 
+Plan 7 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built all of this except dependency order, which comes with Sorts (plan 9). This spec stays Specified until then.
+
 ## Scenarios
 
 ### Soft prerequisite doesn't block

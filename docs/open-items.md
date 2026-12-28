@@ -14,7 +14,7 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 6 are merged into `main` (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, and Task history with its conflict flags). Plan 5's review with the author is done (2026-12-27): its questions are answered in the specs, and the Schedule picker has compact rows. Development databases from before plan 6 need a reset. The follow-up to plan 6 is done (2026-12-28): logging out, editors sharing a list, hidden task IDs, links removed while they merge, and sync retrying by itself. **Next:** plan 7, Tags and soft dependencies, on the branch `plan-7-tags-and-soft-dependencies`: its [design](superpowers/specs/2026-12-28-plan-7-tags-and-soft-dependencies-design.md) is approved, and its [plan](superpowers/plans/2026-12-28-plan-7-tags-and-soft-dependencies.md) was checked against the code and approved by the author (2026-12-28), to be built subagent-driven, starting at Task 1. Nothing of it is built yet. Deferred review findings from plans 3 to 6 are under "Follow-ups from plan 3", "plan 4", "plan 5" and "plan 6" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 7 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, and Tags and preferred links). Development databases from before plan 7 need a reset. **Next:** plan 8, Quick filters, which starts with its design. Deferred review findings from plans 3 to 7 are under "Follow-ups from plan 3" to "Follow-ups from plan 7" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -147,6 +147,28 @@ Findings from plan 2's final review, deferred.
 - **Duplicate grants:** two pending invitations for the same person and target, both accepted, make two grants, because accepting doesn't re-check `already-shared` and `grants` has no unique constraint on user and target. Removing the collaborator then takes two deletes. Options:
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
+
+## Follow-ups from plan 7 (Tags and soft dependencies)
+
+Deferred review findings and questions from plan 7 of the v1 build order.
+
+- **Two tags with one title sound alike to a screen reader** in the tag picker: only their colour and icon tell them apart (a question for the author). Options:
+  - **Number them** in the name that is read out ("Errands, 1 of 2").
+  - **Read out the icon's name** ("Errands, cart"). Two can still have the same icon.
+  - **Leave it:** they show the same tasks, as tags match by title.
+- **A tag added offline after it was deleted elsewhere** shows in the task's history as added, with nothing on why it's gone. Options: show the removal after it; or leave it.
+- **A page closed right after Enter in the create dialog** can store the task without its dates or repeat. The task, its tags and its link are stored together; the dates and the repeat wait for the task. Option: start them with it too.
+- **Logging in and out:**
+  - An aborted late sign-in can leave a session on the server that no device holds. It shows in the device list until it's revoked or expires. Options: wait a few seconds for the answer before aborting; or accept it.
+  - `logOut()` can answer "done" while the user is still logged in, after a failed deletion followed by logging in again.
+  - `app-controller.test.ts` is over 2,400 lines. Its logout tests could move to a file of their own.
+- **Speed and size on the server** (sharing, moving and permanent deletion hold up everybody's pushes while they run):
+  - Every share, move and purge reads all `createTagging` and `createSubtask` operations. Index the metadata's `taskId`, and `feed.op_seq`.
+  - A purge works out each task's audience over the whole list: 2,500 tasks with 1,100 of them shared one by one took 154 s. Working out each user's visible tasks once per purge should fix it.
+  - A share or move with over 65,000 subtasks in scope fails, as it passes Postgres's limit on parameters (`parentTasks` and `conversionsWhere` in `apps/server/src/sync/visibility.ts`). Option: read them in chunks, as the other queries there do.
+- **`useNavigationTags` builds the task graph and the next-up set again** beside `useNavigationLists`, also where the counts aren't shown. Option: work both out once, and only where they're needed.
+- **The conformance script's random edits** rarely unshare and then reshare a tagged task, so that order is covered mostly by `tags.test.ts`.
+- **Text that is too faint in the light theme** (under 4.5:1) remains outside task detail and the create dialog: `text-grey`, `text-grey-5` and `text-grey-6` in the date picker, search, the sharing dialog, the "blocked" and "edit reason" dialogs and the time zone setting. Use the `muted` class there too.
 
 ## Follow-ups from plan 6 (Task history)
 
