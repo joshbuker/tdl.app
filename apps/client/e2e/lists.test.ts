@@ -1,4 +1,4 @@
-import { addTask, createList, expect, test, undoNotice } from './fixtures.ts';
+import { addTask, createList, defaultListUrl, expect, test, undoNotice } from './fixtures.ts';
 
 // Lists in the sidebar and Browse beyond the spec's scenarios: dragging, renaming in place, and
 // the color-and-icon dialog, and each list's next-up count.
@@ -106,3 +106,30 @@ test('Each list shows its count of next-up tasks in the sidebar', async ({ page,
   await page.getByRole('checkbox', { name: 'Complete Buy paint' }).click();
   await expect(home).toHaveAccessibleName('Home 1 next up');
 });
+
+for (const start of ['inbox', 'today']) {
+  test(`choosing Inbox while a list is being created, from ${start}, stays there`, async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, `lists-elsewhere-${start}`);
+    await page.goto(`/presets/${start}/list`);
+    await page.getByRole('button', { name: 'New list' }).click();
+    const newList = page.getByRole('textbox', { name: 'New list' });
+    await newList.fill('Work');
+    const inbox = await page.getByRole('link', { name: 'Inbox' }).elementHandle();
+    // Inbox is chosen as the next event, before the list is stored, as can happen on a slow device.
+    await newList.evaluate((field, link) => {
+      field.closest('form')?.requestSubmit();
+      setTimeout(() => {
+        (link as HTMLElement).click();
+      });
+    }, inbox);
+
+    await expect(page.getByRole('link', { name: 'Work' })).toBeVisible();
+    await expect(undoNotice(page)).toContainText('Work');
+    // The list opens, if it does, just after its notice shows.
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(defaultListUrl);
+  });
+}
