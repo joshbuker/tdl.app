@@ -91,11 +91,10 @@ export default defineConfigWithVueTs(
       // src/i18n/keys.test.ts; the nav.* and placeholders.* keys named only in src/shell/*.ts by its tests;
       // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
-      // history.byOther, named by sharing-display.ts, by keys.test.ts; history.subtask*, named by
-      // subtasks-display.ts (SUBTASK_HISTORY_KEYS), by keys.test.ts; activity.* and the history.* keys the
-      // Activity section shares, named by display/activity/lines.ts (ACTIVITY_KEYS), by keys.test.ts; the rule texts' repeat.* keys
-      // (listed one by one, so the picker's own are still checked) and the outcome and recurrence
-      // history lines, named by display/recurrence-text.ts (RECURRENCE_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
+      // history.byOther, named by sharing-display.ts, by keys.test.ts; activity.* and the other history.*
+      // keys, named by display/activity/ (ACTIVITY_KEYS, SECTION_KEYS), by keys.test.ts; the rule texts'
+      // repeat.* keys (listed one by one, so the picker's own are still checked), named by
+      // display/recurrence-text.ts (RECURRENCE_KEYS), by keys.test.ts; undo.*, notices.noAccount and notices.defaultListNotDeleted,
       // named by shell/notices.ts (NOTICE_KEYS), by keys.test.ts; listStyle.colorInvalid, named by
       // forms/list-style.ts, by keys.test.ts; create.cantLink.*, named by create-display.ts
       // (CANT_LINK_KEYS), by keys.test.ts; closeWarning.*, read by the Electron main process from
@@ -138,9 +137,8 @@ export default defineConfigWithVueTs(
             '/^settings\\.(categories|device)\\./',
             '/^undo\\./',
             '/^history\\.subtask/',
-            '/^history\\.(createTask|notes|completed|uncompleted|linkChanged|other)$/',
+            '/^history\\.(createTask|notes|completed|uncompleted|completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped|linkChanged|other)$/',
             '/^repeat\\.(every|everyInline|count|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
-            '/^history\\.(completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped)$/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|restored|restoredCount|restoredWithList)$/',

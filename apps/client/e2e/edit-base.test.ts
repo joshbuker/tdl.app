@@ -1,16 +1,15 @@
-import type { Browser, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
-  acceptInvitation,
-  addTask,
+  activityEntries,
   createList,
   expect,
-  invite,
   notesText,
   notesView,
   openNewTask,
-  openTask,
   openTaskId,
+  shareTask,
+  showChanges,
   taskDialog,
   test,
 } from './fixtures.ts';
@@ -23,6 +22,9 @@ interface Change {
   value: unknown;
   replaces: string | null;
 }
+/** The flags of changes that lost to another, or were made twice. */
+const ANY_FLAG = /Overridden|twice/;
+
 type ContentChanges = (recordId: string) => Promise<unknown[]>;
 
 async function changesTo(
@@ -75,33 +77,13 @@ function edit(page: Page, record: EditedRecord, field: string, value: unknown): 
   return push(page, record, { meta: null, content: { field, value, replaces: null } });
 }
 
-/** Runs `change`, then waits for the open task's history to show it, so this page has it. */
+/** Runs `change`, then waits for the open task's history to show it (see `showChanges`), so this page has it. */
 async function arriving(page: Page, change: () => Promise<string>): Promise<string> {
-  const entries = taskDialog(page).getByRole('region', { name: 'Activity' }).getByRole('listitem');
+  const entries = activityEntries(page);
   const before = await entries.count();
   const id = await change();
   await expect(entries).toHaveCount(before + 1);
   return id;
-}
-
-/** Alice (`page`) shares a list with bob as an editor; both open its task "Paint fence". */
-async function shareTask(
-  browser: Browser,
-  page: Page,
-  signUp: (page: Page, username: string) => Promise<void>,
-  name: string,
-): Promise<{ bob: Page; taskId: string }> {
-  const bobContext = await browser.newContext();
-  const bob = await bobContext.newPage();
-  await signUp(bob, `${name}-bob`);
-  await signUp(page, `${name}-alice`);
-  await createList(page, 'House');
-  await addTask(page, 'Paint fence');
-  await invite(page, `${name}-bob`, 'Editor');
-  await acceptInvitation(bob, `${name}-alice`);
-  await openTask(bob, 'Paint fence');
-  await openTask(page, 'Paint fence');
-  return { bob, taskId: openTaskId(page) };
 }
 
 test.describe('Edits name the version the user was looking at', () => {
@@ -136,6 +118,13 @@ test.describe('Edits name the version the user was looking at', () => {
     expect(all[1]?.replaces).not.toBeNull();
     expect(hers.replaces).not.toBeNull();
     expect(hers.replaces).not.toBe(all[1]?.replaces);
+
+    // So nothing was lost: neither of them is told that a change was overridden.
+    for (const of of [page, bob]) {
+      await showChanges(of);
+      await expect(activityEntries(of).filter({ hasText: 'Edited the notes' })).toHaveCount(3);
+      await expect(activityEntries(of).filter({ hasText: ANY_FLAG })).toHaveCount(0);
+    }
     await bob.context().close();
   });
 
@@ -169,6 +158,13 @@ test.describe('Edits name the version the user was looking at', () => {
     const [bobs, hers] = await changesTo(contentChanges, taskId, 'deadline');
     expect(bobs?.replaces).toBeNull();
     expect(hers?.replaces).not.toBeNull();
+
+    // So nothing was lost: neither of them is told that a change was overridden.
+    for (const of of [page, bob]) {
+      await showChanges(of);
+      await expect(activityEntries(of).filter({ hasText: 'the deadline: ' })).toHaveCount(2);
+      await expect(activityEntries(of).filter({ hasText: ANY_FLAG })).toHaveCount(0);
+    }
     await bob.context().close();
   });
 
@@ -183,6 +179,7 @@ test.describe('Edits name the version the user was looking at', () => {
     const paint = openTaskId(page);
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
     const taskId = await openNewTask(page, 'Paint fence');
+    await showChanges(page);
     const dialog = taskDialog(page);
     const task: EditedRecord = { type: 'task', id: taskId };
 
@@ -246,7 +243,9 @@ test.describe('Edits name the version the user was looking at', () => {
       const editing = page.getByRole('dialog', { name: 'Edit reason' });
       await editing.getByRole('textbox', { name: 'Reason' }).fill('Need the grey');
       await edit(page, link, 'reason', 'Need the white');
-      await expect(page.locator('.task-detail').getByText('Need the white')).toBeVisible();
+      await expect(
+        page.locator('.task-detail').getByText('Need the white', { exact: true }),
+      ).toBeVisible();
       await editing.getByRole('button', { name: 'Save' }).click();
       const typed = await changeTo(contentChanges, link.id, 'reason', 'Need the grey');
       expect.soft(typed.replaces).toBe(seen);
@@ -288,6 +287,7 @@ test.describe('Edits name the version the user was looking at', () => {
   }) => {
     await signUp(page, 'base-repeat');
     const taskId = await openNewTask(page, 'Do laundry');
+    await showChanges(page);
     await changeTo(contentChanges, taskId, 'title', 'Do laundry');
     const task: EditedRecord = { type: 'task', id: taskId };
     const daily = { kind: 'fixed', unit: 'day', every: 2, anchor: '2026-12-26' };

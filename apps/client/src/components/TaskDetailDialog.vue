@@ -291,11 +291,7 @@
               :to="placeholderPath('comments')"
             />
           </section>
-          <!-- The slice's history list, until plan 6 builds Activity. -->
-          <section :aria-label="$t('task.activity')">
-            <h2 class="text-overline text-grey q-my-none">{{ $t('task.activity') }}</h2>
-            <TaskHistory :rows="history" />
-          </section>
+          <TaskActivity :key="view.id" :task-id="view.id" />
         </div>
 
         <!-- Wide screens: the attributes on the right. The list, and the Dates. -->
@@ -378,7 +374,7 @@
 <script setup lang="ts">
 import type { Id, Person, Validated } from '@tdl/domain';
 import { listTrashMark } from '@tdl/sync';
-import { copyToClipboard, useQuasar } from 'quasar';
+import { useQuasar } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
@@ -387,9 +383,9 @@ import EditReasonDialog from '@/components/EditReasonDialog.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
 import NoteText from '@/components/NoteText.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
+import TaskActivity from '@/components/TaskActivity.vue';
 import TaskDates from '@/components/TaskDates.vue';
 import TaskBadges from '@/components/TaskBadges.vue';
-import TaskHistory from '@/components/TaskHistory.vue';
 import TaskLinks from '@/components/TaskLinks.vue';
 import TaskSubtasks from '@/components/TaskSubtasks.vue';
 import TitleField from '@/components/TitleField.vue';
@@ -397,6 +393,7 @@ import TrashNotice from '@/components/TrashNotice.vue';
 import { useApp, useDevice, usePeople } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useCopy } from '@/composables/useCopy.ts';
 import { useDateEditing } from '@/composables/useDateEditing.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
 import { useNotices } from '@/composables/useNotices.ts';
@@ -406,7 +403,6 @@ import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
-import { historyRows } from '@/display/task-display.ts';
 import { errorKey, failureKey } from '@/forms/account-forms.ts';
 import { EditBase } from '@/forms/edit-base.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
@@ -426,6 +422,7 @@ const $q = useQuasar();
 const { t } = useI18n();
 const phone = computed(() => $q.screen.lt.sm);
 const showNotice = useNotices();
+const copyText = useCopy();
 
 const dialog = computed(() => dialogOf(route.query));
 // Open for `?task=`, and under search opened over it (the palette, with the task's commands).
@@ -499,12 +496,6 @@ const content = computed(() =>
     ? pageContent(view.value !== null, device.value, ready.value.me.defaultListId)
     : 'loading',
 );
-// Read from the state itself, which the controller triggers in place when the replica changes.
-const history = computed(() =>
-  state.value.kind !== 'ready' || shownTaskId.value === null
-    ? []
-    : historyRows(state.value.replica.history(shownTaskId.value), state.value.me.userId),
-);
 
 /** Closes the dialog, saving typed notes first (useTaskDialogHistory). */
 function close(): Promise<void> {
@@ -519,8 +510,10 @@ async function goHome(): Promise<void> {
 /** Copies the task's link: the task over the page the app opens on, as a full address. */
 async function copyLink(): Promise<void> {
   if (shownTaskId.value === null) return;
-  await copyToClipboard(taskLinkUrl(serverUrl, shownTaskId.value, homePath(controller)));
-  $q.notify({ message: t('task.linkCopied'), position: 'bottom', timeout: 1500 });
+  await copyText(
+    taskLinkUrl(serverUrl, shownTaskId.value, homePath(controller)),
+    t('task.linkCopied'),
+  );
 }
 
 // Notes show what the user types; they follow the task when it changes elsewhere. While a save

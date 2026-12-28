@@ -1,4 +1,5 @@
 import {
+  activity,
   addTask,
   closeTask,
   createList,
@@ -9,6 +10,7 @@ import {
   openNewTask,
   openTask,
   openTrash,
+  showChanges,
   taskDialog,
   test,
   trashOnServer,
@@ -110,9 +112,8 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
     'In the Trash · 30 days left',
   );
   // Its history says it was moved to the Trash.
-  await expect(dialog.getByRole('region', { name: 'Activity' })).toContainText(
-    'Moved to the Trash',
-  );
+  await showChanges(page);
+  await expect(activity(page)).toContainText('Moved it to the Trash');
 
   await dialog.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Delete permanently' }).click();

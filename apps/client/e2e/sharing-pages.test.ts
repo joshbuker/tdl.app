@@ -1,10 +1,13 @@
 import {
   acceptInvitation,
+  activity,
+  activityEntries,
   addTask,
   createList,
   homeUrl,
   expect,
   invite,
+  showChanges,
   test,
   waitForApplied,
 } from './fixtures.ts';
@@ -60,9 +63,12 @@ test.describe('sharing pages', () => {
     await title.press('Enter');
 
     // The short label, without the username.
-    const history = bob.getByRole('region', { name: 'Activity' });
-    await expect(history.getByText(/^Alice Smith · /).first()).toBeVisible();
-    await expect(history.getByText(/^You · /).first()).toBeVisible();
+    await showChanges(bob);
+    await expect(activityEntries(bob).filter({ hasText: 'Created the task' })).toContainText(
+      'Alice Smith',
+    );
+    await expect(activity(bob)).not.toContainText('history-alice');
+    await expect(activityEntries(bob).filter({ hasText: 'Renamed it' })).toContainText('You · ');
     await bobContext.close();
   });
 });

@@ -2,7 +2,7 @@ import type { Recurrence } from '@tdl/domain';
 import { describe, expect, test, vi } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import type { DateTextOptions, Text } from './date-text.ts';
-import { historyLine, recurrenceText } from './recurrence-text.ts';
+import { recurrenceText } from './recurrence-text.ts';
 
 const today = Temporal.PlainDate.from('2026-12-24');
 const us: DateTextOptions = {
@@ -131,107 +131,6 @@ describe('recurrenceText', () => {
   test('inside a sentence it starts with a small letter', () => {
     const rule: Recurrence = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['sat'], anchor };
     expect(render(recurrenceText(rule, us, 'inline'))).toBe('every Sat');
-  });
-});
-
-describe('historyLine', () => {
-  test('completing an occurrence names its day', () => {
-    const line = historyLine(
-      {
-        field: 'outcome',
-        value: { result: 'completed', occurrence: '2026-12-28', at: '2026-12-24T10:00:00Z' },
-      },
-      us,
-    );
-    expect(render(line)).toBe('Completed, for Mon, Dec 28');
-  });
-
-  test("an occurrence in another year says the year; a timed one is shown on its day in the viewer's zone", () => {
-    expect(
-      render(
-        historyLine(
-          {
-            field: 'outcome',
-            value: { result: 'completed', occurrence: '2027-01-04', at: '2026-12-24T10:00:00Z' },
-          },
-          us,
-        ),
-      ),
-    ).toBe('Completed, for Mon, Jan 4, 2027');
-    expect(
-      render(
-        historyLine(
-          {
-            field: 'outcome',
-            value: {
-              result: 'completed',
-              occurrence: '2026-12-28T23:30+00:00[Europe/London]',
-              at: '2026-12-24T10:00:00Z',
-            },
-          },
-          us,
-        ),
-      ),
-    ).toBe('Completed, for Mon, Dec 28 11:30 PM');
-  });
-
-  test('skipped and completed forever', () => {
-    expect(
-      render(
-        historyLine(
-          {
-            field: 'outcome',
-            value: { result: 'skipped', occurrence: null, at: '2026-12-24T10:00:00Z' },
-          },
-          us,
-        ),
-      ),
-    ).toBe('Skipped');
-    expect(
-      render(
-        historyLine(
-          {
-            field: 'outcome',
-            value: {
-              result: 'completedForever',
-              occurrence: '2026-12-24',
-              at: '2026-12-24T10:00:00Z',
-            },
-          },
-          us,
-        ),
-      ),
-    ).toBe('Completed forever');
-  });
-
-  test('setting and clearing the rule', () => {
-    const rule: Recurrence = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['sat'], anchor };
-    expect(render(historyLine({ field: 'recurrence', value: rule }, us))).toBe(
-      'Set to repeat every Sat',
-    );
-    expect(render(historyLine({ field: 'recurrence', value: null }, us))).toBe('Stopped repeating');
-  });
-
-  test('other changes, and values that are not an outcome or a rule, have no line', () => {
-    expect(historyLine({ field: 'title', value: 'x' }, us)).toBeNull();
-    expect(historyLine({ field: 'outcome', value: 'nonsense' }, us)).toBeNull();
-    expect(historyLine({ field: 'outcome', value: null }, us)).toBeNull();
-    expect(historyLine({ field: 'recurrence', value: 5 }, us)).toBeNull();
-  });
-
-  test('a malformed rule or outcome from the feed has no line, and never throws', () => {
-    const noWeekdays = { kind: 'fixed', unit: 'week', every: 1, anchor };
-    expect(historyLine({ field: 'recurrence', value: noWeekdays }, us)).toBeNull();
-    expect(
-      historyLine(
-        { field: 'recurrence', value: { kind: 'fixed', unit: 'month', every: 1, anchor, on: {} } },
-        us,
-      ),
-    ).toBeNull();
-    const badOccurrence = { result: 'completed', occurrence: 5, at: '2026-12-24T10:00:00Z' };
-    expect(historyLine({ field: 'outcome', value: badOccurrence }, us)).toBeNull();
-    const badResult = { result: 'eaten', occurrence: '2026-12-28', at: '2026-12-24T10:00:00Z' };
-    expect(historyLine({ field: 'outcome', value: badResult }, us)).toBeNull();
   });
 });
 

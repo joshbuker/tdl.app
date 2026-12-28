@@ -1,4 +1,4 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   contentChangesOf,
@@ -353,6 +353,48 @@ export async function acceptInvitation(page: Page, inviter: string): Promise<voi
   await expect(page).toHaveURL('/invitations');
   await page.getByRole('button', { name: `Accept the invitation from ${inviter}` }).click();
   await expect(page).toHaveURL(/\/(presets|tasks)\//);
+}
+
+/**
+ * Alice (`page`) shares a list with bob, who gets his own browser; both open its task. Their
+ * usernames are `<name>-alice` and `<name>-bob`.
+ */
+export async function shareTask(
+  browser: Browser,
+  page: Page,
+  signUp: (page: Page, username: string) => Promise<void>,
+  name: string,
+  { title = 'Paint fence', role = 'Editor' }: { title?: string; role?: 'Editor' | 'Viewer' } = {},
+): Promise<{ bob: Page; taskId: string }> {
+  const bobContext = await browser.newContext();
+  const bob = await bobContext.newPage();
+  await signUp(bob, `${name}-bob`);
+  await signUp(page, `${name}-alice`);
+  await createList(page, 'House');
+  await addTask(page, title);
+  await invite(page, `${name}-bob`, role);
+  await acceptInvitation(bob, `${name}-alice`);
+  await openTask(bob, title);
+  await openTask(page, title);
+  return { bob, taskId: openTaskId(page) };
+}
+
+/** The open task's Activity section. */
+export function activity(page: Page): Locator {
+  return taskDialog(page).getByRole('region', { name: 'Activity' });
+}
+
+/** The changes the open task's Activity shows, newest first (see `showChanges`). */
+export function activityEntries(page: Page): Locator {
+  return activity(page).getByRole('listitem');
+}
+
+/** Turns on Show changes in the open task's Activity. */
+export async function showChanges(page: Page): Promise<void> {
+  const toggle = activity(page).getByRole('checkbox', { name: 'Show changes' });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
 }
 
 function fromSetup(name: string): string {

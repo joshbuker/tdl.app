@@ -33,6 +33,14 @@
     "Done linked tasks stay visible",
     "Implied deadline is shown"
   ],
+  "tasks/task-history.md": [
+    "See who changed a task",
+    "Double completion",
+    "Overridden edit is kept",
+    "Notes edits are grouped",
+    "Overridden notes can be recovered",
+    "Devices are shown only to their owner"
+  ],
   "tasks/complete-task.md": [
     "Complete a task",
     "Undo completion",

@@ -5,6 +5,7 @@ import { at, grant } from '../../../../../packages/sync/test/ops.ts';
 import enUS from '../../i18n/en-US.json';
 import { renderText, type Text } from '../date-text.ts';
 import { activityEntries, type ActivityContext, type ActivityEntry } from './entries.ts';
+import { activityContext } from './section.ts';
 
 // For this folder's tests: histories made by real replicas, so they have the shape the app writes,
 // and entries as they read in English.
@@ -67,18 +68,13 @@ export async function house() {
   await alice.sync();
   wait(60);
 
-  function context(replica: Replica, name: Name): ActivityContext {
-    const { lists, tasks, trash } = replica.state();
-    return {
+  const context = (replica: Replica, name: Name): ActivityContext =>
+    activityContext(replica.state(), ids[name], {
       locale: 'en-US',
       timeZone: 'Europe/London',
       hour12: undefined,
       today: Temporal.PlainDate.from('2026-12-07'),
-      userId: ids[name],
-      listTitle: (id) => (lists.get(id) ?? trash.lists.get(id))?.title ?? null,
-      taskTitle: (id) => (tasks.get(id) ?? trash.tasks.get(id))?.title ?? null,
-    };
-  }
+    });
 
   /** What the task's history shows alice (or `name`, on `replica`), newest first. */
   const entries = (taskId: Id = fence, replica = alice, name: Name = 'alice'): ActivityEntry[] =>

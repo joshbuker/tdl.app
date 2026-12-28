@@ -173,6 +173,21 @@ describe('completion, the Trash and moves', () => {
     expect(told(chain('mood', 'good'))).toEqual(['Changed it']);
     expect(told(chain('outcome', 'odd', null))).toEqual(['Changed it', 'Changed it']);
   });
+
+  test('so is one with a malformed value from the feed', () => {
+    const noWeekdays = { kind: 'fixed', unit: 'week', every: 1, anchor: '2026-12-07' };
+    const badResult = { result: 'eaten', occurrence: '2026-12-07', at: '2026-12-07T09:00:00Z' };
+    const badSlot = { result: 'completed', occurrence: 5, at: '2026-12-07T09:00:00Z' };
+    for (const [field, value] of [
+      ['recurrence', noWeekdays],
+      ['recurrence', 5],
+      ['outcome', badResult],
+      ['outcome', badSlot],
+    ] as const) {
+      const op = setField('task', 't', field, value, at(10), 'alice', { replaces: null });
+      expect(told([op])).toEqual(['Changed it']);
+    }
+  });
 });
 
 describe('what was kept', () => {
@@ -204,7 +219,7 @@ describe('what was kept', () => {
   test('as a sentence', () => {
     const what = { text: '“Stain fence”' };
     expect(english(keptText({ mine: false, what }, 'bob'))).toBe('bob’s “Stain fence” was kept');
-    expect(english(keptText({ mine: true, what }, 'alice'))).toBe('your “Stain fence” was kept');
+    expect(english(keptText({ mine: true, what }, 'alice'))).toBe('Your “Stain fence” was kept');
   });
 });
 
