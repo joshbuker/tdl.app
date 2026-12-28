@@ -67,7 +67,7 @@ export type Operation = z.infer<typeof operationSchema>;
 export type ChainKey = string;
 
 /** The chain an operation belongs to, in which each edit replaces an earlier one; null for changes that replace nothing. */
-export function chainOf({ record, meta, content }: Operation): ChainKey | null {
+export function chainOf({ record, meta, content }: Pick<Operation, 'record' | 'meta' | 'content'>): ChainKey | null {
   const field = content !== null ? content.field : meta?.kind === 'moveTask' ? '@list' : meta?.kind === 'trash' || meta?.kind === 'restore' ? '@trash' : null;
   return field === null ? null : chainKey(record, field);
 }

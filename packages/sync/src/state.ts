@@ -52,7 +52,7 @@ export interface HistoryEntry {
 }
 
 /** HLC order, with ties (which should not happen) broken by operation id. */
-export function byHlc(a: Operation, b: Operation): number {
+export function byHlc(a: Pick<Operation, 'id' | 'hlc'>, b: Pick<Operation, 'id' | 'hlc'>): number {
   return compareHlc(a.hlc, b.hlc) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
