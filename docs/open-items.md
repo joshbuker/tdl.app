@@ -14,7 +14,7 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 5 are merged into `main` locally (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields). Plan 5's review with the author is done (2026-12-27): its questions are answered in the specs, and the Schedule picker has compact rows. **Next:** plan 6, Task history, with detecting concurrent edits for its flags. Deferred review findings from plans 3 to 5 are under "Follow-ups from plan 3", "plan 4" and "plan 5" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 5 are merged into `main` locally (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields). Plan 5's review with the author is done (2026-12-27): its questions are answered in the specs, and the Schedule picker has compact rows. Plan 6, Task history, with detecting concurrent edits for its flags, is finished on the `plan-6-task-history` branch. **Next:** plan 7, Tags and soft dependencies. Deferred review findings from plans 3 to 6 are under "Follow-ups from plan 3", "plan 4", "plan 5" and "plan 6" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -148,6 +148,25 @@ Findings from plan 2's final review, deferred.
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
 
+## Follow-ups from plan 6 (Task history)
+
+Deferred review findings and questions from plan 6 of the v1 build order.
+
+- **Needs the author's decision: removing a link while it is being merged.** If the server already has the same link, the device moves its own link's `kind` and `reason` onto the server's one. A removal of the local link made before that finishes is dropped, so the server's link appears after the user removed it. Options:
+  - **Remove the server's link too:** does what the user asked, but removes a link someone else may have made, with its reason.
+  - **Keep the server's link and say so:** a notice that the link already existed and wasn't removed.
+  - **Leave it:** the user sees the link and can remove it again.
+- **Other gaps in merging duplicate links** (all older than plan 6):
+  - A removal that partly fails in the device's store, followed by a restart, leaves the `kind` or `reason` without their link, and the server refuses them. Option: remove the link's creation last.
+  - Which links were merged is only held in memory, so an edit still held for Undo on a merged link is refused after a restart. Options: store it on the device; or leave it.
+  - If the store refuses to save the merged copies and the app keeps running, the next start may merge the same edits again, giving a duplicate history entry. A removal of a sent operation from the outbox that fails isn't retried either. Options: an atomic "replace pending" method on the store, which would also remove the half-finished state the replica tracks now; retry; or leave it.
+- **An edit made while an Undo is failing** to reach the device's store may not name the held change it follows, so a flag can be wrong or missing. It needs a storage failure at that moment. Accepted; the alternative is to make edits wait for the Undo to finish.
+- **Flags that stay silent:**
+  - Two identical changes that both lose to a third don't say they were made twice, and two identical reschedules that both match a later completion's date aren't marked at all. Options: also match the losers with each other; or leave it.
+  - Reopening an occurrence isn't possible in the app. If it's added, decide how it is flagged.
+- **A partly refused subtask move** can name a neighbouring subtask in history: moving one may rewrite its neighbours' positions, and the server may refuse only the moved one's. Options: have the server accept or refuse a move's changes together; or leave it.
+- **The list style dialog names the list's current colour and icon** as what it replaced, not those it opened with. List changes aren't shown in Task history, so nothing is visible yet. Settle it if lists get a history (plan 17's sharing activity, or later): name the ones the dialog opened with; or leave it.
+
 ## Follow-ups from plan 5 (Recurring tasks)
 
 Deferred review findings and questions from plan 5 of the v1 build order.
@@ -170,14 +189,13 @@ Deferred review findings and questions from plan 4 of the v1 build order.
 - **Check on a real phone (author):** dragging a subtask by long press: the title field in the row may select text instead of starting the drag (Move up and Move down are the alternative). Long press to select on the Trash page too ("Select items" in its ⋮ menu is the alternative).
 - **Delete from a task row:** rows have no menu yet, so Delete is only in task detail's ⋯ menu. Add it with the row menu (plan 12, List and Tree, or earlier if a row menu arrives).
 - **Deleting the default list has no path in the app:** Inbox appears only as the Inbox preset, with no ⋮ menu, so "Cannot delete the default list" is covered by the server's refusal and a unit test. A future client (API and MCP, plan 24) must show the server's reason.
-- **Task history:** a converted subtask shows as "Removed the subtask"; name the conversion ("Converted to the task X"). Link history doesn't say "a deleted task" (Delete a task) and isn't shown to someone who gains access to a surviving task after its other end was purged. Both for plan 6, Task history.
 - **Server trusts the client clock for trash timing:** someone who may delete a task can send `trash` with a clock reading far in the future, so every later `restore` loses and the item is never purged. Content edits have trusted client clocks since the thin slice. Options: reject operations whose clock is too far ahead (a skew limit at push); clamp trash times to the server's clock; leave it.
 - **Purge batching:** `purgeExpired` runs in one transaction holding the feed-write lock, so a large first run after long downtime blocks pushes until it ends. Batch it (a fixed number of items per transaction). The job's "one run at a time" guard has no test.
 - **Undo notices overlap briefly:** when one Undo notice replaces another, the old one fades out while the new one is already drawn (`UndoController.edit` releases before it holds). `NoticeHost` should swap the notice in place.
 - **Contrast:** Quasar's `negative` text colour is about 2.9:1 on the dark theme (e.g. Discard in "couldn't sync"). In the light theme, a dimmed Trash row's caption barely differs from a normal caption.
 - **Trash for task grantees:** someone who sees a task only through a task grant sees it in their Trash when its list is deleted, with who deleted it, but the row names no list (they can't see its title), though the spec says each row shows its list; the Trash page takes days left from the list's mark while task detail prefers the task's own. Settle the wording and pick one source.
 - **Converting a subtask:** picking a possible duplicate in the create dialog while converting opens that task without converting; a subtask deleted elsewhere while the dialog is open fails with a generic message.
-- **Subtasks UI:** a move is grouped in history by author and millisecond, so two quick moves can merge; the drop highlight can flicker (`dragleave` on children); queued saves on the add line all fail if one throws; the read-only checklist and the "wasn't saved" message for a subtask have no browser test.
+- **Subtasks UI:** the drop highlight can flicker (`dragleave` on children); queued saves on the add line all fail if one throws; the read-only checklist and the "wasn't saved" message for a subtask have no browser test.
 - **Trash page:** the error alert can't be dismissed; Empty Trash's confirmation says items others deleted stay, but tasks others deleted inside the user's own list go with it; the expand button is exactly 24 px; `ErrorNotices` now also holds plain notices (rename); the two row ⋮ menus and the single-item confirmation are duplicated between the page and task detail.
 - **Time zone (from Task 1):** the settings cache ignores a device zone change while the account zone is unknown; a dismissed "out of date" notice stays dismissed across logging out and in.
 - **`createLink` accepts re-creating a removed link's ID** on the server (subtasks now refuse it). Predates plan 4; refuse it the same way.
@@ -191,7 +209,7 @@ Minor review findings deferred from the Dates plan (plan 3 of the v1 build order
 - **Dates domain:** a loop of one hard and one soft link drops the hard link for date passing (as `redundantLinkIds` and `nextUp` do); overdue and high priority use "at or before now"; `signUp` doesn't guard the result of setting the time zone, so a throw would reject sign-up after the account exists; `defaultPresetView('today')` returns a fresh object each call; `upcomingTasks` sorts `visibleTasks` in place; `storedDate` in a daylight-saving gap shifts forward silently, untested; `shortLabel` has no summer-time test; the "UTC" prefix and city names in zone labels aren't translated.
 - **Date text:** a schedule crossing midnight shows its end time without the day; a duration shows only its largest unit; 24-hour output should use `hourCycle: 'h23'` to avoid "24:05" in some browsers; some tests pin ICU-dependent strings (commas, AM/PM spaces); `useClock` runs one timer and listener per caller; `dayLabel` gives "27 Fri" in en-US where the wireframe has "Fri 27".
 - **Date pickers and detail:** the time-needs-date gate is still in `DatePicker.vue`; QDate shows the task's other dates as coloured dots where the wireframe outlines them; the "Implied: {when}, from" line can't be reordered by translations (use `<i18n-t>`); wide Dates rows stack the label above the value; "Duration…" opens the schedule picker; a held value masks a remote edit arriving while a picker is open; the popover is top-aligned to the window and weakly tied to its trigger; the create dialog duplicates its ⋯ menu for phone and desktop.
-- **Styling:** `TaskListView`'s `.overdue` uses raw hex colours, and `TimeZoneBar` uses grey utility classes and hard pixel sizes (use Sass variables, or record the exception in [Visual style](design-decisions/visual-style.md)); `.visually-hidden` is defined three times (make it global).
+- **Styling:** `TaskListView`'s `.overdue` uses raw hex colours, and `TimeZoneBar` uses grey utility classes and hard pixel sizes (use Sass variables, or record the exception in [Visual style](design-decisions/visual-style.md));
 - **Tests:** the polyfill e2e doesn't assert the polyfill chunk was requested; Upcoming lacks a zone-dependent day-boundary test; one acceptance test compares order by `createdAt` and could swap on a millisecond tie; `time-zone.test.ts` duplicates the bar helper; the 200 ms wall-clock assertion in the domain may flake on loaded CI; several acceptance tests were not seen failing first (process).
 - **Performance and tidiness:** `zoneOptions` is rebuilt per keystroke; `TaskListView` calls `lines(task)` about eight times per row; `TaskRow.deadline.asDeadline` is unused; `openFromInput` isn't gated to dialog mode; `temporal-polyfill` is only a domain dev dependency, so a non-client consumer on an old runtime gets no polyfill.
 - **Upcoming rows under their own deadline show the effective deadline:** a task listed under its own deadline's day heading shows the effective (implied, earlier) deadline, which mismatches the heading. Ties to the unused `TaskRow.deadline.asDeadline`. Options:
@@ -210,7 +228,6 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
 - **Cold-start offline:** reloading the web app without a connection fails, because nothing caches its files. Once loaded, every page opens offline. Fixing it needs a service worker, which no spec asks for yet ([Platforms](features/app/platforms.md) rules out an installable web app).
 - **Revisit the app icon.** The light bulb from #3 is used as it was: an opaque black square with a faint checkerboard baked in. Find or make a source with real transparency, at 1024 px or more, then rerun `pnpm icons` (see [App icon](design-decisions/app-icon.md)).
 - **`logInAgain` can bring back a logged-out app.** It checks the state, then awaits `useToken`, `openStorage` and the key before `setState`, so a logout in between is undone. Check the state again after the awaits.
-- **The task title saves on every typing pause.** Clearing it to retype shows "This is required." after 1 s, and each pause adds a change and a history row. Save the title on blur or Enter as before, and keep the pause-save for leaving the page.
 - **Reconnecting:** after being offline, the live-update socket's backoff reconnects within 30 s. There's no nudge from the browser's `online` event.
 - **Gaps in the sharing UI**, which need server APIs the plan didn't include:
   - Collaborators show as "You" or "Someone else", because the device only knows user IDs. With two anonymous collaborators, "Remove" is ambiguous.
@@ -240,7 +257,7 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
   - Logging out gives no feedback if the store fails during the wipe (`MainLayout`).
 - **Task page:**
   - The fields follow the task by value, so a change from elsewhere replaces text being typed. The pending save puts the typed text back, so nothing is lost, but it flickers.
-  - History is rebuilt on every change notification.
+  - While Show changes is on, the open task's history is rebuilt on every change notification.
   - An invalid title (e.g. blank) is dropped without a word when leaving the page.
 - **Couldn't-sync page:**
   - A too-long title is shown as copyable, and the copy then fails.
@@ -252,7 +269,6 @@ Findings from plan 3's reviews, deferred. Fix each when its area is next touched
   - The mixed-push test doesn't check that the refused operation stored nothing, or that the third one applied.
   - No test checks that `discardRejected` and `wipe` notify listeners. The replica writes some fields twice, and notifies when nothing changed.
   - One app-core test passes only because of microtask order, and a negative `Replica` test waits an arbitrary time. Both risk flakiness.
-  - No end-to-end test removes a link or checks history.
   - The client's root config files aren't linted.
   - Better Auth logs a WARN in the end-to-end output, and the `no_lists` constraint logs noise in server tests.
   - A stale local `reports/playwright.json` satisfies `check:scenarios`. CI checks out fresh, so it's unaffected.

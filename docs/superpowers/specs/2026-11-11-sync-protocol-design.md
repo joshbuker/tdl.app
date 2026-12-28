@@ -77,7 +77,7 @@ The visible state merges confirmed and pending operations:
 - Only the device's own user's settings record is in the state: a settings operation on any other ID is ignored.
 - A link or grant with a `removeLink` or `revokeGrant` operation isn't in the state at all.
 
-History for a task is the operations on the task and on any link that joined it, sorted by HLC.
+History for a task is the operations on the task, on any link that joined it and on its subtasks (removed ones too), sorted by HLC.
 
 When the server rejects an operation, the device moves it from pending to rejected and recomputes the state, which undoes the change locally. Nothing the user typed is lost.
 
