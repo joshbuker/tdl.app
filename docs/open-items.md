@@ -73,11 +73,6 @@ Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document 
 
 ## Deferred past the thin slice
 
-- **Detecting concurrent edits**, for history's "overridden" and "double completion" flags (see [Task history](features/tasks/task-history.md)), in plan 6, Task history. Undo no longer needs it, since an undone change is never synced. The slice's history lists operations in clock order, without the flags. Options:
-  - **Parent operation ID:** each content operation names the operation it replaces, like a Git parent commit. Two operations with the same parent are concurrent. Adds one field to the operation format.
-  - **What the author had seen:** each operation records the last feed position its device had applied. Feed positions are numbered per person, so this breaks on shared tasks unless the server translates them.
-  - **Vector clocks:** exact, but each operation carries a counter per device.
-
 - **Breached-password check** at sign-up (see [Account details](features/account/user-validation.md)). The slice checks length only. Options:
   - **Allow the password if Have I Been Pwned can't be reached**, logging a warning. Self-hosted servers without internet still work.
   - **Refuse sign-up if it can't be reached.** Strict, but self-hosters without outbound internet couldn't sign anyone up.

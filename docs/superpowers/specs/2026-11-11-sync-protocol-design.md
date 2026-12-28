@@ -54,7 +54,7 @@ Settings records have no metadata changes. A content change sets one field to a 
 
 **Hybrid logical clock.** The format is `<wall-clock ms, 15 digits>:<counter, 6 digits>:<device ID>`, so string order is clock order, and the device ID breaks ties. Devices follow the standard algorithm: they advance the clock on every local operation, and on every operation they receive.
 
-The slice doesn't detect concurrent edits, so history doesn't yet mark an edit as overridden or flag a double completion. See "Detecting concurrent edits" in [Open items](../../open-items.md).
+The slice doesn't detect concurrent edits, so history doesn't yet mark an edit as overridden or flag a double completion. Plan 6 adds this: each edit names the operation it replaced (see [Custom sync](../../design-decisions/custom-sync.md)).
 
 ## Merging on the device
 
