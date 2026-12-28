@@ -168,12 +168,14 @@ export async function setTaskFields(
   const origin = new URL(page.url()).origin;
   // Ahead of the task's own operations, which the app made a moment ago.
   const ms = Date.now() + 60_000;
+  const action = crypto.randomUUID();
   const ops = Object.entries(fields).map(([field, value], index) => ({
     id: crypto.randomUUID(),
+    action,
     hlc: `${String(ms).padStart(15, '0')}:${String(index).padStart(6, '0')}:e2e-device`,
     record: { type: 'task', id: taskId },
     meta: null,
-    content: { field, value },
+    content: { field, value, replaces: null },
   }));
   const reply = await page.request.post('/api/sync/push', {
     data: { ops },
@@ -193,9 +195,10 @@ export async function trashOnServer(page: Page, taskId: string): Promise<void> {
   const ms = Date.now() + 60_000;
   const op = {
     id: crypto.randomUUID(),
+    action: crypto.randomUUID(),
     hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
     record: { type: 'task', id: taskId },
-    meta: { kind: 'trash' },
+    meta: { kind: 'trash', replaces: null },
     content: null,
   };
   const reply = await page.request.post('/api/sync/push', {
@@ -371,7 +374,7 @@ interface Fixtures {
   signUp: (page: Page, username: string, name?: PersonName) => Promise<void>;
   /** Moves the expiry of every session of `username` into the past. */
   expireSession: (username: string) => Promise<void>;
-  /** The content changes (`{ field, value }`) the server holds for a record, oldest first. */
+  /** The content changes (`{ field, value, replaces }`) the server holds for a record, oldest first. */
   contentChanges: (recordId: string) => Promise<unknown[]>;
   /** Whether the server holds the task or list as trashed. */
   trashed: (type: 'task' | 'list', id: string) => Promise<boolean>;

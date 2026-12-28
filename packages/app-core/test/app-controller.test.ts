@@ -141,7 +141,7 @@ describe('AppController', () => {
     const alice = meOf('alice');
     const platform = await storedPlatform(alice);
     platform.mode = 'ok';
-    await platform.store.putPending([{ id: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null }]);
+    await platform.store.putPending([{ id: newId(), action: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null }]);
     const server = new FakeFetch().on('GET /api/me', { status: 200, body: meOf('bob') });
     const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
     await controller.start();
@@ -283,7 +283,7 @@ describe('AppController', () => {
     // Logged out of alice without the data going, e.g. the app was closed mid-logout.
     platform.token = null;
     await platform.keyValue.clear();
-    await platform.store.putPending([{ id: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null }]);
+    await platform.store.putPending([{ id: newId(), action: newId(), hlc: '0', record: { type: 'list', id: newId() }, meta: { kind: 'createList' }, content: null }]);
     const server = new FakeFetch()
       .on('POST /api/auth/sign-in/username', { status: 200, body: {}, headers: { 'set-auth-token': 'bob-token' } })
       .on('GET /api/me', { status: 200, body: bob });
@@ -716,6 +716,7 @@ async function grantTo(platform: TestPlatform, me: Me, userId: string): Promise<
     [
       {
         id: newId(),
+        action: newId(),
         hlc: '000000000000001:000000:node',
         record: { type: 'grant', id: newId() },
         meta: { kind: 'grant', userId, target: { kind: 'list', id: newId() }, role: 'editor' },
@@ -1288,7 +1289,7 @@ describe('AppController firstSync', () => {
       const carol = meOf('carol');
       const platform = await storedPlatform(carol);
       // The server refuses such a zone on push; one set from a newer device arrives in the feed.
-      const op = { id: newId(), hlc: '000000000000001:000000:node', record: { type: 'settings' as const, id: carol.userId }, meta: null, content: { field: 'timeZone', value: 'Mars/Olympus_Mons' } };
+      const op = { id: newId(), action: newId(), hlc: '000000000000001:000000:node', record: { type: 'settings' as const, id: carol.userId }, meta: null, content: { field: 'timeZone', value: 'Mars/Olympus_Mons', replaces: null } };
       await platform.store.putPending([op]);
       const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: new FakeFetch().fetch, deviceTimeZone: () => 'Europe/Paris' });
       await controller.start();

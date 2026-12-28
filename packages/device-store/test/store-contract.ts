@@ -5,7 +5,7 @@ let counter = 0;
 
 const operation = (record: RecordRef, meta: Operation['meta'], content: Operation['content'] = null): Operation => {
   counter += 1;
-  return { id: `op-${String(counter)}`, hlc: `${String(counter).padStart(15, '0')}:000000:a`, record, meta, content };
+  return { id: `op-${String(counter)}`, action: `action-${String(counter)}`, hlc: `${String(counter).padStart(15, '0')}:000000:a`, record, meta, content };
 };
 
 const confirmed = (op: Operation, seq: number): FeedOp => ({ ...op, seq, authorId: 'author' });
@@ -18,7 +18,7 @@ export const ops = {
   createSubtask: (id: string, taskId: string): Operation => operation({ type: 'subtask', id }, { kind: 'createSubtask', taskId }),
   removeSubtask: (id: string): Operation => operation({ type: 'subtask', id }, { kind: 'removeSubtask' }),
   setTitle: (type: RecordRef['type'], id: string, title: string): Operation =>
-    operation({ type, id }, null, { field: 'title', value: title }),
+    operation({ type, id }, null, { field: 'title', value: title, replaces: null }),
   confirmed,
 };
 

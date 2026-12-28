@@ -34,9 +34,9 @@ import {
   type Task,
   type Validated,
 } from '@tdl/domain';
-import { createClock, type Clock } from './hlc.ts';
-import { parseFeedEntry, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
-import { accessData, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
+import { createClock, deviceOf, type Clock } from './hlc.ts';
+import { chainKey, chainOf, parseFeedEntry, replacesOf, type ChainKey, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
+import { accessData, byHlc, historyOf, listTrashMark, materialize, recordTitle, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
@@ -74,7 +74,16 @@ const rethrow = (error: unknown): void => {
  */
 export interface EditOptions {
   action?: ActionId;
+  /**
+   * Per field, the operation whose value the editor started from (null: nothing had set it), so
+   * the edit replaces that one and not a change that arrived since. Later saves of the same typing
+   * pass the same one: each replaces the save before it. Fields left out use the current one.
+   */
+  basedOn?: Readonly<Record<string, Id | null>>;
 }
+
+/** An operation as an edit makes it: `emit` gives all of an edit's operations their action. */
+type NewOperation = Omit<Operation, 'action'>;
 
 const PUSH_MAX_OPS = 500;
 /** Kept under the server's 1 MiB body limit, counting every character as three bytes (an upper bound on UTF-8). */
@@ -108,6 +117,19 @@ function startsRule(rule: Recurrence, start: string): boolean {
   return Temporal.Instant.compare(slot.toInstant(), value.at.toInstant()) === 0 && isOccurrence(rule, day);
 }
 
+/** The operations of one chain (see `chainOf`) among `ops`. */
+function* chainIn(ops: Iterable<Operation>, record: RecordRef, field: string): Iterable<Operation> {
+  const key = chainKey(record, field);
+  for (const op of ops) if (op.record.id === record.id && chainOf(op) === key) yield op;
+}
+
+/** The operation with the highest clock. */
+function latestOf(ops: Iterable<Operation>): Operation | undefined {
+  let latest: Operation | undefined;
+  for (const op of ops) if (latest === undefined || byHlc(op, latest) > 0) latest = op;
+  return latest;
+}
+
 /** A domain value as the JSON an operation carries. */
 const toJson = (value: Recurrence | Outcome): JsonValue => value as unknown as JsonValue;
 
@@ -122,6 +144,7 @@ export class Replica {
   private readonly store: ReplicaStore;
   private transport: Transport;
   private readonly userId: Id;
+  private readonly deviceId: string;
   private readonly now: () => number;
   private readonly newId: () => Id;
   private readonly onError: (error: unknown) => void;
@@ -136,6 +159,10 @@ export class Replica {
   private wipes = 0;
   /** Local links folded into the server's, so link edits still storing can follow them. */
   private folded = new Map<Id, Id>();
+  /** The operations a fold re-issued, by their old IDs, so edits that named those name the new ones. */
+  private reissued = new Map<Id, Id>();
+  /** The last operation a fold re-issued, by its chain on the local link. */
+  private lastReissued = new Map<ChainKey, Id>();
 
   /** By operation ID, so a page pulled twice, or a pushed op echoed by the feed, appears once. */
   private confirmed = new Map<Id, FeedOp>();
@@ -147,6 +174,10 @@ export class Replica {
    * an edit made before an earlier one is stored still knows whether to apply its group first.
    */
   private holding: ActionId | null = null;
+  /** The operations of `holding`, stored or not: what `undoHeld` would drop. */
+  private undoable: Operation[] = [];
+  /** Operations dropped by Undo, or about to be, with what each replaced: no later edit names them. */
+  private undone = new Map<Id, Id | null>();
   /** Steps that hold, apply or undo, run one at a time in the order they were asked for. */
   private queue: Promise<void> = Promise.resolve();
   private queued = 0;
@@ -168,6 +199,7 @@ export class Replica {
     this.store = options.store;
     this.transport = options.transport;
     this.userId = options.userId;
+    this.deviceId = options.deviceId;
     this.now = options.now ?? Date.now;
     this.newId = options.newId ?? domainNewId;
     this.onError = options.onError ?? rethrow;
@@ -205,6 +237,14 @@ export class Replica {
 
   history(taskId: Id): HistoryEntry[] {
     return historyOf(this.merged(), taskId);
+  }
+
+  /**
+   * The operation that gave a field of a record its current value, or null if none has: what an
+   * editor showing that value passes as `basedOn`.
+   */
+  writer(record: RecordRef, field: string): Id | null {
+    return latestOf(chainIn(this.merged(), record, field))?.id ?? null;
   }
 
   pending(): Operation[] {
@@ -285,9 +325,9 @@ export class Replica {
     const valid = validateField('task', field, value);
     if (!valid.ok) return valid;
     const record: RecordRef = { type: 'task', id: taskId };
-    const ops = [this.content(record, { field, value: valid.value as ContentChange['value'] })];
+    const ops = [this.content(record, { field, value: valid.value as ContentChange['value'] }, options)];
     if (field === 'schedule' && valid.value === null && (this.taskOf(taskId)?.recurrence ?? null) !== null) {
-      ops.push(this.content(record, { field: 'recurrence', value: null }));
+      ops.push(this.content(record, { field: 'recurrence', value: null }, options));
     }
     await this.emit(ops, options);
     return done;
@@ -310,7 +350,7 @@ export class Replica {
     if (task === undefined || !can(accessData(this.latest), this.userId, 'edit', taskId)) return forbidden('taskId');
     const record: RecordRef = { type: 'task', id: taskId };
     if (rule === null) {
-      await this.emit([this.content(record, { field: 'recurrence', value: null })], options);
+      await this.emit([this.content(record, { field: 'recurrence', value: null }, options)], options);
       return done;
     }
     const valid = validateField('task', 'recurrence', rule);
@@ -326,9 +366,9 @@ export class Replica {
     if (start !== undefined && !startsRule(checked, start)) return invalid('schedule');
     const first = start ?? firstOccurrence(checked, task.schedule, ctx);
     await this.emit([
-      this.content(record, { field: 'recurrence', value: toJson(checked) }),
-      this.content(record, { field: 'schedule', value: first }),
-      this.content(record, { field: 'occurrence', value: first }),
+      this.content(record, { field: 'recurrence', value: toJson(checked) }, options),
+      this.content(record, { field: 'schedule', value: first }, options),
+      this.content(record, { field: 'occurrence', value: first }, options),
     ], options);
     return done;
   }
@@ -344,9 +384,9 @@ export class Replica {
     const record: RecordRef = { type: 'task', id: taskId };
     const next = nextOccurrence(task.value, ctx);
     const ops = [
-      this.content(record, { field: 'schedule', value: next }),
-      this.content(record, { field: 'occurrence', value: next }),
-      this.content(record, { field: 'outcome', value: toJson(outcomeOf(task.value, result, ctx)) }),
+      this.content(record, { field: 'schedule', value: next }, options),
+      this.content(record, { field: 'occurrence', value: next }, options),
+      this.content(record, { field: 'outcome', value: toJson(outcomeOf(task.value, result, ctx)) }, options),
     ];
     for (const subtask of this.subtasksOf(taskId)) {
       if (subtask.checked) ops.push(this.content({ type: 'subtask', id: subtask.id }, { field: 'checked', value: false }));
@@ -361,8 +401,8 @@ export class Replica {
     if (!task.ok) return task;
     const record: RecordRef = { type: 'task', id: taskId };
     await this.emit([
-      this.content(record, { field: 'completedAt', value: ctx.now.toString() }),
-      this.content(record, { field: 'outcome', value: toJson(outcomeOf(task.value, 'completedForever', ctx)) }),
+      this.content(record, { field: 'completedAt', value: ctx.now.toString() }, options),
+      this.content(record, { field: 'outcome', value: toJson(outcomeOf(task.value, 'completedForever', ctx)) }, options),
     ], options);
     return done;
   }
@@ -373,7 +413,7 @@ export class Replica {
     if (list === undefined || role === null || !roleAllows(role, 'edit', 'list', list)) return forbidden('listId');
     const valid = validateField('list', field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'list', id: listId }, { field, value: valid.value as ContentChange['value'] })], options);
+    await this.emit([this.content({ type: 'list', id: listId }, { field, value: valid.value as ContentChange['value'] }, options)], options);
     return done;
   }
 
@@ -381,7 +421,7 @@ export class Replica {
   async setSetting(field: string, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     const valid = validateSetting(field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value })], options);
+    await this.emit([this.content({ type: 'settings', id: this.userId }, { field, value: valid.value }, options)], options);
     return done;
   }
 
@@ -389,7 +429,8 @@ export class Replica {
   async moveTask(taskId: Id, listId: Id, options?: EditOptions): Promise<Validated<void>> {
     if (this.latest.trash.tasks.has(taskId)) return invalid('taskId');
     if (!canMoveTask(accessData(this.latest), this.userId, taskId, listId)) return forbidden('listId');
-    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'moveTask', listId })], options);
+    const record: RecordRef = { type: 'task', id: taskId };
+    await this.emit([this.meta(record, { kind: 'moveTask', listId, replaces: this.currentWriter(record, '@list') })], options);
     return done;
   }
 
@@ -429,7 +470,7 @@ export class Replica {
     if (!this.canEditLink(linkId)) return forbidden('linkId');
     const valid = validateField('link', field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] })], options);
+    await this.emit([this.content({ type: 'link', id: linkId }, { field, value: valid.value as ContentChange['value'] }, options)], options);
     return done;
   }
 
@@ -456,7 +497,7 @@ export class Replica {
     if (refused !== null) return refused;
     const valid = validateField('subtask', field, value);
     if (!valid.ok) return valid;
-    await this.emit([this.content({ type: 'subtask', id: subtaskId }, { field, value: valid.value as ContentChange['value'] })], options);
+    await this.emit([this.content({ type: 'subtask', id: subtaskId }, { field, value: valid.value as ContentChange['value'] }, options)], options);
     return done;
   }
 
@@ -482,14 +523,14 @@ export class Replica {
   /** Moves a task to the Trash. Needs the right to delete it: the owner, or an editor through its list. */
   async trashTask(taskId: Id, options?: EditOptions): Promise<Validated<void>> {
     if (!this.latest.tasks.has(taskId) || !can(accessData(this.latest), this.userId, 'deleteTask', taskId)) return forbidden('taskId');
-    await this.emit([this.meta({ type: 'task', id: taskId }, { kind: 'trash' })], options);
+    await this.emit([this.trashMark({ type: 'task', id: taskId }, 'trash')], options);
     return done;
   }
 
   /** Moves a list, and with it its tasks, to the Trash. Only its owner may. The default list's check is the app's and the server's. */
   async trashList(listId: Id, options?: EditOptions): Promise<Validated<void>> {
     if (!this.latest.lists.has(listId) || !canTrashList(accessData(this.latest), this.userId, listId)) return forbidden('listId');
-    await this.emit([this.meta({ type: 'list', id: listId }, { kind: 'trash' })], options);
+    await this.emit([this.trashMark({ type: 'list', id: listId }, 'trash')], options);
     return done;
   }
 
@@ -502,9 +543,9 @@ export class Replica {
     if (task === undefined) return invalid('taskId');
     const listTrashed = listTrashMark(this.latest, task.listId) !== undefined;
     if (!canRestore(accessData(this.latest), this.userId, { type: 'task', id: taskId, listTrashed })) return forbidden('taskId');
-    const ops: Operation[] = [];
-    if (listTrashed) ops.push(this.meta({ type: 'list', id: task.listId }, { kind: 'restore' }));
-    if (task.trashed !== null) ops.push(this.meta({ type: 'task', id: taskId }, { kind: 'restore' }));
+    const ops: NewOperation[] = [];
+    if (listTrashed) ops.push(this.trashMark({ type: 'list', id: task.listId }, 'restore'));
+    if (task.trashed !== null) ops.push(this.trashMark({ type: 'task', id: taskId }, 'restore'));
     await this.emit(ops);
     return done;
   }
@@ -513,7 +554,7 @@ export class Replica {
   async restoreList(listId: Id): Promise<Validated<void>> {
     if (!this.latest.trash.lists.has(listId)) return invalid('listId');
     if (!canRestore(accessData(this.latest), this.userId, { type: 'list', id: listId })) return forbidden('listId');
-    await this.emit([this.meta({ type: 'list', id: listId }, { kind: 'restore' })]);
+    await this.emit([this.trashMark({ type: 'list', id: listId }, 'restore')]);
     return done;
   }
 
@@ -539,6 +580,7 @@ export class Replica {
   /** Moves the held group, if any, to the outbox, which syncs as usual. */
   applyHeld(): Promise<void> {
     this.holding = null;
+    this.undoable = [];
     const released = this.started(this.store.releaseHeld());
     return this.enqueue(async () => {
       if (await this.release(released)) this.notify();
@@ -548,10 +590,18 @@ export class Replica {
   /** Drops the held group, if any: it was never sent, so nothing else needs undoing. */
   undoHeld(): Promise<void> {
     this.holding = null;
+    const undoing = this.undoable;
+    this.undoable = [];
+    for (const op of undoing) this.undone.set(op.id, replacesOf(op) ?? null);
     const wipes = this.wipes;
     const dropped = this.started(this.store.dropHeld());
     return this.enqueue(async () => {
-      await dropped;
+      try {
+        await dropped;
+      } catch (error) {
+        for (const op of undoing) this.undone.delete(op.id); // Still held after all.
+        throw error;
+      }
       if (this.wipes !== wipes || this.held === null) return;
       this.held = null;
       this.recompute();
@@ -710,7 +760,9 @@ export class Replica {
   /**
    * Folds a local link into the server's existing one: its pending `kind` and `reason` are
    * re-issued on the existing link with their original HLCs (so newest-wins stays fair) and
-   * new operation IDs, and all of the local link's operations are dropped.
+   * new operation IDs, and all of the local link's operations are dropped. The first of each
+   * field replaces nothing, as its author hadn't seen the existing link's value; later ones name
+   * the re-issued one before them. One that names an operation no fold re-issued keeps it.
    */
   private async foldLink(localId: Id, existingId: Id): Promise<void> {
     this.folded.set(localId, existingId);
@@ -718,7 +770,14 @@ export class Replica {
     const reissued: Operation[] = [];
     for (const op of local) {
       if (op.content !== null && (op.content.field === 'kind' || op.content.field === 'reason')) {
-        reissued.push({ id: this.newId(), hlc: op.hlc, record: { type: 'link', id: existingId }, meta: null, content: op.content });
+        const id = this.newId();
+        const key = chainKey(op.record, op.content.field);
+        const old = op.content.replaces;
+        // An edit made while an earlier fold was dropping the originals found nothing to replace.
+        const replaces = old === null ? (this.lastReissued.get(key) ?? null) : (this.reissued.get(old) ?? old);
+        this.reissued.set(op.id, id);
+        this.lastReissued.set(key, id);
+        reissued.push({ id, action: op.action, hlc: op.hlc, record: { type: 'link', id: existingId }, meta: null, content: { ...op.content, replaces } });
       }
     }
     // Store the copies before dropping the originals: a crash in between leaves the originals
@@ -800,10 +859,14 @@ export class Replica {
     this.storing = [];
     this.checked = null;
     this.folded = new Map();
+    this.reissued = new Map();
+    this.lastReissued = new Map();
     this.confirmed = new Map();
     this.outbox = [];
     this.held = null;
     this.holding = null;
+    this.undoable = [];
+    this.undone = new Map();
     this.refused = [];
     this.cursor = 0;
     this.currentStatus = 'revoked';
@@ -877,25 +940,62 @@ export class Replica {
     return orderSubtasks([...this.latest.subtasks.values()].filter((s) => s.taskId === taskId));
   }
 
-  private meta(record: RecordRef, meta: MetaChange): Operation {
+  private meta(record: RecordRef, meta: MetaChange): NewOperation {
     return { id: this.newId(), hlc: this.clock.tick(), record, meta, content: null };
   }
 
-  private content(record: RecordRef, content: ContentChange): Operation {
-    return { id: this.newId(), hlc: this.clock.tick(), record, meta: null, content };
+  /** A `trash` or `restore` of a task or list. */
+  private trashMark(record: RecordRef, kind: 'trash' | 'restore'): NewOperation {
+    return this.meta(record, { kind, replaces: this.currentWriter(record, '@trash') });
+  }
+
+  /** A change to one field. It replaces the field's current operation, or the one `basedOn` leads to. */
+  private content(record: RecordRef, { field, value }: Omit<ContentChange, 'replaces'>, { basedOn }: EditOptions = {}): NewOperation {
+    const base = basedOn?.[field];
+    const replaces = base === undefined ? this.currentWriter(record, field) : this.lastSaveFrom(base, record, field);
+    return { id: this.newId(), hlc: this.clock.tick(), record, meta: null, content: { field, value, replaces } };
+  }
+
+  /** One chain as new local edits see it: with edits still being stored, and without those being undone. */
+  private editable(record: RecordRef, field: string): Operation[] {
+    return [...chainIn(this.merged(), record, field), ...chainIn(this.storing, record, field)].filter((op) => !this.undone.has(op.id));
+  }
+
+  /** As `writer`, for a new local edit (see `editable`). */
+  private currentWriter(record: RecordRef, field: string): Id | null {
+    return latestOf(this.editable(record, field))?.id ?? null;
+  }
+
+  /**
+   * The last save of an editor that started from `base`: this device's edits that replaced `base`,
+   * one after another, to the last; or `base` itself if there are none.
+   */
+  private lastSaveFrom(base: Id | null, record: RecordRef, field: string): Id | null {
+    let last = base;
+    while (last !== null && this.undone.has(last)) last = this.undone.get(last) ?? null;
+    if (last !== null) last = this.reissued.get(last) ?? last;
+    // An edit's clock is later than that of the one it replaced, so one pass follows them all.
+    const own = this.editable(record, field).filter((op) => deviceOf(op.hlc) === this.deviceId).sort(byHlc);
+    for (const op of own) if (replacesOf(op) === last) last = op.id;
+    return last;
   }
 
   /**
    * Stores new local operations together, so none is kept without the others, and only then
    * applies them: an edit that has been shown is never lost to a crash or a reload. With an
    * action they join that action's held group; a group held for another action, or any edit
-   * with none, applies the held group first, so nothing reaches the server ahead of it.
+   * with none, applies the held group first, so nothing reaches the server ahead of it. The
+   * operations carry that action, or a new one they share.
    */
-  private async emit(ops: Operation[], options: EditOptions = {}): Promise<void> {
+  private async emit(edits: NewOperation[], options: EditOptions = {}): Promise<void> {
     const action = options.action ?? null;
+    const stamp = action ?? this.newAction();
+    const ops = edits.map((op): Operation => ({ ...op, action: stamp }));
     // While anything is held or queued, writes go through the queue, after what's ahead of them.
     const queue = action !== null || this.holding !== null || this.queued > 0;
     const releaseFirst = this.holding !== null && this.holding !== action;
+    if (this.holding !== action) this.undoable = [];
+    if (action !== null) this.undoable.push(...ops);
     this.holding = action;
     // Checks of later edits see these operations at once, and their writes start at once, in
     // order, so an edit made just before the page goes away still reaches storage.

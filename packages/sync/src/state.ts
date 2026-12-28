@@ -1,6 +1,6 @@
 import { isPositionKey, validateField, type AccessData, type Grant, type Id, type Link, type List, type Outcome, type Recurrence, type Subtask, type Task, type TrashMark } from '@tdl/domain';
 import { compareHlc } from './hlc.ts';
-import type { ContentChange, JsonValue, MetaChange, Operation, RecordRef } from './operations.ts';
+import { replacesOf, type ContentChange, type JsonValue, type MetaChange, type Operation, type RecordRef } from './operations.ts';
 
 export type { TrashMark } from '@tdl/domain';
 
@@ -42,13 +42,17 @@ export interface HistoryEntry {
   opId: Id;
   hlc: string;
   authorId: Id;
+  /** Shared by all the operations of one user action. */
+  action: Id;
+  /** The operation this one replaced; null if nothing had set it before; undefined for a change in no chain (see `chainOf`). */
+  replaces: Id | null | undefined;
   change: MetaChange | ContentChange;
   recordType: 'task' | 'link' | 'subtask';
   recordId: Id;
 }
 
 /** HLC order, with ties (which should not happen) broken by operation id. */
-function byHlc(a: Operation, b: Operation): number {
+export function byHlc(a: Operation, b: Operation): number {
   return compareHlc(a.hlc, b.hlc) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
@@ -309,7 +313,7 @@ export function historyOf(ops: Iterable<AuthoredOperation>, taskId: Id): History
     if (change === null) continue;
     const { type, id } = op.record;
     if ((type === 'task' && id === taskId) || (type === 'link' && linkIds.has(id)) || (type === 'subtask' && subtaskIds.has(id))) {
-      entries.push({ opId: op.id, hlc: op.hlc, authorId: op.authorId, change, recordType: type, recordId: id });
+      entries.push({ opId: op.id, hlc: op.hlc, authorId: op.authorId, action: op.action, replaces: replacesOf(op), change, recordType: type, recordId: id });
     }
   }
   return entries;

@@ -141,6 +141,8 @@ describe('subtaskHistoryLabels', () => {
       opId: `op${String(n)}`,
       hlc: `${String(ms).padStart(15, '0')}:${String(n).padStart(6, '0')}:device`,
       authorId,
+      action: `action${String(n)}`,
+      replaces: null,
       change,
       recordType,
       recordId,
@@ -148,8 +150,8 @@ describe('subtaskHistoryLabels', () => {
   };
   const added = (id: Id, title: string, ms: number): HistoryEntry[] => [
     entry('subtask', id, { kind: 'createSubtask', taskId: 'trip' }, { ms }),
-    entry('subtask', id, { field: 'title', value: title }, { ms }),
-    entry('subtask', id, { field: 'position', value: 'a0' }, { ms }),
+    entry('subtask', id, { field: 'title', value: title, replaces: null }, { ms }),
+    entry('subtask', id, { field: 'position', value: 'a0', replaces: null }, { ms }),
   ];
 
   test('adding a subtask is one entry naming it', () => {
@@ -164,10 +166,30 @@ describe('subtaskHistoryLabels', () => {
   });
 
   test('checking, renaming, moving and removing name the subtask as it was called then', () => {
-    const checked = entry('subtask', 's1', { field: 'checked', value: true }, { ms: 2000 });
-    const unchecked = entry('subtask', 's1', { field: 'checked', value: false }, { ms: 3000 });
-    const renamed = entry('subtask', 's1', { field: 'title', value: 'Brush' }, { ms: 4000 });
-    const moved = entry('subtask', 's1', { field: 'position', value: 'Zz' }, { ms: 5000 });
+    const checked = entry(
+      'subtask',
+      's1',
+      { field: 'checked', value: true, replaces: null },
+      { ms: 2000 },
+    );
+    const unchecked = entry(
+      'subtask',
+      's1',
+      { field: 'checked', value: false, replaces: null },
+      { ms: 3000 },
+    );
+    const renamed = entry(
+      'subtask',
+      's1',
+      { field: 'title', value: 'Brush', replaces: null },
+      { ms: 4000 },
+    );
+    const moved = entry(
+      'subtask',
+      's1',
+      { field: 'position', value: 'Zz', replaces: null },
+      { ms: 5000 },
+    );
     const removed = entry('subtask', 's1', { kind: 'removeSubtask' }, { ms: 6000 });
     const labels = subtaskHistoryLabels([
       ...added('s1', 'Toothbrush', 1000),
@@ -187,8 +209,18 @@ describe('subtaskHistoryLabels', () => {
   });
 
   test('a move that gave its neighbours new keys too is one entry, for the moved subtask', () => {
-    const neighbour = entry('subtask', 's2', { field: 'position', value: 'a2' }, { ms: 5000 });
-    const moved = entry('subtask', 's1', { field: 'position', value: 'a1' }, { ms: 5000 });
+    const neighbour = entry(
+      'subtask',
+      's2',
+      { field: 'position', value: 'a2', replaces: null },
+      { ms: 5000 },
+    );
+    const moved = entry(
+      'subtask',
+      's1',
+      { field: 'position', value: 'a1', replaces: null },
+      { ms: 5000 },
+    );
     const labels = subtaskHistoryLabels([
       ...added('s1', 'Toothbrush', 1000),
       ...added('s2', 'Charger', 1001),
@@ -203,8 +235,8 @@ describe('subtaskHistoryLabels', () => {
   });
 
   test("task and link entries aren't labelled here", () => {
-    const rename = entry('task', 'trip', { field: 'title', value: 'Pack' });
-    const link = entry('link', 'l1', { field: 'reason', value: 'x' });
+    const rename = entry('task', 'trip', { field: 'title', value: 'Pack', replaces: null });
+    const link = entry('link', 'l1', { field: 'reason', value: 'x', replaces: null });
     const labels = subtaskHistoryLabels([rename, link]);
     expect(labels.size).toBe(0);
   });

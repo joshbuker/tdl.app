@@ -48,6 +48,9 @@ export function createClock(nodeId: string, now: () => number): Clock {
   };
 }
 
+/** The ID of the device (or `server`) whose clock made `hlc`. */
+export const deviceOf = (hlc: string): string => hlc.split(':').slice(2).join(':');
+
 export function compareHlc(a: string, b: string): -1 | 0 | 1 {
   if (a < b) return -1;
   if (a > b) return 1;

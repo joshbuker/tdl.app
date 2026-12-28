@@ -76,7 +76,7 @@ describe('Delete a task', () => {
     const item = { type: 'task', id: fence, listTrashed: false } as const;
     expect(canRestore(accessData(carolPhone.state()), carol.userId, item)).toBe(false);
     expect(await carolPhone.restoreTask(fence)).toEqual({ ok: false, errors: [{ field: 'taskId', code: 'forbidden' }] });
-    expect(await server.push(carol, { type: 'task', id: fence }, { meta: { kind: 'restore' }, content: null })).toMatchObject({ status: 'rejected', code: 'forbidden' });
+    expect(await server.push(carol, { type: 'task', id: fence }, { meta: { kind: 'restore', replaces: null }, content: null })).toMatchObject({ status: 'rejected', code: 'forbidden' });
     expect(canRestore(accessData(bobPhone.state()), bob.userId, item)).toBe(true);
     ok(await bobPhone.restoreTask(fence));
     await settle(alicePhone, bobPhone, carolPhone);

@@ -10,6 +10,7 @@ const clock = createClock('device', () => Date.now());
 
 const op = (record: Operation['record'], change: { meta: Operation['meta'] } | { content: Operation['content'] }): Operation => ({
   id: newId(),
+  action: newId(),
   hlc: clock.tick(),
   record,
   meta: 'meta' in change ? change.meta : null,
@@ -17,12 +18,12 @@ const op = (record: Operation['record'], change: { meta: Operation['meta'] } | {
 });
 const createList = (listId: Id) => op({ type: 'list', id: listId }, { meta: { kind: 'createList' } });
 const createTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'createTask', listId } });
-const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'moveTask', listId } });
+const moveTask = (taskId: Id, listId: Id) => op({ type: 'task', id: taskId }, { meta: { kind: 'moveTask', listId, replaces: null } });
 const createLink = (linkId: Id, prerequisiteId: Id, postrequisiteId: Id) =>
   op({ type: 'link', id: linkId }, { meta: { kind: 'createLink', prerequisiteId, postrequisiteId } });
 const removeLink = (linkId: Id) => op({ type: 'link', id: linkId }, { meta: { kind: 'removeLink' } });
 const set = (type: 'list' | 'task' | 'link' | 'settings', id: Id, field: string, value: JsonValue) =>
-  op({ type, id }, { content: { field, value } });
+  op({ type, id }, { content: { field, value, replaces: null } });
 
 describe('push', () => {
   let server: Awaited<ReturnType<typeof testApp>>;
@@ -140,6 +141,15 @@ describe('push', () => {
     expect(results[1]).toHaveProperty('errors', expect.arrayContaining([{ field: 'hlc', code: 'invalid' }]));
   });
 
+  test('an operation without its action, or without what it replaced, is invalid on its own', async () => {
+    const task = newId();
+    const noAction = { ...set('task', task, 'title', 'x'), action: undefined };
+    const noReplaces = { ...set('task', task, 'title', 'x'), content: { field: 'title', value: 'x' } };
+    const moveWithout = { ...moveTask(task, house), meta: { kind: 'moveTask', listId: house } };
+    const results = await push(alice, [createTask(task, inbox), noAction, noReplaces, moveWithout, set('task', task, 'title', 'Fine')] as Operation[]);
+    expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['accepted', 'invalid', 'invalid', 'invalid', 'accepted']);
+  });
+
   test('a push element without an operation ID makes the whole request invalid', async () => {
     const response = await server.app.inject({ method: 'POST', url: '/api/sync/push', headers: auth(alice), payload: { ops: [{ foo: 1 }] } });
     expect(response.statusCode).toBe(422);
@@ -197,7 +207,7 @@ describe('push', () => {
       op({ type: 'task', id }, { meta: { kind: 'createList' } }),
       op({ type: 'list', id: house }, { meta: { kind: 'removeLink' } }),
       op({ type: 'task', id: paintFence }, { meta: { kind: 'grant', userId: bobId, target: { kind: 'list', id: house }, role: 'viewer' } }),
-      op({ type: 'grant', id }, { content: { field: 'title', value: 'x' } }),
+      op({ type: 'grant', id }, { content: { field: 'title', value: 'x', replaces: null } }),
     ];
     const results = await push(alice, ops);
     expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['invalid', 'invalid', 'invalid', 'invalid', 'invalid']);

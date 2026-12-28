@@ -126,7 +126,7 @@ describe('recurring tasks on the server', () => {
   test('the server rejects a malformed recurrence as invalid', async () => {
     const { alice, id } = await setUp(everyMonday, '2026-12-21');
     const value = { kind: 'fixed', unit: 'day', every: 0, anchor: '2026-12-21' };
-    expect(await server.push(alice, { type: 'task', id }, { meta: null, content: { field: 'recurrence', value } })).toMatchObject({
+    expect(await server.push(alice, { type: 'task', id }, { meta: null, content: { field: 'recurrence', value, replaces: null } })).toMatchObject({
       status: 'rejected',
       code: 'invalid',
     });

@@ -60,7 +60,7 @@ export async function ensureInbox(deps: AuthDeps, userId: Id): Promise<Id> {
     const listId = newId();
     await writeServerOps(tx, userId, [
       { id: newId(), record: { type: 'list', id: listId }, meta: { kind: 'createList' }, content: null },
-      { id: newId(), record: { type: 'list', id: listId }, meta: null, content: { field: 'title', value: 'Inbox' } },
+      { id: newId(), record: { type: 'list', id: listId }, meta: null, content: { field: 'title', value: 'Inbox', replaces: null } },
     ], deps.now);
     await tx.update(schema.user).set({ defaultListId: listId }).where(eq(schema.user.id, userId));
     return listId;

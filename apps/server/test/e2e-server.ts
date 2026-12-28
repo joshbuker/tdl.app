@@ -123,7 +123,7 @@ export async function insertSettingOp(db: Db, userId: string, field: string, val
     const hlc = `${String(Date.now() + 60_000).padStart(15, '0')}:000000:e2e-device`;
     const [stored] = await tx
       .insert(operations)
-      .values({ id: crypto.randomUUID(), hlc, recordType: 'settings', recordId: userId, meta: null, content: { field, value }, authorId: userId })
+      .values({ id: crypto.randomUUID(), action: crypto.randomUUID(), hlc, recordType: 'settings', recordId: userId, meta: null, content: { field, value, replaces: null }, authorId: userId })
       .returning({ seq: operations.seq });
     if (stored === undefined) throw new Error('operation not stored');
     await insertFeed(tx, [{ userId, kind: 'op', opSeq: stored.seq, recordType: 'settings', recordId: userId }]);

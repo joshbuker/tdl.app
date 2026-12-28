@@ -5,7 +5,7 @@ import { auth, signUp } from './auth-helpers.ts';
 import { testApp } from './db.ts';
 
 const clock = createClock('device', () => Date.now());
-const op = (record: Operation['record'], meta: Operation['meta']): Operation => ({ id: newId(), hlc: clock.tick(), record, meta, content: null });
+const op = (record: Operation['record'], meta: Operation['meta']): Operation => ({ id: newId(), action: newId(), hlc: clock.tick(), record, meta, content: null });
 
 type Target = { kind: 'list' | 'task'; id: Id };
 interface PersonView {

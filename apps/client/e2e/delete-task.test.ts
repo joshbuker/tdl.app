@@ -82,7 +82,7 @@ test('A task trashed on another device while open switches to read-only, and a t
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect
     .poll(() => contentChanges(taskId), { timeout: 10_000 })
-    .toContainEqual({ field: 'title', value: 'Buy oat milk' });
+    .toContainEqual(expect.objectContaining({ field: 'title', value: 'Buy oat milk' }));
 
   // It's still in the Trash, by its new name.
   await closeTask(page);

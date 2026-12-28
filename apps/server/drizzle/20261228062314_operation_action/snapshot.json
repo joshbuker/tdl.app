@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d2c451ae-0d12-4750-9095-6a5f86c874bb",
+  "prevIds": [
+    "16a5791f-2e11-42ba-88b9-fa18556b8346"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "operations",
+        "action"
+      ],
+      "writes": [
+        "s|col|public.operations.action",
+        "n|col|public.operations.action",
+        "e|col|public.operations.action"
+      ],
+      "reads": [
+        "n|tbl|public.operations",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "operations",
+        "name": "action",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

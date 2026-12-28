@@ -25,6 +25,7 @@ async function pushTasks(page: Page, tasks: { title: string; notes?: string }[])
   const clock = createClock('e2e-seed', () => Date.now());
   const op = (taskId: Id, change: Pick<Operation, 'meta' | 'content'>): Operation => ({
     id: newId(),
+    action: newId(),
     hlc: clock.tick(),
     record: { type: 'task', id: taskId },
     ...change,
@@ -33,10 +34,10 @@ async function pushTasks(page: Page, tasks: { title: string; notes?: string }[])
     const taskId = newId();
     return [
       op(taskId, { meta: { kind: 'createTask', listId: me.defaultListId }, content: null }),
-      op(taskId, { meta: null, content: { field: 'title', value: title } }),
+      op(taskId, { meta: null, content: { field: 'title', value: title, replaces: null } }),
       ...(notes === undefined
         ? []
-        : [op(taskId, { meta: null, content: { field: 'notes', value: notes } })]),
+        : [op(taskId, { meta: null, content: { field: 'notes', value: notes, replaces: null } })]),
     ];
   });
   const response = await page.request.post('/api/sync/push', {

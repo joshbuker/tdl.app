@@ -11,10 +11,10 @@ import {
   switchable,
   type FakeServer,
 } from './fake-transport.ts';
-import { accessData } from '../src/state.ts';
+import { accessData, type HistoryEntry } from '../src/state.ts';
 import { buildGraph, linkCheckerFor, nextUpTaskIds, orderSubtasks, type Recurrence } from '@tdl/domain';
-import type { JsonValue } from '../src/operations.ts';
-import { at, createLink, createList, createSubtask, createTask, grant, setField, trash } from './ops.ts';
+import type { JsonValue, Operation } from '../src/operations.ts';
+import { at, createLink, createList, createSubtask, createTask, grant, moveTask, setField, trash } from './ops.ts';
 
 const alice = 'alice';
 const bob = 'bob';
@@ -791,7 +791,7 @@ describe('Replica', () => {
       gated.gate();
       gated.failNext();
       const creating = replica.createTask('inbox', 'Milk');
-      const milk = `id-${String(n - 2)}`; // The task's ID comes before its two operations' IDs.
+      const milk = `id-${String(n - 3)}`; // The task's ID comes before its two operations' IDs and their action's.
       const renaming = replica.setTaskField(milk, 'title', 'Oat milk');
       gated.release();
 
@@ -1574,6 +1574,7 @@ describe('Replica', () => {
         kind: 'op',
         op: {
           id,
+          action: id,
           hlc: '000001700000000:000000:node-a',
           record: { type: 'list', id: '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c' },
           meta: { kind: 'createList' },
@@ -1893,5 +1894,312 @@ describe('the Trash', () => {
     const state = replica.state();
     expect(state.tasks.has('paint')).toBe(false);
     expect(state.trash.tasks.get('paint')).toMatchObject({ title: 'Buy blue paint', trashed: { by: alice } });
+  });
+});
+
+describe('what each edit replaced', () => {
+  const kindOf = (change: HistoryEntry['change']): string => ('kind' in change ? change.kind : change.field);
+  /** The changes to a field, or of these kinds, in the task's history (its links and subtasks included), oldest first. */
+  const changes = (replica: Replica, taskId: string, ...kinds: string[]): HistoryEntry[] =>
+    replica.history(taskId).filter((entry) => kinds.includes(kindOf(entry.change)));
+  const last = (entries: HistoryEntry[]): HistoryEntry => {
+    const entry = entries.at(-1);
+    if (entry === undefined) throw new Error('expected a change');
+    return entry;
+  };
+  /** Each one replaced the one before, and the first replaced `first`. */
+  const expectChain = (entries: HistoryEntry[], first: string | null = null): void => {
+    expect(entries.map((e) => e.replaces)).toEqual([first, ...entries.slice(0, -1).map((e) => e.opId)]);
+  };
+
+  test("the first rename replaces the creation's title, and the first notes replace nothing", async () => {
+    const { replica } = await device(world());
+    const id = unwrap(await replica.createTask('inbox', 'Buy milk'));
+    await replica.setTaskField(id, 'title', 'Buy oat milk');
+    await replica.setTaskField(id, 'notes', 'Two');
+    expectChain(changes(replica, id, 'title'));
+    expect(changes(replica, id, 'title')).toHaveLength(2);
+    expect(last(changes(replica, id, 'notes')).replaces).toBeNull();
+  });
+
+  test('each edit replaces the one before, confirmed, pending, held or still being stored', async () => {
+    const { replica, net } = await device(world());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    await replica.setTaskField('paint', 'title', 'confirmed');
+    await replica.sync();
+    expect(replica.pending()).toEqual([]);
+    net.use(offline());
+    await replica.setTaskField('paint', 'title', 'pending');
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    const storing = replica.setTaskField('paint', 'title', 'storing');
+    await Promise.all([storing, replica.setTaskField('paint', 'title', 'last')]);
+
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['confirmed', 'pending', 'held', 'storing', 'last']);
+    expectChain(titles, seeded);
+  });
+
+  test('writer gives the operation with the highest clock, not the latest to arrive', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    const newer = setField('task', 'paint', 'notes', 'newer', at(20, 'b'), bob);
+    server.seed(newer, setField('task', 'paint', 'notes', 'older', at(19, 'c'), bob));
+    await replica.sync();
+    expect(replica.writer({ type: 'task', id: 'paint' }, 'notes')).toBe(newer.id);
+    expect(replica.writer({ type: 'task', id: 'paint' }, 'deadline')).toBeNull();
+    await replica.setTaskField('paint', 'notes', 'mine');
+    expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(newer.id);
+  });
+
+  test("a task's moves are a chain that starts at null for the list it was created in", async () => {
+    const { replica } = await device(world());
+    const garden = unwrap(await replica.createList('Garden'));
+    await replica.moveTask('paint', garden);
+    await replica.moveTask('paint', 'inbox');
+    expect(changes(replica, 'paint', 'moveTask')).toHaveLength(2);
+    expectChain(changes(replica, 'paint', 'moveTask'));
+  });
+
+  test("trash and restore share a chain, a list's apart from its task's", async () => {
+    const { replica, net } = await device(world());
+    net.use(offline());
+    const garden = unwrap(await replica.createList('Garden'));
+    const rake = unwrap(await replica.createTask(garden, 'Buy rake'));
+    await replica.trashTask(rake);
+    await replica.restoreTask(rake);
+    await replica.trashTask(rake);
+    await replica.trashList(garden);
+    // Restores the list and the task, in one action.
+    await replica.restoreTask(rake);
+
+    expectChain(changes(replica, rake, 'trash', 'restore'));
+    const onList = replica.pending().filter((op) => op.record.id === garden && (op.meta?.kind === 'trash' || op.meta?.kind === 'restore'));
+    expect(onList.map((op) => op.meta)).toEqual([
+      { kind: 'trash', replaces: null },
+      { kind: 'restore', replaces: onList[0]?.id },
+    ]);
+    expect(last(changes(replica, rake, 'restore')).action).toBe(onList[1]?.action);
+  });
+
+  describe('basedOn', () => {
+    /** Alice's notes box was opened on bob's `seen`; his `unseen` arrived since. */
+    async function openEditor() {
+      const server = world();
+      const { replica } = await device(server);
+      const seen = setField('task', 'paint', 'notes', 'seen', at(20, 'b'), bob);
+      const unseen = setField('task', 'paint', 'notes', 'unseen', at(21, 'b'), bob, { replaces: seen.id });
+      server.seed(seen, unseen);
+      await replica.sync();
+      return { replica, seen, unseen };
+    }
+
+    test('an edit replaces the version its editor started from, not one that arrived since', async () => {
+      const { replica, seen, unseen } = await openEditor();
+      await replica.setTaskField('paint', 'notes', 'typed', { basedOn: { notes: seen.id } });
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(seen.id);
+      // Fields left out use the current operation.
+      await replica.setTaskField('paint', 'notes', 'tapped', { basedOn: { title: null } });
+      expect(last(changes(replica, 'paint', 'notes')).replaces).not.toBe(unseen.id);
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(changes(replica, 'paint', 'notes').at(-2)?.opId);
+    });
+
+    test('later saves of the same typing replace the one before, even before it is stored', async () => {
+      const { replica, seen } = await openEditor();
+      const options = { basedOn: { notes: seen.id } };
+      await Promise.all([replica.setTaskField('paint', 'notes', 'typed', options), replica.setTaskField('paint', 'notes', 'typed more', options)]);
+      await replica.setTaskField('paint', 'notes', 'typed even more', options);
+      expectChain(changes(replica, 'paint', 'notes').slice(2), seen.id);
+    });
+
+    test('null: nothing had set the field when the editor opened', async () => {
+      const { replica } = await openEditor();
+      const options = { basedOn: { notes: null } };
+      await replica.setTaskField('paint', 'notes', 'typed', options);
+      await replica.setTaskField('paint', 'notes', 'typed more', options);
+      expectChain(changes(replica, 'paint', 'notes').slice(2), null);
+    });
+
+    test("another device's edit of the same version isn't followed", async () => {
+      const { replica, seen, unseen } = await openEditor();
+      await replica.setTaskField('paint', 'notes', 'one tap');
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(unseen.id);
+      await replica.setTaskField('paint', 'notes', 'typed', { basedOn: { notes: seen.id } });
+      expect(last(changes(replica, 'paint', 'notes')).replaces).toBe(seen.id);
+    });
+  });
+
+  describe('actions', () => {
+    const ctx = { now: Temporal.Instant.from('2026-12-21T08:00:00Z'), timeZone: 'Europe/Paris' };
+    const everyMonday: Recurrence = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2026-12-21' };
+    const pushedOps = (server: FakeServer): Operation[] => server.entries.flatMap((e) => (e.kind === 'op' && e.op.hlc.endsWith(':phone') ? [e.op] : []));
+
+    test("one action's edits share its ID once pushed; edits without one each get their own", async () => {
+      const server = world();
+      const { replica } = await device(server);
+      const action = replica.newAction();
+      const milk = unwrap(await replica.createTask('inbox', 'Buy milk', 'Two', { action }));
+      await replica.setTaskField(milk, 'deadline', '2026-12-24', { action });
+      await replica.addLink('paint', milk, 'soft', 'On the way', { action });
+      await replica.setTaskField('paint', 'title', 'Buy red paint');
+      await replica.setTaskField('paint', 'notes', 'One tin');
+      await replica.sync();
+
+      const actions = pushedOps(server).map((op) => op.action);
+      expect(actions).toHaveLength(9);
+      expect(actions.slice(0, 7)).toEqual(Array(7).fill(action));
+      expect(new Set(actions).size).toBe(3);
+    });
+
+    test.each<[string, number, (replica: Replica) => Promise<unknown>]>([
+      ['createTask', 3, (replica) => replica.createTask('inbox', 'Buy milk', 'Two')],
+      ['setRecurrence', 3, (replica) => replica.setRecurrence('paint', everyMonday, ctx)],
+      ['addSubtask', 3, (replica) => replica.addSubtask('paint', 'Brush')],
+    ])('%s writes its operations as one action', async (_, count, edit) => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      await edit(replica);
+      expect(replica.pending()).toHaveLength(count);
+      expect(new Set(replica.pending().map((op) => op.action)).size).toBe(1);
+    });
+
+    test('completeOccurrence writes one action, its unchecked subtasks included', async () => {
+      const { replica, net } = await device(world());
+      net.use(offline());
+      unwrap(await replica.setRecurrence('paint', everyMonday, ctx));
+      const brush = await replica.addSubtask('paint', 'Brush');
+      if (!brush.ok) throw new Error('expected ok');
+      await replica.setSubtaskField(brush.id, 'checked', true);
+      const before = replica.pending().length;
+      unwrap(await replica.completeOccurrence('paint', 'completed', ctx));
+      const ops = replica.pending().slice(before);
+      expect(ops.map((op) => op.content?.field)).toEqual(['schedule', 'occurrence', 'outcome', 'checked']);
+      expect(new Set(ops.map((op) => op.action)).size).toBe(1);
+      expectChain(changes(replica, 'paint', 'checked'));
+      expectChain(changes(replica, 'paint', 'schedule'));
+    });
+  });
+
+  describe('folding a duplicate link', () => {
+    /** Bob already linked the tasks as L0; the server refuses alice's `localId` for it. */
+    async function linkedByBob(store?: ReplicaStore) {
+      const server = world();
+      const { replica, net } = await device(server, store === undefined ? {} : { store });
+      server.seed(createLink('L0', 'paint', 'fence', at(10, 'b'), bob), setField('link', 'L0', 'reason', 'Old reason', at(11, 'b'), bob));
+      server.reject = (op) =>
+        op.record.type !== 'link' || op.record.id === 'L0'
+          ? undefined
+          : op.meta?.kind === 'createLink'
+            ? { code: 'duplicate-link', existingLinkId: 'L0' }
+            : { code: 'not-found' };
+      return { server, replica, net };
+    }
+    const mine = (replica: Replica, field: string): HistoryEntry[] =>
+      changes(replica, 'paint', field).filter((e) => e.authorId === alice && e.recordId === 'L0');
+
+    test('re-issued values keep their action, and only the first of each field replaces nothing', async () => {
+      const { replica } = await linkedByBob();
+      const added = await replica.addLink('paint', 'fence', 'soft', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      await replica.setLinkField(added.id, 'reason', 'Need the color');
+      const before = replica.pending();
+      await replica.sync();
+
+      const reasons = mine(replica, 'reason');
+      expectChain(reasons);
+      expectChain(mine(replica, 'kind'));
+      expect(reasons.map((e) => e.action)).toEqual([before[0]?.action, before.at(-1)?.action]);
+      expect(mine(replica, 'kind').map((e) => e.action)).toEqual([before[0]?.action]);
+      expect(before.map((op) => op.id)).not.toContain(reasons[0]?.opId);
+      // What came before the fold is known by its new ID.
+      await replica.setLinkField('L0', 'reason', 'typed', { basedOn: { reason: before.at(-1)?.id ?? null } });
+      expect(last(mine(replica, 'reason')).replaces).toBe(reasons[1]?.opId);
+    });
+
+    test('an edit held during the fold names the re-issued operation', async () => {
+      const { replica } = await linkedByBob();
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const action = replica.newAction();
+      await replica.setLinkField(added.id, 'reason', 'Need the color', { action });
+      await replica.sync();
+      await replica.applyHeld();
+
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+      expect(last(mine(replica, 'reason')).action).toBe(action);
+    });
+
+    test('an edit made while the fold is dropping the originals names the re-issued operation', async () => {
+      const store = new MemoryStore();
+      const { replica } = await linkedByBob(store);
+      const added = await replica.addLink('paint', 'fence', 'hard', 'Need color');
+      if (!added.ok) throw new Error('expected ok');
+      const removePending = store.removePending.bind(store);
+      const edits: Promise<unknown>[] = [];
+      store.removePending = (id) => {
+        // The link still shows, so it can still be edited.
+        if (edits.length === 0) edits.push(replica.setLinkField(added.id, 'reason', 'Need the color'));
+        return removePending(id);
+      };
+      await replica.sync();
+      expect(await Promise.all(edits)).toEqual([{ ok: true, value: undefined }]);
+
+      expect(mine(replica, 'reason')).toHaveLength(2);
+      expectChain(mine(replica, 'reason'));
+    });
+  });
+
+  test("an edit made right after Undo doesn't name an operation being undone", async () => {
+    const { replica, net } = await device(world());
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    const action = replica.newAction();
+    await replica.setTaskField('paint', 'title', 'undone', { action });
+    const undone = replica.writer({ type: 'task', id: 'paint' }, 'title');
+    const storing = replica.setTaskField('paint', 'title', 'undone while being stored', { action });
+    const undoing = replica.undoHeld();
+    const editing = replica.setTaskField('paint', 'title', 'kept');
+    // An editor that started from the undone value replaces what that value had replaced.
+    const typing = replica.setTaskField('paint', 'title', 'typed', { basedOn: { title: undone } });
+    await Promise.all([storing, undoing, editing, typing]);
+
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles.map((e) => (e.change as { value: unknown }).value)).toEqual(['kept', 'typed']);
+    expectChain(titles, seeded);
+  });
+
+  test('an edit after an Undo that failed names the operation that is still held', async () => {
+    const store = new MemoryStore();
+    const { replica } = await device(world(), { store });
+    await replica.setTaskField('paint', 'title', 'held', { action: replica.newAction() });
+    store.dropHeld = () => Promise.reject(new Error('store-full'));
+    await expect(replica.undoHeld()).rejects.toThrow('store-full');
+    await replica.setTaskField('paint', 'title', 'next');
+    expectChain(changes(replica, 'paint', 'title').slice(1), changes(replica, 'paint', 'title')[0]?.opId ?? null);
+  });
+
+  test("edits an Undo doesn't take back are still named", async () => {
+    const { replica, net } = await device(world());
+    net.use(offline());
+    const seeded = last(changes(replica, 'paint', 'title')).opId;
+    // The plain edit applies the held one, so there's nothing left to undo.
+    const held = replica.setTaskField('paint', 'title', 'applied', { action: replica.newAction() });
+    const plain = replica.setTaskField('paint', 'title', 'plain');
+    const undoing = replica.undoHeld();
+    await Promise.all([held, plain, undoing, replica.setTaskField('paint', 'title', 'last')]);
+    const titles = changes(replica, 'paint', 'title').slice(1);
+    expect(titles).toHaveLength(3);
+    expectChain(titles, seeded);
+  });
+
+  test('a move someone else made is the one the next move replaces', async () => {
+    const server = world();
+    const { replica } = await device(server);
+    const garden = unwrap(await replica.createList('Garden'));
+    const theirs = moveTask('paint', garden, at(30, 'b'), bob);
+    server.seed(theirs);
+    await replica.sync();
+    await replica.moveTask('paint', 'inbox');
+    expect(last(changes(replica, 'paint', 'moveTask')).replaces).toBe(theirs.id);
   });
 });

@@ -95,7 +95,9 @@ describe('historyRows', () => {
     opId,
     hlc: `${String(ms).padStart(15, '0')}:000000:device`,
     authorId,
-    change: { field: 'title', value: opId },
+    action: opId,
+    replaces: null,
+    change: { field: 'title', value: opId, replaces: null },
     recordType: 'task',
     recordId: 't',
   });
@@ -111,7 +113,7 @@ describe('historyRows', () => {
   test("a recurring task's occurrence moves with its schedule, so it has no row of its own", () => {
     const field = (opId: string, ms: number, name: string): HistoryEntry => ({
       ...entry(opId, ms, 'me'),
-      change: { field: name, value: '2026-12-28' },
+      change: { field: name, value: '2026-12-28', replaces: null },
     });
     const rows = historyRows(
       [field('schedule', 1000, 'schedule'), field('occurrence', 1000, 'occurrence')],
@@ -123,7 +125,7 @@ describe('historyRows', () => {
   test('an outcome has one line: what is written with it, in the same millisecond, is folded in', () => {
     const field = (opId: string, ms: number, name: string, value: unknown): HistoryEntry => ({
       ...entry(opId, ms, 'me'),
-      change: { field: name, value } as HistoryEntry['change'],
+      change: { field: name, value, replaces: null } as HistoryEntry['change'],
     });
     const unchecked = (opId: string, ms: number, value = false): HistoryEntry => ({
       ...field(opId, ms, 'checked', value),
@@ -174,6 +176,8 @@ describe('historyRows', () => {
       opId,
       hlc: `${String(ms).padStart(15, '0')}:000000:device`,
       authorId: 'me',
+      action: opId,
+      replaces: null,
       change,
       recordType: 'subtask',
       recordId: 's1',
@@ -182,9 +186,9 @@ describe('historyRows', () => {
       [
         entry('rename', 500, 'me'),
         sub('create', 1000, { kind: 'createSubtask', taskId: 't' }),
-        sub('title', 1000, { field: 'title', value: 'Charger' }),
-        sub('position', 1000, { field: 'position', value: 'a0' }),
-        sub('check', 2000, { field: 'checked', value: true }),
+        sub('title', 1000, { field: 'title', value: 'Charger', replaces: null }),
+        sub('position', 1000, { field: 'position', value: 'a0', replaces: null }),
+        sub('check', 2000, { field: 'checked', value: true, replaces: null }),
       ],
       'me',
     );

@@ -47,6 +47,7 @@ describe('createHttpTransport', () => {
   test('push sends the operations and parses the results', async () => {
     const pushed: Operation = {
       id: '018f0000-0000-7000-8000-000000000001',
+      action: '018f0000-0000-7000-8000-000000000003',
       hlc: '000000000000001:000000:a',
       record: { type: 'list', id: '018f0000-0000-7000-8000-000000000002' },
       meta: { kind: 'createList' },

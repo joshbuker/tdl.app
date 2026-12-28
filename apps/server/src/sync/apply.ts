@@ -1,4 +1,4 @@
-import { audienceOf, trashMarkAudienceOf, type AccessData, type Id } from '@tdl/domain';
+import { audienceOf, newId, trashMarkAudienceOf, type AccessData, type Id } from '@tdl/domain';
 import { compareHlc, createClock, operationSchema, type Operation } from '@tdl/sync';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
@@ -50,6 +50,7 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
     .insert(operations)
     .values({
       id: op.id,
+      action: op.action,
       hlc: op.hlc,
       recordType: op.record.type,
       recordId: op.record.id,
@@ -90,11 +91,15 @@ export async function applyOperation(tx: Tx, op: Operation, actor: Actor, now: (
   return stored.seq;
 }
 
-/** Stamps server-made operations with the server clock, then applies each one, authored by `actorId`. Returns their sequence numbers. */
-export async function writeServerOps(tx: Tx, actorId: Id, ops: Omit<Operation, 'hlc'>[], now: () => number): Promise<number[]> {
+/** A server-made operation, before `writeServerOps` stamps it. */
+export type ServerOperation = Omit<Operation, 'hlc' | 'action'>;
+
+/** Stamps server-made operations with the server clock, and one action for them all, then applies each one, authored by `actorId`. Returns their sequence numbers. */
+export async function writeServerOps(tx: Tx, actorId: Id, ops: ServerOperation[], now: () => number): Promise<number[]> {
   const seqs: number[] = [];
+  const action = newId();
   for (const op of ops) {
-    const stamped = operationSchema.parse({ ...op, hlc: serverClock.tick() });
+    const stamped = operationSchema.parse({ ...op, action, hlc: serverClock.tick() });
     seqs.push(await applyOperation(tx, stamped, { userId: actorId, sessionId: null }, now));
   }
   return seqs;

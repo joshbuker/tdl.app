@@ -12,7 +12,14 @@ import { pageContent, rejectedRows, syncStatusView } from './sync-display.ts';
 const hlc = '2026-11-13T00:00:00.000Z-0000-device';
 
 function op(id: Id, record: Operation['record']): Operation {
-  return { id, hlc, record, meta: null, content: { field: 'title', value: 'x' } };
+  return {
+    id,
+    action: 'action',
+    hlc,
+    record,
+    meta: null,
+    content: { field: 'title', value: 'x', replaces: null },
+  };
 }
 
 function replicaWith(
@@ -132,13 +139,19 @@ describe('rejectedRows', () => {
   test('a record no longer on the device is named by its title last known', () => {
     const rejected: RejectedOp[] = [
       {
-        op: { ...op('a', { type: 'task', id: 'task-1' }), content: { field: 'notes', value: 'x' } },
+        op: {
+          ...op('a', { type: 'task', id: 'task-1' }),
+          content: { field: 'notes', value: 'x', replaces: null },
+        },
         code: 'not-found',
         at: hlc,
         title: 'Paint fence',
       },
       {
-        op: { ...op('b', { type: 'task', id: 'task-2' }), content: { field: 'notes', value: 'x' } },
+        op: {
+          ...op('b', { type: 'task', id: 'task-2' }),
+          content: { field: 'notes', value: 'x', replaces: null },
+        },
         code: 'not-found',
         at: hlc,
       },

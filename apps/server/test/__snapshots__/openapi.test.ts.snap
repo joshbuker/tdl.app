@@ -458,6 +458,10 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                               "op": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "action": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                    "type": "string",
+                                  },
                                   "authorId": {
                                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                                     "type": "string",
@@ -469,6 +473,11 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                       "field": {
                                         "type": "string",
                                       },
+                                      "replaces": {
+                                        "nullable": true,
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                        "type": "string",
+                                      },
                                       "value": {
                                         "$ref": "#/components/schemas/schema0",
                                       },
@@ -476,6 +485,7 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                     "required": [
                                       "field",
                                       "value",
+                                      "replaces",
                                     ],
                                     "type": "object",
                                   },
@@ -538,10 +548,16 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                                             "type": "string",
                                           },
+                                          "replaces": {
+                                            "nullable": true,
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
                                         },
                                         "required": [
                                           "kind",
                                           "listId",
+                                          "replaces",
                                         ],
                                         "type": "object",
                                       },
@@ -695,9 +711,15 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                             ],
                                             "type": "string",
                                           },
+                                          "replaces": {
+                                            "nullable": true,
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
                                         },
                                         "required": [
                                           "kind",
+                                          "replaces",
                                         ],
                                         "type": "object",
                                       },
@@ -710,9 +732,15 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                             ],
                                             "type": "string",
                                           },
+                                          "replaces": {
+                                            "nullable": true,
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                                            "type": "string",
+                                          },
                                         },
                                         "required": [
                                           "kind",
+                                          "replaces",
                                         ],
                                         "type": "object",
                                       },
@@ -766,6 +794,7 @@ exports[`the OpenAPI document matches the stored snapshot 1`] = `
                                 },
                                 "required": [
                                   "id",
+                                  "action",
                                   "hlc",
                                   "record",
                                   "meta",

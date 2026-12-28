@@ -34,10 +34,11 @@ A device changes data only by creating operations:
 ```ts
 interface Operation {
   id: Id;            // UUIDv7 made on the device. A retry reuses it, so pushing twice changes nothing.
+  action: Id;        // shared by all the operations of one user action
   hlc: string;       // hybrid logical clock, compared as a string
   record: { type: 'list' | 'task' | 'link' | 'grant' | 'settings'; id: Id };
   meta: MetaChange | null;      // routing metadata, plaintext forever
-  content: ContentChange | null; // { field, value }, encrypted from v2
+  content: ContentChange | null; // { field, value, replaces }, encrypted from v2
 }
 ```
 
@@ -45,16 +46,21 @@ Exactly one of `meta` and `content` is set. The metadata changes are:
 
 - `createList`
 - `createTask { listId }`
-- `moveTask { listId }`
+- `moveTask { listId, replaces }`
 - `createLink { prerequisiteId, postrequisiteId }`
 - `removeLink`
 - `grant { userId, target, role }` and `revokeGrant`, both made only by the server (see Sharing below).
+- `trash { replaces }` and `restore { replaces }`, on a task or a list.
 
 Settings records have no metadata changes. A content change sets one field to a JSON value. Creating a task is a `createTask` operation followed by a `title` operation in the same push.
 
 **Hybrid logical clock.** The format is `<wall-clock ms, 15 digits>:<counter, 6 digits>:<device ID>`, so string order is clock order, and the device ID breaks ties. Devices follow the standard algorithm: they advance the clock on every local operation, and on every operation they receive.
 
-The slice doesn't detect concurrent edits, so history doesn't yet mark an edit as overridden or flag a double completion. Plan 6 adds this: each edit names the operation it replaced (see [Custom sync](../../design-decisions/custom-sync.md)).
+**Actions.** The operations of one user action (e.g. completing an occurrence, or creating a task with its dates and a link) share an `action` ID. An edit made on its own gets one of its own.
+
+**What an edit replaced.** `replaces` is the ID of the operation that gave the field the value the author was looking at, or null if nothing had set it. It counts edits still pending, held for Undo or being stored, but not ones being undone. An editor that keeps what the user is typing when another change arrives names the operation it started from, and its later saves name its own previous save. A task's moves form one chain, which starts at null for the list it was created in; `trash` and `restore` share another. From these, devices can tell a concurrent edit from one made knowing of the other ([Custom sync](../../design-decisions/custom-sync.md)).
+
+The server checks only the shape of `action` and `replaces`, stores them and returns them. It never uses them to accept, refuse or merge.
 
 ## Merging on the device
 
@@ -77,7 +83,7 @@ When the server rejects an operation, the device moves it from pending to reject
 
 **Forgetting.** A `forget` entry deletes the record from current state and drops its operations from history, along with those of any link that joined it. Losing access to a task means losing its history too. Permanent deletion, which the slice doesn't build, sends the same `forget` entry.
 
-**Duplicate links.** If the server refuses a link because the same link already exists, the reply carries the existing link's ID. The device folds its link into that one: it re-sends the `kind` and `reason` values the user set (not defaults, which the device never sends, so folding can't overwrite a collaborator's values with them) as content operations on the existing link, keeping their original HLCs so newest-wins stays fair, and drops its own link. A link in the **opposite** direction isn't a duplicate. It forms a loop, which is kept and flagged ([Offline use](../../features/app/offline.md), "Links that together form a cycle").
+**Duplicate links.** If the server refuses a link because the same link already exists, the reply carries the existing link's ID. The device folds its link into that one: it re-sends the `kind` and `reason` values the user set (not defaults, which the device never sends, so folding can't overwrite a collaborator's values with them) as content operations on the existing link, keeping their original HLCs (so newest-wins stays fair) and actions, and drops its own link. The first of each field has `replaces: null`, since its author hadn't seen the other link's values, and later ones name the re-sent operations by their new IDs. A link in the **opposite** direction isn't a duplicate. It forms a loop, which is kept and flagged ([Offline use](../../features/app/offline.md), "Links that together form a cycle").
 
 ## The server
 
@@ -139,7 +145,7 @@ These are handled by the server, not through sync, since they need it anyway ([O
 - **Removing access:** `DELETE /api/grants/:id`, by the target's owner (removing a collaborator) or by the grantee (leaving). It creates a `revokeGrant` operation.
 - **Names:** `POST /api/people { ids }`, with 1 to 200 user IDs, returns `{ people: [{ id, username, givenName, familyName }] }`. It answers only for the caller, the owners of lists the caller can see (or whose tasks are shared with them), and the people in grants the caller can see. Anyone else is left out of the reply, so it reveals nothing about them. Devices ask for user IDs that sync brings in without a name, and cache the answers in their key-value store so names work offline; a person the server leaves out isn't asked about again until the app restarts.
 
-Server-made operations take their HLC from the server's clock, and record the acting user as their author.
+Server-made operations take their HLC from the server's clock, share one action per server write, and record the acting user as their author.
 
 ## Packages
 

@@ -188,6 +188,8 @@ export const operations = pgTable(
   {
     seq: bigserial('seq', { mode: 'number' }).primaryKey(),
     id: uuid('id').notNull().unique(),
+    // Shared by one user action's operations. Stored for history: the server never decides by it.
+    action: uuid('action').notNull(),
     hlc: text('hlc').notNull(),
     recordType: text('record_type').notNull(),
     recordId: uuid('record_id').notNull(),

@@ -39,6 +39,7 @@ export function registerSyncPullRoutes(
           op: {
             seq: operations.seq,
             id: operations.id,
+            action: operations.action,
             hlc: operations.hlc,
             meta: operations.meta,
             content: operations.content,

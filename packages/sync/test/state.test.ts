@@ -118,7 +118,7 @@ describe('materialize', () => {
 
   test('a deletePermanently hides the item, its subtasks and its links; a list takes its tasks', () => {
     const del = (type: 'task' | 'list', id: string, n: number) =>
-      ({ id: `del-${id}`, hlc: at(n), record: { type, id }, authorId: alice, meta: { kind: 'deletePermanently' }, content: null }) as const;
+      ({ id: `del-${id}`, action: `del-${id}`, hlc: at(n), record: { type, id }, authorId: alice, meta: { kind: 'deletePermanently' }, content: null }) as const;
     const base = [
       createTask('t1', 'l1', at(1), alice),
       createTask('t2', 'l1', at(2), alice),
@@ -382,5 +382,22 @@ describe('historyOf', () => {
     expect(materialize(ops).tasks.get('t1')?.title).toBe('Stain fence');
     const renames = historyOf(ops, 't1').filter((e) => 'field' in e.change);
     expect(renames.map((e) => (e.change as { value: unknown }).value)).toEqual(['Paint the fence', 'Stain fence']);
+  });
+
+  test('says the action of each entry, and what it replaced: undefined for changes in no chain', () => {
+    const create = createTask('t1', 'l1', at(1), alice, { action: 'creating' });
+    const title = setField('task', 't1', 'title', 'Paint fence', at(2), alice, { action: 'creating' });
+    const rename = setField('task', 't1', 'title', 'Stain fence', at(3), bob, { replaces: title.id });
+    const move = moveTask('t1', 'l2', at(4), bob);
+    const trashed = trash('task', 't1', at(5), bob);
+    const restored = restore('task', 't1', at(6), bob, { replaces: trashed.id });
+    expect(historyOf([create, title, rename, move, trashed, restored], 't1').map((e) => [e.action, e.replaces])).toEqual([
+      ['creating', undefined],
+      ['creating', null],
+      [rename.action, title.id],
+      [move.action, null],
+      [trashed.action, null],
+      [restored.action, trashed.id],
+    ]);
   });
 });

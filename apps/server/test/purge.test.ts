@@ -14,7 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const hlcAt = (ms: number): string => `${String(ms).padStart(15, '0')}:000000:purge-test`;
 
 const deleteOp = { meta: { kind: 'deletePermanently' }, content: null } as const;
-const trashOp = { meta: { kind: 'trash' }, content: null } as const;
+const trashOp = { meta: { kind: 'trash', replaces: null }, content: null } as const;
 
 describe('permanent deletion on the server', () => {
   let server: TestServer;
@@ -49,7 +49,7 @@ describe('permanent deletion on the server', () => {
 
   /** Pushes one operation with the given HLC, straight to the server. */
   async function pushAt(user: User, record: Operation['record'], change: Pick<Operation, 'meta' | 'content'>, hlc: string): Promise<PushResult> {
-    const op: Operation = { id: newId(), hlc, record, ...change };
+    const op: Operation = { id: newId(), action: newId(), hlc, record, ...change };
     const reply = await server.request('POST', '/api/sync/push', { token: user.token, body: { ops: [op] } });
     expect(reply.status).toBe(200);
     const [result] = (reply.body as { results: PushResult[] }).results;

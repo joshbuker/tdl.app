@@ -124,7 +124,7 @@ describe('subtasks', () => {
     ok(await alicePhone.removeSubtask(charger));
     await settle(alicePhone);
     const record = { type: 'subtask', id: charger } as const;
-    expect(await server.push(alice, record, { meta: null, content: { field: 'checked', value: true } })).toMatchObject({ status: 'rejected', code: 'not-found' });
+    expect(await server.push(alice, record, { meta: null, content: { field: 'checked', value: true, replaces: null } })).toMatchObject({ status: 'rejected', code: 'not-found' });
     expect(await server.push(alice, record, { meta: { kind: 'removeSubtask' }, content: null })).toMatchObject({ status: 'rejected', code: 'not-found' });
     expect(await server.push(alice, { type: 'subtask', id: newId() }, { meta: { kind: 'removeSubtask' }, content: null })).toMatchObject({
       status: 'rejected',
@@ -152,7 +152,7 @@ describe('subtasks', () => {
         code: 'forbidden',
       });
     }
-    expect(await server.push(alice, record, { meta: null, content: { field: 'title', value: 'Back again' } })).toMatchObject({
+    expect(await server.push(alice, record, { meta: null, content: { field: 'title', value: 'Back again', replaces: null } })).toMatchObject({
       status: 'rejected',
       code: 'not-found',
     });
