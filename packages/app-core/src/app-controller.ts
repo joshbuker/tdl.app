@@ -32,6 +32,8 @@ export interface AppControllerOptions {
    * an unhandled rejection, so they are not hidden.
    */
   onError?: (error: unknown) => void;
+  /** Hears of a link the server already had, kept though the user removed theirs (see `ReplicaOptions`). */
+  onLinkKept?: () => void;
   /**
    * Runs search-indexing steps when the app is idle (see `TaskSearch`). Defaults to
    * `requestIdleCallback`, or a zero timeout; tests pass one they run by hand.
@@ -59,6 +61,7 @@ export class AppController {
   private readonly platform: Platform;
   private readonly fetch: FetchLike | undefined;
   private readonly onError: (error: unknown) => void;
+  private readonly onLinkKept: () => void;
   private readonly idle: ((fn: () => void) => void) | undefined;
   private readonly deviceTimeZone: () => string;
 
@@ -91,6 +94,7 @@ export class AppController {
       // Work the app does by itself (recording the device, a notice running out) that logging out cut short.
       if (!(error instanceof ReplicaClosedError)) report(error);
     };
+    this.onLinkKept = options.onLinkKept ?? (() => undefined);
     this.idle = options.idle;
     this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
     this.settingsStore = new SettingsStore(this.deviceTimeZone);
@@ -476,6 +480,7 @@ export class AppController {
       userId: me.userId,
       deviceId,
       onError: this.onError,
+      onLinkKept: this.onLinkKept,
     });
     await this.settingsStore.load(keyValue);
     await this.peopleCache.load(keyValue);

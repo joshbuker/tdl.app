@@ -11,7 +11,7 @@ import { appMode, loadPlatform, serverUrl } from '@/platform/select.ts';
 import { createAuthGuard, followState } from '@/router/guards.ts';
 import { backgroundStyle, darkMode, primaryColour, rootFontSize } from '@/shell/appearance.ts';
 import { homePath, rememberedPath } from '@/shell/navigation.ts';
-import { ErrorNotices, errorNoticeOf } from '@/shell/notices.ts';
+import { ErrorNotices, errorNoticeOf, notices } from '@/shell/notices.ts';
 
 const FIRST_SYNC_WAIT_MS = 5000;
 
@@ -29,6 +29,9 @@ export default defineBoot(({ app, router }) => {
     onError: (error) => {
       console.error(error);
       errorNotices.show(errorNoticeOf(error));
+    },
+    onLinkKept: () => {
+      errorNotices.show(notices.linkKept());
     },
   });
   const state = startApp(controller, async (onWaiting) => (await loaded).acquireLock(onWaiting));
