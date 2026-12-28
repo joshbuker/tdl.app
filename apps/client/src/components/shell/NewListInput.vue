@@ -22,7 +22,8 @@ import { errorKey } from '@/forms/account-forms.ts';
 import { rememberedPath } from '@/shell/navigation.ts';
 import { notices } from '@/shell/notices.ts';
 
-// Creates a list (held with an Undo notice), then opens it. Under the Lists heading's +, in the sidebar and in Browse on
+// Creates a list (held with an Undo notice), then opens it, unless the user
+// has gone elsewhere meanwhile. Under the Lists heading's +, in the sidebar and in Browse on
 // phones; Escape closes it, as does creating the list.
 const emit = defineEmits<{ done: [] }>();
 const { state, controller } = useApp();
@@ -35,9 +36,17 @@ async function createList(): Promise<void> {
   const current = state.value;
   if (current.kind !== 'ready') return;
   const typed = title.value;
-  const result = await current.undo.edit(notices.listCreated(typed.trim()), (options) =>
-    current.replica.createList(typed, options),
-  );
+  // Storing the list can take a moment on a slow device: whoever goes elsewhere meanwhile stays
+  // there, also when they choose the page that is already open.
+  let wentElsewhere = false;
+  const stopWatching = router.afterEach(() => {
+    wentElsewhere = true;
+  });
+  const result = await current.undo
+    .edit(notices.listCreated(typed.trim()), (options) =>
+      current.replica.createList(typed, options),
+    )
+    .finally(stopWatching);
   if (!result.ok) {
     error.value = errorKey(result.errors[0]?.code ?? 'unknown');
     return;
@@ -46,6 +55,7 @@ async function createList(): Promise<void> {
   if (title.value === typed) title.value = '';
   error.value = null;
   emit('done');
+  if (wentElsewhere) return;
   await router.push(rememberedPath(listPresetId(result.value), controller.settings()));
 }
 </script>
