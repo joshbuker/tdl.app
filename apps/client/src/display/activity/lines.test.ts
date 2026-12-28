@@ -76,6 +76,17 @@ describe('dates', () => {
     ]);
   });
 
+  test('the same date reads by the options of each call, whatever was asked before', () => {
+    const ops = chain('deadline', '2026-12-11');
+    const read = (options: Partial<ActivityContext>) => told(ops, options)[0];
+    expect(read({})).toBe('Set the deadline: Fri, Dec 11');
+    expect(read({ locale: 'de' })).toBe('Set the deadline: Fr., 11. Dez.');
+    expect(read({ today: Temporal.PlainDate.from('2027-01-02') })).toBe(
+      'Set the deadline: Fri, Dec 11, 2026',
+    );
+    expect(read({})).toBe('Set the deadline: Fri, Dec 11');
+  });
+
   test("when the replaced change isn't on this device, only the new value shows", () => {
     const missing = { replaces: 'refused' };
     expect(
@@ -95,12 +106,12 @@ describe('dates', () => {
 });
 
 test('a repeat: set, changed, stopped, and one whose old rule is not known', () => {
-  const rule = (weekday: string) => ({
+  const rule = (weekday: string, anchor = '2026-12-07') => ({
     kind: 'fixed',
     unit: 'week',
     every: 1,
     weekdays: [weekday],
-    anchor: '2026-12-07',
+    anchor,
   });
   const set = (n: number, value: ReturnType<typeof rule> | null, replaces: Id | null) =>
     setField('task', 't', 'recurrence', value, at(n), 'alice', { replaces });
@@ -108,8 +119,11 @@ test('a repeat: set, changed, stopped, and one whose old rule is not known', () 
   const second = set(3, rule('sat'), first.id);
   const third = set(4, null, second.id);
   const again = set(5, rule('mon'), third.id);
-  expect(told([first, second, third, again, set(6, rule('sun'), 'refused')])).toEqual([
+  // The same words from another start: nothing to compare.
+  const moved = set(6, rule('mon', '2026-12-14'), again.id);
+  expect(told([first, second, third, again, moved, set(7, rule('sun'), 'refused')])).toEqual([
     'Changed the repeat: Every Sun',
+    'Set to repeat every Mon',
     'Set to repeat every Mon',
     'Stopped repeating: Every Sat →',
     'Changed the repeat: Every Mon → Every Sat',

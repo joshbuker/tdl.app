@@ -4,7 +4,14 @@ import type { Text } from '../date-text.ts';
 import { hlcTime } from '../task-display.ts';
 import { groupActions, outcomeIn, type Grouping } from './grouping.ts';
 import { fieldOf, indexHistory, valueOf, type HistoryIndex } from './history-index.ts';
-import { keptWhat, lineContext, lineOf, type ActivityContext, type ActivityLine } from './lines.ts';
+import {
+  isHiddenConversion,
+  keptWhat,
+  lineContext,
+  lineOf,
+  type ActivityContext,
+  type ActivityLine,
+} from './lines.ts';
 
 export type { ActivityContext } from './lines.ts';
 
@@ -44,7 +51,6 @@ export function activityEntries(
   if (index === null) return [];
   const grouping = groupActions(history);
   const lines = lineContext(ctx);
-  const leads = (op: HistoryEntry): boolean => leadsEntry(op, grouping, sessions);
   const hasEntry = (op: HistoryEntry): boolean =>
     !grouping.mainOf.has(op.opId) && !isOccurrence(op);
   const sessions = notesSessions(history.filter((op) => isNotes(op) && hasEntry(op)));
@@ -52,9 +58,16 @@ export function activityEntries(
   const entries: ActivityEntry[] = [];
   for (const op of [...history].reverse()) {
     if (!hasEntry(op)) continue;
-    const firstSave = isNotes(op) ? sessions.get(op.opId) : op;
+    const firstSave = isNotes(op) ? sessions.get(op.opId)?.[0] : op;
     if (firstSave === undefined) continue;
-    const { flag, kept } = flagOf(op, index, grouping, leads);
+    const shown = flagOf(op, index, grouping, sessions);
+    // A conversion that reads as a removal has no flag, as removals never do, and none names it as kept.
+    const hidden = [op, shown.kept].some(
+      (change) =>
+        change !== null &&
+        isHiddenConversion(change, lines, grouping.partsOf.get(change.opId) ?? []),
+    );
+    const { flag, kept } = hidden ? { flag: null, kept: null } : shown;
     const mine = op.authorId === ctx.userId;
     const device = deviceOf(op.hlc);
     entries.push({
@@ -91,23 +104,28 @@ const isOccurrence = (op: HistoryEntry): boolean =>
   op.recordType === 'task' && fieldOf(op) === 'occurrence';
 
 /**
- * The first save of each writing session, by its last: saves by one author on one device, each
- * replacing the one before within 10 minutes. `saves` are oldest first.
+ * The saves of each writing session, oldest first, by its last: saves by one author on one device,
+ * each replacing the one before within 10 minutes. `saves` are oldest first.
  */
-function notesSessions(saves: readonly HistoryEntry[]): Map<Id, HistoryEntry> {
-  const sessions = new Map<Id, HistoryEntry>();
+function notesSessions(saves: readonly HistoryEntry[]): NotesSessions {
+  const sessions = new Map<Id, HistoryEntry[]>();
   const byId = new Map(saves.map((op) => [op.opId, op]));
   for (const save of saves) {
     const previous = byId.get(save.replaces ?? '');
-    const first = previous === undefined ? undefined : sessions.get(previous.opId);
+    const session = previous === undefined ? undefined : sessions.get(previous.opId);
     const continues =
       previous !== undefined &&
-      first !== undefined &&
+      session !== undefined &&
       previous.authorId === save.authorId &&
       deviceOf(previous.hlc) === deviceOf(save.hlc) &&
       hlcTime(save.hlc).getTime() - hlcTime(previous.hlc).getTime() < SESSION_GAP_MS;
-    if (continues) sessions.delete(previous.opId);
-    sessions.set(save.opId, continues ? first : save);
+    if (continues) {
+      sessions.delete(previous.opId);
+      session.push(save);
+      sessions.set(save.opId, session);
+    } else {
+      sessions.set(save.opId, [save]);
+    }
   }
   return sessions;
 }
@@ -123,13 +141,16 @@ function textBefore({ replaces }: HistoryEntry, { byId }: HistoryIndex): string 
   return replaced === undefined ? null : textOf(replaced);
 }
 
+type NotesSessions = ReadonlyMap<Id, readonly HistoryEntry[]>;
+
 /** The one flag an entry shows, and the change kept over it if it was overridden. */
 function flagOf(
   main: HistoryEntry,
   { byId }: HistoryIndex,
-  { mainOf, partsOf }: Grouping,
-  leads: (op: HistoryEntry) => boolean,
+  grouping: Grouping,
+  sessions: NotesSessions,
 ): { flag: ActivityEntry['flag']; kept: HistoryEntry | null } {
+  const { mainOf, partsOf } = grouping;
   const parts = partsOf.get(main.opId) ?? [];
   const own = decisive(main, parts);
   if (own?.flag?.kind === 'overridden') {
@@ -137,12 +158,17 @@ function flagOf(
   }
   if (own?.flag?.kind === 'twice') {
     const others = own.flag.with.flatMap((id) => byId.get(id) ?? []);
-    if (others.some(leads)) {
+    if (others.some((op) => leadsEntry(op, grouping, sessions))) {
       return { flag: isCompletion(own) ? 'completedTwice' : 'madeTwice', kept: null };
     }
-    // The same text as one its author went on from: what stayed is that session's, which reads differently.
-    const goneOnFrom = isNotes(own) ? others[0] : undefined;
-    if (goneOnFrom !== undefined) return { flag: 'overridden', kept: goneOnFrom };
+    // The same text as one in the middle of another session. It was lost, unless that session came
+    // back to it in the end.
+    const middle = isNotes(own) ? others[0] : undefined;
+    if (middle !== undefined) {
+      const last = [...sessions.values()].find((saves) => saves.includes(middle))?.at(-1);
+      const lost = last === undefined || textOf(last) !== textOf(own);
+      return lost ? { flag: 'overridden', kept: middle } : { flag: null, kept: null };
+    }
   }
   // A part's flag shows only when it lost to a change made on its own. Those of subtasks never do.
   for (const { recordType, flag } of parts) {
@@ -173,7 +199,7 @@ function decisive(main: HistoryEntry, parts: readonly HistoryEntry[]): HistoryEn
 function leadsEntry(
   op: HistoryEntry,
   { mainOf, partsOf }: Grouping,
-  sessions: ReadonlyMap<Id, HistoryEntry>,
+  sessions: NotesSessions,
 ): boolean {
   if (isNotes(op)) return sessions.has(op.opId);
   const main = mainOf.get(op.opId) ?? op;

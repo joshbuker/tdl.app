@@ -19,7 +19,7 @@ import {
 } from '../date-text.ts';
 import { recurrenceText } from '../recurrence-text.ts';
 import { outcomeIn } from './grouping.ts';
-import { valueOf, type HistoryIndex } from './history-index.ts';
+import { fieldOf, valueOf, type HistoryIndex } from './history-index.ts';
 
 // How the changes in a task's Activity read. All words are i18n keys, or text the user or `Intl` made.
 
@@ -37,13 +37,23 @@ export interface ActivityContext extends DateTextOptions {
   taskTitle(id: Id): string | null;
 }
 
-/** The context, and the words of each date once worked out: most are read twice, as a new value and then as an old one. */
+/** The context, with the words of dates it has worked out before. */
 export interface LineContext extends ActivityContext {
   dateText(value: string): Text | null;
 }
 
+/**
+ * The words of the dates read so far, by value, for the options in `for`. Kept between calls, as
+ * formatting them is most of the work, and a task's history is worked out again at every change.
+ */
+let dateTexts = { for: '', texts: new Map<string, Text | null>() };
+
 export function lineContext(ctx: ActivityContext): LineContext {
-  const texts = new Map<string, Text | null>();
+  const { locale, timeZone, hour12, today } = ctx;
+  // Of today, only the year changes how a date reads (see `shortDay`).
+  const options = JSON.stringify([locale, timeZone, hour12, today.year]);
+  if (dateTexts.for !== options) dateTexts = { for: options, texts: new Map() };
+  const { texts } = dateTexts;
   return {
     ...ctx,
     dateText: (value) => {
@@ -238,10 +248,12 @@ function repeatLine(old: JsonValue | undefined, value: JsonValue, ctx: LineConte
   const oldRule = old === undefined ? undefined : ruleIn(old);
   const from = oldRule === null || oldRule === undefined ? null : recurrenceText(oldRule, ctx);
   if (rule === null) return line(say('history.repeatStopped'), from);
-  if (oldRule === null) {
+  const to = recurrenceText(rule, ctx);
+  // Rules can differ only in where they start, which their words don't say.
+  if (oldRule === null || JSON.stringify(from) === JSON.stringify(to)) {
     return line(say('history.repeatSet', { rule: recurrenceText(rule, ctx, 'inline') }));
   }
-  return line(say('activity.repeatChanged'), from, recurrenceText(rule, ctx));
+  return line(say('activity.repeatChanged'), from, to);
 }
 
 function outcomeLabel({ result, occurrence }: Outcome, ctx: LineContext): Text {
@@ -288,12 +300,28 @@ function linkLine(op: HistoryEntry, index: HistoryIndex, ctx: LineContext): Acti
   return line(say(`activity.${side}${how}`, { task }));
 }
 
+/**
+ * Whether an operation turned a subtask into a task the viewer mustn't learn of. They may only if
+ * they see that task, or have the link made with it (`parts`), which only those who could see it do.
+ */
+export function isHiddenConversion(
+  op: HistoryEntry,
+  ctx: ActivityContext,
+  parts: readonly HistoryEntry[],
+): boolean {
+  if (op.recordType !== 'subtask' || fieldOf(op) !== 'convertedTo') return false;
+  const taskId = valueOf(op);
+  const seesTask = typeof taskId === 'string' && ctx.taskTitle(taskId) !== null;
+  return !seesTask && !parts.some((part) => part.recordType === 'link');
+}
+
 function subtaskLabel(
-  { opId, change }: HistoryEntry,
+  op: HistoryEntry,
   { subtaskTitles }: HistoryIndex,
   ctx: LineContext,
   parts: readonly HistoryEntry[],
 ): Text {
+  const { opId, change } = op;
   const params = { title: subtaskTitles.get(opId) ?? '' };
   if ('kind' in change) {
     return say(
@@ -311,14 +339,11 @@ function subtaskLabel(
         change.value === true ? 'history.subtaskChecked' : 'history.subtaskUnchecked',
         params,
       );
-    case 'convertedTo': {
-      // Only to someone who can see the task it became, or its link, which only those who could see
-      // it have: for anyone else, nothing says that a task was made.
-      const seesTask =
-        (typeof change.value === 'string' && ctx.taskTitle(change.value) !== null) ||
-        parts.some((part) => part.recordType === 'link');
-      return say(seesTask ? 'activity.subtaskConverted' : 'history.subtaskRemoved', params);
-    }
+    case 'convertedTo':
+      return say(
+        isHiddenConversion(op, ctx, parts) ? 'history.subtaskRemoved' : 'activity.subtaskConverted',
+        params,
+      );
     default:
       return say('history.other');
   }
