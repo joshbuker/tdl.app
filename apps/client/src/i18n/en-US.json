@@ -522,6 +522,7 @@
       "hours": "Fits in {count} hour | Fits in {count} hours",
       "minutes": "Fits in {count} min"
     },
+    "full": "This filter is full: it can't hold any more.",
     "lengthInvalid": "Type a length such as 45m, 2h or 1 day.",
     "list": "List",
     "listOn": "List: {title}",

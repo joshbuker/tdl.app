@@ -11,6 +11,7 @@ import {
 import {
   changeSettings,
   clearFilter,
+  FILTER_FULL_KEY,
   queueSettings,
   resetNavigationChanges,
   resetPresetChanges,
@@ -109,6 +110,27 @@ describe('queueSettings', () => {
     ]);
     expect(presetView(c.settings(), 'all').filterLists).toEqual(['a', 'c']);
     logged.mockRestore();
+  });
+});
+
+describe('a filter that would hold too many', () => {
+  const refuse = () => slowController(() => true);
+  const ids = (count: number) => Array.from({ length: count }, (_, index) => String(index));
+  const store = (property: 'filterLists' | 'filterTags', value: PresetView[typeof property]) =>
+    queueSettings(
+      refuse(),
+      viewUpdate('all', property, () => value),
+    );
+
+  test('says that it is full, for lists and for tags', async () => {
+    expect(await store('filterLists', ids(101))).toBe(FILTER_FULL_KEY);
+    expect(await store('filterTags', { mode: 'any', tagIds: ids(101) })).toBe(FILTER_FULL_KEY);
+  });
+
+  test('one refused for another reason gives the usual error', async () => {
+    expect(await store('filterLists', ids(100))).toBe('errors.invalid');
+    const order = [{ field: 'listOrder', value: ids(101) }];
+    expect(await queueSettings(refuse(), () => order)).toBe('errors.invalid');
   });
 });
 
@@ -223,6 +245,12 @@ describe('resetPresetChanges', () => {
       { field: 'preset.all.filterLists', value: [] },
       { field: 'preset.all.filterTags', value: null },
       { field: 'preset.all.filterMatch', value: 'all' },
+    ]);
+  });
+
+  test('puts back a stored "scheduled later" where that toggle is not offered', () => {
+    expect(resetPresetChanges(settingsWith('today', { showLater: false }), 'today')).toEqual([
+      { field: 'preset.today.showLater', value: true },
     ]);
   });
 

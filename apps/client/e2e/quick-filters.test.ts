@@ -184,6 +184,9 @@ for (const [device, viewport] of [
     // Any stays in sight with one filter on, and going back to All then takes it away, with focus kept.
     await quickFilters(page).getByRole('button', { name: 'Remove the deadline filter' }).click();
     await expect(chip(page, 'Deadline filter')).toBeFocused();
+    // And still once the menus have faded out.
+    await page.waitForTimeout(500);
+    await expect(chip(page, 'Deadline filter')).toBeFocused();
     await match.getByRole('radio', { name: 'Any' }).focus();
     await page.keyboard.press('ArrowLeft');
     await expect(match).toHaveCount(0);
@@ -362,29 +365,39 @@ test('a length that makes no sense shows its error, and changes nothing', async 
   await expect(chip(page, 'Fits in 2 hours')).toBeFocused();
 });
 
-test('one list more than a filter holds is refused, and says so', async ({
-  page,
-  signUp,
-  insertSettingOp,
-}) => {
-  await signUp(page, 'filters-limit');
-  // Full of lists that are gone from the device.
-  const gone = Array.from({ length: 100 }, () => crypto.randomUUID());
-  await insertSettingOp('filters-limit', 'preset.all.filterLists', gone);
-  await page.goto('/presets/all/list');
-  const error = page
-    .getByRole('banner')
-    .getByRole('alert')
-    .filter({ hasText: "This isn't valid." });
-  // The stored filter may still be on its way when the page shows.
-  await expect(async () => {
-    await page.reload();
+for (const [device, viewport] of [
+  ['desktop', DESKTOP],
+  ['a phone', PHONE],
+] as const) {
+  test(`on ${device}, one list more than a filter holds is refused, and the menu says so`, async ({
+    page,
+    signUp,
+    insertSettingOp,
+  }) => {
+    const username = `filters-limit-${String(viewport.width)}`;
+    await signUp(page, username);
+    await page.setViewportSize(viewport);
+    // Full of lists that are gone from the device.
+    const gone = Array.from({ length: 100 }, () => crypto.randomUUID());
+    await insertSettingOp(username, 'preset.all.filterLists', gone);
+    await page.goto('/presets/all/list');
+    const lists = menu(page, 'List');
+    const error = lists.getByRole('alert').filter({ hasText: 'This filter is full' });
+    // The stored filter may still be on its way when the page shows.
+    await expect(async () => {
+      await page.reload();
+      await openMenu(page, 'List');
+      await lists.getByRole('checkbox', { name: 'Inbox' }).click();
+      await expect(error).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+    await expect(lists.getByRole('checkbox', { name: 'Inbox' })).not.toBeChecked();
+    // Only there, and not when the menu next opens.
+    await expect(page.getByRole('banner').getByRole('alert')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await openMenu(page, 'List');
-    await menu(page, 'List').getByRole('checkbox', { name: 'Inbox' }).click();
-    await expect(error).toBeVisible({ timeout: 2_000 });
-  }).toPass();
-  await expect(menu(page, 'List').getByRole('checkbox', { name: 'Inbox' })).not.toBeChecked();
-});
+    await expect(error).toHaveCount(0);
+  });
+}
 
 test('at 320 px with large text, a long list title is cut short and its ✕ can be reached', async ({
   page,
@@ -612,4 +625,131 @@ test("Reset puts this device's own filter back, and leaves the account's", async
   await page.reload();
   await expect(chip(page, 'Deadline filter')).toBeVisible();
   await context.close();
+});
+
+test('a second tap on a deadline as its menu closes leaves the filter on', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'filters-double');
+  await page.goto('/presets/all/list');
+  await openMenu(page, 'Deadline');
+  await menu(page, 'Deadline')
+    .getByRole('button', { name: 'Overdue' })
+    .evaluate(
+      (row) =>
+        new Promise<void>((resolve) => {
+          // The second as soon as the row shows it's on: the menu is about to close, or closing.
+          new MutationObserver((_, observer) => {
+            observer.disconnect();
+            (row as HTMLElement).click();
+            resolve();
+          }).observe(row, { attributeFilter: ['aria-pressed'] });
+          (row as HTMLElement).click();
+        }),
+    );
+  await expect(menu(page, 'Deadline')).toBeHidden();
+  await expect(chip(page, 'Overdue')).toBeVisible();
+  // The next time, a tap on it turns it off as ever.
+  await chip(page, 'Overdue').click();
+  await menu(page, 'Deadline').getByRole('button', { name: 'Overdue' }).click();
+  await expect(chip(page, 'Deadline filter')).toBeVisible();
+});
+
+test('a deadline chosen closes only its own menu, not one opened since', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'filters-other-menu');
+  await page.goto('/presets/all/list');
+  await openMenu(page, 'Deadline');
+  // In one go, before the deadline can have been stored.
+  await page.evaluate(() => {
+    const find = (selector: string, text: string) =>
+      [...document.querySelectorAll<HTMLElement>(selector)].find(
+        (found) => found.textContent?.trim() === text,
+      );
+    const row = [...document.querySelectorAll<HTMLElement>('.filter-menu [data-row]')].find(
+      (found) => found.textContent?.includes('Overdue') === true,
+    );
+    const list = find('.quick-filters button', 'List');
+    if (row === undefined || list === undefined) throw new Error('not on the page');
+    row.click();
+    list.click();
+  });
+  await expect(chip(page, 'Overdue')).toBeVisible();
+  await expect(menu(page, 'List')).toBeVisible();
+  // Longer than a menu takes to close.
+  await page.waitForTimeout(500);
+  await expect(menu(page, 'List')).toBeVisible();
+});
+
+test('a list deleted elsewhere while the menu is open leaves focus on a list, which Tab reaches', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'filters-rows-go');
+  const [garden, , work] = await withLists(page, 'Garden', 'Home', 'Work');
+  await untilOnServer(contentChanges, garden as string);
+  await untilOnServer(contentChanges, work as string);
+  await openMenu(page, 'List');
+  const row = (name: string) => menu(page, 'List').getByRole('checkbox', { name });
+  await expect(row('Inbox')).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(row('Work')).toBeFocused();
+
+  // The one with focus, and the last.
+  await trashOnServer(page, work as string, 'list');
+  await expect(row('Work')).toHaveCount(0);
+  await expect(row('Home')).toBeFocused();
+  await expect(row('Home')).toHaveAttribute('tabindex', '0');
+
+  // One above it.
+  await trashOnServer(page, garden as string, 'list');
+  await expect(row('Garden')).toHaveCount(0);
+  await expect(row('Home')).toBeFocused();
+  await expect(row('Home')).toHaveAttribute('tabindex', '0');
+  await expect(row('Inbox')).toHaveAttribute('tabindex', '-1');
+});
+
+test('chips that open a menu say so', async ({ page, signUp }) => {
+  await signUp(page, 'filters-popup');
+  await page.setViewportSize(PHONE);
+  await page.goto('/presets/all/list');
+  for (const name of ['List filter', 'Deadline filter', 'Add filter']) {
+    await expect(chip(page, name)).toHaveAttribute('aria-haspopup', 'dialog');
+  }
+  await expect(chip(page, 'Next up')).not.toHaveAttribute('aria-haspopup');
+});
+
+test('two quick taps on a toggle in ⋯ cancel out, and the last page tapped is remembered', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'filters-header-quick');
+  await page.goto('/presets/all/list');
+  await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
+  const toggle = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
+  await toggle.evaluate((element) => {
+    (element as HTMLElement).click();
+    (element as HTMLElement).click();
+  });
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeHidden();
+  await page
+    .getByRole('navigation', { name: 'Page' })
+    .getByRole('link')
+    .evaluateAll((links) => {
+      // Tree, then List: before Tree can have been stored.
+      (links[2] as HTMLElement).click();
+      (links[0] as HTMLElement).click();
+    });
+  await expect(page).toHaveURL('/presets/all/list');
+  // A change after them, in the same queue: once it shows, they're stored.
+  await chip(page, 'Next up').click();
+  await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'true');
+  await chip(page, 'Next up').click();
+  await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'false');
+  await expect(resetButton(page)).toHaveCount(0);
 });

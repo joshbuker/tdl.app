@@ -5,7 +5,7 @@ import { orderLists } from './lists.ts';
 import type { Id, Tag, Tagging, Task } from './model.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import type { TaskDates } from './scheduling.ts';
-import { defaultPresetView, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type TagFilter } from './settings.ts';
+import { defaultPresetView, offersShowLater, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type TagFilter } from './settings.ts';
 import { titleKey } from './tags.ts';
 
 /** What a preset can filter by: no `list` on Inbox, a list's preset or Shared with me. */
@@ -54,14 +54,14 @@ export function activeKinds(filters: PresetFilters): FilterKind[] {
   return kinds;
 }
 
-/** Whether the page, a toggle, an active filter or All or Any differs from the preset's default. */
+/** Whether the page, a toggle it offers, an active filter or All or Any differs from the preset's default. */
 export function isChanged(preset: PresetId, view: PresetView, records: FilterRecords): boolean {
   const original = defaultPresetView(preset);
   return (
     view.page !== original.page ||
     view.showCompleted !== original.showCompleted ||
     view.showBlocked !== original.showBlocked ||
-    view.showLater !== original.showLater ||
+    (offersShowLater(preset) && view.showLater !== original.showLater) ||
     view.filterMatch !== original.filterMatch ||
     activeKinds(activeFilters(preset, view, records)).length > 0
   );
@@ -148,7 +148,10 @@ function distinctTags(tagIds: readonly Id[], tagOrder: readonly Id[], tags: Filt
   return [...byKey.values()];
 }
 
-/** What new tasks start with: one list or null, and tags. Nothing under Any with two or more kinds on. */
+/**
+ * What new tasks start with: one list or null, and tags. Nothing under Any with two or more kinds
+ * on. The filters must be a preset's active ones (`activeFilters`).
+ */
 export function filterDefaults(filters: PresetFilters, tagOrder: readonly Id[], records: FilterRecords): { listId: Id | null; tagIds: Id[] } {
   if (filters.filterMatch === 'any' && activeKinds(filters).length > 1) return { listId: null, tagIds: [] };
   const { filterLists, filterTags } = filters;

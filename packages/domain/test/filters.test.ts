@@ -298,6 +298,14 @@ describe('isChanged', () => {
   });
 });
 
+describe('isChanged and "scheduled later"', () => {
+  test('counts only where the toggle is offered', () => {
+    for (const preset of ['today', 'upcoming'] as const) {
+      expect(isChanged(preset, { ...defaultPresetView(preset), showLater: false }, records)).toBe(false);
+    }
+  });
+});
+
 describe('isHiddenHere', () => {
   const from = input([t('home', { listId: 'Home' }), t('work', { listId: 'Work', schedule: '2026-11-20' }), t('done', { completedAt: '2026-11-18T09:00:00Z' })]);
 
@@ -327,7 +335,10 @@ describe('filterDefaults', () => {
   });
 
   test('gives every tag of All, the one tag of Any, and otherwise none', () => {
-    expect(defaults({ filterTags: { mode: 'all', tagIds: ['phone', 'errands'] } }).tagIds.sort()).toEqual(['errands', 'phone']);
+    const both = { mode: 'all' as const, tagIds: ['phone', 'errands'] };
+    // In the user's order, not the filter's.
+    expect(defaults({ filterTags: both }, ['errands', 'phone']).tagIds).toEqual(['errands', 'phone']);
+    expect(defaults({ filterTags: both }, ['phone', 'errands']).tagIds).toEqual(['phone', 'errands']);
     expect(defaults({ filterTags: { mode: 'any', tagIds: ['phone'] } }).tagIds).toEqual(['phone']);
     expect(defaults({ filterTags: { mode: 'any', tagIds: ['phone', 'errands'] } }).tagIds).toEqual([]);
     expect(defaults({ filterTags: { mode: 'none', tagIds: ['phone'] } }).tagIds).toEqual([]);

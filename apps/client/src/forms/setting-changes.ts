@@ -2,6 +2,7 @@ import type { AppController } from '@tdl/app-core';
 import {
   DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
+  MAX_FILTER_IDS,
   defaultPresetView,
   presetField,
   presetView,
@@ -26,15 +27,27 @@ import { errorKey } from './account-forms.ts';
 
 export type SettingChange = { field: string; value: unknown };
 
+/** Why one more list or tag was refused. */
+export const FILTER_FULL_KEY = 'quickFilters.full';
+
+/** Whether a change gives a List or Tags filter more than it can hold. */
+function overfills({ field, value }: SettingChange): boolean {
+  if (!/\.filter(Lists|Tags)$/.test(field)) return false;
+  const ids = Array.isArray(value) ? value : (value as { tagIds?: unknown[] } | null)?.tagIds;
+  return ids !== undefined && ids.length > MAX_FILTER_IDS;
+}
+
 /** Writes the changes in order with `write`, stopping at the first that fails. Returns its error key, or null. */
 async function writeAll(
   changes: readonly SettingChange[],
   write: (field: string, value: unknown) => Promise<Validated<void>>,
 ): Promise<string | null> {
-  for (const { field, value } of changes) {
+  for (const change of changes) {
     try {
-      const result = await write(field, value);
-      if (!result.ok) return errorKey(result.errors[0]?.code ?? 'unknown');
+      const result = await write(change.field, change.value);
+      if (!result.ok) {
+        return overfills(change) ? FILTER_FULL_KEY : errorKey(result.errors[0]?.code ?? 'unknown');
+      }
     } catch (error) {
       console.error(error);
       return errorKey('unknown');

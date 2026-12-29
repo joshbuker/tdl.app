@@ -1,15 +1,17 @@
 <template>
   <!-- A quick filter's menu, as the tag picker: a popover on wide screens, a sheet from the bottom
-  on phones. A tap applies at once. Another filter's menu is another popover, so it's keyed. -->
+  on phones. A tap applies at once. Another filter's menu is another popover, so it's keyed. The row
+  gives focus back as it closes (`closing`): Quasar would do so again later, over the next menu. -->
   <component
     :is="phone ? QDialog : QMenu"
     :key="phone ? 'sheet' : kind"
     v-model="shown"
     v-bind="
       phone
-        ? { position: 'bottom', noRefocus: true, 'aria-label': name }
+        ? { position: 'bottom', 'aria-label': name }
         : { target, noParentEvent: true, offset: [0, 4], role: 'dialog', 'aria-label': name }
     "
+    no-refocus
     @before-hide="emit('closing', kind)"
   >
     <q-card
@@ -81,6 +83,8 @@
         @update:model-value="lengthInvalid = false"
         @keydown.enter.prevent="onLength"
       />
+      <!-- Here rather than under the header, which a phone's sheet covers. -->
+      <div v-if="error !== null" role="alert" class="error text-negative">{{ $t(error) }}</div>
       <!-- A way to close it that needs no gesture or Escape key. -->
       <q-card-actions v-if="phone" align="right">
         <q-btn v-close-popup flat no-caps :label="$t('quickFilters.done')" />
@@ -99,7 +103,7 @@ import {
   type PresetId,
 } from '@tdl/domain';
 import { QDialog, QMenu, useQuasar, type QCard } from 'quasar';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SegmentedChoice from '@/components/SegmentedChoice.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
@@ -127,13 +131,15 @@ const props = defineProps<{
   preset: PresetId;
   /** What "+ Filter" offers. */
   more: readonly FilterKind[];
-  /** Stores a change, in turn; done once it's stored or refused. */
-  change: (update: SettingUpdate) => Promise<void>;
+  /** Stores a change, in turn. Gives why it couldn't (a translation key), or null. */
+  store: (update: SettingUpdate) => Promise<string | null>;
 }>();
 const emit = defineEmits<{
   /** A filter was picked under "+ Filter": open its menu. */
   pick: [kind: FilterKind];
   closing: [kind: FilterKind | 'more'];
+  /** Why a change couldn't be saved, when the menu it was made in has closed since. */
+  error: [key: string];
 }>();
 
 const $q = useQuasar();
@@ -148,6 +154,9 @@ const kind = ref<FilterKind | 'more'>('list');
 const target = ref<HTMLElement | undefined>(undefined);
 const card = ref<QCard | null>(null);
 
+/** Counts the times it was opened, to tell whether it's still the menu a tap was made in. */
+let openings = 0;
+
 /** Opens it at `anchor`; if it's open there already, closes it. */
 function open(anchor: HTMLElement, opened: FilterKind | 'more'): void {
   if (shown.value && kind.value === opened) {
@@ -156,11 +165,13 @@ function open(anchor: HTMLElement, opened: FilterKind | 'more'): void {
   }
   // On phones "+ Filter" and the menu it leads to are the same sheet, so focus is moved here.
   const swapped = shown.value && phone.value;
+  openings += 1;
   kind.value = opened;
   target.value = anchor;
   reachable.value = 0;
   typed.value = '';
   lengthInvalid.value = false;
+  error.value = null;
   pickedMode.value = storedMode.value ?? 'any';
   shown.value = true;
   if (swapped) void nextTick(() => focusRow(0));
@@ -175,6 +186,20 @@ const name = computed(() =>
     ? t('quickFilters.addFilter')
     : t('quickFilters.chipName', { label: title.value }),
 );
+
+/** Why the last change couldn't be saved (a translation key). */
+const error = ref<string | null>(null);
+
+/** Stores a change, saying here why if it can't be. Whether it was stored. */
+async function change(update: SettingUpdate): Promise<boolean> {
+  const opening = openings;
+  error.value = null;
+  const refused = await props.store(update);
+  if (refused === null) return true;
+  if (shown.value && opening === openings) error.value = refused;
+  else emit('error', refused);
+  return false;
+}
 
 interface Row {
   key: string;
@@ -217,7 +242,7 @@ const rows = computed((): Row[] => {
           ticks: true,
           on: filterTags.value?.mode === 'untagged',
           act: () =>
-            void props.change(
+            void change(
               viewUpdate(props.preset, 'filterTags', ({ filterTags }) =>
                 toggleUntagged(filterTags),
               ),
@@ -252,7 +277,7 @@ const rows = computed((): Row[] => {
 });
 
 function toggleList(id: Id): void {
-  void props.change(
+  void change(
     viewUpdate(props.preset, 'filterLists', (view) => toggleListFilter(view.filterLists, id)),
   );
 }
@@ -272,24 +297,32 @@ const tagMode = computed({
   get: () => storedMode.value ?? pickedMode.value,
   set: (mode: TagMode) => {
     pickedMode.value = mode;
-    void props.change(tagModeUpdate(props.preset, mode));
+    void change(tagModeUpdate(props.preset, mode));
   },
 });
 
 function toggleTag(ids: readonly Id[]): void {
-  void props.change(tagToggleUpdate(props.preset, ids, pickedMode.value));
+  void change(tagToggleUpdate(props.preset, ids, pickedMode.value));
 }
 
-// One choice closes the menu, once it's stored: so its chip is there to take focus.
-async function chooseDeadline(value: DeadlineFilter | null): Promise<void> {
-  await props.change(viewUpdate(props.preset, 'filterDeadline', () => value));
-  shown.value = false;
+// One choice closes the menu, once it's stored: so its chip is there to take focus. Until it has
+// closed, a second tap would turn the choice off again, so only the first counts.
+let chosenIn: number | null = null;
+
+async function choose(update: SettingUpdate): Promise<void> {
+  const opening = openings;
+  if (chosenIn === opening) return;
+  chosenIn = opening;
+  if (!(await change(update))) chosenIn = null;
+  // Not another opened meanwhile.
+  else if (opening === openings) shown.value = false;
 }
 
-async function chooseLength(value: string | null): Promise<void> {
-  await props.change(viewUpdate(props.preset, 'filterFits', () => value));
-  shown.value = false;
-}
+const chooseDeadline = (value: DeadlineFilter | null): Promise<void> =>
+  choose(viewUpdate(props.preset, 'filterDeadline', () => value));
+
+const chooseLength = (value: string | null): Promise<void> =>
+  choose(viewUpdate(props.preset, 'filterFits', () => value));
 
 const typed = ref('');
 const lengthInvalid = ref(false);
@@ -308,6 +341,19 @@ function focusRow(index: number): void {
     ?.querySelector<HTMLElement>(`[data-row="${index}"]`)
     ?.focus();
 }
+
+// Rows can go while it's open (a list deleted elsewhere). Focus stays on its row, or, if that has
+// gone, moves to the one now in its place; Tab always has a row to go to.
+watch(rows, async (now) => {
+  const menu = card.value?.$el as HTMLElement | undefined;
+  const held = document.activeElement?.closest<HTMLElement>('[data-row]') ?? null;
+  const last = Math.max(now.length - 1, 0);
+  reachable.value = Math.min(reachable.value, last);
+  if (held === null || menu?.contains(held) !== true) return;
+  await nextTick();
+  if (held.isConnected) reachable.value = Number(held.dataset['row']);
+  else focusRow(reachable.value);
+});
 
 function onKeydown(event: KeyboardEvent): void {
   const row = (event.target as HTMLElement).closest<HTMLElement>('[data-row]');
@@ -344,6 +390,10 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .other {
+  flex: none;
+  padding: 2px 12px 12px;
+}
+.error {
   flex: none;
   padding: 2px 12px 12px;
 }

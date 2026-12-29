@@ -143,7 +143,7 @@
                 clickable
                 role="menuitemcheckbox"
                 :aria-checked="String(toggle.checked)"
-                @click="setToggle(toggle.property, !toggle.checked)"
+                @click="flipToggle(toggle.property)"
               >
                 <q-item-section>{{ toggle.label }}</q-item-section>
                 <q-item-section side>
@@ -225,7 +225,6 @@
 <script setup lang="ts">
 import {
   offersShowLater,
-  presetField,
   presetView,
   shownPages,
   type Id,
@@ -246,7 +245,7 @@ import {
   type PresetHeaderView,
 } from '@/display/preset-display.ts';
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
-import { queueSettings } from '@/forms/setting-changes.ts';
+import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-changes.ts';
 import {
   pageChange,
   parsePresetRoute,
@@ -321,20 +320,23 @@ const sharedBy = computed(() => {
 });
 
 // Changes from the header go where the effective value comes from (see changeSettings), in turn with
-// the quick filters' (see queueSettings).
+// the quick filters', each worked out from the settings as they are by then (see queueSettings).
 const settingError = ref<string | null>(null);
 
-async function change(changes: { field: string; value: unknown }[]): Promise<void> {
+async function change(update: SettingUpdate): Promise<void> {
   settingError.value = null;
-  const error = await queueSettings(controller, () => changes);
+  const error = await queueSettings(controller, update);
   if (error !== null) settingError.value = error;
 }
 
 /** Switching page remembers it for the preset. */
 async function savePage(page: Page): Promise<void> {
   if (current.value === null) return;
-  const changed = pageChange(settings.value, current.value.preset, page);
-  if (changed !== null) await change([changed]);
+  const { preset } = current.value;
+  await change((stored) => {
+    const changed = pageChange(stored, preset, page);
+    return changed === null ? [] : [changed];
+  });
 }
 
 type Toggle = 'showCompleted' | 'showLater';
@@ -351,9 +353,9 @@ const toggles = computed(() => {
   return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(preset));
 });
 
-async function setToggle(property: Toggle, value: boolean): Promise<void> {
+async function flipToggle(property: Toggle): Promise<void> {
   if (current.value === null) return;
-  await change([{ field: presetField(current.value.preset, property), value }]);
+  await change(viewUpdate(current.value.preset, property, (view) => !view[property]));
 }
 
 // The dialog keeps its list while open, so leaving it (which removes the list) can finish.

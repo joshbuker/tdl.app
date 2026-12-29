@@ -29,6 +29,7 @@
           v-bind="CHIP"
           :outline="!chip.on"
           class="open"
+          aria-haspopup="dialog"
           :aria-label="
             chip.on ? undefined : $t('quickFilters.chipName', { label: text(chip.label) })
           "
@@ -55,6 +56,7 @@
         icon="add"
         :label="$t('quickFilters.more')"
         :aria-label="$t('quickFilters.addFilter')"
+        aria-haspopup="dialog"
         @click="openMenu('more')"
       />
     </span>
@@ -74,7 +76,8 @@
       ref="menu"
       :preset="preset"
       :more="more"
-      :change="change"
+      :store="store"
+      @error="(key) => emit('error', key)"
       @pick="openMenu"
       @closing="onClosing"
     />
@@ -156,14 +159,19 @@ function text({ key, params = {}, count }: FilterText): string {
 }
 
 /** The last change made here, stored or refused. */
-let pending = Promise.resolve();
+let pending: Promise<unknown> = Promise.resolve();
 
-function change(update: SettingUpdate): Promise<void> {
+/** Stores a change, in turn. Returns why it couldn't (a translation key), or null. */
+function store(update: SettingUpdate): Promise<string | null> {
   emit('error', null);
-  pending = queueSettings(controller, update).then((error) => {
-    if (error !== null) emit('error', error);
-  });
-  return pending;
+  const result = queueSettings(controller, update);
+  pending = result;
+  return result;
+}
+
+async function change(update: SettingUpdate): Promise<void> {
+  const error = await store(update);
+  if (error !== null) emit('error', error);
 }
 
 function toggleNextUp(): void {
