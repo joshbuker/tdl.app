@@ -1,20 +1,24 @@
 import {
+  isChanged,
   listPresetId,
   offersShowLater,
   presetField,
   presetView,
   shownPages,
   tagPresetId,
+  type FilterRecords,
   type Id,
   type Page,
   type PresetId,
   type Settings,
 } from '@tdl/domain';
 import { SETTINGS_CATEGORIES } from '../display/settings-display.ts';
+import { resetPresetChanges, type SettingChange } from '../forms/setting-changes.ts';
 import {
   pageChange,
   presetPath,
   rememberedPath,
+  resetPath,
   type ListName,
   type TagName,
 } from './navigation.ts';
@@ -33,6 +37,8 @@ export interface CommandContext {
   lists: ListName[];
   tags: TagName[];
   settings: Settings;
+  /** Every list and tag on the device: `lists` leaves some out. They say which filters count. */
+  records: FilterRecords;
   /** The open task, if known: whether it's done, and whether the user may change and move it. */
   openTask?: { done: boolean; editable: boolean; canMove: boolean };
 }
@@ -64,6 +70,8 @@ export type CommandRun =
   /** Switches the preset's page, remembering it (see `pageChange`). */
   | { kind: 'page'; path: string; change: { field: string; value: Page } | null }
   | { kind: 'setting'; field: string; value: unknown }
+  /** Puts the preset back to its defaults, going to `path` if that changes the page open. */
+  | { kind: 'reset'; changes: SettingChange[]; path: string | null }
   | { kind: 'addTask'; presetId: PresetId | null }
   | { kind: 'newList' }
   | { kind: 'newTag' }
@@ -155,7 +163,7 @@ function create(context: CommandContext): Entry[] {
 }
 
 function currentPage(context: CommandContext): Entry[] {
-  const { presetId: preset, page: open, settings } = context;
+  const { presetId: preset, page: open, settings, records } = context;
   if (preset === null || open === null) return [];
   const pages = shownPages(settings)
     .filter((page) => page !== open)
@@ -188,7 +196,12 @@ function currentPage(context: CommandContext): Entry[] {
   const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
   // Today and Upcoming have nothing to defer.
   if (offersShowLater(preset)) toggles.push(toggle('showLater', 'Later'));
-  return [...pages, ...toggles];
+  const reset = entry('page', 'page:reset', 'commands.resetPage', {
+    kind: 'reset',
+    changes: resetPresetChanges(settings, preset),
+    path: resetPath(settings, preset, open),
+  });
+  return [...pages, ...toggles, ...(isChanged(preset, view, records) ? [reset] : [])];
 }
 
 function openTask(context: CommandContext): Entry[] {

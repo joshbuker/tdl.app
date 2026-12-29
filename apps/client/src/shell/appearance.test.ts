@@ -165,10 +165,10 @@ describe('the Sass theme colours', () => {
     }
   });
 
-  test('muted text keeps 4.5:1 in both themes', () => {
-    expect(contrast(colourOf('.muted'), PAGES.light)).toBeGreaterThanOrEqual(4.5);
+  test.each(['muted', 'text-changed'])('.%s keeps 4.5:1 as text in both themes', (name) => {
+    expect(contrast(colourOf(`.${name}`), PAGES.light)).toBeGreaterThanOrEqual(4.5);
     for (const surface of darkSurfaces()) {
-      expect(contrast(colourOf('.body--dark .muted'), surface), surface).toBeGreaterThanOrEqual(
+      expect(contrast(colourOf(`.body--dark .${name}`), surface), surface).toBeGreaterThanOrEqual(
         4.5,
       );
     }

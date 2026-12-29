@@ -6,7 +6,11 @@ import {
   expect,
   openNewTask,
   closeTask,
+  logIn,
   quickFilters,
+  searchDialog,
+  searchField,
+  searchResults,
   setTaskFields,
   tagTask,
   test,
@@ -56,6 +60,15 @@ async function withLists(page: Page, ...titles: string[]): Promise<string[]> {
   await page.goto('/presets/all/list');
   return ids;
 }
+
+/** Turns a deadline filter on from its chip. */
+async function filterByDeadline(page: Page, name: string): Promise<void> {
+  await openMenu(page, 'Deadline');
+  await menu(page, 'Deadline').getByRole('button', { name, exact: true }).click();
+  await expect(menu(page, 'Deadline')).toBeHidden();
+}
+
+const resetButton = (page: Page): Locator => chip(page, 'Reset');
 
 for (const [device, viewport] of [
   ['desktop', DESKTOP],
@@ -401,4 +414,202 @@ test('at 320 px with large text, a long list title is cut short and its ✕ can 
   await remove.click();
   await expect(chip(page, 'List filter')).toBeFocused();
   expect(await fits()).toBe(true);
+});
+
+for (const [device, viewport] of [
+  ['desktop', DESKTOP],
+  ['a phone', PHONE],
+] as const) {
+  test(`on ${device}, Reset goes back to the default page and filters`, async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, `filters-reset-${String(viewport.width)}`);
+    await page.setViewportSize(viewport);
+    // No tasks at all, so the page Reset goes to would like focus on its own + Add task.
+    await page.goto('/presets/all/list');
+    await expect(chip(page, 'Next up')).toBeVisible();
+    await expect(resetButton(page)).toHaveCount(0);
+    await filterByDeadline(page, 'Overdue');
+    await expect(resetButton(page)).toBeVisible();
+    if (viewport === DESKTOP) {
+      await page
+        .getByRole('navigation', { name: 'Page' })
+        .getByRole('link', { name: 'Tree' })
+        .click();
+    } else {
+      await page.getByRole('banner').getByRole('button', { name: 'List', exact: true }).click();
+      await page.getByRole('dialog').getByRole('link', { name: 'Tree' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    await expect(page).toHaveURL('/presets/all/tree');
+
+    // First in the row on phones, in sight; last on wide screens.
+    const buttons = quickFilters(page).getByRole('button');
+    await expect(viewport === PHONE ? buttons.first() : buttons.last()).toHaveAccessibleName(
+      'Reset',
+    );
+    const box = await resetButton(page).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+
+    await resetButton(page).press('Enter');
+    await expect(page).toHaveURL('/presets/all/list');
+    await expect(chip(page, 'Deadline filter')).toBeVisible();
+    await expect(resetButton(page)).toHaveCount(0);
+    await expect(page.getByText('You have no tasks yet.')).toBeVisible();
+    await expect(chip(page, 'List filter')).toBeFocused();
+    // Remembered, the page too.
+    await page.reload();
+    await expect(chip(page, 'Deadline filter')).toBeVisible();
+    await expect(resetButton(page)).toHaveCount(0);
+  });
+}
+
+test('a changed preset is marked in the sidebar, Browse and the tabs, in words too', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'filters-marked');
+  await page.goto('/presets/inbox/list');
+  await filterByDeadline(page, 'Overdue');
+  await page.goto('/presets/all/list');
+  await filterByDeadline(page, 'Overdue');
+
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  const link = (name: string) => sidebar.getByRole('link', { name, exact: true });
+  await expect(link('Inbox changed')).toBeVisible();
+  await expect(link('All tasks changed')).toBeVisible();
+  await expect(link('Today')).toBeVisible();
+  await expect(sidebar.locator('.dot')).toHaveCount(2);
+
+  // On a phone, Inbox is a tab, and All tasks is in Browse.
+  await page.setViewportSize(PHONE);
+  const tabs = page.getByRole('navigation', { name: 'Tabs' });
+  await expect(tabs.getByRole('tab', { name: 'Inbox changed', exact: true })).toBeVisible();
+  await expect(tabs.getByRole('tab', { name: 'Today', exact: true })).toBeVisible();
+  await expect(tabs.locator('.q-tab__alert')).toHaveCount(1);
+  await tabs.getByRole('tab', { name: 'Browse' }).click();
+  await expect(link('All tasks changed')).toBeVisible();
+  await expect(sidebar.locator('.dot')).toHaveCount(1);
+});
+
+test('completing the last task that matches says what is hidden, with focus on Show them', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'filters-last');
+  await addTask(page, 'Buy milk');
+  await withLists(page, 'Home');
+  await openMenu(page, 'List');
+  await menu(page, 'List').getByRole('checkbox', { name: 'Inbox' }).click();
+  await page.keyboard.press('Escape');
+  await expect(chip(page, 'List: Inbox')).toBeFocused();
+  await page.getByRole('checkbox', { name: 'Complete Buy milk' }).press('Space');
+  await expect(
+    page.getByRole('status').filter({ hasText: '1 task here is hidden.' }),
+  ).toBeVisible();
+  const show = page.getByRole('main').getByRole('button', { name: 'Show them' });
+  await expect(show).toBeFocused();
+
+  // It shows them, whatever hid them, and focus is on the first.
+  await show.press('Enter');
+  await expectTasks(page, ['Buy milk']);
+  await expect(chip(page, 'List filter')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Complete Buy milk' })).toBeFocused();
+});
+
+test('the palette resets the page, and turns Next up on and off', async ({ page, signUp }) => {
+  await signUp(page, 'filters-palette');
+  await page.goto('/presets/all/list');
+  await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'false');
+  const run = async (name: string) => {
+    await page.keyboard.press('Control+k');
+    await searchField(page).fill(name);
+    // The first: one run before is under Recent too.
+    await searchResults(page).getByRole('option', { name }).first().click();
+    await expect(searchDialog(page)).toBeHidden();
+  };
+  await run('Show only next-up tasks');
+  await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'true');
+  await run('Show blocked tasks too');
+  await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'false');
+
+  await filterByDeadline(page, 'Overdue');
+  await page.getByRole('navigation', { name: 'Page' }).getByRole('link', { name: 'Tree' }).click();
+  await expect(page).toHaveURL('/presets/all/tree');
+  await run('Reset this page');
+  await expect(page).toHaveURL('/presets/all/list');
+  await expect(chip(page, 'Deadline filter')).toBeVisible();
+  await expect(resetButton(page)).toHaveCount(0);
+});
+
+/** Keeps the app's database worker within reach of `overrideOnDevice`, from the next page load. */
+async function reachDatabase(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const Native = window.Worker;
+    window.Worker = class extends Native {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (String(url).includes('db.worker')) Object.assign(window, { databaseWorker: this });
+      }
+    };
+  });
+}
+
+/**
+ * Gives this device its own value of a setting, straight in its storage: Settings offers that for
+ * its own settings only, not yet for a preset's. It counts once the page reloads.
+ */
+async function overrideOnDevice(page: Page, field: string, value: unknown): Promise<void> {
+  await page.evaluate(
+    (stored) =>
+      new Promise<void>((resolve, reject) => {
+        const { databaseWorker } = window as unknown as { databaseWorker: Worker };
+        // An ID the app's own requests don't use.
+        const id = -1;
+        databaseWorker.addEventListener('message', (event: MessageEvent) => {
+          const reply = event.data as { id: number; ok: boolean; message?: string };
+          if (reply.id !== id) return;
+          if (reply.ok) resolve();
+          else reject(new Error(reply.message));
+        });
+        databaseWorker.postMessage({
+          id,
+          kind: 'exec',
+          sql: 'insert or replace into key_value (key, value) values (?, ?)',
+          params: ['device-settings', stored],
+          method: 'run',
+        });
+      }),
+    JSON.stringify({ [field]: value }),
+  );
+  await page.reload();
+}
+
+test("Reset puts this device's own filter back, and leaves the account's", async ({
+  page,
+  browser,
+  signUp,
+}) => {
+  await reachDatabase(page);
+  await signUp(page, 'filters-device');
+  await page.goto('/presets/all/list');
+  await filterByDeadline(page, 'Overdue');
+  await expect(chip(page, 'Overdue')).toBeVisible();
+  await overrideOnDevice(page, 'preset.all.filterDeadline', 'today');
+  await expect(chip(page, 'Due: Today')).toBeVisible();
+  await resetButton(page).click();
+  await expect(chip(page, 'Deadline filter')).toBeVisible();
+  await expect(resetButton(page)).toHaveCount(0);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await logIn(other, 'filters-device');
+  await other.goto('/presets/all/list');
+  await expect(chip(other, 'Overdue')).toBeVisible();
+  // Nor does this device take the account's up again.
+  await page.reload();
+  await expect(chip(page, 'Deadline filter')).toBeVisible();
+  await context.close();
 });

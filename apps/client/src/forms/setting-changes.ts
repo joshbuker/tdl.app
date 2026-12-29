@@ -2,6 +2,7 @@ import type { AppController } from '@tdl/app-core';
 import {
   DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
+  defaultPresetView,
   presetField,
   presetView,
   type FilterKind,
@@ -19,9 +20,9 @@ import { errorKey } from './account-forms.ts';
 
 // Writing settings, and turning a refusal or failure into the translation key of an error to show.
 // Changes made in Settings go where its mode says (saveSettings); changes made outside Settings (the
-// page switcher, the show/hide toggles, Reset) go where their effective value comes from
-// (changeSettings, through AppController.changeSetting). The header's and quick filters' take turns
-// (queueSettings).
+// page switcher, the show/hide toggles, the quick filters, Reset) go where their effective value
+// comes from (changeSettings, through AppController.changeSetting). Those of a preset's page take
+// turns (queueSettings).
 
 export type SettingChange = { field: string; value: unknown };
 
@@ -186,16 +187,32 @@ export async function followAccount(
   }
 }
 
+const VIEW_PROPERTIES = Object.keys(DEFAULT_PRESET_VIEW) as (keyof PresetView)[];
+
 /**
- * Reset on a page whose tasks are all hidden: show completed, blocked and later tasks. Not the defaults,
- * which hide completed tasks: Reset is there to show what the toggles hide.
+ * "Reset" of a changed preset: every property that differs from its default, the page included.
+ * Filters for lists and tags that are gone are put back too, so none comes back with them.
  */
-export function resetToggleChanges(preset: PresetId): { field: string; value: boolean }[] {
-  return [
-    { field: presetField(preset, 'showCompleted'), value: true },
-    { field: presetField(preset, 'showBlocked'), value: true },
-    { field: presetField(preset, 'showLater'), value: true },
-  ];
+export function resetPresetChanges(settings: Settings, preset: PresetId): SettingChange[] {
+  const view = presetView(settings, preset);
+  const original = defaultPresetView(preset);
+  return VIEW_PROPERTIES.filter(
+    (property) => JSON.stringify(view[property]) !== JSON.stringify(original[property]),
+  ).map((property) => ({ field: presetField(preset, property), value: original[property] }));
+}
+
+/**
+ * "Show them" on a page whose tasks are all hidden: the toggles on and the filters off. Not the
+ * defaults, which hide completed tasks: it's there to show what is hidden.
+ */
+export function showHiddenChanges(preset: PresetId): SettingChange[] {
+  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch } = DEFAULT_PRESET_VIEW;
+  const shown = { showCompleted: true, showBlocked: true, showLater: true };
+  const off = { filterLists, filterTags, filterDeadline, filterFits, filterMatch };
+  return Object.entries({ ...shown, ...off }).map(([property, value]) => ({
+    field: presetField(preset, property as keyof PresetView),
+    value,
+  }));
 }
 
 /** "Reset navigation": the pages shown, what the app opens on and the phone's tabs, as by default. */

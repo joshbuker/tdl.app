@@ -1,5 +1,7 @@
 import type { AppController } from '@tdl/app-core';
 import {
+  defaultPresetView,
+  isChanged,
   isPresetId,
   listIdOfPreset,
   listColor,
@@ -13,6 +15,7 @@ import {
   tagIdOfPreset,
   tagPresetId,
   type BuiltInPreset,
+  type FilterRecords,
   type Id,
   type List,
   type Page,
@@ -44,6 +47,8 @@ export interface SidebarEntry {
   placeholder: boolean;
   /** A Material icon name, or for a list or tag, its icon's SVG. */
   icon: string;
+  /** Opens a preset that differs from its defaults, which its entry marks. */
+  changed: boolean;
 }
 
 /** A list's entry: which list, its colour, which tints its icon, and its count of next-up tasks. */
@@ -184,6 +189,13 @@ export function pageChange(
   return { field: presetField(preset, 'page'), value: page };
 }
 
+/** Where Reset goes from the page `open`: the preset's default page, or null if it stays. */
+export function resetPath(settings: Settings, preset: PresetId, open: Page): string | null {
+  const { page } = defaultPresetView(preset);
+  const stays = open === page || presetView(settings, preset).page === page;
+  return stays ? null : presetPath(preset, page);
+}
+
 /** A preset on the page it remembers (List if that page is hidden), whether or not it's available. */
 export function rememberedPath(preset: PresetId, settings: Settings): string {
   const target = openTarget({ preset, page: null }, settings, () => true);
@@ -305,10 +317,20 @@ function placeholderEntry(key: PlaceholderKey, labelKey: string): AddEntry {
     path: placeholderPath(key),
     placeholder: true,
     icon: iconOf(key),
+    changed: false,
   };
 }
 
-function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
+/** Whether a preset differs from its defaults. */
+function presetChanged(preset: PresetId, settings: Settings, records: FilterRecords): boolean {
+  return isChanged(preset, presetView(settings, preset), records);
+}
+
+function builtInEntry(
+  preset: BuiltInPreset,
+  settings: Settings,
+  records: FilterRecords,
+): SidebarEntry {
   return {
     key: preset,
     labelKey: `presets.${preset}`,
@@ -316,11 +338,17 @@ function builtInEntry(preset: BuiltInPreset, settings: Settings): SidebarEntry {
     path: rememberedPath(preset, settings),
     placeholder: false,
     icon: iconOf(preset),
+    changed: presetChanged(preset, settings, records),
   };
 }
 
 /** What a list's and a tag's entry have in common: its name, look and count, on its remembered page. */
-function recordEntry(preset: PresetId, record: NavigationList | NavigationTag, settings: Settings) {
+function recordEntry(
+  preset: PresetId,
+  record: NavigationList | NavigationTag,
+  settings: Settings,
+  records: FilterRecords,
+) {
   return {
     key: preset,
     labelKey: null,
@@ -328,27 +356,33 @@ function recordEntry(preset: PresetId, record: NavigationList | NavigationTag, s
     path: rememberedPath(preset, settings),
     placeholder: false,
     icon: record.icon,
+    changed: presetChanged(preset, settings, records),
     color: record.color,
     count: record.count,
   };
 }
 
-/** The sidebar, top to bottom, below + Add task and Search: each section under its heading. */
+/**
+ * The sidebar, top to bottom, below + Add task and Search: each section under its heading.
+ * `records` are every list and tag on the device (`lists` leaves some out), which say whether a
+ * preset's filters count.
+ */
 export function sidebarSections(
   settings: Settings,
   lists: Iterable<NavigationList>,
   tags: Iterable<NavigationTag>,
+  records: FilterRecords,
 ): SidebarSections {
   return {
-    presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings)),
+    presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings, records)),
     // None until plan 10 builds saved filters.
     savedFilters: [],
     lists: [...lists].map((list) => ({
-      ...recordEntry(listPresetId(list.id), list, settings),
+      ...recordEntry(listPresetId(list.id), list, settings, records),
       listId: list.id,
     })),
     tags: [...tags].map((tag) => ({
-      ...recordEntry(tagPresetId(tag.id), tag, settings),
+      ...recordEntry(tagPresetId(tag.id), tag, settings, records),
       tagId: tag.id,
     })),
     bottom: [
@@ -359,6 +393,7 @@ export function sidebarSections(
         path: '/invitations',
         placeholder: false,
         icon: iconOf('invitations'),
+        changed: false,
       },
       {
         key: 'trash',
@@ -367,6 +402,7 @@ export function sidebarSections(
         path: '/trash',
         placeholder: false,
         icon: iconOf('trash'),
+        changed: false,
       },
       {
         key: 'settings',
@@ -375,6 +411,7 @@ export function sidebarSections(
         path: '/settings',
         placeholder: false,
         icon: iconOf('settings'),
+        changed: false,
       },
     ],
     add: {
@@ -388,8 +425,9 @@ export function browseSections(
   settings: Settings,
   lists: Iterable<NavigationList>,
   tags: Iterable<NavigationTag>,
+  records: FilterRecords,
 ): SidebarSections {
-  const sections = sidebarSections(settings, lists, tags);
+  const sections = sidebarSections(settings, lists, tags, records);
   const tabbed = new Set(
     settings.tabs.flatMap((tab) => (tab.kind === 'preset' ? [tab.preset] : [])),
   );
@@ -400,6 +438,7 @@ export function browseSections(
     path: '/settings/navigation',
     placeholder: false,
     icon: iconOf('editTabs'),
+    changed: false,
   };
   return {
     ...sections,
@@ -413,6 +452,7 @@ export function browseEntries(
   settings: Settings,
   lists: Iterable<NavigationList>,
   tags: Iterable<NavigationTag>,
+  records: FilterRecords,
 ): SidebarEntry[] {
   const {
     presets,
@@ -420,7 +460,7 @@ export function browseEntries(
     lists: listEntries,
     tags: tagEntries,
     bottom,
-  } = browseSections(settings, lists, tags);
+  } = browseSections(settings, lists, tags, records);
   return [...presets, ...savedFilters, ...listEntries, ...tagEntries, ...bottom];
 }
 
@@ -437,6 +477,7 @@ export function tabEntries(settings: Settings, names: PresetNames): SidebarEntry
         path: SEARCH_PATH,
         placeholder: false,
         icon: iconOf('search'),
+        changed: false,
       };
     }
     // Named after the preset it opens: Inbox, for a list or tag that's gone.
@@ -447,6 +488,7 @@ export function tabEntries(settings: Settings, names: PresetNames): SidebarEntry
       path: presetPath(preset, page),
       placeholder: false,
       icon: presetIcon(preset, names),
+      changed: presetChanged(preset, settings, names),
     };
   });
   const browse: SidebarEntry = {
@@ -456,6 +498,7 @@ export function tabEntries(settings: Settings, names: PresetNames): SidebarEntry
     path: '/browse',
     placeholder: false,
     icon: iconOf('browse'),
+    changed: false,
   };
   return [...tabs, browse];
 }

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import type { LabelledCommand } from '../display/search-display.ts';
 import { taskDetailView } from '../display/task-detail-display.ts';
-import { changeSettings } from '../forms/setting-changes.ts';
+import { queueSettings, type SettingChange } from '../forms/setting-changes.ts';
 import {
   commandRun,
   commandsFor,
@@ -13,7 +13,14 @@ import {
   type CommandRun,
 } from '../shell/commands.ts';
 import { parsePresetRoute } from '../shell/navigation.ts';
-import { useApp, useDevice, useNavigationLists, useNavigationTags, useSettings } from './useApp.ts';
+import {
+  useApp,
+  useDevice,
+  useNavigationLists,
+  useNavigationTags,
+  usePresetNames,
+  useSettings,
+} from './useApp.ts';
 import { useClock } from './useClock.ts';
 import { useCreateDialog } from './useCreateDialog.ts';
 import { useLogOut } from './useLogOut.ts';
@@ -39,6 +46,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
   const settings = useSettings();
   const lists = useNavigationLists();
   const tags = useNavigationTags();
+  const records = usePresetNames();
   const route = useRoute();
   const router = useRouter();
   const $q = useQuasar();
@@ -71,6 +79,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
       lists: lists.value,
       tags: tags.value,
       settings: settings.value,
+      records: records.value,
       ...(view === null
         ? {}
         : {
@@ -86,9 +95,11 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
     })),
   );
 
-  async function change(changes: { field: string; value: unknown }[]): Promise<void> {
-    const error = await changeSettings(controller, changes);
+  /** Saves them, in turn with the page's own changes. Whether they could be. */
+  async function change(changes: readonly SettingChange[]): Promise<boolean> {
+    const error = await queueSettings(controller, () => changes);
     if (error !== null) notices.error({ key: error });
+    return error === null;
   }
 
   async function run(id: string, effect: CommandRun): Promise<void> {
@@ -105,6 +116,9 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         return;
       case 'setting':
         await change([{ field: effect.field, value: effect.value }]);
+        return;
+      case 'reset':
+        if ((await change(effect.changes)) && effect.path !== null) await router.push(effect.path);
         return;
       case 'addTask':
         createDialog.open({ kind: 'plain', presetId: effect.presetId });

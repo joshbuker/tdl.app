@@ -210,6 +210,7 @@
   <QuickFiltersRow
     v-if="current !== null"
     :preset="current.preset"
+    :page="current.page"
     @error="(key) => (settingError = key)"
   />
   <!-- A change from the header that couldn't be saved. -->
@@ -257,7 +258,7 @@ import { placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (with a tag's icon, and who
 // shares it, for a list), the page switcher (List, Calendar, Tree, Graph, as shown in the
-// settings), Share for a list, Sort, and in ⋯ whether to show completed and blocked tasks, with
+// settings), Share for a list, Sort, and in ⋯ whether to show completed and later tasks, with
 // the quick filters beneath; everywhere, the sync status, ⋯ and the bell.
 const props = defineProps<{ ready: boolean; names: PresetNames }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
@@ -336,16 +337,15 @@ async function savePage(page: Page): Promise<void> {
   if (changed !== null) await change([changed]);
 }
 
-type Toggle = 'showCompleted' | 'showBlocked' | 'showLater';
+type Toggle = 'showCompleted' | 'showLater';
 
-/** Show completed, blocked and scheduled-later tasks; Today and Upcoming have no later to hide. */
+/** Show completed and scheduled-later tasks (Next up, a quick filter, hides blocked ones); Today and Upcoming have no later to hide. */
 const toggles = computed(() => {
   if (current.value === null) return null;
   const { preset } = current.value;
   const view = presetView(settings.value, preset);
   const all: { property: Toggle; label: string; checked: boolean }[] = [
     { property: 'showCompleted', label: t('layout.showCompleted'), checked: view.showCompleted },
-    { property: 'showBlocked', label: t('layout.showBlocked'), checked: view.showBlocked },
     { property: 'showLater', label: t('layout.showLater'), checked: view.showLater },
   ];
   return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(preset));

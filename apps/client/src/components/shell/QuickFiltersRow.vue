@@ -1,6 +1,13 @@
 <template>
   <!-- Never wider than the window: what doesn't fit scrolls sideways, in the row alone. -->
   <div ref="row" class="quick-filters row no-wrap items-center" role="group" :aria-label="label">
+    <!-- Phones: first, so it's in sight. The tab's dot says that the preset is changed. -->
+    <q-btn
+      v-if="changed && phone"
+      v-bind="RESET"
+      :label="$t('quickFilters.reset')"
+      @click="reset"
+    />
     <span
       v-for="chip in chips"
       :key="chip.kind"
@@ -59,6 +66,10 @@
       :label="$t('quickFilters.match')"
       :options="matches"
     />
+    <span v-if="changed && !phone" class="changed row no-wrap items-center">
+      <span class="text-changed">{{ $t('quickFilters.changed') }}</span>
+      <q-btn v-bind="RESET" :label="$t('quickFilters.reset')" @click="reset" />
+    </span>
     <FilterMenu
       ref="menu"
       :preset="preset"
@@ -71,9 +82,11 @@
 </template>
 
 <script setup lang="ts">
-import type { FilterKind, PresetId } from '@tdl/domain';
+import type { FilterKind, Page, PresetId } from '@tdl/domain';
+import { useQuasar } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import SegmentedChoice from '@/components/SegmentedChoice.vue';
 import FilterMenu from '@/components/shell/FilterMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
@@ -86,14 +99,16 @@ import {
 import {
   clearFilter,
   queueSettings,
+  resetPresetChanges,
   viewUpdate,
   type SettingUpdate,
 } from '@/forms/setting-changes.ts';
+import { resetPath } from '@/shell/navigation.ts';
 
 // Quick filters, under the header of a preset's page at every width: List, Deadline, Next up, the
-// others that are on, "+ Filter", and All or Any once two combine. What they say is in
-// display/filter-display.ts.
-const props = defineProps<{ preset: PresetId }>();
+// others that are on, "+ Filter", All or Any once two combine, and "Changed · Reset" while the preset
+// differs from its defaults. What they say is in display/filter-display.ts.
+const props = defineProps<{ preset: PresetId; /** The page open. */ page: Page }>();
 const emit = defineEmits<{
   /** Why a change couldn't be saved (a translation key), or null as the next one starts. */
   error: [key: string | null];
@@ -108,11 +123,24 @@ const CHIP = {
   padding: '2px 10px',
 };
 
+const RESET = {
+  flat: true,
+  dense: true,
+  noCaps: true,
+  color: 'primary',
+  padding: '2px 6px',
+  class: 'reset',
+  'data-item': 'reset',
+};
+
+const $q = useQuasar();
+const router = useRouter();
 const { t } = useI18n();
 const { controller } = useApp();
 const device = useDevice();
 const settings = useSettings();
 const label = computed(() => t('quickFilters.title'));
+const phone = computed(() => $q.screen.lt.sm);
 
 /** The menu that's open. Its chip stays until it closes. */
 const open = ref<FilterKind | 'more' | null>(null);
@@ -121,6 +149,7 @@ const view = computed(() =>
 );
 const chips = computed(() => (view.value === null ? [] : chipsWithOpen(view.value, open.value)));
 const more = computed(() => view.value?.more ?? []);
+const changed = computed(() => view.value?.changed ?? false);
 
 function text({ key, params = {}, count }: FilterText): string {
   return count === undefined ? t(key, params) : t(key, params, count);
@@ -192,20 +221,36 @@ async function onClosing(kind: FilterKind | 'more'): Promise<void> {
   open.value = null;
 }
 
+/** Puts the preset back to its defaults, and goes to its default page if that isn't the one open. */
+async function reset(): Promise<void> {
+  const { preset, page } = props;
+  const path = resetPath(settings.value, preset, page);
+  await change((stored) => resetPresetChanges(stored, preset));
+  // It couldn't be saved.
+  if (changed.value) return;
+  if (path !== null) await router.push(path);
+  // Once the page has shown, which may have taken focus for its own + Add task.
+  await nextTick();
+  await nextTick();
+  const [first] = items.value;
+  if (first !== undefined) focusItem(first);
+}
+
 // When the row changes under the focus (a chip or its ✕ goes), focus stays in the row: on the same
-// chip, or, if it has gone, on what comes after it.
+// chip, or, if it has gone, on what comes after it. Never on Reset, which a second press would
+// choose; from Reset itself, it goes to the first chip.
 const items = computed((): string[] => [
   ...chips.value.map((chip) => chip.kind),
   ...(more.value.length > 0 ? ['more'] : []),
   ...(match.value !== null ? ['match'] : []),
 ]);
-watch(items, async (now, before) => {
+watch([items, changed], async ([now], [before]) => {
   const focused = document.activeElement;
   if (focused === null || row.value?.contains(focused) !== true) return;
   const held = focused.closest<HTMLElement>('[data-item]')?.dataset['item'];
   await nextTick();
   if (held === undefined || focused.isConnected) return;
-  const next = itemAfter(before, now, held);
+  const next = held === 'reset' ? (now[0] ?? null) : itemAfter(before, now, held);
   if (next !== null) focusItem(next);
 });
 </script>
@@ -279,7 +324,19 @@ watch(items, async (now, before) => {
   border-style: dashed;
 }
 
-.match {
+.match,
+.reset {
   flex: none;
+}
+
+.reset {
+  min-height: 30px;
+  text-decoration: underline;
+}
+
+/* At the end of the row, whatever else is in it. */
+.changed {
+  flex: none;
+  margin-left: auto;
 }
 </style>

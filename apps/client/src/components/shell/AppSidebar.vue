@@ -21,7 +21,12 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AddTaskButton from '@/components/shell/AddTaskButton.vue';
 import NavigationList from '@/components/shell/NavigationList.vue';
-import { useNavigationLists, useNavigationTags, useSettings } from '@/composables/useApp.ts';
+import {
+  useNavigationLists,
+  useNavigationTags,
+  usePresetNames,
+  useSettings,
+} from '@/composables/useApp.ts';
 import { sidebarSections } from '@/shell/navigation.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 
@@ -29,9 +34,12 @@ import { openedState, withDialog } from '@/shell/dialogs.ts';
 // presets, saved filters, lists, tags, and Invitations, Trash and Settings.
 const lists = useNavigationLists();
 const tags = useNavigationTags();
+const records = usePresetNames();
 const settings = useSettings();
 
-const sections = computed(() => sidebarSections(settings.value, lists.value, tags.value));
+const sections = computed(() =>
+  sidebarSections(settings.value, lists.value, tags.value, records.value),
+);
 
 // Search opens over the page that's open, as `/` does (shell/dialogs.ts).
 const route = useRoute();

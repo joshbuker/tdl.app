@@ -1,7 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  defaultPresetView,
   presetView,
+  type PresetId,
   type PresetView,
   type Settings,
   type TagFilter,
@@ -11,8 +13,9 @@ import {
   clearFilter,
   queueSettings,
   resetNavigationChanges,
-  resetToggleChanges,
+  resetPresetChanges,
   saveSettings,
+  showHiddenChanges,
   tagModeUpdate,
   tagToggleUpdate,
   followAccount,
@@ -25,13 +28,17 @@ import {
 
 const ok = { ok: true as const, value: undefined };
 
+const two = [
+  { field: 'preset.inbox.showCompleted', value: true },
+  { field: 'preset.inbox.showLater', value: true },
+];
+
 describe('changeSettings', () => {
   test('writes every change in order, with no error', async () => {
     const changeSetting = vi.fn().mockResolvedValue(ok);
-    expect(await changeSettings({ changeSetting }, resetToggleChanges('inbox'))).toBeNull();
+    expect(await changeSettings({ changeSetting }, two)).toBeNull();
     expect(changeSetting.mock.calls).toEqual([
       ['preset.inbox.showCompleted', true],
-      ['preset.inbox.showBlocked', true],
       ['preset.inbox.showLater', true],
     ]);
   });
@@ -41,18 +48,14 @@ describe('changeSettings', () => {
       .fn()
       .mockResolvedValue(ok)
       .mockResolvedValueOnce({ ok: false, errors: [{ field: 'x', code: 'invalid' }] });
-    expect(await changeSettings({ changeSetting }, resetToggleChanges('all'))).toBe(
-      'errors.invalid',
-    );
+    expect(await changeSettings({ changeSetting }, two)).toBe('errors.invalid');
     expect(changeSetting).toHaveBeenCalledTimes(1);
   });
 
   test('a write that throws is an unknown error, not an unhandled rejection', async () => {
     const changeSetting = vi.fn().mockRejectedValue(new Error('not-ready'));
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(await changeSettings({ changeSetting }, resetToggleChanges('all'))).toBe(
-      'errors.unknown',
-    );
+    expect(await changeSettings({ changeSetting }, two)).toBe('errors.unknown');
     expect(changeSetting).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
@@ -191,6 +194,69 @@ describe("a tap in a filter's menu", () => {
     expect(changes('tags')).toEqual([{ field: 'preset.all.filterTags', value: null }]);
     expect(changes('deadline')).toEqual([{ field: 'preset.all.filterDeadline', value: null }]);
     expect(changes('fits')).toEqual([{ field: 'preset.all.filterFits', value: null }]);
+  });
+});
+
+describe('resetPresetChanges', () => {
+  const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+    ...DEFAULT_SETTINGS,
+    presets: { [preset]: { ...defaultPresetView(preset), ...view } },
+  });
+
+  test('gives nothing for a preset as it is by default', () => {
+    expect(resetPresetChanges(DEFAULT_SETTINGS, 'today')).toEqual([]);
+    // Stored, and the same as the defaults.
+    expect(resetPresetChanges(settingsWith('all', { filterLists: [] }), 'all')).toEqual([]);
+  });
+
+  test('puts back only what differs, the page and the filters included', () => {
+    const changed = settingsWith('all', {
+      page: 'tree',
+      showCompleted: true,
+      filterLists: ['home'],
+      filterTags: { mode: 'untagged' },
+      filterMatch: 'any',
+    });
+    expect(resetPresetChanges(changed, 'all')).toEqual([
+      { field: 'preset.all.page', value: 'list' },
+      { field: 'preset.all.showCompleted', value: false },
+      { field: 'preset.all.filterLists', value: [] },
+      { field: 'preset.all.filterTags', value: null },
+      { field: 'preset.all.filterMatch', value: 'all' },
+    ]);
+  });
+
+  test("puts Today's Next up back on", () => {
+    expect(resetPresetChanges(settingsWith('today', { showBlocked: true }), 'today')).toEqual([
+      { field: 'preset.today.showBlocked', value: false },
+    ]);
+  });
+
+  test('clears lists and tags that are gone, and a filter the preset does not offer', () => {
+    // It knows nothing of the records, so these are cleared as any other.
+    const stored = settingsWith('inbox', {
+      filterLists: ['gone'],
+      filterTags: { mode: 'all', tagIds: ['gone'] },
+    });
+    expect(resetPresetChanges(stored, 'inbox')).toEqual([
+      { field: 'preset.inbox.filterLists', value: [] },
+      { field: 'preset.inbox.filterTags', value: null },
+    ]);
+  });
+});
+
+describe('showHiddenChanges', () => {
+  test('turns every toggle on and every filter off, and combines them with All again', () => {
+    expect(showHiddenChanges('today')).toEqual([
+      { field: 'preset.today.showCompleted', value: true },
+      { field: 'preset.today.showBlocked', value: true },
+      { field: 'preset.today.showLater', value: true },
+      { field: 'preset.today.filterLists', value: [] },
+      { field: 'preset.today.filterTags', value: null },
+      { field: 'preset.today.filterDeadline', value: null },
+      { field: 'preset.today.filterFits', value: null },
+      { field: 'preset.today.filterMatch', value: 'all' },
+    ]);
   });
 });
 
