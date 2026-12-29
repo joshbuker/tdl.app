@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { findLoops, openLinkTest } from '../src/graph/analysis.ts';
 import { buildGraph } from '../src/graph/graph.ts';
 import type { CreatedTask, Link } from '../src/model.ts';
 import { presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
@@ -377,6 +378,37 @@ describe('dependency order', () => {
     }
     // The graphs do ask for tasks to be moved.
     expect(moved).toBeGreaterThan(150);
+  });
+
+  test('200 random graphs with loops: only the links outside loops order tasks, whatever order they are given in', () => {
+    const rand = random(10);
+    const pick = (size: number) => Math.floor(rand() * size);
+    let looped = 0;
+    let moved = 0;
+    for (let run = 0; run < 200; run++) {
+      const n = 25;
+      const tasks = Array.from({ length: n }, (_, i) => t(String(i), { completedAt: rand() < 0.15 ? '2026-11-01T00:00:00Z' : null }));
+      // Either way between any two tasks.
+      const links = Array.from({ length: 10 + (run % 30) }, (_, i) => {
+        const pre = pick(n);
+        return link(String(pre), String((pre + 1 + pick(n - 1)) % n), { id: `link ${String(i)}`, kind: rand() < 0.5 ? 'hard' : 'soft' });
+      });
+      const graph = buildGraph(tasks, links);
+      const counted = links.filter(openLinkTest(graph));
+      if (findLoops(graph).length > 0) looped++;
+
+      const visible = tasks.filter(() => rand() < 0.7);
+      const hidden = tasks.filter((task) => !visible.includes(task));
+      const incomplete = visible.filter((task) => task.completedAt === null);
+      const completed = visible.filter((task) => task.completedAt !== null).map((task) => task.id);
+      const expected = [...slowOrder(incomplete, tasks, counted), ...completed];
+      expect(shown(visible, hidden, [byDependency], links)).toEqual(expected);
+      expect(shown(visible, hidden, [byDependency], [...links].reverse())).toEqual(expected);
+      if (expected.join() !== [...incomplete.map((task) => task.id), ...completed].join()) moved++;
+    }
+    // The graphs do have loops, and ask for tasks to be moved.
+    expect(looped).toBeGreaterThan(100);
+    expect(moved).toBeGreaterThan(100);
   });
 
   describe('with 2,000 tasks and 4,000 links, in under 500 ms', () => {
