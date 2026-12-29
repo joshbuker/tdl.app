@@ -18,6 +18,7 @@ Attempt #1 ended because it was "web only" and "couldn't compile down to mobile/
 - The web app is not an installable PWA. Native mobile and desktop packages cover installed use.
 - Same features on every platform, except where a platform can't support one (e.g. scheduled notifications on web).
 - On the web, the app is used in one tab at a time. Another tab says the app is open in another tab, and continues once that tab is closed.
+- Right after a reload, or when another tab closes, the storage can still be in use for a moment. The app waits up to 5 seconds for it before saying it couldn't start. Failing to open it never deletes what is stored.
 - If the app can't open its storage on the device (for example, the browser blocks it or the disk is full), it shows a page saying it couldn't start, with the reason and a button to reload. It doesn't run without its storage.
 - On desktop, the app runs once. Opening it again brings the open window forward.
 

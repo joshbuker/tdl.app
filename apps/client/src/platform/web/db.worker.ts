@@ -1,6 +1,7 @@
 // The web app's database: SQLite Wasm, kept in the origin private file system by the
 // `opfs-sahpool` VFS, which needs a worker but no COOP or COEP headers.
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
+import { openPool } from './open-pool.ts';
 import {
   errorMessage,
   handleSqlRequest,
@@ -10,7 +11,7 @@ import {
 
 const opening = (async () => {
   const sqlite3 = await sqlite3InitModule();
-  const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'tdl-app' });
+  const pool = await openPool((options) => sqlite3.installOpfsSAHPoolVfs(options), 'tdl-app');
   return new pool.OpfsSAHPoolDb('/tdl-app.sqlite3');
 })();
 
