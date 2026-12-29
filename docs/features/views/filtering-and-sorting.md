@@ -50,7 +50,7 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **High priority**: whether its [prioritize date](../scheduling/prioritize-date.md) has passed.
 - **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order. A prerequisite the page doesn't show still counts for what is behind it. Sorts placed before dependency order win over it: it then orders only the tasks they leave equal.
 - Each sort can be turned round (e.g. latest first), except dependency order. A task without the value sorted by comes last either way.
-- Tasks that are equal by every sort stay in the order they were added. Completed tasks, where shown, come after the incomplete ones, whatever the sort.
+- Tasks that are equal by every sort stay in the order the page has without sorts: as they were added, by time within a day of Upcoming, and completed tasks on Today by when they were completed. Completed tasks, where shown, come after the incomplete ones, whatever the sort.
 - Today starts sorted by the most urgent: high priority first, then the earliest effective deadline, then the task blocking the most in total (decided 2026-12-29). Every other preset starts in the order its tasks were added.
 - Upcoming keeps its days in date order, and sorts order the tasks within each day; without one, those with a time come first (decided 2026-12-29).
 - Completed tasks can be shown or hidden. On Today, showing them adds the tasks completed today, crossed out, since Today otherwise matches only incomplete tasks.
