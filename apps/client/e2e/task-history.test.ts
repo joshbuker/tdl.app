@@ -46,6 +46,10 @@ async function renameOnServer(page: Page, taskId: string, count: number): Promis
     headers: { origin: new URL(page.url()).origin, 'tdl-protocol': PROTOCOL_VERSION },
   });
   expect(reply.ok()).toBe(true);
+  // All of them, before the list is counted: it grows by each change that arrives while it shows.
+  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(
+    `Name ${String(count)}`,
+  );
 }
 
 /** Waits until the server has a save of the task's notes. `contentChanges` is the fixture of that name. */
