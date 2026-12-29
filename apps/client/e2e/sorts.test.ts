@@ -340,6 +340,31 @@ test("in a narrow window, opening ⋯'s menu closes the Sort menu that stands th
   await expect(more(page)).toBeFocused();
 });
 
+test('a move that leaves focus on its button says the new place, once', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'sorts-said');
+  await page.goto('/presets/all/list');
+  await openSort(page);
+  const names = ['Title', 'Own deadline', 'High priority', 'Blocks in total'];
+  for (const name of names) await button(page, name).click();
+  await expectSorts(page, names);
+  const said = sortMenu(page).locator('[aria-live="polite"]');
+  await expect(said).toHaveText('');
+
+  await button(page, 'Move Title down').focus();
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('Title, 2 of 4');
+  await expect(button(page, 'Move Title down')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('Title, 3 of 4');
+  // The last move takes the button away: the row has focus, which says it.
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Title, 4 of 4')).toBeFocused();
+  await expect(said).toHaveText('');
+});
+
 test('Upcoming says its own order, and a second press on Sort closes the menu', async ({
   page,
   signUp,

@@ -12,6 +12,7 @@ import enUS from '../i18n/en-US.json';
 import {
   firstControl,
   focusAfter,
+  placeSaid,
   sortMenuView,
   sortSummary,
   type SortFocus,
@@ -159,5 +160,30 @@ describe('where focus goes', () => {
     // A row that had it goes too, when its sort is removed elsewhere.
     expect(focusAfter(view(a, b), view(b), at('title', 'row'))).toEqual(at('deadline', 'row'));
     expect(focusAfter(view(), view(a), EMPTY)).toEqual(at('title', 'row'));
+  });
+});
+
+describe('placeSaid', () => {
+  const [a, b, c, d] = [asc('title'), asc('deadline'), asc('schedule'), asc('createdAt')];
+  const at = (by: SortKey, kind: 'up' | 'down' | 'row' | 'turn'): SortFocus => ({ by, kind });
+
+  test('a move that leaves focus on its button says where the sort is now', () => {
+    expect(placeSaid(view(a, b, c, d), view(b, a, c, d), at('title', 'down'))).toEqual({
+      label: { key: 'sorts.names.title' },
+      place: 2,
+      count: 4,
+    });
+    expect(placeSaid(view(a, b, c, d), view(a, b, d, c), at('createdAt', 'up'))).toEqual({
+      label: { key: 'sorts.names.createdAt' },
+      place: 3,
+      count: 4,
+    });
+  });
+
+  test("the sort's own row says it itself, and nothing else is a move", () => {
+    expect(placeSaid(view(a, b), view(b, a), at('title', 'row'))).toBeNull();
+    expect(placeSaid(view(a, b), view(b, a), at('title', 'turn'))).toBeNull();
+    expect(placeSaid(view(a, b, c), view(a, b, c, d), at('deadline', 'down'))).toBeNull();
+    expect(placeSaid(view(), view(), { by: null, kind: 'empty' })).toBeNull();
   });
 });

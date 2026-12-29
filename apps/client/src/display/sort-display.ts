@@ -133,3 +133,20 @@ export function focusAfter(before: SortMenuView, now: SortMenuView, held: SortFo
   const next = now.rows[Math.max(index, 0)] ?? now.rows.at(-1);
   return next === undefined ? { by: null, kind: 'empty' } : { by: next.by, kind: 'row' };
 }
+
+/**
+ * What to read out once focus is at `focus`: the place of a sort that moved while focus stayed on
+ * its button, whose name doesn't change. Null when there is nothing to add: a row that takes focus
+ * says its place itself.
+ */
+export function placeSaid(
+  before: SortMenuView,
+  now: SortMenuView,
+  focus: SortFocus,
+): { label: FilterText; place: number; count: number } | null {
+  if (focus.kind !== 'up' && focus.kind !== 'down') return null;
+  const index = now.rows.findIndex(({ by }) => by === focus.by);
+  const row = now.rows[index];
+  if (row === undefined || before.rows[index]?.by === focus.by) return null;
+  return { label: row.label, place: index + 1, count: now.rows.length };
+}

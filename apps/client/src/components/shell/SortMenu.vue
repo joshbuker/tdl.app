@@ -110,6 +110,8 @@
           </q-list>
         </template>
       </div>
+      <!-- Read out when a sort moves and focus stays on its button, which says nothing new. -->
+      <div class="visually-hidden" aria-live="polite">{{ said }}</div>
       <!-- Here rather than under the header, which a phone's sheet covers. -->
       <div v-if="error !== null" role="alert" class="error text-negative">{{ $t(error) }}</div>
       <!-- A way to close it that needs no gesture or Escape key. -->
@@ -131,6 +133,7 @@ import { useMenuRows } from '@/composables/useMenuRows.ts';
 import {
   firstControl,
   focusAfter,
+  placeSaid,
   sortMenuView,
   type SortControl,
   type SortFocus,
@@ -169,6 +172,8 @@ const view = computed(() => sortMenuView(settings.value, props.preset));
 const offer = computed(() => t(view.value.rows.length === 0 ? 'sorts.sortBy' : 'sorts.thenBy'));
 
 const shown = ref(false);
+/** Where the sort just moved is now, for screen readers; empty when its row says so itself. */
+const said = ref('');
 const target = ref<HTMLElement | undefined>(undefined);
 const card = ref<QCard | null>(null);
 const root = (): HTMLElement | undefined => card.value?.$el as HTMLElement | undefined;
@@ -187,6 +192,7 @@ function open(anchor: HTMLElement): void {
     return;
   }
   opened();
+  said.value = '';
   reachable.value = 0;
   target.value = anchor;
   // Quasar remembers what has focus as it opens; Safari gives a button none when it's pressed.
@@ -241,8 +247,21 @@ watch(view, async (now, before) => {
   reachable.value = Math.min(reachable.value, Math.max(now.unused.length - 1, 0));
   const focused = heldFocus();
   if (focused === null) return;
+  const next = focusAfter(before, now, focused.held);
+  const moved = placeSaid(before, now, next);
+  if (moved !== null) {
+    said.value = t('sorts.place', {
+      sort: t(moved.label.key),
+      place: moved.place,
+      count: moved.count,
+    });
+  } else if (next.kind !== 'up' && next.kind !== 'down') {
+    // Not on a button that moves: there, a change that moved nothing, as when the move has reached
+    // the server, would take the words away before they're read.
+    said.value = '';
+  }
   await nextTick();
-  if (document.activeElement !== focused.element) focusOn(focusAfter(before, now, focused.held));
+  if (document.activeElement !== focused.element) focusOn(next);
 });
 </script>
 
