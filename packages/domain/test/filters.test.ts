@@ -100,6 +100,14 @@ describe('the tags filter', () => {
     expect(shown(tagged, { filterTags: { mode: 'none', tagIds: ['errands', 'phone'] } })).toEqual(['none']);
   });
 
+  test("narrows a tag's page, with taggings that can be walked only once, as the app gives them", () => {
+    // Made anew each time: a map's values are used up by walking them.
+    const once = () => ({ ...tagged, taggings: new Map([...(tagged.taggings ?? [])].map((one) => [one.id, one])).values() });
+    expect(shown(once(), { filterTags: { mode: 'any', tagIds: ['errands'] } }, 'tag-phone')).toEqual(['both']);
+    expect(shown(once(), { filterTags: { mode: 'none', tagIds: ['errands'] } }, 'tag-phone')).toEqual(['phone']);
+    expect(isHiddenHere(once(), 'tag-phone', view({ filterTags: { mode: 'any', tagIds: ['errands'] } }), 'both')).toBe(false);
+  });
+
   test('untagged: no tag the user can see', () => {
     expect(shown(tagged, { filterTags: { mode: 'untagged' } })).toEqual(['none']);
     expect(upcoming(tagged, { filterTags: { mode: 'untagged' } })).toEqual(['none']);

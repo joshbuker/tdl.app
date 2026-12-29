@@ -122,6 +122,8 @@ function prepare(input: PresetInput) {
     graph: g,
     allDates,
     nextUp: nextUpTaskIds(g),
+    // Copied, as the app gives a map's values, which can be walked only once, and a tag's page and the filters both read them.
+    taggings: [...(input.taggings ?? [])],
     today: todayIn(input.timeZone, input.now),
   };
 }
@@ -143,17 +145,17 @@ function upcomingAt(task: Task, today: Temporal.PlainDate, zone: string): { valu
 }
 
 /** Which of the visible tasks a preset matches, before the filters and show/hide toggles. */
-function matcher(input: PresetInput, preset: PresetId, { allDates, today }: Prepared): (task: CreatedTask) => boolean {
+function matcher(input: PresetInput, preset: PresetId, { allDates, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   if (preset === 'upcoming') return (t) => upcomingAt(t, today, input.timeZone) !== null;
   if (preset === 'today') return (t) => dueToday(t, allDates.get(t.id) as TaskDates, today, input.timeZone);
   const tagId = tagIdOfPreset(preset);
   if (tagId === null) return (t) => matches(input, preset, t);
-  const tagged = taskIdsWithTagTitle(tagId, input.tags ?? new Map(), input.taggings ?? []);
+  const tagged = taskIdsWithTagTitle(tagId, input.tags ?? new Map(), taggings);
   return (t) => tagged.has(t.id);
 }
 
 /** Which of the tasks a preset matches it shows: those that pass its toggles, and its filters. */
-function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allDates, nextUp, today }: Prepared): (task: CreatedTask) => boolean {
+function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allDates, nextUp, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   const zone = input.timeZone;
   const tags = input.tags ?? new Map<Id, Tag>();
   const passes = filterTest(activeFilters(preset, view, { lists: input.lists, tags }), {
@@ -161,7 +163,7 @@ function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allD
     today,
     timeZone: zone,
     tags,
-    taggings: input.taggings ?? [],
+    taggings,
   });
   return (t) => {
     // The toggles always apply, whatever All or Any says of the filters.
