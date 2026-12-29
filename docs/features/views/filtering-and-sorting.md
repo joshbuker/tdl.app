@@ -50,6 +50,8 @@ When tasks from several lists are shown together, each one shows its list, so th
 - A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
+Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters. Still to come, so this spec stays Specified until then: the sorts and dependency order (plan 9), saved presets (plan 10), and the assignee and participant filters (plan 18).
+
 ## Scenarios
 
 ### Combine a list and a tag
