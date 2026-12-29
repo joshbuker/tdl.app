@@ -27,9 +27,9 @@
   <!-- Phones: chips beside the list's, then Tags to add more, each opening the picker. -->
   <template v-else>
     <q-chip
-      v-for="(tag, index) in tags"
+      v-for="tag in tags"
       :key="tag.id"
-      :ref="(el) => index === 0 && (first = el as QChip | null)"
+      :ref="(el) => keepChip(tag.id, el as QChip | null)"
       :clickable="editable"
       :style="{ background: tag.color, color: tag.textColor }"
       :icon="tag.icon"
@@ -72,12 +72,21 @@ function open(event: Event): void {
 }
 
 const button = ref<QBtn | null>(null);
-const first = ref<QChip | null>(null);
 const addChip = ref<QChip | null>(null);
+
+// By tag: when the first tag goes, Vue updates the next chip before it lets go of the removed one,
+// so one ref for "the first chip" would end up empty.
+const chips = new Map<string, QChip>();
+function keepChip(tagId: string, chip: QChip | null): void {
+  if (chip === null) chips.delete(tagId);
+  else chips.set(tagId, chip);
+}
 
 /** Focuses what opens the picker: a phone's chip that did so may have gone, its tag unticked. Nothing when the tags can't be changed. */
 function focus(): void {
-  const opener = button.value ?? first.value ?? addChip.value;
+  const first = props.tags[0];
+  const firstChip = first === undefined ? undefined : chips.get(first.id);
+  const opener = button.value ?? firstChip ?? addChip.value;
   (opener?.$el as HTMLElement | undefined)?.focus();
 }
 defineExpose({ focus });
