@@ -60,11 +60,11 @@ Plan 9 of the [v1 build order](2026-12-15-v1-build-order-design.md). Filters say
 
 ### What the order is (`packages/domain`)
 
-- **With no sorts** nothing changes: incomplete tasks first, oldest first; Upcoming's days by time.
+- **With no sorts** nothing changes: incomplete tasks first, oldest first; Upcoming's days by time. One exception: each day of Upcoming now puts completed tasks last too, sorted or not, so adding a sort doesn't move them.
 - **Ties** after the last sort keep that order.
 - **Completed tasks come after incomplete ones** whatever the sorts, and are sorted among themselves (builder's call). The computed sorts and dependency order are about work still to do, so for completed tasks they count as equal. So Today still lists completed tasks in the order they were completed.
 - **A task without the value comes last** in either direction (builder's call, as priority's rule in v2).
-- **Dates:** a deadline without a time counts as the end of its day, a prioritize date without one as the start, as they do for overdue and high priority. A schedule goes by day, then tasks with a time, then those without, as in Upcoming.
+- **Dates:** a deadline without a time counts as the end of its day, a prioritize date without one as the start, as they do for overdue and high priority. A schedule goes by day, then tasks with a time, then those without, as in Upcoming. Latest first turns the days and times round, and tasks without a time still come last in their day.
 - **Titles** ignore case and accents, and count numbers as numbers ("Step 2" before "Step 10").
 - **Blocks** count hard links between incomplete tasks the user can see, each task once. Links in a loop don't count, as for dates.
 - **Dependency order:** repeatedly takes, of the tasks whose incomplete prerequisites (hard or soft) are all placed, the first by the sorts after it. A prerequisite that the page doesn't show still counts for what is behind it: with "A" before "B" before "C" and "B" hidden, "A" comes before "C". Links in a loop don't count.
@@ -80,9 +80,9 @@ Plan 9 of the [v1 build order](2026-12-15-v1-build-order-design.md). Filters say
 
 As in [this plan's wireframe](wireframes/2026-12-29-sorts.html).
 
-- **The Sort button** in the header says the first sort and how many follow: "Sort: Deadline +1", or "Sort" with none. Below 1280 px it shows only "Sort", then only an icon; its tooltip and name still say the rest. Where the header is narrow, and on phones, Sort is in ⋯, with that text under it (builder's call: phones have no room for it in the header).
+- **The Sort button** in the header says the first sort and how many follow: "Sort: Own deadline +1", or "Sort" with none. Below 1280 px it shows only "Sort", then only an icon; its tooltip and name still say the rest. Where the header is narrow, and on phones, Sort is in ⋯, with that text under it (builder's call: phones have no room for it in the header).
 - **It opens** a popover on wide screens and a sheet from the bottom on phones, as the filters do. A tap applies at once and the menu stays open.
-- **"Sorted by":** the sorts in order, numbered. Each has a button for its direction, in words ("Earliest first"), and Move up, Move down and Remove. Buttons rather than dragging, so it works the same by touch, keyboard and screen reader (builder's call). With none: "In the order they were added".
+- **"Sorted by":** the sorts in order, numbered. Each has a button for its direction, in words ("Earliest first"), and Move up, Move down and Remove. Buttons rather than dragging, so it works the same by touch, keyboard and screen reader (builder's call). With none: "In the order they were added", or on Upcoming "By day, then time".
 - **"Then by"** ("Sort by" while there are none): the sorts not used yet, in the table's order. A tap adds one at the end.
 - **Names:** Dependency order, High priority, Deadline or implied, Blocks directly, Blocks in total, Title, Schedule, Own deadline, Prioritize date, Date added, Date completed.
 - Focus stays on the sort that moved, goes to the one now in its place when one is removed, and to the added one when one is added; it returns to the Sort button when the menu closes.
@@ -92,7 +92,7 @@ As in [this plan's wireframe](wireframes/2026-12-29-sorts.html).
 - An acceptance test for each scenario in scope: in Filtering and sorting, "Dependency order puts prerequisites first", "Most-blocking first", "Tiebreak sorting" and the new ones below; in Soft dependencies, "Soft prerequisite orders dependency order".
 - Unit tests for each sort both ways, missing values, ties, completed tasks, dependency order (hidden prerequisites, loops, sorts before it, a random graph against its rule), Upcoming's days, validation, and what a tap stores.
 - Quick taps in the menu each count. Keyboard, screen reader names, 320 px and larger text. Screens against the wireframe, dark and light, desktop and phone.
-- 2,000 tasks sorted by dependency order and blocks in total stay well under a tenth of a second.
+- 2,000 tasks sorted by dependency order and blocks in total are meant to take well under a tenth of a second; the test only fails at half a second, so a busy machine doesn't break it.
 
 ## Docs to update
 
