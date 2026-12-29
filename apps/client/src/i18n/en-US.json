@@ -451,7 +451,8 @@
     "restoredCount": "Restored {count} item | Restored {count} items",
     "restoredWithList": "Restored “{title}” and its list “{list}”",
     "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
-    "undo": "Undo"
+    "undo": "Undo",
+    "withMore": "{text}. {more}"
   },
   "otherTab": {
     "message": "TDL App is open in another tab. Close that tab to use it here."
@@ -849,6 +850,7 @@
     "createdPostrequisite": "Added “{title}” as a postrequisite",
     "createdPrerequisite": "Added “{title}” as a prerequisite",
     "deadlineChanged": "Changed the deadline of “{title}”",
+    "hiddenByFilter": "A filter hides it here.",
     "invited": "Invited {username}",
     "left": "Left",
     "linked": "Linked the tasks",

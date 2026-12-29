@@ -12,7 +12,12 @@ import {
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import { listIcon, tagIcon } from '../shell/list-icons.ts';
-import { presetHeaderView, presetPageView, presetTagIcon } from './preset-display.ts';
+import {
+  hiddenOnPreset,
+  presetHeaderView,
+  presetPageView,
+  presetTagIcon,
+} from './preset-display.ts';
 
 const ctx = {
   timeZone: 'UTC',
@@ -94,6 +99,26 @@ function syncedState(): DeviceState {
   addList(state, 'inbox', 'Inbox');
   return state;
 }
+
+describe('hiddenOnPreset', () => {
+  test("a task the preset has but its filters or toggles hide, by the lists the page's filters count", () => {
+    const state = syncedState();
+    addList(state, 'home', 'Home');
+    addTask(state, 'milk', 'Buy milk', 'inbox');
+    const hidden = (preset: PresetId, view: Partial<typeof DEFAULT_PRESET_VIEW>): boolean =>
+      hiddenOnPreset(state, me, preset, { ...DEFAULT_PRESET_VIEW, ...view }, ctx, 'milk');
+
+    expect(hidden('all', {})).toBe(false);
+    expect(hidden('all', { filterLists: ['home'] })).toBe(true);
+    // Not one of the page's own tasks, so it isn't the filters that hide it.
+    expect(hidden(listPreset('home'), { filterDeadline: 'any' })).toBe(false);
+
+    const home = state.lists.get('home')!;
+    state.lists.delete('home');
+    state.trash.lists.set('home', { ...home, trashed: { at: at(1), by: me.userId } });
+    expect(hidden('all', { filterLists: ['home'] })).toBe(false);
+  });
+});
 
 describe('presetPageView', () => {
   test('a list not on the device is loading before the first sync, and not found after it', () => {

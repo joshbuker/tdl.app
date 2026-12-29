@@ -106,7 +106,7 @@ describe('commandsFor', () => {
     expect(commandRun('create:list', base)).toEqual({ kind: 'newList' });
   });
 
-  test("on a tag's page, a new task gets the tag and isn't bound to a list", () => {
+  test("on a tag's page, a new task is for that page", () => {
     const onTag: CommandContext = {
       ...base,
       route: `/presets/tag-${PHONE}/list`,
@@ -114,8 +114,7 @@ describe('commandsFor', () => {
     };
     expect(commandRun('create:task', onTag)).toEqual({
       kind: 'addTask',
-      presetListId: null,
-      presetTagId: PHONE,
+      presetId: `tag-${PHONE}`,
     });
     expect(ids(commandsFor(onTag))).not.toContain(`go:tag-${PHONE}`);
   });
@@ -309,7 +308,7 @@ describe('commandsFor', () => {
     expect(commandRun('app:logOut', base)).toEqual({ kind: 'logOut' });
   });
 
-  test("Add task adds to the open list, or where there's none, the default list", () => {
+  test('Add task is for the preset showing, or none on any other page', () => {
     const onHouse = {
       ...base,
       route: `/presets/list-${HOUSE}/list`,
@@ -317,14 +316,10 @@ describe('commandsFor', () => {
     };
     expect(commandRun('create:task', onHouse)).toEqual({
       kind: 'addTask',
-      presetListId: HOUSE,
-      presetTagId: null,
+      presetId: `list-${HOUSE}`,
     });
-    expect(commandRun('create:task', base)).toEqual({
-      kind: 'addTask',
-      presetListId: null,
-      presetTagId: null,
-    });
+    const elsewhere = { ...base, route: '/settings', presetId: null, page: null };
+    expect(commandRun('create:task', elsewhere)).toEqual({ kind: 'addTask', presetId: null });
   });
 
   test('Schedule and Set deadline open their pickers on the open task', () => {

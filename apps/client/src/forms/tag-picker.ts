@@ -210,7 +210,7 @@ const NONE: TagChanges = { add: [], remove: [], create: [] };
 
 /** The tags chosen in the create dialog for the next task. */
 export class ChosenTags {
-  /** The tag of the page the dialog was opened from: every task added there starts with it. */
+  /** The tags of the page the dialog was opened from: every task added there starts with them. */
   private page: readonly Id[] = [];
   private chosen: TagChanges = NONE;
   /** Whether the user has changed them since the last task was added. */

@@ -8,6 +8,8 @@ import { ApiError, roleSchema, targetSchema, type ServerApi, type ShareRole, typ
 export interface NoticeText {
   key: string;
   params?: Record<string, string>;
+  /** The i18n key of a sentence shown after the text. */
+  more?: string;
 }
 
 /** A sharing change, made on the server once its notice is gone. */
@@ -84,6 +86,8 @@ export class UndoController {
 
   private current: Held | null = null;
   private timer: unknown = null;
+  /** Counts the actions held, so a timer knows its own, whose `Held` `amend` may have replaced. */
+  private holds = 0;
   private readonly listeners = new Set<() => void>();
   /** Settles when the requests being made, if any, have been made (or have failed or been kept). */
   private making: Promise<unknown> = Promise.resolve();
@@ -151,6 +155,17 @@ export class UndoController {
     this.hold({ kind: 'request', request, notice });
   }
 
+  /**
+   * Replaces the notice of the edit held as `action`, which still goes when it would have. Does
+   * nothing if that action is no longer held.
+   */
+  amend(action: Id, notice: NoticeText): void {
+    if (this.current?.kind !== 'edit' || this.current.action !== action) return;
+    // A new object, as the UI compares by identity.
+    this.current = { ...this.current, notice };
+    this.notify();
+  }
+
   /** Cancels the held action: held edits are dropped, a held request is never made. */
   async undo(): Promise<void> {
     const held = this.current;
@@ -189,8 +204,10 @@ export class UndoController {
   private hold(held: Held): void {
     if (this.timer !== null) this.timers.clear(this.timer);
     this.current = held;
+    this.holds += 1;
+    const hold = this.holds;
     this.timer = this.timers.set(() => {
-      if (this.current === held) void this.release();
+      if (this.holds === hold) void this.release();
     }, this.durationMs());
     this.notify();
   }

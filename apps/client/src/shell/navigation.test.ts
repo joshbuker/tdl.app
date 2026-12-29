@@ -20,6 +20,7 @@ import {
   navigationLists,
   navigationTags,
   parsePresetRoute,
+  presetOfRoute,
   presetLabel,
   pageChange,
   presetContent,
@@ -88,6 +89,16 @@ describe('parsePresetRoute', () => {
     expect(parsePresetRoute('list-', 'list')).toBeNull();
     expect(parsePresetRoute('list-house', 'list')).toBeNull();
     expect(parsePresetRoute('inbox', 'board')).toBeNull();
+  });
+});
+
+describe('presetOfRoute', () => {
+  test("the preset whose page is showing, or none on any other page or a preset's bad address", () => {
+    expect(presetOfRoute({ presetId: 'inbox', page: 'list' })).toBe('inbox');
+    expect(presetOfRoute({ presetId: `list-${HOUSE}`, page: 'tree' })).toBe(`list-${HOUSE}`);
+    expect(presetOfRoute({})).toBeNull();
+    expect(presetOfRoute({ presetId: 'list-house', page: 'list' })).toBeNull();
+    expect(presetOfRoute({ presetId: ['inbox'], page: 'list' })).toBeNull();
   });
 });
 

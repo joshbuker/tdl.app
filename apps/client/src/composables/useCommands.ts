@@ -107,11 +107,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         await change([{ field: effect.field, value: effect.value }]);
         return;
       case 'addTask':
-        createDialog.open({
-          kind: 'plain',
-          presetListId: effect.presetListId,
-          presetTagId: effect.presetTagId,
-        });
+        createDialog.open({ kind: 'plain', presetId: effect.presetId });
         return;
       case 'newList':
       case 'newTag':

@@ -300,6 +300,37 @@ test.describe('the create dialog', () => {
     ).toBeVisible();
   });
 
+  test('the notice says when the page hides the new task, and Undo still works', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'create-hidden');
+    await page.goto('/presets/inbox/list');
+    await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitemcheckbox', { name: /scheduled later/i }).click();
+    await page.keyboard.press('Escape');
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+
+    await name.fill('Buy milk');
+    await name.press('Enter');
+    await expect(undoNotice(page)).toContainText('Added “Buy milk”');
+    await expect(undoNotice(page)).not.toContainText('A filter hides it here');
+
+    await name.fill('Call plumber');
+    await dialog.getByRole('button', { name: /^Date/ }).click();
+    const picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await picker.getByRole('textbox', { name: 'Type a date' }).fill('in 3 days');
+    await page.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    await name.press('Enter');
+    await expect(undoNotice(page)).toContainText('Added “Call plumber”. A filter hides it here.');
+
+    await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(undoNotice(page)).toHaveCount(0);
+  });
+
   test("a task that will be linked can't repeat, and a recurring task offers no + Add", async ({
     page,
     signUp,

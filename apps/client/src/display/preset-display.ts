@@ -3,6 +3,7 @@ import {
   contrastText,
   listColor,
   dayOf,
+  isHiddenHere,
   isRecurring,
   listIdOfPreset,
   parseDateValue,
@@ -19,6 +20,7 @@ import {
   type Id,
   type List,
   type PresetId,
+  type PresetInput,
   type PresetView,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
@@ -114,6 +116,38 @@ function emptyMessageKey(preset: PresetId): string {
     : EMPTY_MESSAGE_KEYS.list;
 }
 
+/** What the domain's preset rules read, from the device's state. */
+function presetInput(
+  state: DeviceState,
+  me: Me,
+  { timeZone, now }: Pick<ViewContext, 'timeZone' | 'now'>,
+): PresetInput {
+  return {
+    access: accessData(state),
+    lists: state.lists,
+    tasks: state.tasks.values(),
+    links: state.links.values(),
+    userId: me.userId,
+    defaultListId: me.defaultListId,
+    timeZone,
+    now,
+    tags: state.tags,
+    taggings: state.taggings.values(),
+  };
+}
+
+/** Whether the preset has the task, but its page's filters or toggles hide it. */
+export function hiddenOnPreset(
+  state: DeviceState,
+  me: Me,
+  preset: PresetId,
+  view: PresetView,
+  ctx: Pick<ViewContext, 'timeZone' | 'now'>,
+  taskId: Id,
+): boolean {
+  return isHiddenHere(presetInput(state, me, ctx), preset, view, taskId);
+}
+
 export function presetPageView(
   state: DeviceState,
   me: Me,
@@ -147,19 +181,7 @@ export function presetPageView(
     };
   }
 
-  const access = accessData(state);
-  const input = {
-    access,
-    lists: state.lists,
-    tasks: state.tasks.values(),
-    links: state.links.values(),
-    userId: me.userId,
-    defaultListId: me.defaultListId,
-    timeZone: ctx.timeZone,
-    now: ctx.now,
-    tags: state.tags,
-    taggings: state.taggings.values(),
-  };
+  const input = presetInput(state, me, ctx);
   const result =
     preset === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, preset, view);
   const { hiddenCount, nextUp, dates, graph } = result;

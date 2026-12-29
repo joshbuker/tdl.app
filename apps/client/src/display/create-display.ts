@@ -1,7 +1,11 @@
 import type { Me, TaskHit } from '@tdl/app-core';
 import {
+  activeFilters,
+  filterDefaults,
   linkCheckerFor,
   listIdOfPreset,
+  presetView,
+  sameTitle,
   tagIdOfPreset,
   type DateField,
   type Id,
@@ -19,13 +23,12 @@ import { byText, detailListOf, type DetailList } from './task-detail-display.ts'
 // to, the lists it can go to instead, and the possible duplicates of what's typed.
 
 /**
- * Where the create dialog was opened from: anywhere (`plain`), on a preset whose own list is
- * `presetListId` (null for one without, such as Inbox or All tasks), or whose tag is `presetTagId`;
- * or from task detail, to create a prerequisite or postrequisite of `taskId` (`linked`); or to
- * convert one of its subtasks into a prerequisite task (`fromSubtask`).
+ * Where the create dialog was opened from: anywhere (`plain`), over the page of `presetId`, or null
+ * for a page that isn't a preset's; or from task detail, to create a prerequisite or postrequisite
+ * of `taskId` (`linked`); or to convert one of its subtasks into a prerequisite task (`fromSubtask`).
  */
 export type CreateContext =
-  | { kind: 'plain'; presetListId: Id | null; presetTagId: Id | null; title?: string }
+  | { kind: 'plain'; presetId: PresetId | null; title?: string }
   | { kind: 'linked'; taskId: Id; side: LinkSide }
   | { kind: 'fromSubtask'; taskId: Id; subtaskId: Id };
 
@@ -75,8 +78,30 @@ function canAddTo(state: DeviceState, me: Me, listId: Id): boolean {
 }
 
 /**
- * What a new task starts with: the preset's list, or the linked task's, when the user may add to
- * it, otherwise the default list; and the tag of a tag's page, unless it has been deleted.
+ * What a new task gets from the preset's page: its own list or tag (unless deleted) first, then the
+ * list and tags filtered for. Of tags with the same title, only the first.
+ */
+function presetDefaults(
+  preset: PresetId,
+  state: DeviceState,
+  settings: Settings,
+): { listId: Id | null; tagIds: Id[] } {
+  const filters = activeFilters(preset, presetView(settings, preset), state);
+  const filtered = filterDefaults(filters, settings.tagOrder, state);
+  const tag = state.tags.get(tagIdOfPreset(preset) ?? '');
+  const tagIds =
+    tag === undefined
+      ? filtered.tagIds
+      : [
+          tag.id,
+          ...filtered.tagIds.filter((id) => !sameTitle(state.tags.get(id)?.title ?? '', tag.title)),
+        ];
+  return { listId: listIdOfPreset(preset) ?? filtered.listId, tagIds };
+}
+
+/**
+ * What a new task starts with: the list of the preset or its filters, or the linked task's, when
+ * the user may add to it, otherwise the default list; and the tags of the preset and its filters.
  */
 export function createDefaults(
   context: CreateContext,
@@ -84,16 +109,16 @@ export function createDefaults(
   me: Me,
   settings: Settings,
 ): { listId: Id; tagIds: Id[] } {
-  // Later plans' defaults (a default date, say) come from the settings; the list doesn't.
-  void settings;
   const wanted =
-    context.kind === 'plain'
-      ? context.presetListId
-      : (state.tasks.get(context.taskId)?.listId ?? null);
-  const tagId = context.kind === 'plain' ? context.presetTagId : null;
+    context.kind !== 'plain'
+      ? { listId: state.tasks.get(context.taskId)?.listId ?? null, tagIds: [] }
+      : context.presetId === null
+        ? { listId: null, tagIds: [] }
+        : presetDefaults(context.presetId, state, settings);
+  const { listId, tagIds } = wanted;
   return {
-    listId: wanted !== null && canAddTo(state, me, wanted) ? wanted : me.defaultListId,
-    tagIds: tagId !== null && state.tags.has(tagId) ? [tagId] : [],
+    listId: listId !== null && canAddTo(state, me, listId) ? listId : me.defaultListId,
+    tagIds,
   };
 }
 

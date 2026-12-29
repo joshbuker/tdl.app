@@ -120,7 +120,8 @@ export interface CreateTarget {
  * Creates a task in the target's list, held with an Undo notice naming it. Linked, it's created
  * and linked as one action, so Undo removes both; if the link can't be made, neither is. Its dates
  * and its repeat are set in the same action, and likewise all or nothing. So are its tags, except
- * that a tag deleted since it was chosen is left out.
+ * that a tag deleted since it was chosen is left out. `hiddenHere` says whether the page showing
+ * hides the new task, asked once all of it is there: the notice then says so too.
  */
 export async function createTask(
   undo: UndoController,
@@ -128,6 +129,7 @@ export async function createTask(
   target: CreateTarget,
   title: string,
   notes: string,
+  hiddenHere?: (id: Id) => boolean,
 ): Promise<Validated<Id>> {
   const { link } = target;
   const notice =
@@ -179,7 +181,20 @@ export async function createTask(
   // Something was made before another part was refused: cancel it, so none of it happens.
   const held = undo.held();
   if (!result.ok && held?.kind === 'edit' && held.action === action.action) await undo.undo();
+  if (result.ok && action.action !== undefined && isHidden(hiddenHere, result.value)) {
+    undo.amend(action.action, notices.hiddenByFilter(notice));
+  }
   return result;
+}
+
+/** What `hiddenHere` answers; no if it fails, as the task has been created whatever the page shows. */
+function isHidden(hiddenHere: ((id: Id) => boolean) | undefined, id: Id): boolean {
+  try {
+    return hiddenHere?.(id) ?? false;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
 }
 
 type Linked = Awaited<ReturnType<Replica['addLink']>>;

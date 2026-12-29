@@ -154,6 +154,13 @@ export function parsePresetRoute(
   return { preset: presetId, page: page as Page };
 }
 
+/** The preset whose page an address's parameters name, or null for any other page. */
+export function presetOfRoute(params: { presetId?: unknown; page?: unknown }): PresetId | null {
+  const { presetId, page } = params;
+  if (typeof presetId !== 'string' || typeof page !== 'string') return null;
+  return parsePresetRoute(presetId, page)?.preset ?? null;
+}
+
 /** What a preset's page shows: its tasks (List, for presets with a filter), or a placeholder. */
 export type PresetContent =
   | { kind: 'preset'; preset: PresetId }
