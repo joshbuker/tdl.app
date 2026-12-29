@@ -113,11 +113,11 @@ import {
   type TagMode,
 } from '@/display/filter-display.ts';
 import {
+  tagModeUpdate,
+  tagToggleUpdate,
   toggleListFilter,
-  toggleTagFilter,
   toggleUntagged,
   viewUpdate,
-  withTagMode,
   type SettingUpdate,
 } from '@/forms/setting-changes.ts';
 import { movePick } from '@/forms/tag-picker.ts';
@@ -272,20 +272,12 @@ const tagMode = computed({
   get: () => storedMode.value ?? pickedMode.value,
   set: (mode: TagMode) => {
     pickedMode.value = mode;
-    if (storedMode.value === null) return;
-    void props.change(
-      viewUpdate(props.preset, 'filterTags', (view) => withTagMode(view.filterTags, mode)),
-    );
+    void props.change(tagModeUpdate(props.preset, mode));
   },
 });
 
 function toggleTag(ids: readonly Id[]): void {
-  const mode = tagMode.value;
-  void props.change(
-    viewUpdate(props.preset, 'filterTags', (view) =>
-      withTagMode(toggleTagFilter(view.filterTags, ids), mode),
-    ),
-  );
+  void props.change(tagToggleUpdate(props.preset, ids, pickedMode.value));
 }
 
 // One choice closes the menu, once it's stored: so its chip is there to take focus.

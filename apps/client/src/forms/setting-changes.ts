@@ -13,6 +13,7 @@ import {
   type TagFilter,
   type Validated,
 } from '@tdl/domain';
+import type { TagMode } from '../display/filter-display.ts';
 import type { SettingsMode } from '../display/settings-display.ts';
 import { errorKey } from './account-forms.ts';
 
@@ -129,12 +130,33 @@ export function toggleUntagged(stored: TagFilter | null): TagFilter | null {
   return stored?.mode === 'untagged' ? null : { mode: 'untagged' };
 }
 
-/** Any, All or None, for the tags ticked; with none ticked there is nothing to store it in. */
-export function withTagMode(
-  stored: TagFilter | null,
-  mode: 'any' | 'all' | 'none',
-): TagFilter | null {
-  return stored === null || stored.mode === 'untagged' ? stored : { ...stored, mode };
+/**
+ * Ticks or unticks a row of the Tags menu. It keeps the Any, All or None stored when its turn
+ * comes, which a tap just before may have changed; `picked` is for the first tag ticked, when none
+ * is stored.
+ */
+export function tagToggleUpdate(
+  preset: PresetId,
+  ids: readonly Id[],
+  picked: TagMode,
+): SettingUpdate {
+  return viewUpdate(preset, 'filterTags', ({ filterTags }) => {
+    const next = toggleTagFilter(filterTags, ids);
+    const first = filterTags === null || filterTags.mode === 'untagged';
+    return first && next !== null && next.mode !== 'untagged' ? { ...next, mode: picked } : next;
+  });
+}
+
+/**
+ * Any, All or None, for the tags ticked when its turn comes: a tap just before may have ticked the
+ * first. With none ticked there is nothing to store it in, so nothing is written.
+ */
+export function tagModeUpdate(preset: PresetId, mode: TagMode): SettingUpdate {
+  return (settings) => {
+    const { filterTags } = presetView(settings, preset);
+    if (filterTags === null || filterTags.mode === 'untagged') return [];
+    return [{ field: presetField(preset, 'filterTags'), value: { ...filterTags, mode } }];
+  };
 }
 
 /** Changes made in Settings: to the account's values in Account mode, to this device's in This device mode. */

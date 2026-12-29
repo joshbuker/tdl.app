@@ -268,6 +268,47 @@ test('three lists ticked in quick succession are all kept', async ({ page, signU
   await expect(chip(page, 'List: Garden +2')).toBeVisible();
 });
 
+/** Taps Any, All or None and a tag in one go, before the first of them can have been stored. */
+async function tapBoth(page: Page, first: 'mode' | 'tag', mode: string, tag: string) {
+  await menu(page, 'Tags').evaluate(
+    (element, taps) => {
+      const radio = element.querySelector<HTMLElement>(`input[value="${taps.mode}"]`);
+      const row = [...element.querySelectorAll<HTMLElement>('[role="checkbox"]')].find(
+        (found) => found.textContent?.includes(taps.tag) === true,
+      );
+      if (radio === null || row === undefined) throw new Error('not in the menu');
+      const order = taps.first === 'mode' ? [radio, row] : [row, radio];
+      for (const control of order) control.click();
+    },
+    { first, mode, tag },
+  );
+}
+
+test('a tag, then None in quick succession: both are kept', async ({ page, signUp }) => {
+  await signUp(page, 'filters-tag-mode');
+  await createTag(page, 'Errands');
+  await page.goto('/presets/all/list');
+  await openMenu(page, 'Tags');
+  await tapBoth(page, 'tag', 'none', 'Errands');
+  await expect(chip(page, 'None of: Errands')).toBeVisible();
+  await page.reload();
+  await expect(chip(page, 'None of: Errands')).toBeVisible();
+});
+
+test('All, then another tag in quick succession: both are kept', async ({ page, signUp }) => {
+  await signUp(page, 'filters-mode-tag');
+  await createTag(page, 'Errands');
+  await createTag(page, 'Phone');
+  await page.goto('/presets/all/list');
+  await openMenu(page, 'Tags');
+  await menu(page, 'Tags').getByRole('checkbox', { name: 'Errands' }).click();
+  await expect(chip(page, 'Any of: Errands')).toBeVisible();
+  await tapBoth(page, 'mode', 'all', 'Phone');
+  await expect(chip(page, 'All of: Errands, Phone')).toBeVisible();
+  await page.reload();
+  await expect(chip(page, 'All of: Errands, Phone')).toBeVisible();
+});
+
 test('a filtered list trashed elsewhere takes its chip away and the other tasks show', async ({
   page,
   signUp,
