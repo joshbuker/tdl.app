@@ -3,6 +3,7 @@ import {
   DEFAULT_LIST_ICON,
   DEFAULT_SETTINGS,
   DEFAULT_TAG_ICON,
+  defaultPresetView,
   listColor,
   type PresetId,
   type Settings,
@@ -135,7 +136,13 @@ describe('pageChange', () => {
     expect(pageChange(settingsWith({}), 'inbox', 'list')).toBeNull();
     const settings = settingsWith({
       presets: {
-        'list-house': { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+        'list-house': {
+          ...defaultPresetView('list-house'),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
     expect(pageChange(settings, 'list-house', 'tree')).toBeNull();
@@ -146,7 +153,13 @@ describe('rememberedPath', () => {
   test("opens a preset on the page it remembers, if it's shown", () => {
     const settings = settingsWith({
       presets: {
-        inbox: { page: 'graph', showCompleted: true, showBlocked: true, showLater: true },
+        inbox: {
+          ...defaultPresetView('inbox'),
+          page: 'graph',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
     expect(rememberedPath('inbox', settings)).toBe('/presets/inbox/graph');
@@ -402,7 +415,13 @@ describe('sidebarSections', () => {
   test('tags in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
       presets: {
-        [`tag-${PHONE}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+        [`tag-${PHONE}`]: {
+          ...defaultPresetView(`tag-${PHONE}`),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
     const shown = sidebarSections(settings, [], [phone, errands]).tags;
@@ -423,7 +442,13 @@ describe('sidebarSections', () => {
   test('lists in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
       presets: {
-        [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+        [`list-${WORK}`]: {
+          ...defaultPresetView(`list-${WORK}`),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
     expect(sidebarSections(settings, [work, house], []).lists).toEqual([

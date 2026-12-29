@@ -7,6 +7,7 @@ import {
   deviceField,
   deviceInfos,
   isAccountOnly,
+  MAX_FILTER_IDS,
   noticeDurationMs,
   openTarget,
   presetField,
@@ -24,6 +25,8 @@ const listPreset = `list-${LIST_ID}` as PresetId;
 const none: ReadonlyMap<string, unknown> = new Map();
 const resolve = (account: [string, unknown][] = [], overrides: [string, unknown][] = []): Settings =>
   resolveSettings(new Map(account), new Map(overrides));
+/** What a preset's filters are when all of them are off. */
+const NO_FILTERS = { filterLists: [], filterTags: null, filterDeadline: null, filterFits: null, filterMatch: 'all' };
 
 describe('validateSetting', () => {
   test('accepts valid values and rejects invalid and unknown ones', () => {
@@ -116,7 +119,7 @@ describe('resolveSettings', () => {
     expect(() => { s.start.preset = 'inbox'; }).toThrow(TypeError);
     expect(() => { presetView(s, 'inbox').page = 'tree'; }).toThrow(TypeError);
     expect(resolve()).toEqual(DEFAULT_SETTINGS);
-    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
+    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
   });
 
   test('completed tasks are hidden by default (Complete a task spec)', () => {
@@ -138,13 +141,13 @@ describe('resolveSettings', () => {
 
   test('per-preset fields merge over the default view', () => {
     const s = resolve([['preset.inbox.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true });
-    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
+    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS });
   });
 
   test('one field per preset view: fields from different sources combine', () => {
     const s = resolve([['preset.inbox.page', 'tree']], [['preset.inbox.showCompleted', false], ['preset.bogus.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
     expect(Object.keys(s.presets)).toEqual(['inbox']);
   });
 });
@@ -234,11 +237,11 @@ describe('list order and keep-create-open settings', () => {
   });
 
   test('presets resolve from the preset-specific defaults', () => {
-    expect(defaultPresetView('today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true });
-    expect(defaultPresetView('inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
+    expect(defaultPresetView('today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS });
+    expect(defaultPresetView('inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
     expect(presetView(resolve(), 'today').showBlocked).toBe(false);
     expect(presetView(resolve(), 'inbox').showBlocked).toBe(true);
-    expect(resolve([['preset.today.page', 'tree']]).presets.today).toEqual({ page: 'tree', showCompleted: false, showBlocked: false, showLater: true });
+    expect(resolve([['preset.today.page', 'tree']]).presets.today).toEqual({ page: 'tree', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS });
     expect(resolve([['preset.today.showBlocked', true]]).presets.today?.showBlocked).toBe(true);
     expect(DEFAULT_PRESET_VIEW.showLater).toBe(true);
   });
@@ -357,5 +360,87 @@ describe('resolveTimeZone', () => {
   test('a value that is not a zone name at all is ignored, not unknown', () => {
     expect(resolveTimeZone('not a zone', 'Europe/Paris')).toEqual({ zone: 'UTC', unknown: false });
     expect(resolveTimeZone(42, 'Europe/Paris')).toEqual({ zone: 'UTC', unknown: false });
+  });
+});
+
+describe('quick filter settings', () => {
+  const OTHER_ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c';
+  const ids = (count: number): string[] => Array.from({ length: count }, (_, i) => `0190a1b2-c3d4-7e5f-8a6b-${String(i).padStart(12, '0')}`);
+  const roundTrips = [
+    ['filterLists', []],
+    ['filterLists', [OTHER_ID, LIST_ID]],
+    ['filterTags', null],
+    ['filterTags', { mode: 'any', tagIds: [LIST_ID] }],
+    ['filterTags', { mode: 'all', tagIds: [OTHER_ID, LIST_ID] }],
+    ['filterTags', { mode: 'none', tagIds: [LIST_ID] }],
+    ['filterTags', { mode: 'untagged' }],
+    ['filterDeadline', null],
+    ['filterDeadline', 'overdue'],
+    ['filterDeadline', 'today'],
+    ['filterDeadline', 'week'],
+    ['filterDeadline', 'any'],
+    ['filterDeadline', 'none'],
+    ['filterFits', null],
+    ['filterFits', 'PT15M'],
+    ['filterFits', 'PT2H'],
+    ['filterFits', 'P1D'],
+    ['filterMatch', 'all'],
+    ['filterMatch', 'any'],
+  ] as const;
+
+  test.each(roundTrips)('%s holds %j', (property, value) => {
+    const field = presetField('all', property);
+    expect(validateSetting(field, value)).toEqual({ ok: true, value });
+    expect(presetView(resolve([[field, value]]), 'all')[property]).toEqual(value);
+  });
+
+  test('hold up to 100 IDs, and no more', () => {
+    expect(MAX_FILTER_IDS).toBe(100);
+    expect(validateSetting('preset.all.filterLists', ids(100)).ok).toBe(true);
+    expect(validateSetting('preset.all.filterLists', ids(101)).ok).toBe(false);
+    expect(validateSetting('preset.all.filterTags', { mode: 'any', tagIds: ids(100) }).ok).toBe(true);
+    expect(validateSetting('preset.all.filterTags', { mode: 'any', tagIds: ids(101) }).ok).toBe(false);
+  });
+
+  test('are all off by default', () => {
+    for (const preset of ['all', 'today'] as const) expect(defaultPresetView(preset)).toMatchObject(NO_FILTERS);
+  });
+
+  test.each([
+    ['filterLists', null],
+    ['filterLists', LIST_ID],
+    ['filterLists', [LIST_ID, LIST_ID]],
+    ['filterLists', ['Home']],
+    ['filterTags', 'untagged'],
+    ['filterTags', [LIST_ID]],
+    ['filterTags', { mode: 'any' }],
+    ['filterTags', { mode: 'any', tagIds: [] }],
+    ['filterTags', { mode: 'all', tagIds: [LIST_ID, LIST_ID] }],
+    ['filterTags', { mode: 'none', tagIds: ['Home'] }],
+    ['filterTags', { mode: 'some', tagIds: [LIST_ID] }],
+    ['filterTags', { tagIds: [LIST_ID] }],
+    ['filterTags', { mode: 'any', tagIds: [LIST_ID], title: 'Errands' }],
+    ['filterTags', { mode: 'untagged', tagIds: [LIST_ID] }],
+    ['filterDeadline', 'soon'],
+    ['filterFits', '45m'],
+    ['filterFits', 'PT0M'],
+    ['filterFits', 15],
+    ['filterMatch', null],
+    ['filterMatch', 'none'],
+  ] as const)('%s refuses %j', (property, value) => {
+    const field = presetField('all', property);
+    expect(validateSetting(field, value)).toEqual({ ok: false, errors: [{ field, code: 'invalid' }] });
+    expect(presetView(resolve([[field, value]]), 'all')).toEqual(defaultPresetView('all'));
+  });
+
+  test("a device's value and the account's are both used, each for its own filter", () => {
+    const view = presetView(resolve([['preset.all.filterDeadline', 'week']], [['preset.all.filterLists', [LIST_ID]]]), 'all');
+    expect(view).toEqual({ ...defaultPresetView('all'), filterLists: [LIST_ID], filterDeadline: 'week' });
+  });
+
+  test('the defaults cannot be changed by a caller', () => {
+    expect(() => DEFAULT_PRESET_VIEW.filterLists.push(LIST_ID)).toThrow(TypeError);
+    expect(() => defaultPresetView('today').filterLists.push(LIST_ID)).toThrow(TypeError);
+    expect(() => { DEFAULT_PRESET_VIEW.filterMatch = 'any'; }).toThrow(TypeError);
   });
 });

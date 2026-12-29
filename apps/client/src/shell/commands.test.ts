@@ -1,4 +1,9 @@
-import { DEFAULT_PRESET_VIEW, DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
+import {
+  DEFAULT_PRESET_VIEW,
+  DEFAULT_SETTINGS,
+  defaultPresetView,
+  type Settings,
+} from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import { commandRun, commandsFor, type Command, type CommandContext } from './commands.ts';
@@ -119,7 +124,13 @@ describe('commandsFor', () => {
     const shown: Settings = {
       ...DEFAULT_SETTINGS,
       presets: {
-        inbox: { page: 'tree', showCompleted: true, showBlocked: false, showLater: true },
+        inbox: {
+          ...defaultPresetView('inbox'),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: false,
+          showLater: true,
+        },
       },
     };
     // Between them, these give every command: both sides of each toggle, every page to switch
@@ -189,7 +200,13 @@ describe('commandsFor', () => {
     const settings: Settings = {
       ...DEFAULT_SETTINGS,
       presets: {
-        inbox: { page: 'list', showCompleted: true, showBlocked: false, showLater: true },
+        inbox: {
+          ...defaultPresetView('inbox'),
+          page: 'list',
+          showCompleted: true,
+          showBlocked: false,
+          showLater: true,
+        },
       },
     };
     const commands = ids(commandsFor({ ...base, settings }));
