@@ -85,7 +85,7 @@ As in [this plan's wireframe](wireframes/2026-12-29-sorts.html).
 - **"Sorted by":** the sorts in order, numbered. Each has a button for its direction, in words ("Earliest first"), and Move up, Move down and Remove. Buttons rather than dragging, so it works the same by touch, keyboard and screen reader (builder's call). With none: "In the order they were added", or on Upcoming "By day, then time".
 - **"Then by"** ("Sort by" while there are none): the sorts not used yet, in the table's order. A tap adds one at the end.
 - **Names:** Dependency order, High priority, Deadline or implied, Blocks directly, Blocks in total, Title, Schedule, Own deadline, Prioritize date, Date added, Date completed.
-- Focus stays on the sort that moved, goes to the one now in its place when one is removed, and to the added one when one is added; it returns to the Sort button when the menu closes.
+- Focus stays on the button pressed while it is there; once it has gone, it goes to the sort's own row, or to the one now in its place, where a second Enter does nothing. It returns to the Sort button when the menu closes. A window that narrows or widens enough to move Sort closes the menu, and focus goes to the button Sort is under now.
 
 ## Testing
 
