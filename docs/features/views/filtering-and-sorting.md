@@ -30,6 +30,9 @@ When tasks from several lists are shown together, each one shows its list, so th
   - One preset per tag.
 - Each preset remembers the page last used with it, its sorts, and any filters the user added to it, stored with the other settings (see [Personalization](../app/personalization.md)). A preset that differs from its defaults says so where it's shown ("Changed · Reset") and in navigation, and one tap resets it.
 - Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further. The list filter isn't offered on Inbox, a list's own page or Shared with me, where it has nothing to choose.
+- There are two kinds of filter (decided 2026-12-29):
+  - **Quick filters** are simple: a tap turns one on or off, at most with a small choice, such as several lists, or any, all or none of the tags.
+  - The **advanced filter** builds nested conditions, as Airtable does: conditions and groups of conditions, each group matching all or any of what it holds. It can also be used to build a new preset.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
 - The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
@@ -50,7 +53,7 @@ When tasks from several lists are shown together, each one shows its list, so th
 - A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
-Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters. Still to come, so this spec stays Specified until then: the sorts and dependency order (plan 9), saved presets (plan 10), and the assignee and participant filters (plan 18).
+Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters. Still to come, so this spec stays Specified until then: the advanced filter, the sorts and dependency order (plan 9), saved presets (plan 10), and the assignee and participant filters (plan 18).
 
 ## Scenarios
 
@@ -66,6 +69,18 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - When the user filters All Tasks by the list "Home" and the deadline Today, and switches the filters to "Any"
 - Then "Mow lawn" and "Send invoice" are shown
 - And "Write report" is not shown
+
+### Nest conditions in the advanced filter
+
+- Given "Mow lawn" is in "Home" and due today, "Call plumber" is in "Home" and tagged @Phone, "Paint fence" is in "Home" with no deadline or tags, and "Send invoice" is in "Work" and due today
+- When the user builds an advanced filter: the list is "Home", and any of: due today, or tagged @Phone
+- Then "Mow lawn" and "Call plumber" are shown
+- And "Paint fence" and "Send invoice" are not shown
+
+### Build a preset with the advanced filter
+
+- When the user makes a new preset "Quick calls" with the advanced filter: tagged @Phone, and fits in 15 minutes
+- Then "Quick calls" appears among their presets, and shows only the tasks that match
 
 ### Filter by several lists
 
