@@ -336,6 +336,19 @@ describe('resetPresetChanges', () => {
     ]);
   });
 
+  test('takes the advanced filter off', () => {
+    const filterAdvanced: PresetView['filterAdvanced'] = {
+      match: 'any',
+      items: [{ field: 'nextUp', op: 'yes' }],
+    };
+    expect(
+      resetPresetChanges(settingsWith('today', { showBlocked: true, filterAdvanced }), 'today'),
+    ).toEqual([
+      { field: 'preset.today.showBlocked', value: false },
+      { field: 'preset.today.filterAdvanced', value: null },
+    ]);
+  });
+
   test('clears lists and tags that are gone, and a filter the preset does not offer', () => {
     // It knows nothing of the records, so these are cleared as any other.
     const stored = settingsWith('inbox', {
@@ -371,6 +384,20 @@ describe('showHiddenChanges', () => {
       { field: 'preset.today.filterDeadline', value: null },
       { field: 'preset.today.filterFits', value: null },
       { field: 'preset.today.filterMatch', value: 'all' },
+    ]);
+  });
+});
+
+describe('showHiddenChanges, for an advanced filter', () => {
+  test('takes it off, and quick filters stored beside it, which would hide tasks again', () => {
+    const hiding = settingsWith('all', {
+      showCompleted: true,
+      filterDeadline: 'today',
+      filterAdvanced: { match: 'all', items: [] },
+    });
+    expect(showHiddenChanges(hiding, 'all')).toEqual([
+      { field: 'preset.all.filterDeadline', value: null },
+      { field: 'preset.all.filterAdvanced', value: null },
     ]);
   });
 });

@@ -1,9 +1,10 @@
 import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts';
+import { activeGroup, groupTest } from './advanced-filter.ts';
 import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
-import { activeFilters, filterTest } from './filters.ts';
+import { activeFilters, filterTest, type FilterContext, type FilterRecords } from './filters.ts';
 import type { Graph } from './graph/graph.ts';
 import type { CreatedTask, Id, Link, Tag, Tagging, Task } from './model.ts';
-import { nextUpTaskIds } from './next-up.ts';
+import { isBlocked, nextUpTaskIds } from './next-up.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import { taskDates, type TaskDates } from './scheduling.ts';
 import { offersShowLater, type PresetId, type PresetView } from './settings.ts';
@@ -154,22 +155,26 @@ function matcher(input: PresetInput, preset: PresetId, { allDates, taggings, tod
   return (t) => tagged.has(t.id);
 }
 
+/** Which tasks pass the preset's filters: the advanced filter while it is on, even if nothing in it counts, otherwise the quick filters. */
+function passesFilters(preset: PresetId, view: PresetView, records: FilterRecords, ctx: FilterContext): (task: CreatedTask) => boolean {
+  if (view.filterAdvanced === null) {
+    const passes = filterTest(activeFilters(preset, view, records), ctx);
+    // Next up always applies, whatever All or Any says of the filters.
+    return (t) => (view.showBlocked || !isBlocked(t, ctx.nextUp)) && passes(t);
+  }
+  const group = activeGroup(view.filterAdvanced, records);
+  return group === null ? () => true : groupTest(group, ctx);
+}
+
 /** Which of the tasks a preset matches it shows: those that pass its toggles, and its filters. */
 function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allDates, nextUp, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   const zone = input.timeZone;
   const tags = input.tags ?? new Map<Id, Tag>();
-  const passes = filterTest(activeFilters(preset, view, { lists: input.lists, tags }), {
-    dates: allDates,
-    today,
-    timeZone: zone,
-    tags,
-    taggings,
-  });
+  const ctx = { dates: allDates, today, timeZone: zone, tags, taggings, nextUp };
+  const passes = passesFilters(preset, view, { lists: input.lists, tags }, ctx);
   return (t) => {
-    // The toggles always apply, whatever All or Any says of the filters.
+    // These toggles always apply, whatever the filters are.
     if (!view.showCompleted && t.completedAt !== null) return false;
-    const blocked = t.completedAt === null && !nextUp.has(t.id);
-    if (!view.showBlocked && blocked) return false;
     // What Today and Upcoming match by their own dates stays; every other page can defer tasks scheduled later.
     if (!view.showLater && offersShowLater(preset)) {
       const scheduled = scheduledDay(t, zone);

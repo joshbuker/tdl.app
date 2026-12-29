@@ -1,6 +1,7 @@
 // A preset's quick filters (Filtering and sorting): which it offers, which count, which tasks pass
 // them, and what a new task takes from them. The one place that decides it, for every page.
 import { dayOf, durationMs, parseDuration } from './dates.ts';
+import type { FilterGroup } from './filter-group.ts';
 import { orderLists } from './lists.ts';
 import type { Id, Tag, Tagging, Task } from './model.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
@@ -33,8 +34,9 @@ function activeTags(filter: TagFilter | null, tags: FilterRecords['tags']): TagF
   return tagIds.length === 0 ? null : { mode: filter.mode, tagIds };
 }
 
-/** The filters that count: offered, and without lists and tags that are gone. */
+/** The filters that count: offered, and without lists and tags that are gone. None while the advanced filter is on, which takes over from them. */
 export function activeFilters(preset: PresetId, view: PresetView, records: FilterRecords): PresetFilters {
+  if (view.filterAdvanced !== null) return { filterLists: [], filterTags: null, filterDeadline: null, filterFits: null, filterMatch: 'all' };
   return {
     filterLists: offeredFilters(preset).includes('list') ? view.filterLists.filter((id) => records.lists.has(id)) : [],
     filterTags: activeTags(view.filterTags, records.tags),
@@ -57,7 +59,10 @@ export function activeKinds(filters: PresetFilters): FilterKind[] {
 const sameSorts = (a: readonly Sort[], b: readonly Sort[]): boolean =>
   a.length === b.length && a.every((sort, i) => sort.by === b[i]?.by && sort.direction === b[i].direction);
 
-/** Whether the page, a toggle it offers, an active filter, All or Any, or the sorts differ from the preset's default. */
+/** Whether two advanced filters are the same. Both are as `parseFilterGroup` gives them, with their properties in one order. */
+const sameGroup = (a: FilterGroup | null, b: FilterGroup | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether the page, a toggle it offers, an active filter, the advanced filter, All or Any, or the sorts differ from the preset's default. */
 export function isChanged(preset: PresetId, view: PresetView, records: FilterRecords): boolean {
   const original = defaultPresetView(preset);
   return (
@@ -67,6 +72,7 @@ export function isChanged(preset: PresetId, view: PresetView, records: FilterRec
     (offersShowLater(preset) && view.showLater !== original.showLater) ||
     view.filterMatch !== original.filterMatch ||
     !sameSorts(view.sorts, original.sorts) ||
+    !sameGroup(view.filterAdvanced, original.filterAdvanced) ||
     activeKinds(activeFilters(preset, view, records)).length > 0
   );
 }
@@ -79,19 +85,39 @@ export interface FilterContext {
   timeZone: string;
   tags: FilterRecords['tags'];
   taggings: Iterable<Tagging>;
+  /** The tasks that are next up (see next-up.ts). */
+  nextUp: ReadonlySet<Id>;
+}
+
+/** The titles of tags, as keys: each tag's, and those of each task's tags. */
+interface TagKeys {
+  byTag: ReadonlyMap<Id, string>;
+  byTask: ReadonlyMap<Id, ReadonlySet<string>>;
+}
+
+const tagKeysMade = new WeakMap<FilterContext, TagKeys>();
+
+/** Made once for a context, as many conditions can be on tags, and its taggings may be walkable only once. */
+function tagKeys(ctx: FilterContext): TagKeys {
+  const made = tagKeysMade.get(ctx);
+  if (made !== undefined) return made;
+  const byTag = new Map([...ctx.tags].map(([id, tag]) => [id, titleKey(tag.title)]));
+  const byTask = new Map<Id, Set<string>>();
+  for (const { taskId, tagId } of ctx.taggings) {
+    const key = byTag.get(tagId);
+    if (key !== undefined) byTask.set(taskId, (byTask.get(taskId) ?? new Set()).add(key));
+  }
+  const keys = { byTag, byTask };
+  tagKeysMade.set(ctx, keys);
+  return keys;
 }
 
 /** Tags match by title, as a tag's page does; tags the user can't see don't count. */
-function tagTest(filter: TagFilter, { tags, taggings }: FilterContext): (task: Task) => boolean {
-  const keys = new Map([...tags].map(([id, tag]) => [id, titleKey(tag.title)]));
-  const keysByTask = new Map<Id, Set<string>>();
-  for (const { taskId, tagId } of taggings) {
-    const key = keys.get(tagId);
-    if (key !== undefined) keysByTask.set(taskId, (keysByTask.get(taskId) ?? new Set()).add(key));
-  }
-  if (filter.mode === 'untagged') return (task) => !keysByTask.has(task.id);
-  const wanted = filter.tagIds.map((id) => keys.get(id)).filter((key) => key !== undefined);
-  const has = (task: Task) => (key: string) => keysByTask.get(task.id)?.has(key) ?? false;
+export function tagTest(filter: TagFilter, ctx: FilterContext): (task: Task) => boolean {
+  const { byTag, byTask } = tagKeys(ctx);
+  if (filter.mode === 'untagged') return (task) => !byTask.has(task.id);
+  const wanted = filter.tagIds.map((id) => byTag.get(id)).filter((key) => key !== undefined);
+  const has = (task: Task) => (key: string) => byTask.get(task.id)?.has(key) ?? false;
   switch (filter.mode) {
     case 'any':
       return (task) => wanted.some(has(task));
@@ -103,7 +129,7 @@ function tagTest(filter: TagFilter, { tags, taggings }: FilterContext): (task: T
 }
 
 /** Goes by the effective deadline's day, so implied deadlines count. */
-function passesDeadline(filter: DeadlineFilter, dates: TaskDates | undefined, { today, timeZone }: FilterContext): boolean {
+export function passesDeadline(filter: DeadlineFilter, dates: TaskDates | undefined, { today, timeZone }: FilterContext): boolean {
   const deadline = dates?.effectiveDeadline ?? null;
   if (filter === 'none') return deadline === null;
   if (deadline === null) return false;
@@ -117,7 +143,7 @@ function passesDeadline(filter: DeadlineFilter, dates: TaskDates | undefined, { 
 }
 
 /** How long a stored duration is, or null for none. */
-function lengthMs(duration: string | null): number | null {
+export function lengthMs(duration: string | null): number | null {
   const parsed = duration === null ? null : parseDuration(duration);
   return parsed === null ? null : durationMs(parsed);
 }
@@ -140,8 +166,8 @@ export function filterTest(filters: PresetFilters, ctx: FilterContext): (task: T
   return filters.filterMatch === 'any' ? (task) => tests.some((test) => test(task)) : (task) => tests.every((test) => test(task));
 }
 
-/** The filter's tags in the user's order, only the first of those with the same title. */
-function distinctTags(tagIds: readonly Id[], tagOrder: readonly Id[], tags: FilterRecords['tags']): Id[] {
+/** The tags in the user's order, only the first of those with the same title. */
+export function distinctTags(tagIds: readonly Id[], tagOrder: readonly Id[], tags: FilterRecords['tags']): Id[] {
   const chosen = tagIds.flatMap((id) => {
     const tag = tags.get(id);
     return tag === undefined ? [] : [{ id, title: tag.title }];

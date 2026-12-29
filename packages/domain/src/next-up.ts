@@ -1,6 +1,6 @@
 import { findLoops } from './graph/analysis.ts';
 import { prerequisitesOf, type Graph } from './graph/graph.ts';
-import type { Id } from './model.ts';
+import type { Id, Task } from './model.ts';
 
 /**
  * Tasks the user can work on now: incomplete, not in a loop, and with every hard prerequisite
@@ -18,6 +18,11 @@ export function nextUpTaskIds(g: Graph): Set<Id> {
     if (!blocked) result.add(t.id);
   }
   return result;
+}
+
+/** Whether an incomplete task waits on another, or is in a loop: it isn't among the next-up ones. */
+export function isBlocked(task: Pick<Task, 'id' | 'completedAt'>, nextUp: ReadonlySet<Id>): boolean {
+  return task.completedAt === null && !nextUp.has(task.id);
 }
 
 /** How many of each list's tasks are next up (the count beside each list); lists with none are absent. */

@@ -299,6 +299,36 @@ describe("createDefaults with the preset's filters", () => {
     expect(defaultsOn(state, 'tag-phone', { filterTags }).tagIds).toEqual(['phone', 'errands']);
   });
 
+  test('an advanced filter gives what every match must have, and quick filters stored beside it nothing', () => {
+    const view: Partial<PresetView> = {
+      filterLists: ['garden'],
+      filterTags: { mode: 'all', tagIds: ['phone'] },
+      filterAdvanced: {
+        match: 'all',
+        items: [
+          { field: 'list', op: 'any', listIds: ['home'] },
+          { field: 'tags', op: 'all', tagIds: ['errands'] },
+          {
+            match: 'any',
+            items: [
+              { field: 'nextUp', op: 'yes' },
+              { field: 'tags', op: 'any', tagIds: ['phone'] },
+            ],
+          },
+        ],
+      },
+    };
+    const wanted = { listId: 'home', tagIds: ['errands'] };
+    expect(defaultsOn(withRecords(), 'all', view)).toEqual(wanted);
+    expect(defaultsOn(withRecords(), 'tag-phone', view)).toEqual({
+      listId: 'home',
+      tagIds: ['phone', 'errands'],
+    });
+    // On, though nothing in it counts.
+    const empty: Partial<PresetView> = { ...view, filterAdvanced: { match: 'all', items: [] } };
+    expect(defaultsOn(withRecords(), 'all', empty)).toEqual({ listId: 'inbox', tagIds: [] });
+  });
+
   test("Any with two kinds of filter gives nothing, but a tag's page still gives its tag", () => {
     const view: Partial<PresetView> = {
       filterMatch: 'any',

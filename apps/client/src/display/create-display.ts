@@ -2,6 +2,7 @@ import type { Me, TaskHit } from '@tdl/app-core';
 import {
   activeFilters,
   filterDefaults,
+  groupDefaults,
   linkCheckerFor,
   listIdOfPreset,
   presetView,
@@ -86,8 +87,11 @@ function presetDefaults(
   state: DeviceState,
   settings: Settings,
 ): { listId: Id | null; tagIds: Id[] } {
-  const filters = activeFilters(preset, presetView(settings, preset), state);
-  const filtered = filterDefaults(filters, settings.tagOrder, state);
+  const view = presetView(settings, preset);
+  const filtered =
+    view.filterAdvanced === null
+      ? filterDefaults(activeFilters(preset, view, state), settings.tagOrder, state)
+      : groupDefaults(view.filterAdvanced, settings.tagOrder, state);
   const tag = state.tags.get(tagIdOfPreset(preset) ?? '');
   const tagIds =
     tag === undefined

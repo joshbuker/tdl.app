@@ -1,6 +1,7 @@
 import type { Id } from './model.ts';
 import { canonicalTimeZone, isTimeZone, isZoneNameForm, parseDuration } from './dates.ts';
-import { isId } from './ids.ts';
+import { isFilterIds, isObject, parseFilterGroup, type FilterGroup } from './filter-group.ts';
+import { isId, isIdList } from './ids.ts';
 import { LIST_PREFIX, TAG_PREFIX } from './preset-prefixes.ts';
 import { exceedsLength, type FieldError, type Validated } from './validation.ts';
 
@@ -50,6 +51,8 @@ export interface PresetView extends PresetFilters {
   showBlocked: boolean;
   /** Whether tasks scheduled later than the page's range show (Filtering and sorting). */
   showLater: boolean;
+  /** Nested conditions in place of the quick filters, which are ignored while it is on, Next up included; null is off. Stored as a whole. */
+  filterAdvanced: FilterGroup | null;
   /** Each breaks the ties of those before it. Stored as a whole, since their order is what they mean. */
   sorts: Sort[];
 }
@@ -104,6 +107,7 @@ export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({
   filterDeadline: null,
   filterFits: null,
   filterMatch: 'all',
+  filterAdvanced: null,
   sorts: [],
 });
 
@@ -168,8 +172,6 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
 const BUILT_IN_PRESETS: readonly string[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 const MAX_TABS = 4;
 const DEVICE_PREFIX = 'device.';
-/** How many lists, or tags, one filter can hold. */
-export const MAX_FILTER_IDS = 100;
 const MAX_DEVICE_TEXT_LENGTH = 60;
 const PRESET_FIELD = /^preset\.(.+)\.([^.]+)$/;
 
@@ -177,7 +179,6 @@ type Parsed = { ok: true; value: JsonValue } | { ok: false };
 const good = (value: JsonValue): Parsed => ({ ok: true, value });
 const bad: Parsed = { ok: false };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
 const RECORD_PRESET_PREFIXES = [LIST_PREFIX, TAG_PREFIX];
 
@@ -198,16 +199,8 @@ function parsePagesShown(v: unknown): Parsed {
   return good(PAGES.filter((p) => v.includes(p)));
 }
 
-function parseIdOrder(v: unknown): Parsed {
-  if (!Array.isArray(v) || !v.every(isId) || new Set(v).size !== v.length) return bad;
-  return good(v);
-}
-
-/** Distinct IDs, as an order is, but no more than a filter holds. */
-function parseFilterIds(v: unknown): Parsed {
-  const order = parseIdOrder(v);
-  return order.ok && (v as Id[]).length <= MAX_FILTER_IDS ? order : bad;
-}
+const parseIdOrder = (v: unknown): Parsed => (isIdList(v) ? good(v) : bad);
+const parseFilterIds = (v: unknown): Parsed => (isFilterIds(v) ? good(v) : bad);
 
 function parseFilterTags(v: unknown): Parsed {
   if (v === null) return good(v);
@@ -221,6 +214,13 @@ function parseFilterTags(v: unknown): Parsed {
 
 const parseFilterDeadline = (v: unknown): Parsed => (v === null ? good(v) : oneOf(DEADLINE_FILTERS)(v));
 const parseFilterFits = (v: unknown): Parsed => (v === null || (typeof v === 'string' && parseDuration(v) !== null) ? good(v) : bad);
+
+function parseFilterAdvanced(v: unknown): Parsed {
+  if (v === null) return good(v);
+  const group = parseFilterGroup(v);
+  // Made of plain JSON values, which TypeScript doesn't take an interface for.
+  return group === null ? bad : good(group as unknown as JsonValue);
+}
 
 /** A `Sort` as a type rather than an interface, which TypeScript doesn't take for a JSON value. */
 type SortJson = Pick<Sort, keyof Sort>;
@@ -319,6 +319,7 @@ const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
   filterDeadline: parseFilterDeadline,
   filterFits: parseFilterFits,
   filterMatch: oneOf(['all', 'any']),
+  filterAdvanced: parseFilterAdvanced,
   sorts: parseSorts,
 };
 

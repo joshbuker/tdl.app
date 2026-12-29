@@ -296,13 +296,15 @@ export async function resetPreset(
 }
 
 /**
- * "Show them" on a page whose tasks are all hidden: the toggles on and the filters off. Not the
+ * "Show them" on a page whose tasks are all hidden: the toggles on and the filters off, the
+ * advanced one and the quick ones it takes over from. Not the
  * defaults, which hide completed tasks: it's there to show what is hidden.
  */
 export function showHiddenChanges(settings: Settings, preset: PresetId): SettingChange[] {
-  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch } = DEFAULT_PRESET_VIEW;
+  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch, filterAdvanced } =
+    DEFAULT_PRESET_VIEW;
   const shown = { showCompleted: true, showBlocked: true, showLater: true };
-  const off = { filterLists, filterTags, filterDeadline, filterFits, filterMatch };
+  const off = { filterLists, filterTags, filterDeadline, filterFits, filterMatch, filterAdvanced };
   return changesTo(settings, preset, { ...shown, ...off });
 }
 
