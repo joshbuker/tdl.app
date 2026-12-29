@@ -1,6 +1,5 @@
 import type { AppController } from '@tdl/app-core';
 import {
-  defaultPresetView,
   isChanged,
   isPresetId,
   listIdOfPreset,
@@ -187,13 +186,6 @@ export function pageChange(
 ): { field: string; value: Page } | null {
   if (presetView(settings, preset).page === page) return null;
   return { field: presetField(preset, 'page'), value: page };
-}
-
-/** Where Reset goes from the page `open`: the preset's default page, or null if it stays. */
-export function resetPath(settings: Settings, preset: PresetId, open: Page): string | null {
-  const { page } = defaultPresetView(preset);
-  const stays = open === page || presetView(settings, preset).page === page;
-  return stays ? null : presetPath(preset, page);
 }
 
 /** A preset on the page it remembers (List if that page is hidden), whether or not it's available. */

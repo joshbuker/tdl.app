@@ -210,7 +210,6 @@
   <QuickFiltersRow
     v-if="current !== null"
     :preset="current.preset"
-    :page="current.page"
     @error="(key) => (settingError = key)"
   />
   <!-- A change from the header that couldn't be saved. -->

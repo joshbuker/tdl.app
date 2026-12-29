@@ -14,6 +14,7 @@ import {
   FILTER_FULL_KEY,
   queueSettings,
   resetNavigationChanges,
+  resetPreset,
   resetPresetChanges,
   saveSettings,
   showHiddenChanges,
@@ -219,12 +220,12 @@ describe("a tap in a filter's menu", () => {
   });
 });
 
-describe('resetPresetChanges', () => {
-  const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => ({
-    ...DEFAULT_SETTINGS,
-    presets: { [preset]: { ...defaultPresetView(preset), ...view } },
-  });
+const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+  ...DEFAULT_SETTINGS,
+  presets: { [preset]: { ...defaultPresetView(preset), ...view } },
+});
 
+describe('resetPresetChanges', () => {
   test('gives nothing for a preset as it is by default', () => {
     expect(resetPresetChanges(DEFAULT_SETTINGS, 'today')).toEqual([]);
     // Stored, and the same as the defaults.
@@ -275,7 +276,17 @@ describe('resetPresetChanges', () => {
 
 describe('showHiddenChanges', () => {
   test('turns every toggle on and every filter off, and combines them with All again', () => {
-    expect(showHiddenChanges('today')).toEqual([
+    const hiding = settingsWith('today', {
+      page: 'tree',
+      showLater: false,
+      filterLists: ['gone'],
+      filterTags: { mode: 'untagged' },
+      filterDeadline: 'today',
+      filterFits: 'PT15M',
+      filterMatch: 'any',
+    });
+    // Not the page, which hides nothing.
+    expect(showHiddenChanges(hiding, 'today')).toEqual([
       { field: 'preset.today.showCompleted', value: true },
       { field: 'preset.today.showBlocked', value: true },
       { field: 'preset.today.showLater', value: true },
@@ -285,6 +296,43 @@ describe('showHiddenChanges', () => {
       { field: 'preset.today.filterFits', value: null },
       { field: 'preset.today.filterMatch', value: 'all' },
     ]);
+  });
+});
+
+describe('showHiddenChanges, for what is already so', () => {
+  test('writes nothing: it could overrule a filter set on another device meanwhile', () => {
+    expect(showHiddenChanges(DEFAULT_SETTINGS, 'all')).toEqual([
+      { field: 'preset.all.showCompleted', value: true },
+    ]);
+  });
+});
+
+describe('resetPreset', () => {
+  const page = (value: PresetView['page']) => viewUpdate('all', 'page', () => value);
+
+  test('gives the default page to go to, also when a page switch was still being stored', async () => {
+    const c = slowController(undefined, 'page');
+    const switched = queueSettings(c, page('tree'));
+    const reset = resetPreset(c, 'all');
+    expect(await switched).toBeNull();
+    expect(await reset).toEqual({ error: null, path: '/presets/all/list' });
+    expect(presetView(c.settings(), 'all').page).toBe('list');
+  });
+
+  test('gives no page when the preset remembers the default one', async () => {
+    const c = slowController(undefined, 'filterDeadline');
+    await queueSettings(
+      c,
+      viewUpdate('all', 'filterDeadline', () => 'today'),
+    );
+    expect(await resetPreset(c, 'all')).toEqual({ error: null, path: null });
+    expect(presetView(c.settings(), 'all').filterDeadline).toBeNull();
+  });
+
+  test('gives why it could not be stored, and no page', async () => {
+    const c = slowController((value) => value === 'list', 'page');
+    await queueSettings(c, page('tree'));
+    expect(await resetPreset(c, 'all')).toEqual({ error: 'errors.invalid', path: null });
   });
 });
 

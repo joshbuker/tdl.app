@@ -85,14 +85,14 @@
 </template>
 
 <script setup lang="ts">
-import type { FilterKind, Page, PresetId } from '@tdl/domain';
+import type { FilterKind, PresetId } from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import SegmentedChoice from '@/components/SegmentedChoice.vue';
 import FilterMenu from '@/components/shell/FilterMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { useResetPreset } from '@/composables/useResetPreset.ts';
 import {
   chipsWithOpen,
   filterRowView,
@@ -102,16 +102,14 @@ import {
 import {
   clearFilter,
   queueSettings,
-  resetPresetChanges,
   viewUpdate,
   type SettingUpdate,
 } from '@/forms/setting-changes.ts';
-import { resetPath } from '@/shell/navigation.ts';
 
 // Quick filters, under the header of a preset's page at every width: List, Deadline, Next up, the
 // others that are on, "+ Filter", All or Any once two combine, and "Changed · Reset" while the preset
 // differs from its defaults. What they say is in display/filter-display.ts.
-const props = defineProps<{ preset: PresetId; /** The page open. */ page: Page }>();
+const props = defineProps<{ preset: PresetId }>();
 const emit = defineEmits<{
   /** Why a change couldn't be saved (a translation key), or null as the next one starts. */
   error: [key: string | null];
@@ -137,7 +135,7 @@ const RESET = {
 };
 
 const $q = useQuasar();
-const router = useRouter();
+const resetPreset = useResetPreset();
 const { t } = useI18n();
 const { controller } = useApp();
 const device = useDevice();
@@ -229,14 +227,14 @@ async function onClosing(kind: FilterKind | 'more'): Promise<void> {
   open.value = null;
 }
 
-/** Puts the preset back to its defaults, and goes to its default page if that isn't the one open. */
+/** Puts the preset back to its defaults, which may change the page open. */
 async function reset(): Promise<void> {
-  const { preset, page } = props;
-  const path = resetPath(settings.value, preset, page);
-  await change((stored) => resetPresetChanges(stored, preset));
-  // It couldn't be saved.
-  if (changed.value) return;
-  if (path !== null) await router.push(path);
+  const { preset } = props;
+  emit('error', null);
+  const error = await resetPreset(preset);
+  if (error !== null) emit('error', error);
+  // It's still there to press again, or the user has moved to another preset meanwhile.
+  if (error !== null || props.preset !== preset) return;
   // Once the page has shown, which may have taken focus for its own + Add task.
   await nextTick();
   await nextTick();

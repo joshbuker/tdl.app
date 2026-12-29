@@ -25,6 +25,7 @@ import { useClock } from './useClock.ts';
 import { useCreateDialog } from './useCreateDialog.ts';
 import { useLogOut } from './useLogOut.ts';
 import { useNotices } from './useNotices.ts';
+import { useResetPreset } from './useResetPreset.ts';
 import { newEntryRequest, taskDetailRequest } from './useShellRequests.ts';
 
 export interface Commands {
@@ -53,6 +54,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
   const { t } = useI18n();
   const createDialog = useCreateDialog();
   const logOut = useLogOut();
+  const resetPreset = useResetPreset();
   const notices = useNotices();
   const { now, timeZone } = useClock();
 
@@ -95,11 +97,13 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
     })),
   );
 
-  /** Saves them, in turn with the page's own changes. Whether they could be. */
-  async function change(changes: readonly SettingChange[]): Promise<boolean> {
-    const error = await queueSettings(controller, () => changes);
+  function showError(error: string | null): void {
     if (error !== null) notices.error({ key: error });
-    return error === null;
+  }
+
+  /** Saves them, in turn with the page's own changes. */
+  async function change(changes: readonly SettingChange[]): Promise<void> {
+    showError(await queueSettings(controller, () => changes));
   }
 
   async function run(id: string, effect: CommandRun): Promise<void> {
@@ -118,7 +122,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         await change([{ field: effect.field, value: effect.value }]);
         return;
       case 'reset':
-        if ((await change(effect.changes)) && effect.path !== null) await router.push(effect.path);
+        showError(await resetPreset(effect.preset));
         return;
       case 'addTask':
         createDialog.open({ kind: 'plain', presetId: effect.presetId });

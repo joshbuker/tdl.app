@@ -753,3 +753,54 @@ test('two quick taps on a toggle in ⋯ cancel out, and the last page tapped is 
   await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'false');
   await expect(resetButton(page)).toHaveCount(0);
 });
+
+test('Reset right after switching page goes back to the default page', async ({ page, signUp }) => {
+  await signUp(page, 'filters-reset-switch');
+  await page.goto('/presets/all/list');
+  await filterByDeadline(page, 'Overdue');
+  await expect(resetButton(page)).toBeVisible();
+  // In one go, before Tree can have been stored.
+  await page.getByRole('banner').evaluate((header) => {
+    const controls = [...header.querySelectorAll<HTMLElement>('a, button')];
+    for (const name of ['Tree', 'Reset']) {
+      controls.find((control) => control.textContent?.trim() === name)?.click();
+    }
+  });
+  await expect(resetButton(page)).toHaveCount(0);
+  await expect(page).toHaveURL('/presets/all/list');
+  await expect(chip(page, 'List filter')).toBeFocused();
+});
+
+test('Reset leaves the user on the preset they moved to meanwhile', async ({ page, signUp }) => {
+  await signUp(page, 'filters-reset-moved');
+  await page.goto('/presets/all/list');
+  await filterByDeadline(page, 'Overdue');
+  await page.getByRole('navigation', { name: 'Page' }).getByRole('link', { name: 'Tree' }).click();
+  await expect(page).toHaveURL('/presets/all/tree');
+  const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+  const all = sidebar.getByRole('link', { name: 'All tasks' });
+  // The page switch is stored.
+  await expect(all).toHaveAttribute('href', '/presets/all/tree');
+  // In one go, before the reset can have been stored.
+  await page.evaluate(() => {
+    const find = (selector: string, text: string) =>
+      [...document.querySelectorAll<HTMLElement>(selector)].find(
+        (found) => found.textContent?.includes(text) === true,
+      );
+    const reset = find('.quick-filters button', 'Reset');
+    const upcoming = find('nav a', 'Upcoming');
+    if (reset === undefined || upcoming === undefined) throw new Error('not on the page');
+    reset.click();
+    upcoming.focus();
+    upcoming.click();
+  });
+  // It was reset, and nothing else moved.
+  await expect(all).toHaveAttribute('href', '/presets/all/list');
+  await expect(all).toHaveAccessibleName('All tasks');
+  // Time for a move that shouldn't come.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL('/presets/upcoming/list');
+  // Focus is still in its link: Quasar moves it to an element inside.
+  const upcoming = sidebar.getByRole('link', { name: 'Upcoming' });
+  expect(await upcoming.evaluate((link) => link.contains(document.activeElement))).toBe(true);
+});

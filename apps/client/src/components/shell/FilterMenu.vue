@@ -313,9 +313,11 @@ async function choose(update: SettingUpdate): Promise<void> {
   const opening = openings;
   if (chosenIn === opening) return;
   chosenIn = opening;
-  if (!(await change(update))) chosenIn = null;
-  // Not another opened meanwhile.
-  else if (opening === openings) shown.value = false;
+  const stored = await change(update);
+  // Another menu opened meanwhile stays as it is.
+  if (opening !== openings) return;
+  if (stored) shown.value = false;
+  else chosenIn = null;
 }
 
 const chooseDeadline = (value: DeadlineFilter | null): Promise<void> =>

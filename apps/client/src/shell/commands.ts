@@ -13,12 +13,10 @@ import {
   type Settings,
 } from '@tdl/domain';
 import { SETTINGS_CATEGORIES } from '../display/settings-display.ts';
-import { resetPresetChanges, type SettingChange } from '../forms/setting-changes.ts';
 import {
   pageChange,
   presetPath,
   rememberedPath,
-  resetPath,
   type ListName,
   type TagName,
 } from './navigation.ts';
@@ -70,8 +68,8 @@ export type CommandRun =
   /** Switches the preset's page, remembering it (see `pageChange`). */
   | { kind: 'page'; path: string; change: { field: string; value: Page } | null }
   | { kind: 'setting'; field: string; value: unknown }
-  /** Puts the preset back to its defaults, going to `path` if that changes the page open. */
-  | { kind: 'reset'; changes: SettingChange[]; path: string | null }
+  /** Puts the preset back to its defaults, and its page with it (see `resetPreset`). */
+  | { kind: 'reset'; preset: PresetId }
   | { kind: 'addTask'; presetId: PresetId | null }
   | { kind: 'newList' }
   | { kind: 'newTag' }
@@ -196,11 +194,7 @@ function currentPage(context: CommandContext): Entry[] {
   const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
   // Today and Upcoming have nothing to defer.
   if (offersShowLater(preset)) toggles.push(toggle('showLater', 'Later'));
-  const reset = entry('page', 'page:reset', 'commands.resetPage', {
-    kind: 'reset',
-    changes: resetPresetChanges(settings, preset),
-    path: resetPath(settings, preset, open),
-  });
+  const reset = entry('page', 'page:reset', 'commands.resetPage', { kind: 'reset', preset });
   return [...pages, ...toggles, ...(isChanged(preset, view, records) ? [reset] : [])];
 }
 

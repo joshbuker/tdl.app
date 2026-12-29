@@ -139,7 +139,9 @@ watch(
 async function showHidden(): Promise<void> {
   if (shown.value.kind !== 'preset') return;
   const { preset } = shown.value;
-  settingError.value = await queueSettings(controller, () => showHiddenChanges(preset));
+  settingError.value = await queueSettings(controller, (stored) =>
+    showHiddenChanges(stored, preset),
+  );
   await nextTick();
   if (document.activeElement === null || document.activeElement === document.body) {
     (content.value?.$el as HTMLElement | undefined)

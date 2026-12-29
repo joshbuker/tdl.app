@@ -268,30 +268,8 @@ describe('commandsFor', () => {
     const changed = { ...base, settings };
     const command = byId(commandsFor(changed), 'page:reset');
     expect(text(command?.labelKey ?? '')).toBe('Reset this page');
-    expect(commandRun('page:reset', changed)).toEqual({
-      kind: 'reset',
-      changes: [
-        { field: 'preset.inbox.showCompleted', value: false },
-        { field: 'preset.inbox.filterDeadline', value: null },
-      ],
-      path: null,
-    });
-  });
-
-  test('Reset goes to the default page when it puts the page back, unless that is open', () => {
-    const settings = withView('inbox', { page: 'tree' });
-    const onTree = { ...base, route: '/presets/inbox/tree', page: 'tree' as const, settings };
-    const changes = [{ field: 'preset.inbox.page', value: 'list' }];
-    expect(commandRun('page:reset', onTree)).toEqual({
-      kind: 'reset',
-      changes,
-      path: '/presets/inbox/list',
-    });
-    expect(commandRun('page:reset', { ...base, settings })).toEqual({
-      kind: 'reset',
-      changes,
-      path: null,
-    });
+    // What to change is worked out when it's stored (resetPreset).
+    expect(commandRun('page:reset', changed)).toEqual({ kind: 'reset', preset: 'inbox' });
   });
 
   test('a filter for the default list counts as a change, though the lists named leave it out', () => {
