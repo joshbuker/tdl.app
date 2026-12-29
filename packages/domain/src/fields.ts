@@ -6,7 +6,8 @@ import { WEEKDAYS, type MonthlyOn, type Recurrence, type Weekday } from './recur
 import { isPositionKey } from './subtasks.ts';
 import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, exceedsLength, normalizeTitle, type FieldError, type Validated } from './validation.ts';
 
-const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z$/;
+// At most nine digits of a second, as Temporal reads no more.
+const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?Z$/;
 
 function isIsoUtcInstant(value: string): boolean {
   const m = ISO_UTC.exec(value);

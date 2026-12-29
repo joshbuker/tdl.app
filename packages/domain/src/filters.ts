@@ -1,10 +1,11 @@
 // A preset's quick filters (Filtering and sorting): which it offers, which count, which tasks pass
 // them, and what a new task takes from them. The one place that decides it, for every page.
-import { dayOf, durationMs, parseDuration } from './dates.ts';
+import { dayNumber, dayOf, durationMs, parseDuration } from './dates.ts';
 import type { FilterGroup } from './filter-group.ts';
 import { orderLists } from './lists.ts';
 import type { Id, Tag, Tagging, Task } from './model.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
+import { once } from './once.ts';
 import type { TaskDates } from './scheduling.ts';
 import { defaultPresetView, offersShowLater, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type Sort, type TagFilter } from './settings.ts';
 import { titleKey } from './tags.ts';
@@ -128,18 +129,28 @@ export function tagTest(filter: TagFilter, ctx: FilterContext): (task: Task) => 
   }
 }
 
-/** Goes by the effective deadline's day, so implied deadlines count. */
-export function passesDeadline(filter: DeadlineFilter, dates: TaskDates | undefined, { today, timeZone }: FilterContext): boolean {
-  const deadline = dates?.effectiveDeadline ?? null;
-  if (filter === 'none') return deadline === null;
-  if (deadline === null) return false;
-  if (filter === 'any') return true;
+/** The day (`dayNumber`) of a task's effective deadline, or null for none. Worked out once per task, for all that read it. */
+export function effectiveDeadlineDay({ dates, timeZone }: FilterContext): (task: Task) => number | null {
+  return once((task: Task) => {
+    const deadline = dates.get(task.id)?.effectiveDeadline ?? null;
+    return deadline === null ? null : dayNumber(dayOf(deadline, timeZone));
+  });
+}
+
+/** Goes by the effective deadline's day (`effectiveDeadlineDay`), so implied deadlines count. */
+export function deadlineTest<T extends Task>(filter: DeadlineFilter, { dates, today }: FilterContext, dayOfTask: (task: T) => number | null): (task: T) => boolean {
+  if (filter === 'none') return (task) => dayOfTask(task) === null;
+  if (filter === 'any') return (task) => dayOfTask(task) !== null;
   // Overdue tasks are still to be done or rescheduled, so Today and the next 7 days have them too.
-  if (dates?.overdue) return true;
-  if (filter === 'overdue') return false;
-  const day = dayOf(deadline, timeZone);
-  if (filter === 'today') return day.equals(today);
-  return Temporal.PlainDate.compare(day, today) >= 0 && Temporal.PlainDate.compare(day, today.add({ days: WEEK_DAYS })) <= 0;
+  const overdue = (task: Task): boolean => dates.get(task.id)?.overdue === true;
+  if (filter === 'overdue') return overdue;
+  const first = dayNumber(today);
+  const last = filter === 'today' ? first : dayNumber(today.add({ days: WEEK_DAYS }));
+  return (task) => {
+    if (overdue(task)) return true;
+    const day = dayOfTask(task);
+    return day !== null && day >= first && day <= last;
+  };
 }
 
 /** How long a stored duration is, or null for none. */
@@ -154,7 +165,7 @@ export function filterTest(filters: PresetFilters, ctx: FilterContext): (task: T
   const tests: ((task: Task) => boolean)[] = [];
   if (filterLists.length > 0) tests.push((task) => filterLists.includes(task.listId));
   if (filterTags !== null) tests.push(tagTest(filterTags, ctx));
-  if (filterDeadline !== null) tests.push((task) => passesDeadline(filterDeadline, ctx.dates.get(task.id), ctx));
+  if (filterDeadline !== null) tests.push(deadlineTest(filterDeadline, ctx, effectiveDeadlineDay(ctx)));
   const available = lengthMs(filters.filterFits);
   if (available !== null) {
     tests.push((task) => {

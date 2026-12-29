@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   canonicalTimeZone,
   dateValueText,
+  dayOfInstant,
   deviceTimeZone,
   durationMs,
   endOfDay,
@@ -12,6 +13,13 @@ import {
 } from '../src/index.ts';
 
 const instant = (text: string) => Temporal.Instant.from(text);
+
+describe('dayOfInstant', () => {
+  test('gives the day in the zone, and null for what Temporal cannot read', () => {
+    expect(dayOfInstant('2026-11-18T15:30:00.123456789Z', 'Asia/Tokyo')?.toString()).toBe('2026-11-19');
+    for (const text of ['2026-11-18T15:30:00.1234567890Z', 'yesterday', '']) expect(dayOfInstant(text, 'Asia/Tokyo')).toBeNull();
+  });
+});
 
 describe('parseDateValue', () => {
   test('parses a calendar date', () => {

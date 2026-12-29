@@ -1,9 +1,9 @@
 // The advanced filter (Filtering and sorting): which of its conditions count, which tasks pass it,
 // what a new task takes from it, and how quick filters become one. How it is stored is in
 // filter-group.ts.
-import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
+import { dayNumber, dayOf, dayOfInstant, parseDateValue, type DateValue } from './dates.ts';
 import { isFilterGroup, type DateFilterField, type DayComparison, type FilterCondition, type FilterDay, type FilterGroup } from './filter-group.ts';
-import { distinctTags, lengthMs, passesDeadline, tagTest, type FilterContext, type FilterRecords } from './filters.ts';
+import { deadlineTest, distinctTags, effectiveDeadlineDay, lengthMs, tagTest, type FilterContext, type FilterRecords } from './filters.ts';
 import type { CreatedTask, Id } from './model.ts';
 import { isBlocked } from './next-up.ts';
 import { once } from './once.ts';
@@ -35,9 +35,6 @@ export function activeGroup(group: FilterGroup, records: FilterRecords): FilterG
 
 type Test = (task: CreatedTask) => boolean;
 
-/** A day as a number that sorts as days do, so that comparing many is quick. */
-const dayNumber = ({ year, month, day }: Temporal.PlainDate): number => year * 10_000 + month * 100 + day;
-
 /** What conditions read of a task. Each is worked out once per task, however many conditions read it. */
 interface Readings {
   title: (task: CreatedTask) => string;
@@ -47,7 +44,8 @@ interface Readings {
   days: Record<DateFilterField, (task: CreatedTask) => number | null>;
 }
 
-function taskReadings({ dates, timeZone }: FilterContext): Readings {
+function taskReadings(ctx: FilterContext): Readings {
+  const { dates, timeZone } = ctx;
   const day = (read: (task: CreatedTask) => DateValue | null) =>
     once((task: CreatedTask) => {
       const value = read(task);
@@ -56,14 +54,15 @@ function taskReadings({ dates, timeZone }: FilterContext): Readings {
   const instantDay = (read: (task: CreatedTask) => string | null) =>
     once((task: CreatedTask) => {
       const at = read(task);
-      return at === null ? null : dayNumber(todayIn(timeZone, Temporal.Instant.from(at)));
+      const value = at === null ? null : dayOfInstant(at, timeZone);
+      return value === null ? null : dayNumber(value);
     });
   return {
     title: once((task) => titleKey(task.title)),
     notes: once((task) => titleKey(task.notes)),
     length: once((task) => lengthMs(task.duration)),
     days: {
-      effectiveDeadline: day((task) => dates.get(task.id)?.effectiveDeadline ?? null),
+      effectiveDeadline: effectiveDeadlineDay(ctx),
       deadline: day((task) => dates.get(task.id)?.deadline ?? null),
       schedule: day((task) => (task.schedule === null ? null : parseDateValue(task.schedule))),
       prioritizeDate: day((task) => dates.get(task.id)?.prioritizeDate ?? null),
@@ -139,12 +138,11 @@ function conditionTest(condition: FilterCondition, ctx: FilterContext, read: Rea
     case 'repeats':
       return expecting(condition.op === 'yes', isRecurring);
     default: {
-      if ('within' in condition) {
-        const { within } = condition;
-        return (task) => passesDeadline(within, ctx.dates.get(task.id), ctx);
-      }
       const day = read.days[condition.field];
+      if ('within' in condition) return deadlineTest(condition.within, ctx, day);
       if ('day' in condition) return dayTest(condition.op, condition.day, ctx.today, day);
+      // A completion time that can't be read is on no known day, but the task is completed.
+      if (condition.field === 'completedAt') return expecting(condition.op === 'empty', (task) => task.completedAt === null);
       return expecting(condition.op === 'empty', (task) => day(task) === null);
     }
   }

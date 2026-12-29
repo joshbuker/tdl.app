@@ -1,6 +1,6 @@
 import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts';
 import { activeGroup, groupTest } from './advanced-filter.ts';
-import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
+import { dayOf, dayOfInstant, parseDateValue, todayIn, type DateValue } from './dates.ts';
 import { activeFilters, filterTest, type FilterContext, type FilterRecords } from './filters.ts';
 import type { Graph } from './graph/graph.ts';
 import type { CreatedTask, Id, Link, Tag, Tagging, Task } from './model.ts';
@@ -75,9 +75,9 @@ function scheduledDay(task: Task, zone: string): Temporal.PlainDate | null {
   return value === null ? null : dayOf(value, zone);
 }
 
-/** Whether a completion time falls on `day` in `zone`. */
+/** Whether a completion time falls on `day` in `zone`; one that can't be read falls on none. */
 function completedOn(completedAt: string, day: Temporal.PlainDate, zone: string): boolean {
-  return Temporal.Instant.from(completedAt).toZonedDateTimeISO(zone).toPlainDate().equals(day);
+  return dayOfInstant(completedAt, zone)?.equals(day) ?? false;
 }
 
 /** Today's tasks: incomplete ones scheduled today or earlier, flagged high priority, or with an effective deadline today or earlier; and those completed today. */

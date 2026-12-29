@@ -41,6 +41,8 @@ export const OFFERED_GROUP_DEPTH = 2;
 export const MAX_GROUP_DEPTH = 10;
 /** How many conditions a filter can hold, in all its groups together. */
 export const MAX_CONDITIONS = 200;
+/** How many groups a filter can hold, the outermost one counted, so that empty ones can't fill the storage. */
+export const MAX_GROUPS = 200;
 /** How many lists, or tags, one filter or condition can hold. */
 export const MAX_FILTER_IDS = 100;
 /** How far from today a number of days can be, either way. */
@@ -142,9 +144,10 @@ function parseCondition(v: Properties): FilterCondition | null {
 /** Rebuilt from its known properties, or null if malformed or too big. */
 export function parseFilterGroup(value: unknown): FilterGroup | null {
   let conditions = 0;
+  let groups = 0;
   /** `depth` is the group's own level, the outermost being 1. */
   const parseGroup = (v: unknown, depth: number): FilterGroup | null => {
-    if (depth > MAX_GROUP_DEPTH || !isObject(v) || Object.keys(v).length !== 2) return null;
+    if (depth > MAX_GROUP_DEPTH || ++groups > MAX_GROUPS || !isObject(v) || Object.keys(v).length !== 2) return null;
     const { match, items } = v;
     if (!oneOf(['all', 'any'], match) || !Array.isArray(items)) return null;
     const parsed: FilterGroup['items'] = [];

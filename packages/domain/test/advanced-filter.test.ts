@@ -3,6 +3,7 @@ import { activeGroup, conditionCount, groupDefaults, groupOfQuickFilters, groupT
 import {
   MAX_CONDITIONS,
   MAX_GROUP_DEPTH,
+  MAX_GROUPS,
   OFFERED_GROUP_DEPTH,
   parseFilterGroup,
   type DateFilterField,
@@ -208,6 +209,19 @@ describe('reading a stored filter', () => {
   });
 });
 
+describe('how many groups are stored', () => {
+  const groups = (n: number): FilterGroup => any(...Array.from({ length: n - 1 }, () => all()));
+
+  test('200, the outermost counted, and no more, even with nothing in them', () => {
+    expect(MAX_GROUPS).toBe(200);
+    expect(parseFilterGroup(groups(200))).toEqual(groups(200));
+    expect(parseFilterGroup(groups(201))).toBeNull();
+    // In all levels together.
+    expect(parseFilterGroup(all(groups(100), groups(100)))).toBeNull();
+    expect(parseFilterGroup(groups(35_000))).toBeNull();
+  });
+});
+
 describe('storing it in a preset', () => {
   const field = presetField('all', 'filterAdvanced');
   const filter = all({ field: 'list', op: 'any', listIds: [LIST_ID] }, any(nextUp, dueToday));
@@ -331,6 +345,19 @@ describe('a date condition', () => {
     expect(matching(tasks, { field: 'deadline', op: 'on', day: relative(0) })).toEqual(['fence']);
     expect(matching(tasks, { field: 'effectiveDeadline', op: 'empty' })).toEqual([]);
     expect(matching(tasks, { field: 'deadline', op: 'empty' })).toEqual(['paint']);
+  });
+
+  test('a completion time that cannot be read is on no day, but not empty', () => {
+    // Accepted by earlier versions: more digits than Temporal reads.
+    const tasks = input([t('bad', { completedAt: '2026-11-18T10:00:00.1234567890Z' }), t('good', { completedAt: '2026-11-18T10:00:00Z' }), t('open')]);
+    const completed = (op: (typeof DAY_OPS)[number]) => matching(tasks, { field: 'completedAt', op, day: relative(0) });
+    expect(completed('on')).toEqual(['good']);
+    expect(completed('onOrBefore')).toEqual(['good']);
+    expect(completed('notOn')).toEqual(['bad', 'open']);
+    expect(matching(tasks, { field: 'completedAt', op: 'empty' })).toEqual(['open']);
+    expect(matching(tasks, { field: 'completedAt', op: 'notEmpty' })).toEqual(['bad', 'good']);
+    // Today, which shows what was completed today, still opens.
+    expect(shown(tasks, {}, 'today')).toEqual(['good']);
   });
 
   test('due: overdue, today and the next 7 days, each with what is overdue', () => {
@@ -706,10 +733,11 @@ describe('groupDefaults', () => {
 });
 
 describe('at scale', () => {
-  test('2,000 tasks and 50 conditions take under 500 ms', () => {
+  test('2,000 tasks and 50 conditions take under 500 ms, also when all are on what is due', () => {
     const tasks = Array.from({ length: 2000 }, (_, i) => {
+      // Each after the next 7 days, so nothing is due.
       const day = String(1 + (i % 28)).padStart(2, '0');
-      const at = `2026-11-${day}T18:30-05:00[America/New_York]`;
+      const at = `2026-12-${day}T18:30-05:00[America/New_York]`;
       return t(`t${String(i)}`, { title: `Task ${String(i)}`, notes: 'Bring the ladder. '.repeat(20), schedule: at, deadline: at, prioritizeDate: at, duration: 'PT15M' });
     });
     const from = input(tasks, { taggings: tasks.map((task) => tagging(task.id, 'phone')) });
@@ -724,7 +752,7 @@ describe('at scale', () => {
       { field: 'schedule', op: 'on', day: date('2027-01-01') },
       { field: 'createdAt', op: 'after', day: relative(0) },
       { field: 'duration', op: 'atLeast', duration: 'PT1H' },
-      { field: 'repeats', op: 'yes' },
+      { field: 'effectiveDeadline', op: 'due', within: 'overdue' },
     ];
     const filter = any(...Array.from({ length: 5 }, () => all(any(...kinds))));
     expect(conditionCount(filter)).toBe(50);
@@ -736,5 +764,8 @@ describe('at scale', () => {
     };
     expect(matching(from, filter)).toEqual([]);
     expect(time({ filterAdvanced: filter })).toBeLessThan(500);
+    const due = any(...Array.from({ length: 50 }, (): FilterCondition => ({ field: 'effectiveDeadline', op: 'due', within: 'week' })));
+    expect(matching(from, due)).toEqual([]);
+    expect(time({ filterAdvanced: due })).toBeLessThan(500);
   });
 });
