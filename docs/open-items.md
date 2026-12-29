@@ -168,6 +168,8 @@ Deferred review findings:
 - **`useCommands.ts` parses the route as `presetOfRoute` does,** and `CreateTaskDialog.vue` checks the route twice.
 - **`tagTest` in `filters.ts` maps titles much as `nextUpCountByTag` does:** a possible shared helper in `tags.ts`.
 - **A Reset that fails partway** can leave the app on Tree while the preset remembers List, and its error isn't shown if the user has left for a page without quick filters.
+- **Hiding a page can mark presets as changed for no visible reason:** All tasks last used on Tree still counts as changed after Tree is hidden in Settings, though it opens on List. Reset clears it. Option: compare the page it would open on.
+- **For plan 17:** ticking a title in the Tags filter stores every tag with that title, so renaming one of two same-titled tags adds its new title to the filter. Rare until shared tags make same titles common.
 - **Untested:** `amend` in `undo.ts` after a session is revoked or while a sharing request is held, and a refused filter change while another menu is in use.
 
 ## Follow-ups from plan 7 (Tags and soft dependencies)
