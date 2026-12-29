@@ -43,7 +43,9 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **High priority**: whether its [prioritize date](../scheduling/prioritize-date.md) has passed.
 - **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order.
 - Completed tasks can be shown or hidden. On Today, showing them adds the tasks completed today, crossed out, since Today otherwise matches only incomplete tasks.
-- Blocked tasks can be shown or hidden.
+- The **Next up** quick filter hides blocked tasks (see [Next up](../dependencies/next-up.md)). It is the only control for them (decided 2026-12-29). Today starts with it on, every other preset with it off. Completed tasks have their own toggle, so with both on, completed tasks show beside the next-up ones.
+- The **Deadline** quick filter offers Overdue, Today, Next 7 days, Any deadline and No deadline. It goes by the effective deadline, so implied deadlines count, as they do in Today (decided 2026-12-29).
+- A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
 ## Scenarios
@@ -196,8 +198,28 @@ When tasks from several lists are shown together, each one shows its list, so th
 - When the user selects Today
 - Then the toggle for tasks scheduled later is not offered
 
-### Hide blocked tasks
+### Show only next-up tasks
 
 - Given "Paint fence" waits on its incomplete prerequisite "Buy paint"
-- When the user selects All Tasks and hides blocked tasks
+- When the user selects All Tasks and turns on Next up
 - Then "Paint fence" is not shown, and "Buy paint" is
+
+### Filter by deadline counts implied deadlines
+
+- Given "Buy paint" has no deadline and is a prerequisite of "Paint fence", due in 3 days
+- And "Book flights" is due in 3 weeks, and "Mow lawn" has no deadline
+- When the user filters All Tasks for deadlines in the next 7 days
+- Then "Buy paint" and "Paint fence" are shown
+- And "Book flights" and "Mow lawn" are not shown
+
+### A new task takes the list and tags filtered for
+
+- Given the user is viewing the tag @Phone, filtered to the list "Home"
+- When they create "Call plumber"
+- Then it is in "Home", tagged @Phone, and shown on the page
+
+### A new task hidden by a filter says so
+
+- Given the user has filtered All Tasks for overdue tasks
+- When they create "Buy milk"
+- Then its notice says that a filter hides it
