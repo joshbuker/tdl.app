@@ -1,5 +1,5 @@
 import { type Locator } from '@playwright/test';
-import { createList, defaultListUrl, expect, test } from './fixtures.ts';
+import { createList, defaultListUrl, expect, quickFilters, test } from './fixtures.ts';
 
 // The app shell: the sidebar on wide screens, the tab bar and Browse on phones.
 
@@ -76,7 +76,7 @@ test.describe('on a phone', () => {
     await expect(page.getByText('Nothing is planned or due today.')).toBeVisible();
 
     // The page switcher is a sheet from the bottom.
-    await page.getByRole('button', { name: 'List' }).click();
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Show Today as' });
     await sheet.getByRole('link', { name: 'Tree' }).click();
     await expect(page).toHaveURL('/presets/today/tree');
@@ -125,27 +125,28 @@ for (const [device, viewport] of [
   ['desktop', DESKTOP],
   ['a phone', PHONE],
 ] as const) {
-  test(`on ${device}, quick filters sit under the header and open their placeholder`, async ({
+  test(`on ${device}, quick filters sit under a preset's header, big enough to tap`, async ({
     page,
     signUp,
   }) => {
     await page.setViewportSize(viewport);
     await signUp(page, `shell-quick-filters-${String(viewport.width)}`);
-    const quickFilters = page.getByRole('banner').getByRole('group', { name: 'Quick filters' });
-    const chips = quickFilters.getByRole('link');
-    await expect(chips).toHaveCount(5);
-    for (const [index, name] of ['List', 'Deadline', 'Priority', 'Next up', 'Filter'].entries()) {
-      await expect(chips.nth(index)).toHaveAccessibleName(new RegExp(`${name}$`));
+    await page.goto('/presets/all/list');
+    const chips = quickFilters(page).getByRole('button');
+    await expect(chips).toHaveCount(4);
+    // Named for what they show, and not the same as the page switcher's "List".
+    const names = ['List filter', 'Deadline filter', 'Next up', 'Add filter'];
+    for (const [index, name] of names.entries()) {
+      await expect(chips.nth(index)).toHaveAccessibleName(name);
       const box = await chips.nth(index).boundingBox();
       expect(box?.height).toBeGreaterThanOrEqual(24);
       expect(box?.width).toBeGreaterThanOrEqual(24);
     }
 
-    await chips.nth(1).click();
-    await expect(page).toHaveURL('/placeholder/quickFilters');
-    await expect(page.getByText("Quick filters isn't built yet. Plan 8 builds it.")).toBeVisible();
     // Only a preset's page has them.
-    await expect(quickFilters).toHaveCount(0);
+    await page.goto('/settings/appearance');
+    await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
+    await expect(quickFilters(page)).toHaveCount(0);
   });
 }
 
@@ -204,7 +205,7 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     if (width < 760) {
       // The page switcher: too narrow for joined buttons, so "List ▾" opens a menu of pages.
       await expect(header.getByRole('navigation', { name: 'Page' })).toHaveCount(0);
-      await header.getByRole('button', { name: 'List' }).click();
+      await header.getByRole('button', { name: 'List', exact: true }).click();
       for (const name of ['List', 'Calendar', 'Tree', 'Graph']) {
         await expect(page.getByRole('menuitem', { name })).toBeVisible();
       }

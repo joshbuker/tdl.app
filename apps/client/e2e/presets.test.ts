@@ -66,7 +66,7 @@ test.describe('preset pages', () => {
     await expect(dialog.getByRole('button', { name: 'List: House' })).toBeVisible();
   });
 
-  test('completed tasks are hidden, saying how many, and Reset shows them', async ({
+  test('completed tasks are hidden, saying how many, and Show them does', async ({
     page,
     signUp,
   }) => {
@@ -83,7 +83,7 @@ test.describe('preset pages', () => {
     await expect(showCompleted).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Reset' }).click();
+    await page.getByRole('button', { name: 'Show them' }).click();
     await expect(page.getByRole('checkbox', { name: 'Complete Buy milk' })).toHaveAttribute(
       'aria-checked',
       'true',

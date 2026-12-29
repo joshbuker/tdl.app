@@ -1,12 +1,12 @@
 import {
-  listIdOfPreset,
+  isChanged,
   listPresetId,
   offersShowLater,
   presetField,
   presetView,
   shownPages,
-  tagIdOfPreset,
   tagPresetId,
+  type FilterRecords,
   type Id,
   type Page,
   type PresetId,
@@ -35,6 +35,8 @@ export interface CommandContext {
   lists: ListName[];
   tags: TagName[];
   settings: Settings;
+  /** Every list and tag on the device: `lists` leaves some out. They say which filters count. */
+  records: FilterRecords;
   /** The open task, if known: whether it's done, and whether the user may change and move it. */
   openTask?: { done: boolean; editable: boolean; canMove: boolean };
 }
@@ -66,7 +68,9 @@ export type CommandRun =
   /** Switches the preset's page, remembering it (see `pageChange`). */
   | { kind: 'page'; path: string; change: { field: string; value: Page } | null }
   | { kind: 'setting'; field: string; value: unknown }
-  | { kind: 'addTask'; presetListId: Id | null; presetTagId: Id | null }
+  /** Puts the preset back to its defaults, and its page with it (see `resetPreset`). */
+  | { kind: 'reset'; preset: PresetId }
+  | { kind: 'addTask'; presetId: PresetId | null }
   | { kind: 'newList' }
   | { kind: 'newTag' }
   | { kind: 'task'; action: TaskAction; taskId: Id }
@@ -132,15 +136,12 @@ function goTo(context: CommandContext): Entry[] {
 }
 
 function create(context: CommandContext): Entry[] {
-  // Null for a tag's page too: its tasks go to the default list.
-  const presetListId = context.presetId === null ? null : listIdOfPreset(context.presetId);
-  const presetTagId = context.presetId === null ? null : tagIdOfPreset(context.presetId);
   return [
     entry(
       'create',
       'create:task',
       'commands.addTask',
-      { kind: 'addTask', presetListId, presetTagId },
+      { kind: 'addTask', presetId: context.presetId },
       {
         shortcut: 'q',
       },
@@ -160,7 +161,7 @@ function create(context: CommandContext): Entry[] {
 }
 
 function currentPage(context: CommandContext): Entry[] {
-  const { presetId: preset, page: open, settings } = context;
+  const { presetId: preset, page: open, settings, records } = context;
   if (preset === null || open === null) return [];
   const pages = shownPages(settings)
     .filter((page) => page !== open)
@@ -193,7 +194,8 @@ function currentPage(context: CommandContext): Entry[] {
   const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
   // Today and Upcoming have nothing to defer.
   if (offersShowLater(preset)) toggles.push(toggle('showLater', 'Later'));
-  return [...pages, ...toggles];
+  const reset = entry('page', 'page:reset', 'commands.resetPage', { kind: 'reset', preset });
+  return [...pages, ...toggles, ...(isChanged(preset, view, records) ? [reset] : [])];
 }
 
 function openTask(context: CommandContext): Entry[] {

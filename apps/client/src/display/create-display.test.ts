@@ -1,5 +1,14 @@
 import type { Me, TaskHit } from '@tdl/app-core';
-import { DEFAULT_SETTINGS, type Id, type Person } from '@tdl/domain';
+import {
+  DEFAULT_PRESET_VIEW,
+  DEFAULT_SETTINGS,
+  tagPresetId,
+  type Id,
+  type Person,
+  type PresetId,
+  type PresetView,
+  type Settings,
+} from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import {
@@ -101,7 +110,7 @@ describe('createDefaults', () => {
     addList(state, 'groceries', 'Groceries');
 
     const defaults = createDefaults(
-      { kind: 'plain', presetListId: 'groceries', presetTagId: null },
+      { kind: 'plain', presetId: 'list-groceries' },
       state,
       me,
       DEFAULT_SETTINGS,
@@ -113,14 +122,10 @@ describe('createDefaults', () => {
   test('the default list when the preset has no list of its own', () => {
     const state = syncedState();
 
-    expect(
-      createDefaults(
-        { kind: 'plain', presetListId: null, presetTagId: null },
-        state,
-        me,
-        DEFAULT_SETTINGS,
-      ),
-    ).toEqual({ listId: 'inbox', tagIds: [] });
+    expect(createDefaults({ kind: 'plain', presetId: null }, state, me, DEFAULT_SETTINGS)).toEqual({
+      listId: 'inbox',
+      tagIds: [],
+    });
   });
 
   test("the default list when the user can't add to the preset's list", () => {
@@ -129,23 +134,13 @@ describe('createDefaults', () => {
     shareList(state, 'house', 'viewer');
 
     expect(
-      createDefaults(
-        { kind: 'plain', presetListId: 'house', presetTagId: null },
-        state,
-        me,
-        DEFAULT_SETTINGS,
-      ),
+      createDefaults({ kind: 'plain', presetId: 'list-house' }, state, me, DEFAULT_SETTINGS),
     ).toEqual({ listId: 'inbox', tagIds: [] });
   });
 
   test("the default list when the preset's list isn't on the device", () => {
     expect(
-      createDefaults(
-        { kind: 'plain', presetListId: 'gone', presetTagId: null },
-        syncedState(),
-        me,
-        DEFAULT_SETTINGS,
-      ),
+      createDefaults({ kind: 'plain', presetId: 'list-gone' }, syncedState(), me, DEFAULT_SETTINGS),
     ).toEqual({ listId: 'inbox', tagIds: [] });
   });
 
@@ -196,11 +191,10 @@ describe('createDefaults', () => {
 });
 
 describe("createDefaults from a tag's page", () => {
-  const from = (presetTagId: Id | null, title?: string) =>
+  const from = (tagId: Id | null, title?: string) =>
     ({
       kind: 'plain',
-      presetListId: null,
-      presetTagId,
+      presetId: tagId === null ? null : tagPresetId(tagId),
       ...(title === undefined ? {} : { title }),
     }) as const;
 
@@ -223,12 +217,108 @@ describe("createDefaults from a tag's page", () => {
   });
 });
 
+describe("createDefaults with the preset's filters", () => {
+  /** What a new task starts with on `presetId`, filtered as `view` says. */
+  function defaultsOn(
+    state: DeviceState,
+    presetId: PresetId,
+    view: Partial<PresetView>,
+    tagOrder: Id[] = [],
+  ) {
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      tagOrder,
+      presets: { [presetId]: { ...DEFAULT_PRESET_VIEW, ...view } },
+    };
+    return createDefaults({ kind: 'plain', presetId }, state, me, settings);
+  }
+
+  function withRecords(): DeviceState {
+    const state = syncedState();
+    addList(state, 'home', 'Home');
+    addList(state, 'garden', 'Garden');
+    addTag(state, 'phone', 'Phone');
+    addTag(state, 'errands', 'Errands');
+    return state;
+  }
+
+  test("a tag's page filtered to one list gives both", () => {
+    expect(defaultsOn(withRecords(), 'tag-phone', { filterLists: ['home'] })).toEqual({
+      listId: 'home',
+      tagIds: ['phone'],
+    });
+  });
+
+  test('several lists give none of them', () => {
+    expect(defaultsOn(withRecords(), 'all', { filterLists: ['home', 'garden'] }).listId).toBe(
+      'inbox',
+    );
+  });
+
+  test("All tasks with tags on All gives them all, in the user's order", () => {
+    const filterTags: PresetView['filterTags'] = { mode: 'all', tagIds: ['phone', 'errands'] };
+    expect(defaultsOn(withRecords(), 'all', { filterTags }, ['errands', 'phone'])).toEqual({
+      listId: 'inbox',
+      tagIds: ['errands', 'phone'],
+    });
+  });
+
+  test("a list the user can only view falls back to the default list, and one that's trashed is ignored", () => {
+    const state = withRecords();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'viewer');
+    expect(defaultsOn(state, 'all', { filterLists: ['house'] }).listId).toBe('inbox');
+
+    const garden = state.lists.get('garden')!;
+    state.lists.delete('garden');
+    state.trash.lists.set('garden', { ...garden, trashed: { at: at(1), by: me.userId } });
+    expect(defaultsOn(state, 'all', { filterLists: ['garden'] }).listId).toBe('inbox');
+    // Only Home still counts, so it's the one list filtered for.
+    expect(defaultsOn(state, 'all', { filterLists: ['garden', 'home'] }).listId).toBe('home');
+  });
+
+  test("a list's own page keeps its list, and adds the tags filtered for", () => {
+    const view: Partial<PresetView> = {
+      filterLists: ['garden'],
+      filterTags: { mode: 'any', tagIds: ['phone'] },
+    };
+    expect(defaultsOn(withRecords(), 'list-home', view)).toEqual({
+      listId: 'home',
+      tagIds: ['phone'],
+    });
+  });
+
+  test("a tag's page whose filter names the same title gives one tag, the page's own first", () => {
+    const state = withRecords();
+    // Someone else's tag, seen through a shared list.
+    addTag(state, 'bobs-phone', 'phone');
+    const filterTags: PresetView['filterTags'] = {
+      mode: 'all',
+      tagIds: ['errands', 'bobs-phone'],
+    };
+    expect(defaultsOn(state, 'tag-phone', { filterTags }).tagIds).toEqual(['phone', 'errands']);
+  });
+
+  test("Any with two kinds of filter gives nothing, but a tag's page still gives its tag", () => {
+    const view: Partial<PresetView> = {
+      filterMatch: 'any',
+      filterLists: ['home'],
+      filterTags: { mode: 'all', tagIds: ['errands'] },
+    };
+    expect(defaultsOn(withRecords(), 'all', view)).toEqual({ listId: 'inbox', tagIds: [] });
+    expect(defaultsOn(withRecords(), 'tag-phone', view)).toEqual({
+      listId: 'inbox',
+      tagIds: ['phone'],
+    });
+  });
+});
+
 describe('initialTitle', () => {
   test('"Add task ‹text›" in search opens the dialog with the text; otherwise it starts empty', () => {
-    expect(
-      initialTitle({ kind: 'plain', presetListId: null, presetTagId: null, title: 'Call plumber' }),
-    ).toBe('Call plumber');
-    expect(initialTitle({ kind: 'plain', presetListId: null, presetTagId: null })).toBe('');
+    expect(initialTitle({ kind: 'plain', presetId: null, title: 'Call plumber' })).toBe(
+      'Call plumber',
+    );
+    expect(initialTitle({ kind: 'plain', presetId: null })).toBe('');
     expect(initialTitle({ kind: 'linked', taskId: 'x', side: 'prerequisite' })).toBe('');
   });
 });
@@ -275,9 +365,7 @@ describe('converting a subtask', () => {
 
   test('has no prefill for other contexts, or once the subtask is gone', () => {
     const state = withSubtask();
-    expect(
-      subtaskPrefill({ kind: 'plain', presetListId: null, presetTagId: null }, state),
-    ).toBeNull();
+    expect(subtaskPrefill({ kind: 'plain', presetId: null }, state)).toBeNull();
     state.subtasks.clear();
     expect(subtaskPrefill(context, state)).toBeNull();
   });

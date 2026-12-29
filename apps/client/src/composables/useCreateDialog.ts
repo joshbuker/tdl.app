@@ -6,6 +6,7 @@ import {
   presetTagIdOf,
   type CreateContext,
 } from '../display/create-display.ts';
+import { presetOfRoute } from '../shell/navigation.ts';
 import { useApp, useDevice } from './useApp.ts';
 
 // The create dialog has no address of its own: it opens over whatever is showing, from + Add
@@ -40,7 +41,7 @@ export function useCreateDialog(): CreateDialog {
 
 /**
  * + Add task on the page showing: whether it's offered there (not on a list the user can't add
- * to, or a tag that's gone), and opening the create dialog for the page's list and tag.
+ * to, or a tag that's gone), and opening the create dialog for the page's preset.
  */
 export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => boolean } {
   const { state } = useApp();
@@ -59,11 +60,7 @@ export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => b
     offered,
     open: () => {
       if (!offered.value) return false;
-      dialog.open({
-        kind: 'plain',
-        presetListId: presetListId.value,
-        presetTagId: presetTagId.value,
-      });
+      dialog.open({ kind: 'plain', presetId: presetOfRoute(route.params) });
       return true;
     },
   };

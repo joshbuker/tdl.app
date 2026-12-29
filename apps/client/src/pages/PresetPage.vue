@@ -6,7 +6,7 @@
   <q-page v-else-if="view === null || view.content === 'loading'" padding class="flex flex-center">
     <q-spinner size="lg" color="primary" role="progressbar" :aria-label="$t('page.loading')" />
   </q-page>
-  <q-page v-else>
+  <q-page v-else ref="content">
     <div v-if="settingError !== null" role="alert" class="text-negative q-pa-md">
       {{ $t(settingError) }}
     </div>
@@ -15,7 +15,7 @@
       ref="emptyState"
       :empty="view.empty"
       :can-add="view.addToListId !== null"
-      @reset="resetToggles"
+      @show="showHidden"
       @add="addTask.open"
     />
     <template v-else-if="view.days !== null">
@@ -33,6 +33,7 @@
 
 <script setup lang="ts">
 import { presetView } from '@tdl/domain';
+import type { QPage } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -44,7 +45,7 @@ import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.t
 import { hour12Of } from '@/display/date-text.ts';
 import { dayHeading } from '@/display/row-dates.ts';
 import { presetPageView } from '@/display/preset-display.ts';
-import { changeSettings, resetToggleChanges } from '@/forms/setting-changes.ts';
+import { queueSettings, showHiddenChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { dialogOf } from '@/shell/dialogs.ts';
 import { presetContent } from '@/shell/navigation.ts';
@@ -100,6 +101,7 @@ watch(
 
 const addTask = useAddTaskHere();
 const createDialog = useCreateDialog();
+const content = ref<QPage | null>(null);
 const emptyState = ref<InstanceType<typeof EmptyState> | null>(null);
 
 // With nothing here, the next step is adding a task: on opening such a preset, or emptying one,
@@ -120,8 +122,8 @@ watch(
   { immediate: true },
 );
 
-// When the toggles come to hide every task (e.g. the last one is completed while completed tasks
-// are hidden), the list goes, and with it any focus in it: focus moves to Reset instead.
+// When the filters or toggles come to hide every task (e.g. the last one is completed while
+// completed tasks are hidden), the list goes, and with it any focus in it: focus moves to Show them.
 watch(
   () => view.value?.empty?.kind === 'filtered',
   async (filtered) => {
@@ -133,9 +135,18 @@ watch(
   },
 );
 
-/** Shows completed and blocked tasks again, as by default. */
-async function resetToggles(): Promise<void> {
+/** Shows what is hidden here. The button goes, so focus moves to the first task. */
+async function showHidden(): Promise<void> {
   if (shown.value.kind !== 'preset') return;
-  settingError.value = await changeSettings(controller, resetToggleChanges(shown.value.preset));
+  const { preset } = shown.value;
+  settingError.value = await queueSettings(controller, (stored) =>
+    showHiddenChanges(stored, preset),
+  );
+  await nextTick();
+  if (document.activeElement === null || document.activeElement === document.body) {
+    (content.value?.$el as HTMLElement | undefined)
+      ?.querySelector<HTMLElement>('[data-task-id] :is([role="checkbox"], a)')
+      ?.focus();
+  }
 }
 </script>

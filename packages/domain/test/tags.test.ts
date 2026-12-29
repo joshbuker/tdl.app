@@ -103,6 +103,7 @@ const input: PresetInput = {
     tasks: new Map(tasks.map((t) => [t.id, t])),
     grants: [grant('alice', 'list', 'House')],
   },
+  lists: new Map(lists.map((l) => [l.id, l])),
   tasks,
   links,
   userId: 'alice',

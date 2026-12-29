@@ -143,7 +143,7 @@
                 clickable
                 role="menuitemcheckbox"
                 :aria-checked="String(toggle.checked)"
-                @click="setToggle(toggle.property, !toggle.checked)"
+                @click="flipToggle(toggle.property)"
               >
                 <q-item-section>{{ toggle.label }}</q-item-section>
                 <q-item-section side>
@@ -207,7 +207,11 @@
     </div>
   </div>
   <q-separator v-if="current !== null" />
-  <QuickFiltersRow v-if="current !== null" />
+  <QuickFiltersRow
+    v-if="current !== null"
+    :preset="current.preset"
+    @error="(key) => (settingError = key)"
+  />
   <!-- A change from the header that couldn't be saved. -->
   <q-banner v-if="settingError !== null" dense class="bg-negative text-white" role="alert">
     {{ $t(settingError) }}
@@ -220,7 +224,6 @@
 <script setup lang="ts">
 import {
   offersShowLater,
-  presetField,
   presetView,
   shownPages,
   type Id,
@@ -241,7 +244,7 @@ import {
   type PresetHeaderView,
 } from '@/display/preset-display.ts';
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
-import { changeSettings } from '@/forms/setting-changes.ts';
+import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-changes.ts';
 import {
   pageChange,
   parsePresetRoute,
@@ -253,7 +256,7 @@ import { placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (with a tag's icon, and who
 // shares it, for a list), the page switcher (List, Calendar, Tree, Graph, as shown in the
-// settings), Share for a list, Sort, and in ⋯ whether to show completed and blocked tasks, with
+// settings), Share for a list, Sort, and in ⋯ whether to show completed and later tasks, with
 // the quick filters beneath; everywhere, the sync status, ⋯ and the bell.
 const props = defineProps<{ ready: boolean; names: PresetNames }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
@@ -315,38 +318,43 @@ const sharedBy = computed(() => {
   return 'key' in label ? t(label.key) : label.text;
 });
 
-// Changes from the header go where the effective value comes from (see changeSettings).
+// Changes from the header go where the effective value comes from (see changeSettings), in turn with
+// the quick filters', each worked out from the settings as they are by then (see queueSettings).
 const settingError = ref<string | null>(null);
 
-async function change(changes: { field: string; value: unknown }[]): Promise<void> {
-  settingError.value = await changeSettings(controller, changes);
+async function change(update: SettingUpdate): Promise<void> {
+  settingError.value = null;
+  const error = await queueSettings(controller, update);
+  if (error !== null) settingError.value = error;
 }
 
 /** Switching page remembers it for the preset. */
 async function savePage(page: Page): Promise<void> {
   if (current.value === null) return;
-  const changed = pageChange(settings.value, current.value.preset, page);
-  if (changed !== null) await change([changed]);
+  const { preset } = current.value;
+  await change((stored) => {
+    const changed = pageChange(stored, preset, page);
+    return changed === null ? [] : [changed];
+  });
 }
 
-type Toggle = 'showCompleted' | 'showBlocked' | 'showLater';
+type Toggle = 'showCompleted' | 'showLater';
 
-/** Show completed, blocked and scheduled-later tasks; Today and Upcoming have no later to hide. */
+/** Show completed and scheduled-later tasks (Next up, a quick filter, hides blocked ones); Today and Upcoming have no later to hide. */
 const toggles = computed(() => {
   if (current.value === null) return null;
   const { preset } = current.value;
   const view = presetView(settings.value, preset);
   const all: { property: Toggle; label: string; checked: boolean }[] = [
     { property: 'showCompleted', label: t('layout.showCompleted'), checked: view.showCompleted },
-    { property: 'showBlocked', label: t('layout.showBlocked'), checked: view.showBlocked },
     { property: 'showLater', label: t('layout.showLater'), checked: view.showLater },
   ];
   return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(preset));
 });
 
-async function setToggle(property: Toggle, value: boolean): Promise<void> {
+async function flipToggle(property: Toggle): Promise<void> {
   if (current.value === null) return;
-  await change([{ field: presetField(current.value.preset, property), value }]);
+  await change(viewUpdate(current.value.preset, property, (view) => !view[property]));
 }
 
 // The dialog keeps its list while open, so leaving it (which removes the list) can finish.

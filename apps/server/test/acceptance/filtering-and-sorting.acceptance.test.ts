@@ -79,7 +79,7 @@ describe('Filtering and sorting', () => {
     expect(shown(phone, alice, 'inbox', { showCompleted: true })).toEqual(['Buy eggs', 'Buy milk']);
   });
 
-  test('Hide blocked tasks', async () => {
+  test('Show only next-up tasks', async () => {
     // Given "Paint fence" waits on its incomplete prerequisite "Buy paint"
     const alice = await server.signUp('alice');
     const phone = await server.device(alice);
@@ -88,7 +88,7 @@ describe('Filtering and sorting', () => {
     expect((await phone.addLink(buyPaint, paintFence)).ok).toBe(true);
     await settle(phone);
 
-    // When the user selects All Tasks and hides blocked tasks
+    // When the user selects All Tasks and turns on Next up
     // Then "Paint fence" is not shown, and "Buy paint" is
     expect(shown(phone, alice, 'all', { showBlocked: false })).toEqual(['Buy paint']);
   });
@@ -217,5 +217,141 @@ describe('Filtering and sorting', () => {
     const monday = '2026-11-23T08:00:00Z';
     expect(shown(phone, alice, adminPreset, { showLater: false }, monday)).toEqual(['Renew passport', 'File receipts']);
     expect(shown(phone, alice, 'today', {}, monday)).toEqual(['Renew passport']);
+  });
+
+  test('Combine a list and a tag', async () => {
+    // Given tasks in several lists and tags
+    const { alice, phone } = await setup();
+    const home = ok(await phone.createList('Home'));
+    const weekend = ok(await phone.createTag({ title: 'Weekend' }));
+    const mowLawn = ok(await phone.createTask(home, 'Mow lawn'));
+    ok(await phone.createTask(home, 'Pay rent'));
+    const readBook = ok(await phone.createTask(alice.defaultListId, 'Read book'));
+    ok(await phone.addTag(mowLawn, weekend));
+    ok(await phone.addTag(readBook, weekend));
+    await settle(phone);
+
+    // When the user selects the list "Home" and the tag @Weekend
+    // Then only tasks in "Home" tagged @Weekend are shown
+    expect(shown(phone, alice, 'all', { filterLists: [home], filterTags: { mode: 'any', tagIds: [weekend] } })).toEqual(['Mow lawn']);
+  });
+
+  test('Match any of the filters', async () => {
+    // Given "Mow lawn" is in "Home" with no deadline, "Send invoice" is in "Work" and due today, and "Write report" is in "Work" with no deadline
+    const { alice, phone } = await setup();
+    const home = ok(await phone.createList('Home'));
+    const work = ok(await phone.createList('Work'));
+    ok(await phone.createTask(home, 'Mow lawn'));
+    const invoice = ok(await phone.createTask(work, 'Send invoice'));
+    ok(await phone.createTask(work, 'Write report'));
+    ok(await phone.setTaskField(invoice, 'deadline', '2026-11-18'));
+    await settle(phone);
+
+    // When the user filters All Tasks by the list "Home" and the deadline Today, and switches the filters to "Any"
+    // Then "Mow lawn" and "Send invoice" are shown, and "Write report" is not
+    const both: Partial<PresetView> = { filterLists: [home], filterDeadline: 'today' };
+    expect(shown(phone, alice, 'all', both)).toEqual([]);
+    expect(shown(phone, alice, 'all', { ...both, filterMatch: 'any' })).toEqual(['Mow lawn', 'Send invoice']);
+  });
+
+  test('Filter by several lists', async () => {
+    // Given tasks in "Home", "Garden" and "Work"
+    const { alice, phone } = await setup();
+    const home = ok(await phone.createList('Home'));
+    const garden = ok(await phone.createList('Garden'));
+    const work = ok(await phone.createList('Work'));
+    ok(await phone.createTask(home, 'Pay rent'));
+    ok(await phone.createTask(garden, 'Mow lawn'));
+    ok(await phone.createTask(work, 'Write report'));
+    await settle(phone);
+
+    // When the user filters All Tasks by the lists "Home" and "Garden"
+    // Then only the tasks in "Home" and "Garden" are shown
+    expect(shown(phone, alice, 'all', { filterLists: [home, garden] })).toEqual(['Pay rent', 'Mow lawn']);
+  });
+
+  test('Any never brings back blocked tasks', async () => {
+    // Given "Paint fence" in "Home" is scheduled for today and waits on its incomplete prerequisite "Buy paint"
+    const { alice, phone } = await setup();
+    const home = ok(await phone.createList('Home'));
+    const buyPaint = ok(await phone.createTask(alice.defaultListId, 'Buy paint'));
+    const paintFence = ok(await phone.createTask(home, 'Paint fence'));
+    ok(await phone.setTaskField(paintFence, 'schedule', '2026-11-18'));
+    expect((await phone.addLink(buyPaint, paintFence)).ok).toBe(true);
+    await settle(phone);
+
+    // When the user filters Today by the list "Home" and the deadline Today, and switches the filters to "Any"
+    // Then "Paint fence" is not shown
+    const any: Partial<PresetView> = { filterLists: [home], filterDeadline: 'today', filterMatch: 'any' };
+    expect(shown(phone, alice, 'today', any)).toEqual([]);
+    // Only being blocked hides it: with Next up off, it is there.
+    expect(shown(phone, alice, 'today', { ...any, showBlocked: true })).toEqual(['Paint fence']);
+  });
+
+  test('Fits in the time available', async () => {
+    // Given "Call plumber" takes 10 minutes, "Write report" takes 2 hours, and "Buy milk" has no duration
+    const { alice, phone } = await setup();
+    const plumber = ok(await phone.createTask(alice.defaultListId, 'Call plumber'));
+    const report = ok(await phone.createTask(alice.defaultListId, 'Write report'));
+    ok(await phone.createTask(alice.defaultListId, 'Buy milk'));
+    ok(await phone.setTaskField(plumber, 'duration', 'PT10M'));
+    ok(await phone.setTaskField(report, 'duration', 'PT2H'));
+    await settle(phone);
+
+    // When the user filters for tasks that fit in 15 minutes
+    // Then only "Call plumber" is shown
+    expect(shown(phone, alice, 'all', { filterFits: 'PT15M' })).toEqual(['Call plumber']);
+  });
+
+  test('Filter by deadline counts implied deadlines', async () => {
+    // Given "Buy paint" has no deadline and is a prerequisite of "Paint fence", due in 3 days
+    const { alice, phone } = await setup();
+    const buyPaint = ok(await phone.createTask(alice.defaultListId, 'Buy paint'));
+    const paintFence = ok(await phone.createTask(alice.defaultListId, 'Paint fence'));
+    expect((await phone.addLink(buyPaint, paintFence)).ok).toBe(true);
+    ok(await phone.setTaskField(paintFence, 'deadline', '2026-11-21'));
+    // And "Book flights" is due in 3 weeks, and "Mow lawn" has no deadline
+    const flights = ok(await phone.createTask(alice.defaultListId, 'Book flights'));
+    ok(await phone.setTaskField(flights, 'deadline', '2026-12-09'));
+    ok(await phone.createTask(alice.defaultListId, 'Mow lawn'));
+    await settle(phone);
+
+    // When the user filters All Tasks for deadlines in the next 7 days
+    // Then "Buy paint" and "Paint fence" are shown, and "Book flights" and "Mow lawn" are not
+    expect(shown(phone, alice, 'all', { filterDeadline: 'week' })).toEqual(['Buy paint', 'Paint fence']);
+  });
+
+  test('Due today includes overdue tasks', async () => {
+    // Given "File taxes" was due yesterday, "Renew insurance" is due today, and "Book flights" tomorrow
+    const { alice, phone } = await setup();
+    for (const [title, deadline] of [
+      ['File taxes', '2026-11-17'],
+      ['Renew insurance', '2026-11-18'],
+      ['Book flights', '2026-11-19'],
+    ] as const) {
+      ok(await phone.setTaskField(ok(await phone.createTask(alice.defaultListId, title)), 'deadline', deadline));
+    }
+    await settle(phone);
+
+    // When the user filters All Tasks for deadlines today
+    // Then "File taxes" and "Renew insurance" are shown, and "Book flights" is not
+    expect(shown(phone, alice, 'all', { filterDeadline: 'today' })).toEqual(['File taxes', 'Renew insurance']);
+  });
+
+  test('Next 7 days includes overdue tasks', async () => {
+    // Given "File taxes" was due yesterday, "Renew insurance" is due in 7 days, and "Book flights" in 8 days
+    const { alice, phone } = await setup();
+    for (const [title, deadline] of [
+      ['File taxes', '2026-11-17'],
+      ['Renew insurance', '2026-11-25'],
+      ['Book flights', '2026-11-26'],
+    ] as const) {
+      ok(await phone.setTaskField(ok(await phone.createTask(alice.defaultListId, title)), 'deadline', deadline));
+    }
+    await settle(phone);
+
+    // When the user filters All Tasks for deadlines in the next 7 days
+    // Then "File taxes" and "Renew insurance" are shown, and "Book flights" is not
+    expect(shown(phone, alice, 'all', { filterDeadline: 'week' })).toEqual(['File taxes', 'Renew insurance']);
   });
 });

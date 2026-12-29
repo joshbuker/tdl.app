@@ -1,13 +1,40 @@
+import type { Page } from '@playwright/test';
 import {
   addTask,
   closeTask,
+  createDialog,
+  createList,
+  createTag,
   expect,
+  openCreateDialog,
   openNewTask,
   openTaskId,
+  quickFilters,
+  rowTags,
   setTaskFields,
+  showCompleted,
+  taskDialog,
+  openTask,
   test,
+  undoNotice,
   untilOnServer,
 } from './fixtures.ts';
+
+/** Turns on one choice of a quick filter whose chip is always there, and closes its menu. */
+async function filterBy(page: Page, filter: 'List' | 'Deadline', choice: string): Promise<void> {
+  await quickFilters(page)
+    .getByRole('button', { name: `${filter} filter` })
+    .click();
+  const menu = page.getByRole('dialog', { name: `${filter} filter` });
+  await menu
+    .getByRole(filter === 'List' ? 'checkbox' : 'button', { name: choice, exact: true })
+    .click();
+  if (filter === 'List') {
+    await expect(menu.getByRole('checkbox', { name: choice, exact: true })).toBeChecked();
+    await page.keyboard.press('Escape');
+  }
+  await expect(menu).toBeHidden();
+}
 
 test.use({ timezoneId: 'Europe/Paris' });
 
@@ -64,5 +91,70 @@ test.describe('Filtering and sorting', () => {
     await page.goto('/presets/inbox/list');
     await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
     await expect(page.getByRole('menuitemcheckbox', { name: /scheduled later/i })).toBeVisible();
+  });
+
+  test('Reset a changed preset', async ({ page, signUp }) => {
+    await signUp(page, 'reset-changed');
+    await addTask(page, 'Buy milk');
+    await addTask(page, 'File taxes');
+    await page.getByRole('checkbox', { name: 'Complete File taxes' }).click();
+    await createList(page, 'Home');
+    await addTask(page, 'Paint fence');
+
+    // Given the user has filtered All Tasks by the list "Home" and shows completed tasks there
+    await page.goto('/presets/all/list');
+    const tasks = page.getByRole('main').locator('[data-task-id]').getByRole('link');
+    await expect(tasks).toHaveText(['Buy milk', 'Paint fence']);
+    await showCompleted(page);
+    await expect(tasks).toHaveCount(3);
+    await filterBy(page, 'List', 'Home');
+    await expect(tasks).toHaveText(['Paint fence']);
+    const row = quickFilters(page);
+    await expect(row.getByText('Changed')).toBeVisible();
+
+    // When they choose Reset
+    await row.getByRole('button', { name: 'Reset' }).click();
+
+    // Then All Tasks shows the tasks of every list again, and hides completed tasks
+    await expect(tasks).toHaveText(['Buy milk', 'Paint fence']);
+    // And it no longer says it is changed
+    await expect(row.getByText('Changed')).toHaveCount(0);
+    await expect(row.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+  });
+
+  test('A new task takes the list and tags filtered for', async ({ page, signUp }) => {
+    await signUp(page, 'new-takes');
+    await createList(page, 'Home');
+    // Given the user is viewing the tag @Phone, filtered to the list "Home"
+    await createTag(page, 'Phone');
+    await filterBy(page, 'List', 'Home');
+
+    // When they create "Call plumber"
+    await addTask(page, 'Call plumber');
+
+    // Then it is in "Home", tagged @Phone, and shown on the page
+    const task = page.getByRole('main').getByRole('link', { name: 'Call plumber', exact: true });
+    await expect(task).toBeVisible();
+    await openTask(page, 'Call plumber');
+    await expect(taskDialog(page).getByRole('button', { name: 'List: Home' })).toBeVisible();
+    await closeTask(page);
+    await page.goto('/presets/all/list');
+    await expect(rowTags(page, 'Call plumber')).toContainText('Phone');
+  });
+
+  test('A new task hidden by a filter says so', async ({ page, signUp }) => {
+    await signUp(page, 'new-hidden');
+    // Given the user has filtered All Tasks for overdue tasks
+    await page.goto('/presets/all/list');
+    await filterBy(page, 'Deadline', 'Overdue');
+
+    // When they create "Buy milk"
+    await openCreateDialog(page);
+    const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
+    await name.fill('Buy milk');
+    await name.press('Enter');
+
+    // Then its notice says that a filter hides it
+    await expect(undoNotice(page)).toContainText('A filter hides it here');
   });
 });

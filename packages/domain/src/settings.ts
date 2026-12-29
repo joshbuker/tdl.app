@@ -1,5 +1,5 @@
 import type { Id } from './model.ts';
-import { canonicalTimeZone, isTimeZone, isZoneNameForm } from './dates.ts';
+import { canonicalTimeZone, isTimeZone, isZoneNameForm, parseDuration } from './dates.ts';
 import { isId } from './ids.ts';
 import { LIST_PREFIX, TAG_PREFIX } from './preset-prefixes.ts';
 import { exceedsLength, type FieldError, type Validated } from './validation.ts';
@@ -9,7 +9,22 @@ export type Page = (typeof PAGES)[number];
 export type BuiltInPreset = 'inbox' | 'today' | 'upcoming' | 'shared' | 'all';
 export type PresetId = BuiltInPreset | `list-${Id}` | `tag-${Id}`;
 export type Tab = { kind: 'preset'; preset: PresetId; page: Page | null } | { kind: 'search' };
-export interface PresetView {
+/** Which tags a preset's tasks must have: any, all or none of these, or no tags at all. */
+export type TagFilter = { mode: 'any' | 'all' | 'none'; tagIds: Id[] } | { mode: 'untagged' };
+export const DEADLINE_FILTERS = ['overdue', 'today', 'week', 'any', 'none'] as const;
+export type DeadlineFilter = (typeof DEADLINE_FILTERS)[number];
+/** A preset's quick filters (Filtering and sorting). Each is stored on its own, with "off" as its default. */
+export interface PresetFilters {
+  /** Tasks in any of these lists; empty is off. */
+  filterLists: Id[];
+  filterTags: TagFilter | null;
+  filterDeadline: DeadlineFilter | null;
+  /** Tasks that take this long or less, as tasks store a duration (`PT15M`). */
+  filterFits: string | null;
+  /** Whether a task must pass all of the filters that are on, or any one of them. */
+  filterMatch: 'all' | 'any';
+}
+export interface PresetView extends PresetFilters {
   page: Page;
   showCompleted: boolean;
   showBlocked: boolean;
@@ -41,7 +56,7 @@ export interface Settings {
   weekStart: 'region' | 1 | 2 | 3 | 4 | 5 | 6 | 7;
   /** Whether a task's Activity section shows its changes (Task history). */
   showChanges: boolean;
-  /** Keyed by PresetId; stored as the fields `preset.<PresetId>.page`, `.showCompleted`, `.showBlocked` and `.showLater`. */
+  /** Keyed by PresetId; each property of a view is stored as the field `preset.<PresetId>.<property>`. */
   presets: Record<string, PresetView>;
 }
 
@@ -57,7 +72,17 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({ page: 'list', showCompleted: false, showBlocked: true, showLater: true });
+export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({
+  page: 'list',
+  showCompleted: false,
+  showBlocked: true,
+  showLater: true,
+  filterLists: [],
+  filterTags: null,
+  filterDeadline: null,
+  filterFits: null,
+  filterMatch: 'all',
+});
 
 /** Whether a preset offers the "tasks scheduled later" toggle: Today and Upcoming show only tasks due by today or later, so there is nothing to defer. */
 export function offersShowLater(preset: PresetId): boolean {
@@ -102,6 +127,8 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
 const BUILT_IN_PRESETS: readonly string[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 const MAX_TABS = 4;
 const DEVICE_PREFIX = 'device.';
+/** How many lists, or tags, one filter can hold. */
+export const MAX_FILTER_IDS = 100;
 const MAX_DEVICE_TEXT_LENGTH = 60;
 const PRESET_FIELD = /^preset\.(.+)\.([^.]+)$/;
 
@@ -134,6 +161,25 @@ function parseIdOrder(v: unknown): Parsed {
   if (!Array.isArray(v) || !v.every(isId) || new Set(v).size !== v.length) return bad;
   return good(v);
 }
+
+/** Distinct IDs, as an order is, but no more than a filter holds. */
+function parseFilterIds(v: unknown): Parsed {
+  const order = parseIdOrder(v);
+  return order.ok && (v as Id[]).length <= MAX_FILTER_IDS ? order : bad;
+}
+
+function parseFilterTags(v: unknown): Parsed {
+  if (v === null) return good(v);
+  if (!isObject(v)) return bad;
+  const keys = Object.keys(v).length;
+  if (v.mode === 'untagged') return keys === 1 ? good({ mode: v.mode }) : bad;
+  if (keys !== 2 || !(v.mode === 'any' || v.mode === 'all' || v.mode === 'none')) return bad;
+  const tagIds = parseFilterIds(v.tagIds);
+  return tagIds.ok && (v.tagIds as Id[]).length > 0 ? good({ mode: v.mode, tagIds: tagIds.value }) : bad;
+}
+
+const parseFilterDeadline = (v: unknown): Parsed => (v === null ? good(v) : oneOf(DEADLINE_FILTERS)(v));
+const parseFilterFits = (v: unknown): Parsed => (v === null || (typeof v === 'string' && parseDuration(v) !== null) ? good(v) : bad);
 
 function parseChoice(v: unknown): Parsed {
   if (!isObject(v) || !isPresetId(v.preset) || !(v.page === null || isPage(v.page))) return bad;
@@ -205,6 +251,11 @@ const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
   showCompleted: parseBoolean,
   showBlocked: parseBoolean,
   showLater: parseBoolean,
+  filterLists: parseFilterIds,
+  filterTags: parseFilterTags,
+  filterDeadline: parseFilterDeadline,
+  filterFits: parseFilterFits,
+  filterMatch: oneOf(['all', 'any']),
 };
 
 function isSimpleField(field: string): field is keyof typeof SIMPLE_FIELDS {

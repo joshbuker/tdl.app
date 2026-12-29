@@ -18,6 +18,7 @@ export * from './account.ts';
 export * from './access/visibility.ts';
 export * from './access/sharing.ts';
 export * from './settings.ts';
+export * from './filters.ts';
 export * from './presets.ts';
 export * from './people.ts';
 export * from './dates.ts';

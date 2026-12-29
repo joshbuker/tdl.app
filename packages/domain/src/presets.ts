@@ -1,11 +1,12 @@
 import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts';
 import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
+import { activeFilters, filterTest } from './filters.ts';
 import type { Graph } from './graph/graph.ts';
 import type { Id, Link, Tag, Tagging, Task } from './model.ts';
 import { nextUpTaskIds } from './next-up.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import { taskDates, type TaskDates } from './scheduling.ts';
-import type { PresetId, PresetView } from './settings.ts';
+import { offersShowLater, type PresetId, type PresetView } from './settings.ts';
 import { tagIdOfPreset, taskIdsWithTagTitle } from './tags.ts';
 import { userGraph } from './view.ts';
 
@@ -23,6 +24,8 @@ export function listIdOfPreset(preset: PresetId): Id | null {
 
 export interface PresetInput {
   access: AccessData;
+  /** The lists the user has now, trashed ones left out: a filter ignores any other (`access` knows trashed ones too). */
+  lists: ReadonlyMap<Id, unknown>;
   tasks: Iterable<CreatedTask>;
   links: Iterable<Link>;
   userId: Id;
@@ -30,14 +33,14 @@ export interface PresetInput {
   /** The account's time zone: "today" and every date are read in it. */
   timeZone: string;
   now: Temporal.Instant;
-  /** The tags the user can see, for a tag's preset; none when absent. */
+  /** The tags the user can see, for a tag's preset and the tags filter; none when absent. */
   tags?: ReadonlyMap<Id, Tag>;
   taggings?: Iterable<Tagging>;
 }
 
 export interface PresetResult {
   tasks: CreatedTask[];
-  /** Tasks the preset matches that the show/hide toggles hide. */
+  /** Tasks the preset matches that its filters or show/hide toggles hide. */
   hiddenCount: number;
   /** The tasks the user sees that are next up (see next-up.ts), for marking the rows. */
   nextUp: Set<Id>;
@@ -86,7 +89,7 @@ function dueToday(task: CreatedTask, dates: TaskDates, today: Temporal.PlainDate
   return dates.effectiveDeadline !== null && Temporal.PlainDate.compare(dayOf(dates.effectiveDeadline, zone), today) <= 0;
 }
 
-/** The tasks a built-in or list preset matches, before the show/hide toggles. */
+/** The tasks a built-in or list preset matches, before the filters and show/hide toggles. */
 function matches(
   input: PresetInput,
   preset: Exclude<PresetId, 'today' | 'upcoming'>,
@@ -108,7 +111,7 @@ function matches(
   }
 }
 
-/** The visible tasks, the graph's dates, and next up: what both Today and Upcoming work from. */
+/** The visible tasks, the graph's dates, and next up: what every preset works from. */
 function prepare(input: PresetInput) {
   const tasks = [...input.tasks];
   const links = [...input.links];
@@ -124,19 +127,25 @@ function prepare(input: PresetInput) {
   };
 }
 
+type Prepared = ReturnType<typeof prepare>;
+
 function datesOfShown(all: Map<Id, TaskDates>, shown: Iterable<Task>): Map<Id, TaskDates> {
   const dates = new Map<Id, TaskDates>();
   for (const t of shown) dates.set(t.id, all.get(t.id) as TaskDates);
   return dates;
 }
 
-/** Which of the visible tasks a preset matches, before the show/hide toggles. */
-function matcher(
-  input: PresetInput,
-  preset: Exclude<PresetId, 'upcoming'>,
-  allDates: Map<Id, TaskDates>,
-  today: Temporal.PlainDate,
-): (task: CreatedTask) => boolean {
+/** Where Upcoming lists a task: at its schedule, or without one at its own deadline. Null unless that is after today. */
+function upcomingAt(task: Task, today: Temporal.PlainDate, zone: string): { value: DateValue; asDeadline: boolean } | null {
+  const schedule = readDate(task.schedule);
+  const value = schedule ?? readDate(task.deadline);
+  if (value === null || Temporal.PlainDate.compare(dayOf(value, zone), today) <= 0) return null;
+  return { value, asDeadline: schedule === null };
+}
+
+/** Which of the visible tasks a preset matches, before the filters and show/hide toggles. */
+function matcher(input: PresetInput, preset: PresetId, { allDates, today }: Prepared): (task: CreatedTask) => boolean {
+  if (preset === 'upcoming') return (t) => upcomingAt(t, today, input.timeZone) !== null;
   if (preset === 'today') return (t) => dueToday(t, allDates.get(t.id) as TaskDates, today, input.timeZone);
   const tagId = tagIdOfPreset(preset);
   if (tagId === null) return (t) => matches(input, preset, t);
@@ -144,24 +153,46 @@ function matcher(
   return (t) => tagged.has(t.id);
 }
 
-/** The tasks a preset shows the user, in display order, and how many its toggles hide. */
-export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcoming'>, view: PresetView): PresetResult {
-  const { visibleTasks, graph, allDates, nextUp, today } = prepare(input);
+/** Which of the tasks a preset matches it shows: those that pass its toggles, and its filters. */
+function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allDates, nextUp, today }: Prepared): (task: CreatedTask) => boolean {
   const zone = input.timeZone;
-  const matched = visibleTasks
-    .filter(matcher(input, preset, allDates, today))
-    .sort(preset === 'today' ? byTodayOrder : byDisplayOrder);
-  const shown = matched.filter((t) => {
+  const tags = input.tags ?? new Map<Id, Tag>();
+  const passes = filterTest(activeFilters(preset, view, { lists: input.lists, tags }), {
+    dates: allDates,
+    today,
+    timeZone: zone,
+    tags,
+    taggings: input.taggings ?? [],
+  });
+  return (t) => {
+    // The toggles always apply, whatever All or Any says of the filters.
     if (!view.showCompleted && t.completedAt !== null) return false;
     const blocked = t.completedAt === null && !nextUp.has(t.id);
     if (!view.showBlocked && blocked) return false;
-    // What Today matches by its own dates stays; every other page can defer tasks scheduled later.
-    if (!view.showLater && preset !== 'today') {
+    // What Today and Upcoming match by their own dates stays; every other page can defer tasks scheduled later.
+    if (!view.showLater && offersShowLater(preset)) {
       const scheduled = scheduledDay(t, zone);
       if (scheduled !== null && Temporal.PlainDate.compare(scheduled, today) > 0) return false;
     }
-    return true;
-  });
+    return passes(t);
+  };
+}
+
+/** Whether the preset has the task, but its filters or toggles hide it. */
+export function isHiddenHere(input: PresetInput, preset: PresetId, view: PresetView, taskId: Id): boolean {
+  const prepared = prepare(input);
+  const task = prepared.visibleTasks.find((t) => t.id === taskId);
+  return task !== undefined && matcher(input, preset, prepared)(task) && !showTest(input, preset, view, prepared)(task);
+}
+
+/** The tasks a preset shows the user, in display order, and how many its filters and toggles hide. */
+export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcoming'>, view: PresetView): PresetResult {
+  const prepared = prepare(input);
+  const { visibleTasks, graph, allDates, nextUp } = prepared;
+  const matched = visibleTasks
+    .filter(matcher(input, preset, prepared))
+    .sort(preset === 'today' ? byTodayOrder : byDisplayOrder);
+  const shown = matched.filter(showTest(input, preset, view, prepared));
   return { tasks: shown, hiddenCount: matched.length - shown.length, nextUp, dates: datesOfShown(allDates, shown), graph };
 }
 
@@ -182,22 +213,17 @@ export interface UpcomingResult extends Omit<PresetResult, 'tasks'> {
 
 /** Tasks scheduled after today, and unscheduled tasks with their own deadline after today, by day. */
 export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingResult {
-  const { visibleTasks, graph, allDates, nextUp, today } = prepare(input);
+  const prepared = prepare(input);
+  const { visibleTasks, graph, allDates, nextUp, today } = prepared;
   const zone = input.timeZone;
   const order = new Map(visibleTasks.sort(byDisplayOrder).map((t, i) => [t.id, i]));
   const matched: { task: CreatedTask; asDeadline: boolean; value: DateValue }[] = [];
   for (const task of visibleTasks) {
-    const schedule = readDate(task.schedule);
-    const deadline = schedule === null ? readDate(task.deadline) : null;
-    const value = schedule ?? deadline;
-    if (value !== null && Temporal.PlainDate.compare(dayOf(value, zone), today) > 0) {
-      matched.push({ task, asDeadline: schedule === null, value });
-    }
+    const at = upcomingAt(task, today, zone);
+    if (at !== null) matched.push({ task, ...at });
   }
-  const shown = matched.filter(({ task }) => {
-    if (!view.showCompleted && task.completedAt !== null) return false;
-    return view.showBlocked || task.completedAt !== null || nextUp.has(task.id);
-  });
+  const shows = showTest(input, 'upcoming', view, prepared);
+  const shown = matched.filter(({ task }) => shows(task));
   const byDay = new Map<string, { date: Temporal.PlainDate; items: typeof shown }>();
   for (const item of shown) {
     const date = dayOf(item.value, zone);

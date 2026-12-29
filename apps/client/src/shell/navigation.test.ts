@@ -3,6 +3,7 @@ import {
   DEFAULT_LIST_ICON,
   DEFAULT_SETTINGS,
   DEFAULT_TAG_ICON,
+  defaultPresetView,
   listColor,
   type PresetId,
   type Settings,
@@ -19,6 +20,7 @@ import {
   navigationLists,
   navigationTags,
   parsePresetRoute,
+  presetOfRoute,
   presetLabel,
   pageChange,
   presetContent,
@@ -31,6 +33,7 @@ import {
   type SidebarEntry,
 } from './navigation.ts';
 
+const INBOX = '0190a1b2-c3d4-7e5f-8a6b-000000000000';
 const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const WORK = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const GONE = '0190a1b2-c3d4-7e5f-8a6b-000000000003';
@@ -61,6 +64,12 @@ const names = {
   ]),
 };
 
+/** Every list and tag on the device: the default list too, which the lists shown leave out. */
+const records = {
+  lists: new Map<string, unknown>([[INBOX, {}], ...names.lists]),
+  tags: names.tags,
+};
+
 function settingsWith(changes: Partial<Settings>): Settings {
   return { ...DEFAULT_SETTINGS, ...changes };
 }
@@ -87,6 +96,16 @@ describe('parsePresetRoute', () => {
     expect(parsePresetRoute('list-', 'list')).toBeNull();
     expect(parsePresetRoute('list-house', 'list')).toBeNull();
     expect(parsePresetRoute('inbox', 'board')).toBeNull();
+  });
+});
+
+describe('presetOfRoute', () => {
+  test("the preset whose page is showing, or none on any other page or a preset's bad address", () => {
+    expect(presetOfRoute({ presetId: 'inbox', page: 'list' })).toBe('inbox');
+    expect(presetOfRoute({ presetId: `list-${HOUSE}`, page: 'tree' })).toBe(`list-${HOUSE}`);
+    expect(presetOfRoute({})).toBeNull();
+    expect(presetOfRoute({ presetId: 'list-house', page: 'list' })).toBeNull();
+    expect(presetOfRoute({ presetId: ['inbox'], page: 'list' })).toBeNull();
   });
 });
 
@@ -135,7 +154,13 @@ describe('pageChange', () => {
     expect(pageChange(settingsWith({}), 'inbox', 'list')).toBeNull();
     const settings = settingsWith({
       presets: {
-        'list-house': { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+        'list-house': {
+          ...defaultPresetView('list-house'),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
     expect(pageChange(settings, 'list-house', 'tree')).toBeNull();
@@ -146,7 +171,13 @@ describe('rememberedPath', () => {
   test("opens a preset on the page it remembers, if it's shown", () => {
     const settings = settingsWith({
       presets: {
-        inbox: { page: 'graph', showCompleted: true, showBlocked: true, showLater: true },
+        inbox: {
+          ...defaultPresetView('inbox'),
+          page: 'graph',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
     expect(rememberedPath('inbox', settings)).toBe('/presets/inbox/graph');
@@ -370,7 +401,7 @@ describe('movedListOrder', () => {
 });
 
 describe('sidebarSections', () => {
-  const sections = sidebarSections(DEFAULT_SETTINGS, [work, house], []);
+  const sections = sidebarSections(DEFAULT_SETTINGS, [work, house], [], records);
 
   test('lists the built-in presets in order, none a placeholder', () => {
     expect(keys(sections.presets)).toEqual(['inbox', 'today', 'upcoming', 'shared', 'all']);
@@ -382,6 +413,7 @@ describe('sidebarSections', () => {
       path: '/presets/inbox/list',
       placeholder: false,
       icon: 'inbox',
+      changed: false,
     });
   });
 
@@ -395,6 +427,7 @@ describe('sidebarSections', () => {
         path: '/placeholder/savedFilters',
         placeholder: true,
         icon: 'add',
+        changed: false,
       },
     });
   });
@@ -402,10 +435,16 @@ describe('sidebarSections', () => {
   test('tags in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
       presets: {
-        [`tag-${PHONE}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+        [`tag-${PHONE}`]: {
+          ...defaultPresetView(`tag-${PHONE}`),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
-    const shown = sidebarSections(settings, [], [phone, errands]).tags;
+    const shown = sidebarSections(settings, [], [phone, errands], records).tags;
     expect(shown[0]).toEqual({
       key: `tag-${PHONE}`,
       labelKey: null,
@@ -413,6 +452,7 @@ describe('sidebarSections', () => {
       path: `/presets/tag-${PHONE}/tree`,
       placeholder: false,
       icon: 'phone-icon',
+      changed: true,
       tagId: PHONE,
       color: '#ab47bc',
       count: 1,
@@ -423,10 +463,16 @@ describe('sidebarSections', () => {
   test('lists in the order given, each with its icon, colour and count, on its remembered page', () => {
     const settings = settingsWith({
       presets: {
-        [`list-${WORK}`]: { page: 'tree', showCompleted: true, showBlocked: true, showLater: true },
+        [`list-${WORK}`]: {
+          ...defaultPresetView(`list-${WORK}`),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: true,
+          showLater: true,
+        },
       },
     });
-    expect(sidebarSections(settings, [work, house], []).lists).toEqual([
+    expect(sidebarSections(settings, [work, house], [], records).lists).toEqual([
       {
         key: `list-${WORK}`,
         labelKey: null,
@@ -434,6 +480,7 @@ describe('sidebarSections', () => {
         path: `/presets/list-${WORK}/tree`,
         placeholder: false,
         icon: 'work-icon',
+        changed: true,
         listId: WORK,
         color: '#5c6bc0',
         count: 0,
@@ -445,6 +492,7 @@ describe('sidebarSections', () => {
         path: `/presets/list-${HOUSE}/list`,
         placeholder: false,
         icon: 'house-icon',
+        changed: false,
         listId: HOUSE,
         color: '#26a69a',
         count: 2,
@@ -531,7 +579,7 @@ describe('tabEntries', () => {
 
 describe('browseEntries', () => {
   test('leaves out the presets that are tabs, and always ends with Settings', () => {
-    expect(keys(browseEntries(DEFAULT_SETTINGS, [house], [phone]))).toEqual([
+    expect(keys(browseEntries(DEFAULT_SETTINGS, [house], [phone], records))).toEqual([
       'shared',
       'all',
       `list-${HOUSE}`,
@@ -545,25 +593,67 @@ describe('browseEntries', () => {
 
   test('a preset that is no longer a tab is listed', () => {
     const settings = settingsWith({ tabs: [{ kind: 'search' }] });
-    expect(keys(browseEntries(settings, [], [])).slice(0, 5)).toEqual([
+    expect(keys(browseEntries(settings, [], [], records)).slice(0, 5)).toEqual([
       'inbox',
       'today',
       'upcoming',
       'shared',
       'all',
     ]);
-    expect(keys(browseEntries(settings, [], [])).at(-1)).toBe('settings');
+    expect(keys(browseEntries(settings, [], [], records)).at(-1)).toBe('settings');
   });
+});
+
+describe('changed presets', () => {
+  const changedKeys = (entries: SidebarEntry[]): string[] =>
+    keys(entries.filter((entry) => entry.changed));
+  const filtered = (preset: PresetId, filterLists: string[]): Settings =>
+    settingsWith({ presets: { [preset]: { ...defaultPresetView(preset), filterLists } } });
+
+  test('none are by default', () => {
+    expect(changedKeys(Object.values(sidebarOf(DEFAULT_SETTINGS)).flat())).toEqual([]);
+    expect(changedKeys(browseEntries(DEFAULT_SETTINGS, [house], [phone], records))).toEqual([]);
+    expect(changedKeys(tabEntries(DEFAULT_SETTINGS, names))).toEqual([]);
+  });
+
+  test('All tasks filtered by the default list is marked, in the sidebar and in Browse', () => {
+    const settings = filtered('all', [INBOX]);
+    expect(changedKeys(sidebarOf(settings).presets)).toEqual(['all']);
+    expect(changedKeys(browseEntries(settings, [house], [phone], records))).toEqual(['all']);
+  });
+
+  test('a filter for a list that is gone marks nothing', () => {
+    expect(changedKeys(sidebarOf(filtered('all', [GONE])).presets)).toEqual([]);
+  });
+
+  test("a phone's tab is marked when the preset it opens is changed", () => {
+    const settings = settingsWith({
+      tabs: [
+        { kind: 'preset', preset: 'today', page: null },
+        { kind: 'preset', preset: `list-${GONE}`, page: null },
+        { kind: 'search' },
+      ],
+      presets: { inbox: { ...defaultPresetView('inbox'), filterDeadline: 'today' } },
+    });
+    // The gone list's tab opens Inbox.
+    expect(changedKeys(tabEntries(settings, names))).toEqual(['tab-1']);
+  });
+
+  function sidebarOf(settings: Settings) {
+    const { add, ...sections } = sidebarSections(settings, [house], [phone], records);
+    void add;
+    return sections;
+  }
 });
 
 describe('labels', () => {
   test('every translated label exists', () => {
     const settings = settingsWith({ tabs: [...DEFAULT_SETTINGS.tabs] });
-    const { add, ...sections } = sidebarSections(settings, [house], [phone]);
+    const { add, ...sections } = sidebarSections(settings, [house], [phone], records);
     const entries = [
       ...Object.values(sections).flat(),
       ...Object.values(add),
-      ...browseEntries(settingsWith({ tabs: [] }), [house], [phone]),
+      ...browseEntries(settingsWith({ tabs: [] }), [house], [phone], records),
       ...tabEntries(settings, names),
     ];
     const nav: Record<string, string> = enUS.nav;

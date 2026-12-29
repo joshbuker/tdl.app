@@ -22,6 +22,7 @@ function input(opts: { grants?: AccessData['grants']; tasks?: PresetInput['tasks
   const all = [...(opts.tasks ?? tasks)];
   return {
     access: { lists: new Map(lists.map((l) => [l.id, l])), tasks: new Map(all.map((t) => [t.id, t])), grants: opts.grants ?? [] },
+    lists: new Map(lists.map((l) => [l.id, l])),
     tasks: all,
     links: opts.links ?? [],
     userId: 'alice',

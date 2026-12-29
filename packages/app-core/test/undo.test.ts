@@ -200,6 +200,53 @@ describe('UndoController', () => {
     expect(replica.pending()).toHaveLength(before + 1);
   });
 
+  test("amend replaces the held edit's notice, which still goes when it would have", async () => {
+    const { replica, undo, list } = await setup({ durationMs: 1500 });
+    const before = replica.pending().length;
+    await undo.edit(COMPLETED, (options) => replica.createTask(list, 'Buy milk', '', options));
+    const first = undo.held();
+    const action = replica.heldAction() as Id;
+    const seen: unknown[] = [];
+    undo.onChange(() => seen.push(undo.held()));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const amended: NoticeText = { ...COMPLETED, more: 'notices.more' };
+    undo.amend(action, amended);
+
+    expect(undo.held()).toEqual({ kind: 'edit', action, notice: amended });
+    // Another object: the UI compares by identity.
+    expect(undo.held()).not.toBe(first);
+    expect(seen).toEqual([undo.held()]);
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(undo.held()).not.toBeNull();
+    expect(replica.pending()).toHaveLength(before);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(undo.held()).toBeNull();
+    expect(replica.heldAction()).toBeNull();
+    expect(replica.pending().length).toBeGreaterThan(before);
+  });
+
+  test('amend ignores an action that is no longer held', async () => {
+    const { replica, undo, list } = await setup();
+    await undo.edit(COMPLETED, (options) => replica.createTask(list, 'Buy milk', '', options));
+    const earlier = replica.heldAction() as Id;
+    await undo.edit(COMPLETED, (options) => replica.createTask(list, 'Buy eggs', '', options));
+    const held = undo.held();
+    const changes = vi.fn();
+    undo.onChange(changes);
+
+    undo.amend(earlier, RENAMED);
+    expect(undo.held()).toBe(held);
+
+    await undo.undo();
+    changes.mockClear();
+    undo.amend(earlier, RENAMED);
+    expect(undo.held()).toBeNull();
+    expect(changes).not.toHaveBeenCalled();
+  });
+
   test('undo cancels the edit and clears the timer', async () => {
     const { replica, undo, list } = await setup();
     const task = (await replica.createTask(list, 'Paint fence')) as { ok: true; value: Id };

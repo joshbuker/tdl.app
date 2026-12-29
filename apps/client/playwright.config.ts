@@ -11,6 +11,9 @@ export default defineConfig({
   // cores, 7 here) oversubscribed this machine: 10 s per test and renderer crashes, for the same
   // 4.4 min as four workers (6 s per test), which fit the 30 s test timeout. Two take 6.1 min.
   workers: 4,
+  // GitHub's machine takes two to three times as long as this one: on 2026-12-28 seven tests that
+  // passed there took 27 to 30 s, and one that needed a little more failed.
+  timeout: process.env.CI === undefined ? 30_000 : 60_000,
   forbidOnly: process.env.CI !== undefined,
   reporter: [
     ['list'],

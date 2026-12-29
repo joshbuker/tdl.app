@@ -4,9 +4,16 @@
     <q-item-section side>
       <q-icon :name="entry.icon" :style="color === undefined ? undefined : { color }" />
     </q-item-section>
-    <q-item-section>{{
-      entry.labelKey === null ? entry.label : $t(entry.labelKey)
-    }}</q-item-section>
+    <q-item-section>
+      <div>
+        {{ entry.labelKey === null ? entry.label : $t(entry.labelKey) }}
+        <!-- Its preset differs from its defaults: a dot, and in words for screen readers. -->
+        <template v-if="entry.changed">
+          <span class="dot text-changed" aria-hidden="true"></span>
+          <span class="visually-hidden">{{ $t('nav.changed') }}</span>
+        </template>
+      </div>
+    </q-item-section>
     <q-item-section v-if="count > 0 && nextUp" side>
       <!-- Plain grey, as in the navigation wireframe; read out as "3 next up". -->
       <q-item-label caption class="next-up-count">
@@ -38,6 +45,15 @@ withDefaults(
 </script>
 
 <style scoped>
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
 /* A grey that keeps 4.5:1, on the open entry too: Quasar dims a caption at an item's side twice. */
 .q-item__label.next-up-count {
   color: #5f5f64;

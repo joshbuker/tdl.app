@@ -279,21 +279,20 @@ test('ticks go to the task they were made on when task detail moves to another',
   await expect(rowTags(page, 'Buy paint')).toHaveText('Errands');
 });
 
-test("the picker closes, saying why, when its task can't be changed any more", async ({
+/** The notice that a task's ticks weren't saved, as it can't be changed any more. */
+const notSaved = (on: Page, title: string) =>
+  on
+    .getByRole('alert')
+    .filter({ hasText: `“${title}” can't be changed any more, so its tags stay as they were.` });
+const closeButton = (on: Page) =>
+  taskDialog(on).getByRole('button', { name: 'Close', exact: true });
+
+test('the picker closes, saying why, when its task is unshared', async ({
   browser,
   page,
   signUp,
-  contentChanges,
 }) => {
-  const { bob } = await shareTask(browser, page, signUp, 'picker-gone');
-  const notice = (on: Page, title: string) =>
-    on
-      .getByRole('alert')
-      .filter({ hasText: `“${title}” can't be changed any more, so its tags stay as they were.` });
-  const closeButton = (on: Page) =>
-    taskDialog(on).getByRole('button', { name: 'Close', exact: true });
-
-  // Unshared: the task goes from bob's device.
+  const { bob } = await shareTask(browser, page, signUp, 'picker-unshared');
   await openTagPicker(bob);
   await tagSearch(bob).fill('garden');
   await tagSearch(bob).press('Enter');
@@ -304,12 +303,16 @@ test("the picker closes, saying why, when its task can't be changed any more", a
     .getByRole('button', { name: 'Remove the Editor' })
     .click();
   await expect(tagPicker(bob)).toBeHidden({ timeout: 15_000 });
-  await expect(notice(bob, 'Paint fence')).toBeVisible();
+  await expect(notSaved(bob, 'Paint fence')).toBeVisible();
   await expect(closeButton(bob)).toBeFocused();
-  await bob.context().close();
+});
 
-  // Trashed elsewhere: it's still shown, read-only.
-  await page.goto('/presets/inbox/list');
+test('the picker closes, saying why, when its task is trashed elsewhere, which still shows read-only', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'picker-trashed');
   await withTags(page, contentChanges, 'Errands');
   const task = await openNewTask(page, 'Buy milk');
   await untilOnServer(contentChanges, task);
@@ -317,7 +320,7 @@ test("the picker closes, saying why, when its task can't be changed any more", a
   await tagOption(page, 'Errands').click();
   await trashOnServer(page, task);
   await expect(tagPicker(page)).toBeHidden();
-  await expect(notice(page, 'Buy milk')).toBeVisible();
+  await expect(notSaved(page, 'Buy milk')).toBeVisible();
   await expect(closeButton(page)).toBeFocused();
   await expect(taskDialog(page).getByRole('group', { name: 'Tags' })).toHaveCount(0);
 });
@@ -343,6 +346,8 @@ test('ticks not saved yet count as unsynced when logging out', async ({
   await withTags(page, contentChanges, 'Errands');
   const task = await openNewTask(page, 'Buy milk');
   await untilOnServer(contentChanges, task);
+  // The server can hold the task before this device knows, and until then it counts as unsynced.
+  await expect(page.getByRole('status', { name: 'Sync status' })).toHaveText(/Synced$/);
   // With the session ended, nothing more syncs. The page stays usable.
   await expireSession('picker-logout');
   await page.reload();

@@ -1,8 +1,16 @@
-import { DEFAULT_PRESET_VIEW, DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
+import {
+  DEFAULT_PRESET_VIEW,
+  DEFAULT_SETTINGS,
+  defaultPresetView,
+  type PresetId,
+  type PresetView,
+  type Settings,
+} from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import { commandRun, commandsFor, type Command, type CommandContext } from './commands.ts';
 
+const INBOX = '0190a1b2-c3d4-7e5f-8a6b-000000000000';
 const HOUSE = '0190a1b2-c3d4-7e5f-8a6b-000000000001';
 const PHONE = '0190a1b2-c3d4-7e5f-8a6b-000000000002';
 const TASK = '0190a1b2-c3d4-7e5f-8a6b-0000000000aa';
@@ -18,7 +26,14 @@ const base: CommandContext = {
   lists: [house],
   tags: [phone],
   settings: DEFAULT_SETTINGS,
+  records: { lists: new Map([[INBOX, {}]]), tags: new Map() },
 };
+
+/** `settings` with one preset changed. */
+const withView = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+  ...DEFAULT_SETTINGS,
+  presets: { [preset]: { ...defaultPresetView(preset), ...view } },
+});
 
 const ids = (commands: Command[]): string[] => commands.map((command) => command.id);
 const byId = (commands: Command[], id: string): Command | undefined =>
@@ -101,7 +116,7 @@ describe('commandsFor', () => {
     expect(commandRun('create:list', base)).toEqual({ kind: 'newList' });
   });
 
-  test("on a tag's page, a new task gets the tag and isn't bound to a list", () => {
+  test("on a tag's page, a new task is for that page", () => {
     const onTag: CommandContext = {
       ...base,
       route: `/presets/tag-${PHONE}/list`,
@@ -109,8 +124,7 @@ describe('commandsFor', () => {
     };
     expect(commandRun('create:task', onTag)).toEqual({
       kind: 'addTask',
-      presetListId: null,
-      presetTagId: PHONE,
+      presetId: `tag-${PHONE}`,
     });
     expect(ids(commandsFor(onTag))).not.toContain(`go:tag-${PHONE}`);
   });
@@ -119,7 +133,13 @@ describe('commandsFor', () => {
     const shown: Settings = {
       ...DEFAULT_SETTINGS,
       presets: {
-        inbox: { page: 'tree', showCompleted: true, showBlocked: false, showLater: true },
+        inbox: {
+          ...defaultPresetView('inbox'),
+          page: 'tree',
+          showCompleted: true,
+          showBlocked: false,
+          showLater: true,
+        },
       },
     };
     // Between them, these give every command: both sides of each toggle, every page to switch
@@ -144,6 +164,7 @@ describe('commandsFor', () => {
       'page:hideCompleted',
       'page:showBlocked',
       'page:hideBlocked',
+      'page:reset',
       'task:complete',
       'task:incomplete',
     ])
@@ -189,7 +210,13 @@ describe('commandsFor', () => {
     const settings: Settings = {
       ...DEFAULT_SETTINGS,
       presets: {
-        inbox: { page: 'list', showCompleted: true, showBlocked: false, showLater: true },
+        inbox: {
+          ...defaultPresetView('inbox'),
+          page: 'list',
+          showCompleted: true,
+          showBlocked: false,
+          showLater: true,
+        },
       },
     };
     const commands = ids(commandsFor({ ...base, settings }));
@@ -219,6 +246,44 @@ describe('commandsFor', () => {
       field: 'preset.inbox.showLater',
       value: true,
     });
+  });
+
+  test("the commands for blocked tasks are named as the Next up filter's two sides", () => {
+    const label = (settings: Settings, id: string): string =>
+      text(byId(commandsFor({ ...base, settings }), id)?.labelKey ?? '');
+    expect(label(DEFAULT_SETTINGS, 'page:hideBlocked')).toBe('Show only next-up tasks');
+    expect(label(withView('inbox', { showBlocked: false }), 'page:showBlocked')).toBe(
+      'Show blocked tasks too',
+    );
+  });
+
+  test('Reset this page is offered only while the preset showing is changed', () => {
+    expect(ids(commandsFor(base))).not.toContain('page:reset');
+    expect(commandRun('page:reset', base)).toBeNull();
+    // Another preset's change doesn't count.
+    const other = { ...base, settings: withView('all', { showCompleted: true }) };
+    expect(ids(commandsFor(other))).not.toContain('page:reset');
+
+    const settings = withView('inbox', { showCompleted: true, filterDeadline: 'today' });
+    const changed = { ...base, settings };
+    const command = byId(commandsFor(changed), 'page:reset');
+    expect(text(command?.labelKey ?? '')).toBe('Reset this page');
+    // What to change is worked out when it's stored (resetPreset).
+    expect(commandRun('page:reset', changed)).toEqual({ kind: 'reset', preset: 'inbox' });
+  });
+
+  test('a filter for the default list counts as a change, though the lists named leave it out', () => {
+    const settings = withView('all', { filterLists: [INBOX] });
+    const onAll: CommandContext = {
+      ...base,
+      route: '/presets/all/list',
+      presetId: 'all',
+      settings,
+    };
+    expect(ids(commandsFor(onAll))).toContain('page:reset');
+    // One for a list that's gone doesn't.
+    const gone = { ...onAll, settings: withView('all', { filterLists: ['gone'] }) };
+    expect(ids(commandsFor(gone))).not.toContain('page:reset');
   });
 
   test("hidden pages aren't offered", () => {
@@ -292,7 +357,7 @@ describe('commandsFor', () => {
     expect(commandRun('app:logOut', base)).toEqual({ kind: 'logOut' });
   });
 
-  test("Add task adds to the open list, or where there's none, the default list", () => {
+  test('Add task is for the preset showing, or none on any other page', () => {
     const onHouse = {
       ...base,
       route: `/presets/list-${HOUSE}/list`,
@@ -300,14 +365,10 @@ describe('commandsFor', () => {
     };
     expect(commandRun('create:task', onHouse)).toEqual({
       kind: 'addTask',
-      presetListId: HOUSE,
-      presetTagId: null,
+      presetId: `list-${HOUSE}`,
     });
-    expect(commandRun('create:task', base)).toEqual({
-      kind: 'addTask',
-      presetListId: null,
-      presetTagId: null,
-    });
+    const elsewhere = { ...base, route: '/settings', presetId: null, page: null };
+    expect(commandRun('create:task', elsewhere)).toEqual({ kind: 'addTask', presetId: null });
   });
 
   test('Schedule and Set deadline open their pickers on the open task', () => {

@@ -11,6 +11,7 @@ import {
   userGraph,
   type Id,
   type PresetId,
+  type PresetInput,
   type PresetResult,
   type PresetView,
   type Role,
@@ -278,6 +279,23 @@ export function datesByTitle(replica: Replica, user: User, now: string, timeZone
   return new Map([...dates].map(([id, d]) => [g.tasks.get(id)?.title ?? id, d]));
 }
 
+/** What a preset works from on this device at `now`, as the app passes it. */
+function presetInput(replica: Replica, user: User, now: string, timeZone: string): PresetInput {
+  const state = replica.state();
+  return {
+    access: accessData(state),
+    lists: state.lists,
+    tasks: state.tasks.values(),
+    links: state.links.values(),
+    userId: user.userId,
+    defaultListId: user.defaultListId,
+    timeZone,
+    now: Temporal.Instant.from(now),
+    tags: state.tags,
+    taggings: state.taggings.values(),
+  };
+}
+
 /** What a preset shows the user on this device at `now`, from the preset's default view with `view` applied (London by default). */
 export function presetShown(
   replica: Replica,
@@ -287,21 +305,12 @@ export function presetShown(
   view: Partial<PresetView> = {},
   timeZone = 'Europe/London',
 ): PresetResult {
-  const state = replica.state();
-  return presetTasks(
-    { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone, now: Temporal.Instant.from(now) },
-    preset,
-    { ...defaultPresetView(preset), ...view },
-  );
+  return presetTasks(presetInput(replica, user, now, timeZone), preset, { ...defaultPresetView(preset), ...view });
 }
 
 /** What Upcoming shows the user on this device at `now`. */
 export function upcomingShown(replica: Replica, user: User, now: string, view: Partial<PresetView> = {}, timeZone = 'Europe/London'): UpcomingResult {
-  const state = replica.state();
-  return upcomingTasks(
-    { access: accessData(state), tasks: state.tasks.values(), links: state.links.values(), userId: user.userId, defaultListId: user.defaultListId, timeZone, now: Temporal.Instant.from(now) },
-    { ...defaultPresetView('upcoming'), ...view },
-  );
+  return upcomingTasks(presetInput(replica, user, now, timeZone), { ...defaultPresetView('upcoming'), ...view });
 }
 
 /** The replica's task with this title; fails the test if there is not exactly one. */

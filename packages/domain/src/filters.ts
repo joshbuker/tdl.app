@@ -1,0 +1,164 @@
+// A preset's quick filters (Filtering and sorting): which it offers, which count, which tasks pass
+// them, and what a new task takes from them. The one place that decides it, for every page.
+import { dayOf, durationMs, parseDuration } from './dates.ts';
+import { orderLists } from './lists.ts';
+import type { Id, Tag, Tagging, Task } from './model.ts';
+import { LIST_PREFIX } from './preset-prefixes.ts';
+import type { TaskDates } from './scheduling.ts';
+import { defaultPresetView, offersShowLater, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type TagFilter } from './settings.ts';
+import { titleKey } from './tags.ts';
+
+/** What a preset can filter by: no `list` on Inbox, a list's preset or Shared with me. */
+export type FilterKind = 'list' | 'tags' | 'deadline' | 'fits';
+
+/** How many days from today "Next 7 days" reaches, today not counted. */
+const WEEK_DAYS = 7;
+
+/** The filters a preset offers. A stored value for any other is ignored. */
+export function offeredFilters(preset: PresetId): FilterKind[] {
+  const oneList = preset === 'inbox' || preset.startsWith(LIST_PREFIX);
+  // Shared with me shows tasks whose lists the user can't see.
+  return oneList || preset === 'shared' ? ['tags', 'deadline', 'fits'] : ['list', 'tags', 'deadline', 'fits'];
+}
+
+/** The records filters name: only those the user has now, trashed ones left out. */
+export interface FilterRecords {
+  lists: ReadonlyMap<Id, unknown>;
+  tags: ReadonlyMap<Id, Pick<Tag, 'title'>>;
+}
+
+function activeTags(filter: TagFilter | null, tags: FilterRecords['tags']): TagFilter | null {
+  if (filter === null || filter.mode === 'untagged') return filter;
+  const tagIds = filter.tagIds.filter((id) => tags.has(id));
+  return tagIds.length === 0 ? null : { mode: filter.mode, tagIds };
+}
+
+/** The filters that count: offered, and without lists and tags that are gone. */
+export function activeFilters(preset: PresetId, view: PresetView, records: FilterRecords): PresetFilters {
+  return {
+    filterLists: offeredFilters(preset).includes('list') ? view.filterLists.filter((id) => records.lists.has(id)) : [],
+    filterTags: activeTags(view.filterTags, records.tags),
+    filterDeadline: view.filterDeadline,
+    filterFits: view.filterFits,
+    filterMatch: view.filterMatch,
+  };
+}
+
+/** Which of the filters are on. */
+export function activeKinds(filters: PresetFilters): FilterKind[] {
+  const kinds: FilterKind[] = [];
+  if (filters.filterLists.length > 0) kinds.push('list');
+  if (filters.filterTags !== null) kinds.push('tags');
+  if (filters.filterDeadline !== null) kinds.push('deadline');
+  if (filters.filterFits !== null) kinds.push('fits');
+  return kinds;
+}
+
+/** Whether the page, a toggle it offers, an active filter or All or Any differs from the preset's default. */
+export function isChanged(preset: PresetId, view: PresetView, records: FilterRecords): boolean {
+  const original = defaultPresetView(preset);
+  return (
+    view.page !== original.page ||
+    view.showCompleted !== original.showCompleted ||
+    view.showBlocked !== original.showBlocked ||
+    (offersShowLater(preset) && view.showLater !== original.showLater) ||
+    view.filterMatch !== original.filterMatch ||
+    activeKinds(activeFilters(preset, view, records)).length > 0
+  );
+}
+
+/** What the filters read of tasks beside the tasks themselves. */
+export interface FilterContext {
+  dates: ReadonlyMap<Id, TaskDates>;
+  today: Temporal.PlainDate;
+  /** The account's time zone. */
+  timeZone: string;
+  tags: FilterRecords['tags'];
+  taggings: Iterable<Tagging>;
+}
+
+/** Tags match by title, as a tag's page does; tags the user can't see don't count. */
+function tagTest(filter: TagFilter, { tags, taggings }: FilterContext): (task: Task) => boolean {
+  const keys = new Map([...tags].map(([id, tag]) => [id, titleKey(tag.title)]));
+  const keysByTask = new Map<Id, Set<string>>();
+  for (const { taskId, tagId } of taggings) {
+    const key = keys.get(tagId);
+    if (key !== undefined) keysByTask.set(taskId, (keysByTask.get(taskId) ?? new Set()).add(key));
+  }
+  if (filter.mode === 'untagged') return (task) => !keysByTask.has(task.id);
+  const wanted = filter.tagIds.map((id) => keys.get(id)).filter((key) => key !== undefined);
+  const has = (task: Task) => (key: string) => keysByTask.get(task.id)?.has(key) ?? false;
+  switch (filter.mode) {
+    case 'any':
+      return (task) => wanted.some(has(task));
+    case 'all':
+      return (task) => wanted.every(has(task));
+    case 'none':
+      return (task) => !wanted.some(has(task));
+  }
+}
+
+/** Goes by the effective deadline's day, so implied deadlines count. */
+function passesDeadline(filter: DeadlineFilter, dates: TaskDates | undefined, { today, timeZone }: FilterContext): boolean {
+  const deadline = dates?.effectiveDeadline ?? null;
+  if (filter === 'none') return deadline === null;
+  if (deadline === null) return false;
+  if (filter === 'any') return true;
+  // Overdue tasks are still to be done or rescheduled, so Today and the next 7 days have them too.
+  if (dates?.overdue) return true;
+  if (filter === 'overdue') return false;
+  const day = dayOf(deadline, timeZone);
+  if (filter === 'today') return day.equals(today);
+  return Temporal.PlainDate.compare(day, today) >= 0 && Temporal.PlainDate.compare(day, today.add({ days: WEEK_DAYS })) <= 0;
+}
+
+/** How long a stored duration is, or null for none. */
+function lengthMs(duration: string | null): number | null {
+  const parsed = duration === null ? null : parseDuration(duration);
+  return parsed === null ? null : durationMs(parsed);
+}
+
+/** Whether a task passes the filters, which must be a preset's active ones (`activeFilters`). */
+export function filterTest(filters: PresetFilters, ctx: FilterContext): (task: Task) => boolean {
+  const { filterLists, filterTags, filterDeadline } = filters;
+  const tests: ((task: Task) => boolean)[] = [];
+  if (filterLists.length > 0) tests.push((task) => filterLists.includes(task.listId));
+  if (filterTags !== null) tests.push(tagTest(filterTags, ctx));
+  if (filterDeadline !== null) tests.push((task) => passesDeadline(filterDeadline, ctx.dates.get(task.id), ctx));
+  const available = lengthMs(filters.filterFits);
+  if (available !== null) {
+    tests.push((task) => {
+      const length = lengthMs(task.duration);
+      return length !== null && length <= available;
+    });
+  }
+  if (tests.length === 0) return () => true;
+  return filters.filterMatch === 'any' ? (task) => tests.some((test) => test(task)) : (task) => tests.every((test) => test(task));
+}
+
+/** The filter's tags in the user's order, only the first of those with the same title. */
+function distinctTags(tagIds: readonly Id[], tagOrder: readonly Id[], tags: FilterRecords['tags']): Id[] {
+  const chosen = tagIds.flatMap((id) => {
+    const tag = tags.get(id);
+    return tag === undefined ? [] : [{ id, title: tag.title }];
+  });
+  const byKey = new Map<string, Id>();
+  for (const { id, title } of orderLists(chosen, tagOrder)) {
+    const key = titleKey(title);
+    if (!byKey.has(key)) byKey.set(key, id);
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * What new tasks start with: one list or null, and tags. Nothing under Any with two or more kinds
+ * on. The filters must be a preset's active ones (`activeFilters`).
+ */
+export function filterDefaults(filters: PresetFilters, tagOrder: readonly Id[], records: FilterRecords): { listId: Id | null; tagIds: Id[] } {
+  if (filters.filterMatch === 'any' && activeKinds(filters).length > 1) return { listId: null, tagIds: [] };
+  const { filterLists, filterTags } = filters;
+  const listId = filterLists.length === 1 ? (filterLists[0] ?? null) : null;
+  if (filterTags === null || filterTags.mode === 'untagged' || filterTags.mode === 'none') return { listId, tagIds: [] };
+  const tagIds = distinctTags(filterTags.tagIds, tagOrder, records.tags);
+  return { listId, tagIds: filterTags.mode === 'all' || tagIds.length === 1 ? tagIds : [] };
+}

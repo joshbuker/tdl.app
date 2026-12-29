@@ -108,7 +108,7 @@ test.describe('Completing a blocked task', () => {
 });
 
 test.describe('Focus when a completed row leaves the list', () => {
-  test('moves to the next row, then the one before, then Reset', async ({ page, signUp }) => {
+  test('moves to the next row, then the one before, then Show them', async ({ page, signUp }) => {
     await signUp(page, 'complete-focus');
     await addTask(page, 'A');
     await addTask(page, 'B');
@@ -124,9 +124,9 @@ test.describe('Focus when a completed row leaves the list', () => {
     await expect(row(page, 'C')).toHaveCount(0);
     await expect(checkbox(page, 'A')).toBeFocused();
 
-    // No row is left: the empty state's Reset takes focus.
+    // No row is left: the empty state's Show them takes focus.
     await page.keyboard.press('Space');
-    await expect(page.getByRole('button', { name: 'Reset' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Show them' })).toBeFocused();
   });
 
   test('moves on once the warning has closed', async ({ page, signUp }) => {

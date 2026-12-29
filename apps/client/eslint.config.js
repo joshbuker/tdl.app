@@ -108,7 +108,8 @@ export default defineConfigWithVueTs(
       // kinds in TaskDates.vue; notices.linkKept, .restored, .restoredCount and .restoredWithList, by NOTICE_KEYS; trash.you,
       // .someone and .cantRestore*, named by display/trash-display.ts, and trash.groups.*, named
       // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
-      // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts.
+      // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts; quickFilters.*, named by
+      // display/filter-display.ts (FILTER_KEYS), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -131,7 +132,7 @@ export default defineConfigWithVueTs(
             '/^layout\\.(lists|newList)$/',
             '/^list\\.(deadline|deadlineImplied|overdue|overdueImplied)$/',
             '/^nav\\.(newSavedFilter|tags|newTag|invitations|trash|settings|editTabs|browse)$/',
-            '/^placeholders\\.(quickFilters|showInGraph|comments|settings\\..+)$/',
+            '/^placeholders\\.(showInGraph|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',
             '/^create\\.cantLink\\./',
             '/^quickFilters\\./',

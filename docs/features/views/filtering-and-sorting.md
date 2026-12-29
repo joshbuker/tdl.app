@@ -1,6 +1,6 @@
 # Filtering and sorting
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Dependency graph with dates](../../design-decisions/dependency-graph-with-dates.md), [Pages and presets](../../design-decisions/pages-and-presets.md)
 
@@ -29,11 +29,18 @@ When tasks from several lists are shown together, each one shows its list, so th
   - One preset per list.
   - One preset per tag.
 - Each preset remembers the page last used with it, its sorts, and any filters the user added to it, stored with the other settings (see [Personalization](../app/personalization.md)). A preset that differs from its defaults says so where it's shown ("Changed · Reset") and in navigation, and one tap resets it.
-- Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further.
+- Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further. The list filter isn't offered on Inbox, a list's own page or Shared with me, where it has nothing to choose.
+- There are two kinds of filter (decided 2026-12-29):
+  - **Quick filters** are simple: a tap turns one on or off, at most with a small choice, such as several lists, or any, all or none of the tags.
+  - The **advanced filter** builds nested conditions, as Airtable does: conditions and groups of conditions, each group matching all or any of what it holds. It can also be used to build a new preset.
+  - Opening the advanced filter while quick filters are on turns them into its first conditions, and it takes over from them, so there is only ever one filter to read.
+  - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
-- Filters combine (e.g. a list and a tag at the same time).
+- Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
+- The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
+- The List filter can hold several lists, and shows the tasks in any of them (decided 2026-12-29).
 - Tasks can be filtered by status (v2, see [Statuses](../organization/statuses.md)).
-- Tasks can be filtered by how long they take, e.g. "fits in 15 minutes" shows tasks with a duration of 15 minutes or less. Tasks without a duration don't match (see [Schedule](../scheduling/schedule.md)).
+- Tasks can be filtered by how long they take, e.g. "fits in 15 minutes" shows tasks with a duration of 15 minutes or less. Tasks without a duration don't match (see [Schedule](../scheduling/schedule.md)). The filter offers fixed lengths, and a box to type any other (decided 2026-12-29).
 - Tasks can be filtered by assignee (including "assigned to me") and by participant (see [Assignment](../organization/assignment.md)).
 - Sorts combine, with each later sort breaking ties in the ones before it.
 - Tasks can be sorted by their own fields (e.g. title, schedule, deadline, prioritize date, completion time, creation time) and by computed fields:
@@ -43,8 +50,12 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **High priority**: whether its [prioritize date](../scheduling/prioritize-date.md) has passed.
 - **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order.
 - Completed tasks can be shown or hidden. On Today, showing them adds the tasks completed today, crossed out, since Today otherwise matches only incomplete tasks.
-- Blocked tasks can be shown or hidden.
+- The **Next up** quick filter hides blocked tasks (see [Next up](../dependencies/next-up.md)). It is the only control for them (decided 2026-12-29). Today starts with it on, every other preset with it off. Completed tasks have their own toggle, so with both on, completed tasks show beside the next-up ones.
+- The **Deadline** quick filter offers Overdue, Today, Next 7 days, Any deadline and No deadline. It goes by the effective deadline, so implied deadlines count, as they do in Today (decided 2026-12-29). Today and Next 7 days include overdue tasks, so none is missed by accident: they are to be done now or rescheduled (decided 2026-12-29).
+- A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
+
+Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters. Still to come, so this spec stays Specified until then: the sorts and dependency order (plan 9), the advanced filter and saved presets (plan 10), and the assignee and participant filters (plan 18).
 
 ## Scenarios
 
@@ -53,6 +64,51 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Given tasks in several lists and tags
 - When the user selects the list "Home" and the tag @Weekend
 - Then only tasks in "Home" tagged @Weekend are shown
+
+### Match any of the filters
+
+- Given "Mow lawn" is in "Home" with no deadline, "Send invoice" is in "Work" and due today, and "Write report" is in "Work" with no deadline
+- When the user filters All Tasks by the list "Home" and the deadline Today, and switches the filters to "Any"
+- Then "Mow lawn" and "Send invoice" are shown
+- And "Write report" is not shown
+
+### Nest conditions in the advanced filter
+
+- Given "Mow lawn" is in "Home" and due today, "Call plumber" is in "Home" and tagged @Phone, "Paint fence" is in "Home" with no deadline or tags, and "Send invoice" is in "Work" and due today
+- When the user builds an advanced filter: the list is "Home", and any of: due today, or tagged @Phone
+- Then "Mow lawn" and "Call plumber" are shown
+- And "Paint fence" and "Send invoice" are not shown
+
+### Build a preset with the advanced filter
+
+- When the user makes a new preset "Quick calls" with the advanced filter: tagged @Phone, and fits in 15 minutes
+- Then "Quick calls" appears among their presets, and shows only the tasks that match
+
+### Quick filters become conditions
+
+- Given the user has filtered All Tasks by the list "Home" and the deadline Today
+- When they open the advanced filter
+- Then it starts with those two as its conditions
+- And the same tasks are shown
+
+### Filter by several lists
+
+- Given tasks in "Home", "Garden" and "Work"
+- When the user filters All Tasks by the lists "Home" and "Garden"
+- Then only the tasks in "Home" and "Garden" are shown
+
+### Any never brings back blocked tasks
+
+- Given "Paint fence" in "Home" is scheduled for today and waits on its incomplete prerequisite "Buy paint"
+- When the user filters Today by the list "Home" and the deadline Today, and switches the filters to "Any"
+- Then "Paint fence" is not shown
+
+### Reset a changed preset
+
+- Given the user has filtered All Tasks by the list "Home" and shows completed tasks there
+- When they choose Reset
+- Then All Tasks shows the tasks of every list again, and hides completed tasks
+- And it no longer says it is changed
 
 ### Today shows missed plans
 
@@ -196,8 +252,53 @@ When tasks from several lists are shown together, each one shows its list, so th
 - When the user selects Today
 - Then the toggle for tasks scheduled later is not offered
 
-### Hide blocked tasks
+### Show only next-up tasks
 
 - Given "Paint fence" waits on its incomplete prerequisite "Buy paint"
-- When the user selects All Tasks and hides blocked tasks
+- When the user selects All Tasks and turns on Next up
 - Then "Paint fence" is not shown, and "Buy paint" is
+
+### Filter by deadline counts implied deadlines
+
+- Given "Buy paint" has no deadline and is a prerequisite of "Paint fence", due in 3 days
+- And "Book flights" is due in 3 weeks, and "Mow lawn" has no deadline
+- When the user filters All Tasks for deadlines in the next 7 days
+- Then "Buy paint" and "Paint fence" are shown
+- And "Book flights" and "Mow lawn" are not shown
+
+### Due today includes overdue tasks
+
+- Given "File taxes" was due yesterday, "Renew insurance" is due today, and "Book flights" tomorrow
+- When the user filters All Tasks for deadlines today
+- Then "File taxes" and "Renew insurance" are shown
+- And "Book flights" is not shown
+
+### Next 7 days includes overdue tasks
+
+- Given "File taxes" was due yesterday, "Renew insurance" is due in 7 days, and "Book flights" in 8 days
+- When the user filters All Tasks for deadlines in the next 7 days
+- Then "File taxes" and "Renew insurance" are shown
+- And "Book flights" is not shown
+
+### A new task takes the list and tags filtered for
+
+- Given the user is viewing the tag @Phone, filtered to the list "Home"
+- When they create "Call plumber"
+- Then it is in "Home", tagged @Phone, and shown on the page
+
+### A new task hidden by a filter says so
+
+- Given the user has filtered All Tasks for overdue tasks
+- When they create "Buy milk"
+- Then its notice says that a filter hides it
+
+## Open questions
+
+For the design of plan 10 (the advanced filter and saved presets):
+
+- **Next up in the advanced filter.** As a quick filter it always applies, outside All or Any. Options: it stays a chip of its own beside the advanced filter; it becomes a condition like the others, which may then sit in an "any" group; both.
+- **The row while an advanced filter is on.** Options: one chip for the advanced filter, with the quick filters not offered until it is removed; one chip, and tapping a quick filter adds a condition to it.
+- **Going back to quick filters.** Options: only by removing the advanced filter; a filter simple enough for the row turns back into chips.
+- **How deep groups can nest.** Options: one level of groups; two or three levels; no limit.
+- **Which conditions it offers.** Options: the same as the quick filters; every field a task has, with "is not" and before or after a date.
+- **What a new task takes from an advanced filter.** Options: nothing; the lists and tags every match must have, as with quick filters.

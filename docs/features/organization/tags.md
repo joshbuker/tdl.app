@@ -38,7 +38,7 @@ Sharing tags is built with the rest of [Sharing](../app/sharing.md) (plan 17 of 
 - Tag filters match by title, ignoring case, so filtering by @Errands matches the user's own "Errands" tag and any "errands" tag shared with them alike.
 - A "no tags" filter shows untagged tasks.
 
-Plan 7 built tags for one person: their pages, and tagging tasks. Two parts are still to come, so this spec stays Specified until then: filtering by several tags and "no tags" with Quick filters (plan 8), and everything about sharing a tag (plan 17).
+Plan 7 built tags for one person: their pages, and tagging tasks. Plan 8 built filtering by several tags and by "no tags". Everything about sharing a tag is still to come (plan 17), so this spec stays Specified until then.
 
 ## Scenarios
 
@@ -113,6 +113,12 @@ Plan 7 built tags for one person: their pages, and tagging tasks. Two parts are 
 - Given "A" is tagged @Home and @Phone, and "B" is tagged @Home
 - When the user filters by @Home and @Phone with "all"
 - Then only "A" is shown
+
+### Filter by no tags
+
+- Given "A" is tagged @Home and "B" has no tags
+- When the user filters by "No tags"
+- Then only "B" is shown
 
 ### Filter by tag across own and shared tags
 

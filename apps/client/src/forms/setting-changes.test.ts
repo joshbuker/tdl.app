@@ -1,22 +1,46 @@
 import { describe, expect, test, vi } from 'vitest';
-import { DEFAULT_SETTINGS } from '@tdl/domain';
+import {
+  DEFAULT_SETTINGS,
+  defaultPresetView,
+  presetView,
+  type PresetId,
+  type PresetView,
+  type Settings,
+  type TagFilter,
+} from '@tdl/domain';
 import {
   changeSettings,
+  clearFilter,
+  FILTER_FULL_KEY,
+  queueSettings,
   resetNavigationChanges,
-  resetToggleChanges,
+  resetPreset,
+  resetPresetChanges,
   saveSettings,
+  showHiddenChanges,
+  tagModeUpdate,
+  tagToggleUpdate,
   followAccount,
+  toggleListFilter,
+  toggleTagFilter,
+  toggleUntagged,
+  viewUpdate,
+  type SettingUpdate,
 } from './setting-changes.ts';
 
 const ok = { ok: true as const, value: undefined };
 
+const two = [
+  { field: 'preset.inbox.showCompleted', value: true },
+  { field: 'preset.inbox.showLater', value: true },
+];
+
 describe('changeSettings', () => {
   test('writes every change in order, with no error', async () => {
     const changeSetting = vi.fn().mockResolvedValue(ok);
-    expect(await changeSettings({ changeSetting }, resetToggleChanges('inbox'))).toBeNull();
+    expect(await changeSettings({ changeSetting }, two)).toBeNull();
     expect(changeSetting.mock.calls).toEqual([
       ['preset.inbox.showCompleted', true],
-      ['preset.inbox.showBlocked', true],
       ['preset.inbox.showLater', true],
     ]);
   });
@@ -26,21 +50,289 @@ describe('changeSettings', () => {
       .fn()
       .mockResolvedValue(ok)
       .mockResolvedValueOnce({ ok: false, errors: [{ field: 'x', code: 'invalid' }] });
-    expect(await changeSettings({ changeSetting }, resetToggleChanges('all'))).toBe(
-      'errors.invalid',
-    );
+    expect(await changeSettings({ changeSetting }, two)).toBe('errors.invalid');
     expect(changeSetting).toHaveBeenCalledTimes(1);
   });
 
   test('a write that throws is an unknown error, not an unhandled rejection', async () => {
     const changeSetting = vi.fn().mockRejectedValue(new Error('not-ready'));
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(await changeSettings({ changeSetting }, resetToggleChanges('all'))).toBe(
-      'errors.unknown',
-    );
+    expect(await changeSettings({ changeSetting }, two)).toBe('errors.unknown');
     expect(changeSetting).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
+  });
+});
+
+/** Shows a change only once it's stored, a moment after it was asked for. */
+function slowController(
+  refuse: (value: unknown) => boolean = () => false,
+  property: keyof PresetView = 'filterLists',
+) {
+  let settings: Settings = DEFAULT_SETTINGS;
+  return {
+    settings: () => settings,
+    changeSetting: vi.fn(async (_field: string, value: unknown) => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (refuse(value)) {
+        return { ok: false as const, errors: [{ field: 'x', code: 'invalid' as const }] };
+      }
+      const view = { ...presetView(settings, 'all'), [property]: value };
+      settings = { ...settings, presets: { all: view } };
+      return ok;
+    }),
+  };
+}
+
+describe('queueSettings', () => {
+  const tick = (id: string) =>
+    viewUpdate('all', 'filterLists', (view) => toggleListFilter(view.filterLists, id));
+
+  test('three lists ticked at once are all kept', async () => {
+    const c = slowController();
+    const results = await Promise.all(['a', 'b', 'c'].map((id) => queueSettings(c, tick(id))));
+    expect(results).toEqual([null, null, null]);
+    expect(presetView(c.settings(), 'all').filterLists).toEqual(['a', 'b', 'c']);
+    expect(c.changeSetting.mock.calls[0]?.[0]).toBe('preset.all.filterLists');
+  });
+
+  test("one that is refused or throws gives its own error, and doesn't stop the next", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const c = slowController((value) => (value as string[]).includes('b'));
+    const broken = queueSettings(c, () => {
+      throw new Error('not-ready');
+    });
+    const results = ['a', 'b', 'c'].map((id) => queueSettings(c, tick(id)));
+    expect(await Promise.all([broken, ...results])).toEqual([
+      'errors.unknown',
+      null,
+      'errors.invalid',
+      null,
+    ]);
+    expect(presetView(c.settings(), 'all').filterLists).toEqual(['a', 'c']);
+    logged.mockRestore();
+  });
+});
+
+describe('a filter that would hold too many', () => {
+  const refuse = () => slowController(() => true);
+  const ids = (count: number) => Array.from({ length: count }, (_, index) => String(index));
+  const store = (property: 'filterLists' | 'filterTags', value: PresetView[typeof property]) =>
+    queueSettings(
+      refuse(),
+      viewUpdate('all', property, () => value),
+    );
+
+  test('says that it is full, for lists and for tags', async () => {
+    expect(await store('filterLists', ids(101))).toBe(FILTER_FULL_KEY);
+    expect(await store('filterTags', { mode: 'any', tagIds: ids(101) })).toBe(FILTER_FULL_KEY);
+  });
+
+  test('one refused for another reason gives the usual error', async () => {
+    expect(await store('filterLists', ids(100))).toBe('errors.invalid');
+    const order = [{ field: 'listOrder', value: ids(101) }];
+    expect(await queueSettings(refuse(), () => order)).toBe('errors.invalid');
+  });
+});
+
+describe('a tag and Any, All or None tapped at once', () => {
+  /** Queues the updates together, and gives the filter stored after them and how many writes it took. */
+  async function stored(filterTags: TagFilter | null, ...updates: SettingUpdate[]) {
+    const c = slowController(undefined, 'filterTags');
+    await queueSettings(
+      c,
+      viewUpdate('all', 'filterTags', () => filterTags),
+    );
+    c.changeSetting.mockClear();
+    const results = await Promise.all(updates.map((update) => queueSettings(c, update)));
+    expect(results).toEqual(updates.map(() => null));
+    const writes = c.changeSetting.mock.calls.length;
+    return { filter: presetView(c.settings(), 'all').filterTags, writes };
+  }
+
+  test('the mode, then a tag: the mode stored by then is kept, not the one at the tap', async () => {
+    const { filter } = await stored(
+      { mode: 'any', tagIds: ['errands'] },
+      tagModeUpdate('all', 'all'),
+      tagToggleUpdate('all', ['phone'], 'any'),
+    );
+    expect(filter).toEqual({ mode: 'all', tagIds: ['errands', 'phone'] });
+  });
+
+  test('a tag, then the mode, with no tags stored before', async () => {
+    for (const before of [null, { mode: 'untagged' }] as const) {
+      const { filter } = await stored(
+        before,
+        tagToggleUpdate('all', ['errands'], 'any'),
+        tagModeUpdate('all', 'none'),
+      );
+      expect(filter).toEqual({ mode: 'none', tagIds: ['errands'] });
+    }
+  });
+
+  test('the mode, then the first tag, which starts with it', async () => {
+    const { filter, writes } = await stored(
+      null,
+      tagModeUpdate('all', 'none'),
+      tagToggleUpdate('all', ['errands'], 'none'),
+    );
+    expect(filter).toEqual({ mode: 'none', tagIds: ['errands'] });
+    // With no tags there is nothing to store the mode in, so it isn't written.
+    expect(writes).toBe(1);
+  });
+});
+
+describe("a tap in a filter's menu", () => {
+  test('ticks and unticks a list, keeping those that are gone', () => {
+    expect(toggleListFilter(['gone', 'home'], 'work')).toEqual(['gone', 'home', 'work']);
+    expect(toggleListFilter(['gone', 'home'], 'home')).toEqual(['gone']);
+  });
+
+  test('ticks and unticks a tag, with every tag of its title, keeping those that are gone', () => {
+    const stored: TagFilter = { mode: 'all', tagIds: ['gone', 'a'] };
+    expect(toggleTagFilter(stored, ['b', 'c'])).toEqual({
+      mode: 'all',
+      tagIds: ['gone', 'a', 'b', 'c'],
+    });
+    // Only one of the two was stored: the row shows ticked, so a tap unticks it.
+    expect(toggleTagFilter(stored, ['a', 'b'])).toEqual({ mode: 'all', tagIds: ['gone'] });
+  });
+
+  test('the first tag ticked starts with Any, also after "No tags"; unticking the last is off', () => {
+    expect(toggleTagFilter(null, ['a'])).toEqual({ mode: 'any', tagIds: ['a'] });
+    expect(toggleTagFilter({ mode: 'untagged' }, ['a'])).toEqual({ mode: 'any', tagIds: ['a'] });
+    expect(toggleTagFilter({ mode: 'none', tagIds: ['a'] }, ['a'])).toBeNull();
+  });
+
+  test('"No tags" replaces the tags ticked, and a second tap turns it off', () => {
+    expect(toggleUntagged({ mode: 'all', tagIds: ['a'] })).toEqual({ mode: 'untagged' });
+    expect(toggleUntagged(null)).toEqual({ mode: 'untagged' });
+    expect(toggleUntagged({ mode: 'untagged' })).toBeNull();
+  });
+
+  test("a chip's ✕ turns its filter off", () => {
+    const changes = (kind: Parameters<typeof clearFilter>[1]) =>
+      clearFilter('all', kind)(DEFAULT_SETTINGS);
+    expect(changes('list')).toEqual([{ field: 'preset.all.filterLists', value: [] }]);
+    expect(changes('tags')).toEqual([{ field: 'preset.all.filterTags', value: null }]);
+    expect(changes('deadline')).toEqual([{ field: 'preset.all.filterDeadline', value: null }]);
+    expect(changes('fits')).toEqual([{ field: 'preset.all.filterFits', value: null }]);
+  });
+});
+
+const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+  ...DEFAULT_SETTINGS,
+  presets: { [preset]: { ...defaultPresetView(preset), ...view } },
+});
+
+describe('resetPresetChanges', () => {
+  test('gives nothing for a preset as it is by default', () => {
+    expect(resetPresetChanges(DEFAULT_SETTINGS, 'today')).toEqual([]);
+    // Stored, and the same as the defaults.
+    expect(resetPresetChanges(settingsWith('all', { filterLists: [] }), 'all')).toEqual([]);
+  });
+
+  test('puts back only what differs, the page and the filters included', () => {
+    const changed = settingsWith('all', {
+      page: 'tree',
+      showCompleted: true,
+      filterLists: ['home'],
+      filterTags: { mode: 'untagged' },
+      filterMatch: 'any',
+    });
+    expect(resetPresetChanges(changed, 'all')).toEqual([
+      { field: 'preset.all.page', value: 'list' },
+      { field: 'preset.all.showCompleted', value: false },
+      { field: 'preset.all.filterLists', value: [] },
+      { field: 'preset.all.filterTags', value: null },
+      { field: 'preset.all.filterMatch', value: 'all' },
+    ]);
+  });
+
+  test('puts back a stored "scheduled later" where that toggle is not offered', () => {
+    expect(resetPresetChanges(settingsWith('today', { showLater: false }), 'today')).toEqual([
+      { field: 'preset.today.showLater', value: true },
+    ]);
+  });
+
+  test("puts Today's Next up back on", () => {
+    expect(resetPresetChanges(settingsWith('today', { showBlocked: true }), 'today')).toEqual([
+      { field: 'preset.today.showBlocked', value: false },
+    ]);
+  });
+
+  test('clears lists and tags that are gone, and a filter the preset does not offer', () => {
+    // It knows nothing of the records, so these are cleared as any other.
+    const stored = settingsWith('inbox', {
+      filterLists: ['gone'],
+      filterTags: { mode: 'all', tagIds: ['gone'] },
+    });
+    expect(resetPresetChanges(stored, 'inbox')).toEqual([
+      { field: 'preset.inbox.filterLists', value: [] },
+      { field: 'preset.inbox.filterTags', value: null },
+    ]);
+  });
+});
+
+describe('showHiddenChanges', () => {
+  test('turns every toggle on and every filter off, and combines them with All again', () => {
+    const hiding = settingsWith('today', {
+      page: 'tree',
+      showLater: false,
+      filterLists: ['gone'],
+      filterTags: { mode: 'untagged' },
+      filterDeadline: 'today',
+      filterFits: 'PT15M',
+      filterMatch: 'any',
+    });
+    // Not the page, which hides nothing.
+    expect(showHiddenChanges(hiding, 'today')).toEqual([
+      { field: 'preset.today.showCompleted', value: true },
+      { field: 'preset.today.showBlocked', value: true },
+      { field: 'preset.today.showLater', value: true },
+      { field: 'preset.today.filterLists', value: [] },
+      { field: 'preset.today.filterTags', value: null },
+      { field: 'preset.today.filterDeadline', value: null },
+      { field: 'preset.today.filterFits', value: null },
+      { field: 'preset.today.filterMatch', value: 'all' },
+    ]);
+  });
+});
+
+describe('showHiddenChanges, for what is already so', () => {
+  test('writes nothing: it could overrule a filter set on another device meanwhile', () => {
+    expect(showHiddenChanges(DEFAULT_SETTINGS, 'all')).toEqual([
+      { field: 'preset.all.showCompleted', value: true },
+    ]);
+  });
+});
+
+describe('resetPreset', () => {
+  const page = (value: PresetView['page']) => viewUpdate('all', 'page', () => value);
+
+  test('gives the default page to go to, also when a page switch was still being stored', async () => {
+    const c = slowController(undefined, 'page');
+    const switched = queueSettings(c, page('tree'));
+    const reset = resetPreset(c, 'all');
+    expect(await switched).toBeNull();
+    expect(await reset).toEqual({ error: null, path: '/presets/all/list' });
+    expect(presetView(c.settings(), 'all').page).toBe('list');
+  });
+
+  test('gives no page when the preset remembers the default one', async () => {
+    const c = slowController(undefined, 'filterDeadline');
+    await queueSettings(
+      c,
+      viewUpdate('all', 'filterDeadline', () => 'today'),
+    );
+    expect(await resetPreset(c, 'all')).toEqual({ error: null, path: null });
+    expect(presetView(c.settings(), 'all').filterDeadline).toBeNull();
+  });
+
+  test('gives why it could not be stored, and no page', async () => {
+    const c = slowController((value) => value === 'list', 'page');
+    await queueSettings(c, page('tree'));
+    expect(await resetPreset(c, 'all')).toEqual({ error: 'errors.invalid', path: null });
   });
 });
 

@@ -27,12 +27,14 @@ const settings = useSettings();
 const $q = useQuasar();
 const { t } = useI18n();
 
-/** A notice's text; a `count` parameter picks the plural form. */
-const translate = (text: NoticeText): string => {
-  const params = text.params ?? {};
-  return params.count === undefined
-    ? t(text.key, params)
-    : t(text.key, params, Number(params.count));
+/** A notice's text, and the sentence after it, if any; a `count` parameter picks the plural form. */
+const translate = (notice: NoticeText): string => {
+  const params = notice.params ?? {};
+  const text =
+    params.count === undefined
+      ? t(notice.key, params)
+      : t(notice.key, params, Number(params.count));
+  return notice.more === undefined ? text : t('notices.withMore', { text, more: t(notice.more) });
 };
 
 /** Updates the shown Undo notice with new props, or dismisses it when called without any. */

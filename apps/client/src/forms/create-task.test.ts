@@ -450,6 +450,93 @@ describe('createTask', () => {
   });
 });
 
+describe('createTask, with a filter hiding the new task', () => {
+  /** Creates "Buy paint" with a deadline, a tag and a link, on a page `hiddenHere` answers for. */
+  async function create(hiddenHere: (id: Id) => boolean) {
+    const setup = await withFence();
+    const { undo, replica, listId, fence } = setup;
+    const target = {
+      listId,
+      link: { taskId: fence, side: 'prerequisite' as const },
+      dates: { deadline: '2026-11-20' },
+      tags: { add: [], remove: [], create: ['garden'] },
+    };
+    const result = await createTask(undo, replica, target, 'Buy paint', '', hiddenHere);
+    return { ...setup, result };
+  }
+  const added = { key: 'undo.createdPrerequisite', params: { title: 'Buy paint' } };
+
+  test('the notice says so, asked once the dates, tags and link are set', async () => {
+    const seen: unknown[] = [];
+    const { undo, replica, listId, fence } = await withFence();
+    const link = { taskId: fence, side: 'prerequisite' as const };
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const weekly: Recurrence = {
+      kind: 'fixed',
+      unit: 'week',
+      every: 1,
+      weekdays: ['sat'],
+      anchor: '2026-12-26',
+    };
+    const hiddenHere = (id: Id): boolean => {
+      const task = replica.state().tasks.get(id);
+      const { deadline, recurrence } = task ?? {};
+      seen.push([
+        deadline,
+        recurrence,
+        tagIdsOf(replica.state(), id).size,
+        linksOf(replica).length,
+      ]);
+      return true;
+    };
+    const tags = { add: [], remove: [], create: ['garden'] };
+    const dates = { deadline: '2026-11-20' };
+
+    await createTask(undo, replica, { listId, link, dates, tags }, 'Buy paint', '', hiddenHere);
+    expect(undo.held()).toMatchObject({ notice: { ...added, more: 'undo.hiddenByFilter' } });
+
+    // A linked task can't repeat, so that's another.
+    const repeat = { rule: weekly, start: '2026-12-26', ctx };
+    await createTask(undo, replica, { listId, link: null, repeat }, 'Do laundry', '', hiddenHere);
+    expect(seen).toEqual([
+      ['2026-11-20', null, 1, 1],
+      [null, weekly, 0, 1],
+    ]);
+  });
+
+  test('the notice says nothing more when no filter hides it', async () => {
+    const { undo, result } = await create(() => false);
+
+    expect(result.ok).toBe(true);
+    expect(undo.held()).toMatchObject({ kind: 'edit', notice: added });
+    expect(undo.held()?.notice).not.toHaveProperty('more');
+  });
+
+  test('the task still counts as created when asking fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const { undo, replica, result } = await create(() => {
+      throw new Error('no such page');
+    });
+
+    expect(result.ok).toBe(true);
+    expect(titled(replica, 'Buy paint')).toHaveLength(1);
+    expect(undo.held()?.notice).toEqual(added);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
+  test("a task that isn't created isn't asked about", async () => {
+    const { replica, undo } = await withFence();
+    const hiddenHere = vi.fn(() => true);
+
+    await createTask(undo, replica, { listId: 'missing', link: null }, 'Buy paint', '', hiddenHere);
+
+    expect(hiddenHere).not.toHaveBeenCalled();
+    expect(undo.held()).toBeNull();
+  });
+});
+
 describe('createTask with tags', () => {
   const tagsOf = (replica: Replica, title: string): string[] =>
     [...tagIdsOf(replica.state(), titled(replica, title)[0]?.id ?? '')]

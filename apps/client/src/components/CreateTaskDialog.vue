@@ -297,7 +297,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Id, LinkKind, LinkRejection, Person } from '@tdl/domain';
+import { presetView, type Id, type LinkKind, type LinkRejection, type Person } from '@tdl/domain';
 import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -321,6 +321,7 @@ import {
   type DuplicatesView,
   type LinkSide,
 } from '@/display/create-display.ts';
+import { hiddenOnPreset } from '@/display/preset-display.ts';
 import type { DetailList } from '@/display/task-detail-display.ts';
 import { allTagChips } from '@/display/task-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
@@ -348,6 +349,7 @@ import { ChosenTags } from '@/forms/tag-picker.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
 import { tagIcon } from '@/shell/list-icons.ts';
+import { presetOfRoute } from '@/shell/navigation.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
 // notice naming it; the dialog then stays open for the next, or closes, as the setting says.
@@ -372,7 +374,22 @@ const entry = reactive(
   new CreateEntry<CreateTarget>(async (title, notes, target) => {
     const current = ready.value;
     if (current === null) return { ok: false, errors: [{ field: 'listId', code: 'forbidden' }] };
-    return createTask(current.undo, current.replica, target, title, notes);
+    /** Asked once the task is there, so the page is the one showing then. */
+    const hiddenHere = (id: Id): boolean => {
+      const preset = presetOfRoute(route.params);
+      if (preset === null) return false;
+      const view = presetView(settings.value, preset);
+      const clock = { timeZone: timeZone.value, now: Temporal.Now.instant() };
+      return hiddenOnPreset(current.replica.state(), current.me, preset, view, clock, id);
+    };
+    return createTask(
+      current.undo,
+      current.replica,
+      target,
+      title,
+      notes,
+      presetOfRoute(route.params) === null ? undefined : hiddenHere,
+    );
   }),
 );
 
@@ -434,7 +451,7 @@ function openPicker(kind: PickerKind, anchor: HTMLElement): void {
 }
 
 // The tags for the next task: they clear with the dates once it's added, but for the tag of the
-// page the dialog was opened from (forms/tag-picker.ts).
+// page the dialog was opened from and those it filters for (forms/tag-picker.ts).
 const chosenTags = reactive(new ChosenTags());
 const tagPicker = ref<InstanceType<typeof TagPicker> | null>(null);
 // In a v-for, so an array.

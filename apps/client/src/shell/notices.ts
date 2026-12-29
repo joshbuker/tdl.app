@@ -13,6 +13,11 @@ export const notices = {
     key: side === 'prerequisite' ? 'undo.createdPrerequisite' : 'undo.createdPostrequisite',
     params: { title },
   }),
+  /** `notice`, saying too that a filter of the page showing hides the task just added. */
+  hiddenByFilter: (notice: NoticeText): NoticeText => ({
+    ...notice,
+    more: 'undo.hiddenByFilter',
+  }),
   completed: (title: string): NoticeText => ({ key: 'undo.completed', params: { title } }),
   /** Completing a recurring task's occurrence: `date` is its next one, as text. */
   nextOccurrence: (title: string, date: string): NoticeText => ({
@@ -148,6 +153,7 @@ export const NOTICE_KEYS = [
   'undo.taskCreated',
   'undo.createdPrerequisite',
   'undo.createdPostrequisite',
+  'undo.hiddenByFilter',
   'undo.completed',
   'undo.completedWith',
   'undo.nextOccurrence',
@@ -192,6 +198,7 @@ export const NOTICE_KEYS = [
   'undo.taskDeleted',
   'undo.listDeleted',
   'notices.undo',
+  'notices.withMore',
   'notices.defaultListNotDeleted',
   'notices.linkKept',
   'notices.notCopied',

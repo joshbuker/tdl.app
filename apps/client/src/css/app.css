@@ -28,6 +28,15 @@ body .q-notifications__list--bottom {
   color: #bdbdbd;
 }
 
+/* What marks a preset that differs from its defaults: its dots, and "Changed". */
+.text-changed {
+  color: #8a5a00;
+}
+
+.body--dark .text-changed {
+  color: #f3c97a;
+}
+
 /* Red text and icons, the errors under fields included: Quasar's red is 2.5:1 on the dark
    surfaces. Red fills (buttons, badges, notices) keep it, under white text. */
 .body--dark .q-field--error .q-field__bottom,

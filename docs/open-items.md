@@ -14,7 +14,7 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 7 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, and Tags and preferred links). Development databases from before plan 7 need a reset. **Next:** plan 8, Quick filters, which starts with its design. Deferred review findings from plans 3 to 7 are under "Follow-ups from plan 3" to "Follow-ups from plan 7" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 8 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, and Quick filters). Development databases from before plan 7 need a reset. **Next:** plan 9, Sorts, which starts with its design. Deferred review findings from plans 3 to 8 are under "Follow-ups from plan 3" to "Follow-ups from plan 8" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -147,6 +147,30 @@ Findings from plan 2's final review, deferred.
 - **Duplicate grants:** two pending invitations for the same person and target, both accepted, make two grants, because accepting doesn't re-check `already-shared` and `grants` has no unique constraint on user and target. Removing the collaborator then takes two deletes. Options:
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
+
+## Follow-ups from plan 8 (Quick filters)
+
+Choices made while building, for the author to confirm or change:
+
+- **Next up stays outside All and Any:** with "Any" on, blocked tasks still stay hidden while Next up is on.
+- **The counts in navigation ignore filters.**
+- **The empty page's button is "Show them":** it turns off the filters and shows completed, blocked and later tasks, but leaves the page (List, Tree and so on) alone. Reset puts back everything, the page included.
+- **The Tags menu has one row per title,** since tag filters match by title.
+- **Under "Any" with two or more filters, a new task takes nothing** from them, as none of them is certain.
+- **A filter for a deleted list or tag is ignored but stays stored,** so it comes back if the list or tag is restored.
+
+Deferred review findings:
+
+- **A filter holding 100 deleted lists or tags has no direct way out:** its menu says it is full with nothing ticked, and there is no chip or Reset until something else changes. Options: drop deleted ones when a new one is ticked at the limit; count only those that still exist towards it.
+- **Switching a tag mode and straight back** before the first change is stored drops the second tap (`FilterMenu.vue`): the radios show the stored mode, so the old one still looks chosen.
+- **"A filter hides it here." can show on Tree, Calendar and Graph,** which don't show tasks yet. Goes away with plans 12 to 14.
+- **`useCommands.ts` parses the route as `presetOfRoute` does,** and `CreateTaskDialog.vue` checks the route twice.
+- **`tagTest` in `filters.ts` maps titles much as `nextUpCountByTag` does:** a possible shared helper in `tags.ts`.
+- **Closing or reloading the app right after Reset** can leave it half done, as its settings are stored one after another. The chips and Reset still show what is left. Option: store them in one go.
+- **A Reset that fails partway** can leave the app on Tree while the preset remembers List, and its error isn't shown if the user has left for a page without quick filters.
+- **Hiding a page can mark presets as changed for no visible reason:** All tasks last used on Tree still counts as changed after Tree is hidden in Settings, though it opens on List. Reset clears it. Option: compare the page it would open on.
+- **For plan 17:** ticking a title in the Tags filter stores every tag with that title, so renaming one of two same-titled tags adds its new title to the filter. Rare until shared tags make same titles common.
+- **Untested:** `amend` in `undo.ts` after a session is revoked or while a sharing request is held, and a refused filter change while another menu is in use.
 
 ## Follow-ups from plan 7 (Tags and soft dependencies)
 

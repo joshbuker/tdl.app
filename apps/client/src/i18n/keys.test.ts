@@ -11,6 +11,7 @@ import { describe, expect, test } from 'vitest';
 import { ACTIVITY_KEYS } from '../display/activity/lines.ts';
 import { SECTION_KEYS } from '../display/activity/section.ts';
 import { CANT_LINK_KEYS } from '../display/create-display.ts';
+import { FILTER_KEYS } from '../display/filter-display.ts';
 import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
 import {
   SETTING_CHOICES,
@@ -21,12 +22,12 @@ import { HISTORY_PEOPLE_KEYS, SHARE_PEOPLE_KEYS } from '../display/sharing-displ
 import { RECURRENCE_KEYS } from '../display/recurrence-text.ts';
 import { TYPED_REPEAT_KEY } from '../forms/date-picker.ts';
 import { REPEAT_MENU_KEYS } from '../forms/repeat-picker.ts';
+import { FILTER_FULL_KEY } from '../forms/setting-changes.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
 import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
 import { TRASH_CANT_RESTORE_KEYS, TRASH_PEOPLE_KEYS } from '../display/trash-display.ts';
 import { colorError } from '../forms/list-style.ts';
 import { NOTICE_KEYS } from '../shell/notices.ts';
-import { QUICK_FILTER_CHIPS } from '../shell/placeholders.ts';
 import enUS from './en-US.json';
 
 // Codes from unions that exist only as types are listed as object keys: `satisfies Record<…>`
@@ -176,7 +177,7 @@ describe('translation keys', () => {
     expect(messageAt(`trash.groups.${key}`)).toBeTypeOf('string');
   });
 
-  test.each(QUICK_FILTER_CHIPS.map((chip) => chip.labelKey))('%s exists', (key) => {
+  test.each([...FILTER_KEYS, FILTER_FULL_KEY])('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

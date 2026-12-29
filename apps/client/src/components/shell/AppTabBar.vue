@@ -7,7 +7,11 @@
         :to="tab.path === SEARCH_PATH ? searchTo : tab.path"
         :icon="tab.icon"
         :label="tab.labelKey === null ? (tab.label ?? '') : $t(tab.labelKey)"
-      />
+        :alert="tab.changed ? 'changed' : false"
+      >
+        <!-- Its preset differs from its defaults: a dot, and in words for screen readers. -->
+        <span v-if="tab.changed" class="visually-hidden">{{ $t('nav.changed') }}</span>
+      </q-route-tab>
     </q-tabs>
   </nav>
 </template>
@@ -39,5 +43,11 @@ const searchTo = computed(() => ({
 .tab-bar :deep(.q-tab) {
   min-width: 0;
   padding: 0 4px;
+}
+
+/* A changed preset's dot, as small as the sidebar's. */
+.tab-bar :deep(.q-tab__alert) {
+  width: 7px;
+  height: 7px;
 }
 </style>

@@ -280,8 +280,8 @@
     "filtered": "1 task here is hidden. | {count} tasks here are hidden.",
     "inbox": "Your Inbox is empty. New tasks land here until you sort them into lists.",
     "list": "This list has no tasks yet.",
-    "reset": "Reset",
     "shared": "Nothing is shared with you yet. Tasks shared with you on their own, without their list, show up here.",
+    "show": "Show them",
     "tag": "No tasks have this tag yet.",
     "today": "Nothing is planned or due today. Tasks scheduled for today, overdue or high priority show up here.",
     "upcoming": "Nothing is coming up. Tasks scheduled or due after today show up here."
@@ -363,7 +363,6 @@
     "newList": "New list",
     "page": "Page",
     "showAs": "Show {preset} as",
-    "showBlocked": "Show blocked tasks",
     "showCompleted": "Show completed tasks",
     "showLater": "Tasks scheduled later",
     "sidebar": "Sidebar",
@@ -424,6 +423,7 @@
   "nav": {
     "addTask": "Add task",
     "browse": "Browse",
+    "changed": "changed",
     "editTabs": "Edit tabs",
     "invitations": "Invitations",
     "newSavedFilter": "New saved filter",
@@ -451,7 +451,8 @@
     "restoredCount": "Restored {count} item | Restored {count} items",
     "restoredWithList": "Restored “{title}” and its list “{list}”",
     "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
-    "undo": "Undo"
+    "undo": "Undo",
+    "withMore": "{text}. {more}"
   },
   "otherTab": {
     "message": "TDL App is open in another tab. Close that tab to use it here."
@@ -470,7 +471,6 @@
     "comments": "Comments",
     "message": "{feature} isn't built yet. Plan {plan} builds it.",
     "notFound": "There's nothing here.",
-    "quickFilters": "Quick filters",
     "settings": {
       "account": {
         "delete": "Delete account",
@@ -497,11 +497,64 @@
     "upcoming": "Upcoming"
   },
   "quickFilters": {
+    "addFilter": "Add filter",
+    "changed": "Changed ·",
+    "chipName": "{label} filter",
     "deadline": "Deadline",
+    "deadlineOn": {
+      "any": "Any deadline",
+      "none": "No deadline",
+      "overdue": "Overdue",
+      "today": "Due: Today",
+      "week": "Due: Next 7 days"
+    },
+    "deadlines": {
+      "any": "Any deadline",
+      "none": "No deadline",
+      "overdue": "Overdue",
+      "today": "Today",
+      "week": "Next 7 days"
+    },
+    "done": "Done",
+    "fits": "Fits in",
+    "fitsOn": {
+      "days": "Fits in {count} day | Fits in {count} days",
+      "hours": "Fits in {count} hour | Fits in {count} hours",
+      "minutes": "Fits in {count} min"
+    },
+    "full": "This filter is full: it can't hold any more.",
+    "lengthInvalid": "Type a length such as 45m, 2h or 1 day.",
     "list": "List",
+    "listOn": "List: {title}",
+    "listOnMore": "List: {title} +{count}",
+    "match": "Match",
+    "matchAll": "All",
+    "matchAny": "Any",
     "more": "Filter",
     "nextUp": "Next up",
-    "priority": "Priority"
+    "noTags": "No tags",
+    "otherLength": "Another length, e.g. 45m",
+    "remove": {
+      "deadline": "Remove the deadline filter",
+      "fits": "Remove the fits in filter",
+      "list": "Remove the list filter",
+      "tags": "Remove the tags filter"
+    },
+    "reset": "Reset",
+    "tagModes": {
+      "all": "All",
+      "any": "Any",
+      "none": "None"
+    },
+    "tags": "Tags",
+    "tagsOn": {
+      "all": "All of: {titles}",
+      "any": "Any of: {titles}",
+      "none": "None of: {titles}",
+      "untagged": "No tags"
+    },
+    "title": "Quick filters",
+    "whichTags": "Which tags"
   },
   "repeat": {
     "after": "{count} {unit} after completion",
@@ -849,6 +902,7 @@
     "createdPostrequisite": "Added “{title}” as a postrequisite",
     "createdPrerequisite": "Added “{title}” as a prerequisite",
     "deadlineChanged": "Changed the deadline of “{title}”",
+    "hiddenByFilter": "A filter hides it here.",
     "invited": "Invited {username}",
     "left": "Left",
     "linked": "Linked the tasks",
@@ -928,10 +982,11 @@
     },
     "showCompleted": "Show completed tasks",
     "hideCompleted": "Hide completed tasks",
-    "showBlocked": "Show blocked tasks",
-    "hideBlocked": "Hide blocked tasks",
+    "showBlocked": "Show blocked tasks too",
+    "hideBlocked": "Show only next-up tasks",
     "showLater": "Show tasks scheduled later",
     "hideLater": "Hide tasks scheduled later",
+    "resetPage": "Reset this page",
     "task": {
       "complete": "Complete task",
       "incomplete": "Mark task incomplete",
