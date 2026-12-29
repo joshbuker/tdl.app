@@ -64,6 +64,7 @@
           :focused="inBox && row.key === picked?.key"
           :role="row.kind === 'create' ? 'button' : 'checkbox'"
           :aria-checked="row.kind === 'create' ? undefined : String(isTicked(row))"
+          :aria-label="row.kind === 'tag' && row.place !== null ? spoken(row) : undefined"
           @mousedown.prevent
           @click="choose(row)"
         >
@@ -216,9 +217,16 @@ function isTicked(row: PickerRow): boolean {
   return row.kind === 'new' || (row.kind === 'tag' && row.chosen);
 }
 
+/** The row's title for a screen reader, numbered when other tags have it too. */
+function spoken(row: PickerRow): string {
+  if (row.kind !== 'tag') return row.title;
+  const { title } = row.tag;
+  return row.place === null ? title : t('tags.numbered', { title, ...row.place });
+}
+
 function choose(row: PickerRow): void {
   const ticks = selection.value;
-  const title = row.kind === 'tag' ? row.tag.title : row.title;
+  const title = spoken(row);
   const ticked = !isTicked(row);
   if (row.kind === 'tag') ticks.toggle(row.tag.id);
   else if (row.kind === 'new') ticks.drop(row.title);

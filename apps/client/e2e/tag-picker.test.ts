@@ -191,6 +191,23 @@ test("tasks added from a tag's page have the tag, whichever way, and only the fi
   await expect(page.getByRole('main').getByRole('link', { name: 'Call dentist' })).toBeVisible();
 });
 
+test('two tags with the same title are numbered for a screen reader', async ({ page, signUp }) => {
+  await signUp(page, 'picker-twins');
+  await createTag(page, 'Errands');
+  await createTag(page, 'Phone');
+  await createTag(page, 'Errands');
+  await page.goto('/presets/inbox/list');
+  await openNewTask(page, 'Buy milk');
+  await openTagPicker(page);
+  const picker = tagPicker(page);
+  await expect(
+    picker.getByRole('checkbox', { name: 'Errands, 1 of 2', exact: true }),
+  ).toBeVisible();
+  await expect(picker.getByRole('checkbox', { name: 'Phone', exact: true })).toBeVisible();
+  await picker.getByRole('checkbox', { name: 'Errands, 2 of 2', exact: true }).click();
+  await expect(picker.getByText('Ticked “Errands, 2 of 2”')).toBeAttached();
+});
+
 test('ticks not saved yet are saved when the page goes away or is hidden', async ({
   page,
   signUp,

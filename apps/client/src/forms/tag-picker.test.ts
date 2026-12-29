@@ -105,14 +105,32 @@ describe('pickerRows', () => {
     const selection = new TagSelection(new Set(['phone']));
     selection.create('garden');
     expect(pickerRows(tags, selection, '')).toEqual([
-      { kind: 'tag', key: 'errands', tag: errands, chosen: false },
-      { kind: 'tag', key: 'phone', tag: phone, chosen: true },
-      { kind: 'tag', key: 'house', tag: house, chosen: false },
+      { kind: 'tag', key: 'errands', tag: errands, chosen: false, place: null },
+      { kind: 'tag', key: 'phone', tag: phone, chosen: true, place: null },
+      { kind: 'tag', key: 'house', tag: house, chosen: false, place: null },
       { kind: 'new', key: 'new:garden', title: 'garden' },
     ]);
     expect(pickerRows(tags, selection, 'gard')).toEqual([
       { kind: 'new', key: 'new:garden', title: 'garden' },
       { kind: 'create', key: 'create', title: 'gard' },
+    ]);
+  });
+
+  test("tags with the same title, ignoring case, are numbered in the user's order", () => {
+    const twin = { ...errands, id: 'twin', title: 'errands' };
+    const places = (query: string) =>
+      pickerRows([twin, phone, errands], new TagSelection(new Set()), query).map((row) =>
+        row.kind === 'tag' ? [row.key, row.place] : row.kind,
+      );
+    expect(places('')).toEqual([
+      ['twin', { index: 1, count: 2 }],
+      ['phone', null],
+      ['errands', { index: 2, count: 2 }],
+    ]);
+    expect(places('err')).toEqual([
+      ['twin', { index: 1, count: 2 }],
+      ['errands', { index: 2, count: 2 }],
+      'create',
     ]);
   });
 
