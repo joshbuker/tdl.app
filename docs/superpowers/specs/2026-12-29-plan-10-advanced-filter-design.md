@@ -70,14 +70,15 @@ Plan 10 of the [v1 build order](2026-12-15-v1-build-order-design.md). Quick filt
 - **Text** ignores case and how letters were composed, as tag titles do. **Tags** match by title.
 - **A negative matches tasks without the value:** "is not", "doesn't contain" and "none of" are true of an empty field, as in Airtable. Before, after, at most and at least are not (builder's call).
 - **Next up: yes** is what the quick filter does: it hides blocked tasks, so completed ones, where shown, pass.
-- **What doesn't count:** a condition whose lists or tags are all gone, and a group with nothing in it that counts. They are skipped, not failed, as quick filters are.
+- **What doesn't count:** a condition whose lists or tags are all gone, and a group with nothing in it that counts. They are skipped, not failed, as quick filters are. Gone IDs beside others in a condition are left out of it too.
 - **"Show completed" and "Tasks scheduled later" always apply** besides it, and it only narrows the preset.
 
 ### From quick filters
 
 - Opening the builder shows the quick filters that are on as its conditions: All or Any becomes the outermost group's, and exactly the same tasks match. Next up always applies as a quick filter, so under Any the others go into an "any" group beside it.
 - **They change over at the first change,** not on opening, so that opening it to look changes nothing (builder's call). The filter is written first, then the quick filters are turned off, Next up included.
-- While it is on, stored quick filters are ignored, Next up included.
+- A change that leaves nothing finished to store, such as adding an empty condition, doesn't change them over. Lists and tags that are gone aren't carried into the conditions.
+- While it is on, stored quick filters are ignored, Next up included, and the palette's commands for blocked tasks aren't offered.
 - **Removing it** (the chip's ✕, or its last condition) leaves every quick filter off. On Today that means blocked tasks show, and Reset hides them again.
 
 ### New tasks
@@ -87,11 +88,11 @@ They take the list and tags every match must have: from the outermost group and 
 ### Saved presets (`packages/domain`)
 
 - **IDs** are `saved-<id>`, valid wherever a preset is: addresses, the phone's tabs, what the app opens on.
-- **Stored** in the account's settings, never a device's own: `saved.<id>.title`, `saved.<id>.base` (a preset that isn't a saved one), `saved.<id>.view` (every property of a view) and `saved.<id>.deleted`; the order in `savedOrder`, as `listOrder`. Deleting is a field of its own, so that a rename made offline can't bring one back.
+- **Stored** in the account's settings, never a device's own: `saved.<id>.title`, `saved.<id>.base` (a preset that isn't a saved one), `saved.<id>.view` (every property of a view) and `saved.<id>.deleted`; the order in `savedOrder`, as `listOrder`. A new one is added at the end of `savedOrder`, so they stay in the order they were made until the user moves one. Deleting is a field of its own, so that a rename made offline can't bring one back.
 - **It is there** when its title and base are valid and it isn't deleted. A property of its view that is missing or invalid is the base's default.
-- **Its default view is the saved one.** `presetView`, `isChanged`, Reset and the dot all go by it.
+- **Its default view is the saved one.** `presetView`, `isChanged`, Reset and the dot all go by it. Lists and tags are compared as sets: ticking the same ones in another order is no change.
 - **What it matches** is what its base matches: Today's rules for one made on Today, Upcoming's days for one made there. Made on another saved preset, it takes that one's base.
-- **If its base was a list or tag that is gone,** its page says so, and it can still be deleted. A list or tag in its filter is skipped as above.
+- **If its base was a list or tag that is gone,** its page says so, and it can still be deleted. A tab or the start setting that names it opens Inbox. A list or tag in its filter is skipped as above.
 
 ### The builder (`apps/client`)
 
@@ -102,16 +103,19 @@ See [the wireframe](wireframes/2026-12-29-advanced-filter.html).
 - **Wide:** a popover at the chip. **Phones:** a sheet as tall as the window allows, each condition on two lines.
 - **A group:** "All of these" or "Any of these", its items, "+ Condition", and "+ Group" while there is a level left. Nested groups are boxed and indented, with a ✕ that removes the group and what it holds.
 - **A condition:** its field, comparison and value, then ✕. Changing the field starts the comparison and value over; changing the comparison keeps the value where it still fits.
+- **While it is open** the row keeps the advanced filter's chip, whatever is stored ("Filter: no conditions yet"), so the popover's place stays.
+- **Another device's change** to the same filter shows in the open builder at once, unless it holds unfinished conditions or text not stored yet: then it stays as it is, and its next change wins.
 - **Unfinished conditions** stay in the builder, marked "Not used until it's filled in", and are neither stored nor kept when it closes. Text is stored once typing pauses, and on closing.
 - **Gone lists and tags** show as "a list that's gone" or "a tag that's gone".
 - **Keyboard and screen readers:** each group and condition is a named group ("Condition 2 of 3, in group 1"). Adding one moves focus to its field. Removing one moves it to the next item's box, then the previous, then the group's, where Enter does nothing, as in the Sort menu.
 
 ### Saving (`apps/client`)
 
-- **On a built-in preset, a list or a tag:** "Save" beside Reset opens a small dialog with a name. It makes the saved preset, puts back the one it came from (builder's call: its changes live on in the new one), and goes to the new one.
+- **On a built-in preset, a list or a tag:** "Save" beside Reset opens a small dialog with a name. It makes the saved preset, puts back the one it came from (builder's call: its changes live on in the new one), and goes to the new one. One Undo takes back all of it: the app returns to the preset it came from, with its changes. A device's own values, which Undo can't take back, are left alone.
 - **On a saved preset:** "Save" stores its view as it is now, without asking, with an Undo notice.
-- **"Save as new filter…"** is in the ⋯ menu on every preset, changed or not, and in the palette.
+- **"Save as new filter…"** is in the ⋯ menu on every preset, changed or not, and in the palette. From a changed saved preset, it puts that one back to what was saved.
 - **The + beside Saved filters** opens a dialog: a name, "Tasks from" (All tasks to start with, or any other preset) and the builder. It stores nothing until Create.
+- **No Share or "shared by"** on a saved preset made on a list (builder's call): it isn't the list.
 - **Names** follow lists' rules: required, at most the same length, not necessarily distinct.
 - **In the sidebar and Browse,** under Saved filters: Rename, Move up, Move down, dragging and Delete, as lists have, sharing their code. No counts (builder's call, as the built-in presets).
 - **Delete** happens at once with an Undo notice, as an unused tag's does. On its own page, the app goes to Today first. A tab or start setting that names it falls back to Inbox, as for a list.

@@ -35,7 +35,7 @@ When tasks from several lists are shown together, each one shows its list, so th
   - The **advanced filter** builds nested conditions, as Airtable does: conditions and groups of conditions, each group matching all or any of what it holds. It can also be used to build a new preset.
   - Opening the advanced filter while quick filters are on turns them into its first conditions, and it takes over from them, so there is only ever one filter to read.
   - In the advanced filter (decided 2026-12-29):
-    - Groups go two levels deep: a group can hold groups, and those hold only conditions. What is stored, and the code that reads it, works for any depth, as more levels are likely later.
+    - Groups go two levels deep inside the outermost one: a group can hold groups, and those hold only conditions. What is stored, and the code that reads it, works for any depth, as more levels are likely later.
     - Every field a task has can be a condition, with "is not", "is empty", and before or after a date, besides everything the quick filters offer.
     - Next up is a condition like the others, so it can sit in an "any" group.
     - While it is on, the row shows one chip for it, and no quick filters. They come back, empty, when it is removed: it never turns back into chips by itself.
