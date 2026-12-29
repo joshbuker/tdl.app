@@ -166,6 +166,8 @@ Choices made while building, for the author to confirm or change:
 Deferred review findings:
 
 - **A slow double click on Move up or Remove** can hit the sort that has just taken its place.
+- **With 150% text, a shared list's name is cut short in the header,** down to nothing at about 1024 px, by "Shared by …" and the words on Share and Sort. By reading, it was so before plan 9. Option: make every width the header goes by grow with the text size, as the one for Sort's full text does.
+- **Hiding completed tasks after completing one that stayed in the list** may move focus from the ⋯ menu into the list (from reading the code, not reproduced; older than plan 9).
 
 ## Follow-ups from plan 8 (Quick filters)
 
