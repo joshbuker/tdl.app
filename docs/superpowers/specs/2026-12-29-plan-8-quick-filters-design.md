@@ -65,7 +65,7 @@ One function decides whether a task passes a preset's filters. `presetTasks` and
 - **The preset always applies,** also under Any: filters narrow a preset and never add to it (builder's call).
 - **Next up, "Show completed" and "Tasks scheduled later" always apply** too, outside All or Any (builder's call). Otherwise switching to Any on Today would bring back the blocked tasks it exists to hide.
 - **Completed tasks,** when shown, must pass the filters as well.
-- **A list or tag that is gone** (deleted, trashed, unshared) is ignored in a filter. If none is left, the filter counts as off (builder's call). The stored value isn't touched, so restoring the list brings the filter back.
+- **A list or tag that is gone** (deleted, trashed, unshared) is ignored in a filter. If none is left, the filter counts as off (builder's call). The stored value isn't touched, so restoring the list brings the filter back. Ticking others in the menu keeps the gone ones stored too.
 - `hiddenCount` counts what the filters hide as well as the toggles.
 
 ### Which filters a preset offers (`packages/domain`)
@@ -75,19 +75,19 @@ One function decides whether a task passes a preset's filters. `presetTasks` and
 
 ### Changed and Reset
 
-- A preset is **changed** when its page, its toggles or any filter that counts as on differs from the default. "Changed · Reset" ends the row, a dot marks the preset in the sidebar, Browse and the phone's tabs, and screen readers hear "changed".
-- **Reset** puts all of it back, the page included, as the wireframe says, writing only what differs, each where its value comes from (this device's own, or the account's). If that changes the page, the app goes there.
+- A preset is **changed** when its page, its toggles, any filter that counts as on, or All or Any differs from the default. "Changed · Reset" ends the row, a dot marks the preset in the sidebar, Browse and the phone's tabs, and screen readers hear "changed".
+- **Reset** puts all of it back, the page included, as the wireframe says, writing every stored value that differs, each where its value comes from (this device's own, or the account's). That includes filters for lists and tags that are gone, so nothing comes back after a Reset. If that changes the page, the app goes there.
 - **The empty page's button** does something else: it shows what is hidden, so it turns the filters off and the toggles on. It is now called "Show them", so that two buttons called Reset don't differ (builder's call).
 - **Counts** beside presets, lists and tags leave filters out (builder's call): they say how much there is to do there.
 
 ### The row (`apps/client`)
 
-- **In order:** List, Deadline, Next up, then the chips of any other filters that are on, "+ Filter" (Tags, Fits in), the All or Any switch once two or more filters that it combines are on, and "Changed · Reset" at the end. On phones the row scrolls sideways, and Reset comes first.
+- **In order:** List, Deadline, Next up, then the chips of any other filters that are on, "+ Filter" (Tags, Fits in), the All or Any switch while two or more filters that it combines are on, or while it says Any, so it is never set unseen (builder's call), and "Changed · Reset" at the end. On phones the row scrolls sideways, and Reset comes first.
 - **A chip that is on** is filled and says what it filters: "List: Home +1", "Any of: Errands, Phone", "Due: Next 7 days", "Fits in 15 min". Its ✕ turns it off, as a button of its own with a name ("Remove the list filter").
 - **Next up** is a plain on/off button.
 - **Menus** are popovers on wide screens and sheets from the bottom on phones, as the tag picker is. A tap applies at once. Lists and tags are checkboxes and the menu stays open; deadlines and lengths close it.
 - **Tags:** the Any, All, None switch, then "No tags", then the user's tags, one row for each title (builder's call). "No tags" and ticked tags exclude each other.
-- **Fits in:** 5, 15 and 30 minutes, 1, 2 and 4 hours, and a box that takes what task lengths take ("45m"), with the usual error under it.
+- **Fits in:** 5, 15 and 30 minutes, 1, 2 and 4 hours, and a box for any other, typed as "45m", "45 min", "2h" or "1 day", with the error under it. Task lengths are entered as a number and a unit today, so this needs a small parser of its own.
 - Focus returns to the chip when a menu closes, or to the next thing in the row if the chip is gone.
 - "Show blocked tasks" leaves the ⋯ menu. The palette's commands for it become "Show only next-up tasks" and "Show blocked tasks too", and it gains "Reset this page" while the preset is changed.
 
@@ -96,8 +96,9 @@ One function decides whether a task passes a preset's filters. `presetTasks` and
 - **The list:** if exactly one list is filtered for and the user can add tasks to it, new tasks start there; otherwise as without filters.
 - **The tags:** All gives all its tags, Any with one tag gives that one, and otherwise none. Of tags with the same title, the first in the user's order is taken.
 - **Under Any with two or more filters** nothing is taken, as no one of them has to match (builder's call).
+- This holds wherever the create dialog is opened over the page: + Add task, its shortcut, the palette and search.
 - They work as a tag's page does today: every task added while the dialog is open starts with them, and they can be removed there.
-- **Hidden anyway:** if the new task belongs to the preset showing but its filters or toggles hide it, the "Added" notice also says "A filter hides it here".
+- **Hidden anyway:** if the new task belongs to the preset showing but its filters or toggles hide it, the "Added" notice also says "A filter hides it here". The notice is made before the task is, so it is added to once the task is there.
 
 ## Testing
 
@@ -108,7 +109,7 @@ One function decides whether a task passes a preset's filters. `presetTasks` and
 
 ## Docs to update
 
-- [Filtering and sorting](../../features/views/filtering-and-sorting.md): to Specified, saying what is left for plans 9, 10 and 18, with scenarios for "no tags" and Reset.
+- [Filtering and sorting](../../features/views/filtering-and-sorting.md): to Specified, saying what is left for plans 9, 10 and 18, with scenarios for "no tags" and Reset, that Next up stays outside All or Any, and where List isn't offered.
 - [Tags](../../features/organization/tags.md): what is left is plan 17.
 - [Personalization](../../features/app/personalization.md): the toggles it names.
 - [Open items](../../open-items.md) and the [build order](2026-12-15-v1-build-order-design.md).

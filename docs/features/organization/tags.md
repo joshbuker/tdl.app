@@ -114,6 +114,12 @@ Plan 7 built tags for one person: their pages, and tagging tasks. Two parts are 
 - When the user filters by @Home and @Phone with "all"
 - Then only "A" is shown
 
+### Filter by no tags
+
+- Given "A" is tagged @Home and "B" has no tags
+- When the user filters by "No tags"
+- Then only "B" is shown
+
 ### Filter by tag across own and shared tags
 
 - Given "Buy milk" in the user's own list is tagged @Errands, and "Buy paint" in a shared list is tagged with "alice"'s @errands, which she shared with the user

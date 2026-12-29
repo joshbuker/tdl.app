@@ -1,6 +1,6 @@
 # Filtering and sorting
 
-Status: Proposed
+Status: Specified
 Release: v1
 Related: [Dependency graph with dates](../../design-decisions/dependency-graph-with-dates.md), [Pages and presets](../../design-decisions/pages-and-presets.md)
 
@@ -29,9 +29,9 @@ When tasks from several lists are shown together, each one shows its list, so th
   - One preset per list.
   - One preset per tag.
 - Each preset remembers the page last used with it, its sorts, and any filters the user added to it, stored with the other settings (see [Personalization](../app/personalization.md)). A preset that differs from its defaults says so where it's shown ("Changed · Reset") and in navigation, and one tap resets it.
-- Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further.
+- Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further. The list filter isn't offered on Inbox, a list's own page or Shared with me, where it has nothing to choose.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
-- Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable).
+- Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
 - The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
 - The List filter can hold several lists, and shows the tasks in any of them (decided 2026-12-29).
 - Tasks can be filtered by status (v2, see [Statuses](../organization/statuses.md)).
@@ -70,6 +70,19 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Given tasks in "Home", "Garden" and "Work"
 - When the user filters All Tasks by the lists "Home" and "Garden"
 - Then only the tasks in "Home" and "Garden" are shown
+
+### Any never brings back blocked tasks
+
+- Given "Paint fence" in "Home" is scheduled for today and waits on its incomplete prerequisite "Buy paint"
+- When the user filters Today by the list "Home" and the deadline Today, and switches the filters to "Any"
+- Then "Paint fence" is not shown
+
+### Reset a changed preset
+
+- Given the user has filtered All Tasks by the list "Home" and shows completed tasks there
+- When they choose Reset
+- Then All Tasks shows the tasks of every list again, and hides completed tasks
+- And it no longer says it is changed
 
 ### Today shows missed plans
 
