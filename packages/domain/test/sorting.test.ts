@@ -138,6 +138,13 @@ describe('sorting by dates', () => {
     expect(sorted(tasks, [desc('schedule')])).toEqual(['20 08:00', '20', '19 15:00', '19 09:00', '19', 'none']);
   });
 
+  test('a schedule in the hour that the clocks repeat goes by the moment, not the time shown', () => {
+    // On 2026-10-25 in London, 01:45 summer time is half an hour before 01:15 winter time.
+    const tasks = [t('all day', { schedule: '2026-10-25' }), t('second 01:15', { schedule: at('2026-10-25', '01:15') }), t('first 01:45', { schedule: at('2026-10-25', '01:45', LONDON, '+01:00') })];
+    expect(sorted(tasks, [asc('schedule')])).toEqual(['first 01:45', 'second 01:15', 'all day']);
+    expect(sorted(tasks, [desc('schedule')])).toEqual(['second 01:15', 'first 01:45', 'all day']);
+  });
+
   test("dates are read in the account's zone", () => {
     // 20:00 on the 19th in London is 05:00 on the 20th in Tokyo.
     const evening = at('2026-11-19', '20:00');

@@ -222,7 +222,10 @@ function parseFilterTags(v: unknown): Parsed {
 const parseFilterDeadline = (v: unknown): Parsed => (v === null ? good(v) : oneOf(DEADLINE_FILTERS)(v));
 const parseFilterFits = (v: unknown): Parsed => (v === null || (typeof v === 'string' && parseDuration(v) !== null) ? good(v) : bad);
 
-function parseSort(v: unknown): Sort | null {
+/** A `Sort` as a type rather than an interface, which TypeScript doesn't take for a JSON value. */
+type SortJson = Pick<Sort, keyof Sort>;
+
+function parseSort(v: unknown): SortJson | null {
   if (!isObject(v) || Object.keys(v).length !== 2 || !SORT_KEYS.includes(v.by as SortKey)) return null;
   const by = v.by as SortKey;
   if (v.direction === 'asc') return { by, direction: 'asc' };
@@ -232,13 +235,13 @@ function parseSort(v: unknown): Sort | null {
 
 function parseSorts(v: unknown): Parsed {
   if (!Array.isArray(v)) return bad;
-  const sorts: Sort[] = [];
+  const sorts: SortJson[] = [];
   for (const item of v) {
     const sort = parseSort(item);
     if (sort === null || sorts.some(({ by }) => by === sort.by)) return bad;
     sorts.push(sort);
   }
-  return good(sorts.map(({ by, direction }) => ({ by, direction })));
+  return good(sorts);
 }
 
 function parseChoice(v: unknown): Parsed {
