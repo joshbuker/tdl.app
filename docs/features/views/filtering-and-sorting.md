@@ -34,6 +34,11 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **Quick filters** are simple: a tap turns one on or off, at most with a small choice, such as several lists, or any, all or none of the tags.
   - The **advanced filter** builds nested conditions, as Airtable does: conditions and groups of conditions, each group matching all or any of what it holds. It can also be used to build a new preset.
   - Opening the advanced filter while quick filters are on turns them into its first conditions, and it takes over from them, so there is only ever one filter to read.
+  - In the advanced filter (decided 2026-12-29):
+    - Groups go two levels deep: a group can hold groups, and those hold only conditions. What is stored, and the code that reads it, works for any depth, as more levels are likely later.
+    - Every field a task has can be a condition, with "is not", "is empty", and before or after a date, besides everything the quick filters offer.
+    - Next up is a condition like the others, so it can sit in an "any" group.
+    - While it is on, the row shows one chip for it, and no quick filters. They come back, empty, when it is removed: it never turns back into chips by itself.
   - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
@@ -326,9 +331,4 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 
 For the design of plan 10 (the advanced filter and saved presets):
 
-- **Next up in the advanced filter.** As a quick filter it always applies, outside All or Any. Options: it stays a chip of its own beside the advanced filter; it becomes a condition like the others, which may then sit in an "any" group; both.
-- **The row while an advanced filter is on.** Options: one chip for the advanced filter, with the quick filters not offered until it is removed; one chip, and tapping a quick filter adds a condition to it.
-- **Going back to quick filters.** Options: only by removing the advanced filter; a filter simple enough for the row turns back into chips.
-- **How deep groups can nest.** Options: one level of groups; two or three levels; no limit.
-- **Which conditions it offers.** Options: the same as the quick filters; every field a task has, with "is not" and before or after a date.
 - **What a new task takes from an advanced filter.** Options: nothing; the lists and tags every match must have, as with quick filters.
