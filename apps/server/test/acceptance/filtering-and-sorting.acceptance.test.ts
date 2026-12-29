@@ -23,8 +23,8 @@ describe('Filtering and sorting', () => {
   }
 
   /** Each day Upcoming shows, with its entries' titles (deadlines marked). */
-  function upcomingDays(replica: Replica, user: User): [string, string[]][] {
-    return upcomingShown(replica, user, NOW).days.map((d) => [d.date.toString(), d.entries.map((e) => (e.asDeadline ? `${e.task.title} (deadline)` : e.task.title))]);
+  function upcomingDays(replica: Replica, user: User, view: Partial<PresetView> = {}): [string, string[]][] {
+    return upcomingShown(replica, user, NOW, view).days.map((d) => [d.date.toString(), d.entries.map((e) => (e.asDeadline ? `${e.task.title} (deadline)` : e.task.title))]);
   }
 
   async function setup(name = 'alice') {
@@ -142,7 +142,8 @@ describe('Filtering and sorting', () => {
     // When the user selects Today
     // Then "Renew insurance" and "File taxes" are shown, and "File taxes" is marked overdue
     const result = presetShown(phone, alice, 'today', NOW);
-    expect(result.tasks.map((t) => t.title)).toEqual(['Renew insurance', 'File taxes']);
+    // The overdue one comes first, being the more urgent.
+    expect(result.tasks.map((t) => t.title)).toEqual(['File taxes', 'Renew insurance']);
     const overdue = result.tasks.filter((t) => result.dates.get(t.id)?.overdue).map((t) => t.title);
     expect(overdue).toEqual(['File taxes']);
     // And "Book flights" is not shown
@@ -353,5 +354,115 @@ describe('Filtering and sorting', () => {
     // When the user filters All Tasks for deadlines in the next 7 days
     // Then "File taxes" and "Renew insurance" are shown, and "Book flights" is not
     expect(shown(phone, alice, 'all', { filterDeadline: 'week' })).toEqual(['File taxes', 'Renew insurance']);
+  });
+
+  test('Dependency order puts prerequisites first', async () => {
+    // Given "A" before "B", and an unrelated task "C"
+    const { alice, phone } = await setup();
+    const a = ok(await phone.createTask(alice.defaultListId, 'A'));
+    const b = ok(await phone.createTask(alice.defaultListId, 'B'));
+    ok(await phone.createTask(alice.defaultListId, 'C'));
+    expect((await phone.addLink(a, b)).ok).toBe(true);
+    await settle(phone);
+
+    // When the user sorts by dependency order, then by title descending
+    // Then "A" appears before "B"
+    const byTitle: PresetView['sorts'] = [{ by: 'title', direction: 'desc' }];
+    expect(shown(phone, alice, 'all', { sorts: byTitle })).toEqual(['C', 'B', 'A']);
+    expect(shown(phone, alice, 'all', { sorts: [{ by: 'dependency', direction: 'asc' }, ...byTitle] })).toEqual(['C', 'A', 'B']);
+  });
+
+  test('Most-blocking first', async () => {
+    // Given next-up tasks "A" blocking 3 tasks and "C" blocking none
+    const { alice, phone } = await setup();
+    const blocked: Id[] = [];
+    for (const title of ['X', 'Y', 'Z']) blocked.push(ok(await phone.createTask(alice.defaultListId, title)));
+    ok(await phone.createTask(alice.defaultListId, 'C'));
+    const a = ok(await phone.createTask(alice.defaultListId, 'A'));
+    for (const id of blocked) expect((await phone.addLink(a, id)).ok).toBe(true);
+    await settle(phone);
+
+    // When the user sorts by dependency order, then by blocks
+    // Then "A" appears before "C"
+    const sorts: PresetView['sorts'] = [
+      { by: 'dependency', direction: 'asc' },
+      { by: 'blocksTotal', direction: 'desc' },
+    ];
+    // What "A" blocks ties with "C", and stays in the order added.
+    expect(shown(phone, alice, 'all', { sorts })).toEqual(['A', 'X', 'Y', 'Z', 'C']);
+  });
+
+  test('Tiebreak sorting', async () => {
+    // Given two tasks with the same deadline and different titles
+    const { alice, phone } = await setup();
+    for (const title of ['Renew insurance', 'File taxes']) {
+      ok(await phone.setTaskField(ok(await phone.createTask(alice.defaultListId, title)), 'deadline', '2026-11-20'));
+    }
+    await settle(phone);
+
+    // When sorted by deadline, then by title
+    // Then the two are shown in title order
+    const byDeadline: PresetView['sorts'] = [{ by: 'deadline', direction: 'asc' }];
+    expect(shown(phone, alice, 'all', { sorts: byDeadline })).toEqual(['Renew insurance', 'File taxes']);
+    expect(shown(phone, alice, 'all', { sorts: [...byDeadline, { by: 'title', direction: 'asc' }] })).toEqual(['File taxes', 'Renew insurance']);
+  });
+
+  test('Tasks without a date come last', async () => {
+    // Given "Book flights" is due next week, "File taxes" is due tomorrow, and "Mow lawn" has no deadline
+    const { alice, phone } = await setup();
+    ok(await phone.createTask(alice.defaultListId, 'Mow lawn'));
+    const flights = ok(await phone.createTask(alice.defaultListId, 'Book flights'));
+    const taxes = ok(await phone.createTask(alice.defaultListId, 'File taxes'));
+    ok(await phone.setTaskField(flights, 'deadline', '2026-11-25'));
+    ok(await phone.setTaskField(taxes, 'deadline', '2026-11-19'));
+    await settle(phone);
+
+    // When the user sorts All Tasks by deadline
+    // Then the order is "File taxes", "Book flights", "Mow lawn"
+    expect(shown(phone, alice, 'all', { sorts: [{ by: 'deadline', direction: 'asc' }] })).toEqual(['File taxes', 'Book flights', 'Mow lawn']);
+    // And with the latest first, it is "Book flights", "File taxes", "Mow lawn"
+    expect(shown(phone, alice, 'all', { sorts: [{ by: 'deadline', direction: 'desc' }] })).toEqual(['Book flights', 'File taxes', 'Mow lawn']);
+  });
+
+  test('Today starts with the most urgent', async () => {
+    // Given "Call plumber" is scheduled for today, "Renew insurance" is due today, "Renew passport" has a prioritize date of yesterday,
+    // and "Buy paint" is scheduled for today and blocks "Paint fence"
+    const { alice, phone } = await setup();
+    const add = async (title: string, field: 'schedule' | 'deadline' | 'prioritizeDate', date: string): Promise<Id> => {
+      const id = ok(await phone.createTask(alice.defaultListId, title));
+      ok(await phone.setTaskField(id, field, date));
+      return id;
+    };
+    await add('Call plumber', 'schedule', '2026-11-18');
+    await add('Renew insurance', 'deadline', '2026-11-18');
+    await add('Renew passport', 'prioritizeDate', '2026-11-17');
+    const buyPaint = await add('Buy paint', 'schedule', '2026-11-18');
+    const paintFence = ok(await phone.createTask(alice.defaultListId, 'Paint fence'));
+    expect((await phone.addLink(buyPaint, paintFence)).ok).toBe(true);
+    await settle(phone);
+
+    // When the user selects Today
+    // Then the order is "Renew passport", "Renew insurance", "Buy paint", "Call plumber"
+    expect(shown(phone, alice, 'today')).toEqual(['Renew passport', 'Renew insurance', 'Buy paint', 'Call plumber']);
+  });
+
+  test('Sorts order each day of Upcoming', async () => {
+    // Given "Write report" is scheduled for tomorrow at 9:00, "Buy milk" for tomorrow, and "Answer mail" for the day after
+    const { alice, phone } = await setup();
+    for (const [title, schedule] of [
+      ['Write report', '2026-11-19T09:00+00:00[Europe/London]'],
+      ['Buy milk', '2026-11-19'],
+      ['Answer mail', '2026-11-20'],
+    ] as const) {
+      ok(await phone.setTaskField(ok(await phone.createTask(alice.defaultListId, title)), 'schedule', schedule));
+    }
+    await settle(phone);
+
+    // When the user sorts Upcoming by title
+    // Then tomorrow shows "Buy milk", then "Write report", and "Answer mail" is still shown under the day after
+    expect(upcomingDays(phone, alice, { sorts: [{ by: 'title', direction: 'asc' }] })).toEqual([
+      ['2026-11-19', ['Buy milk', 'Write report']],
+      ['2026-11-20', ['Answer mail']],
+    ]);
   });
 });

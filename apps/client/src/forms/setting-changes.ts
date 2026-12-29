@@ -3,6 +3,7 @@ import {
   DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
   MAX_FILTER_IDS,
+  defaultDirection,
   defaultPresetView,
   presetField,
   presetView,
@@ -12,6 +13,8 @@ import {
   type PresetId,
   type PresetView,
   type Settings,
+  type Sort,
+  type SortKey,
   type TagFilter,
   type Validated,
 } from '@tdl/domain';
@@ -22,9 +25,9 @@ import { errorKey } from './account-forms.ts';
 
 // Writing settings, and turning a refusal or failure into the translation key of an error to show.
 // Changes made in Settings go where its mode says (saveSettings); changes made outside Settings (the
-// page switcher, the show/hide toggles, the quick filters, Reset) go where their effective value
-// comes from (changeSettings, through AppController.changeSetting). Those of a preset's page take
-// turns (queueSettings).
+// page switcher, the show/hide toggles, the quick filters, the sorts, Reset) go where their
+// effective value comes from (changeSettings, through AppController.changeSetting). Those of a
+// preset's page take turns (queueSettings).
 
 export type SettingChange = { field: string; value: unknown };
 
@@ -172,6 +175,57 @@ export function tagModeUpdate(preset: PresetId, mode: TagMode): SettingUpdate {
     if (filterTags === null || filterTags.mode === 'untagged') return [];
     return [{ field: presetField(preset, 'filterTags'), value: { ...filterTags, mode } }];
   };
+}
+
+// What a tap in the Sort menu stores, from the sorts stored when its turn comes. One that has
+// nothing to do by then writes nothing.
+
+/** Changes a preset's sorts; `next` gives null for no change. */
+function sortsUpdate(
+  preset: PresetId,
+  next: (sorts: readonly Sort[]) => Sort[] | null,
+): SettingUpdate {
+  return (settings) => {
+    const value = next(presetView(settings, preset).sorts);
+    return value === null ? [] : [{ field: presetField(preset, 'sorts'), value }];
+  };
+}
+
+/** Adds a sort after the others, in the direction it starts with. */
+export function addSort(preset: PresetId, by: SortKey): SettingUpdate {
+  return sortsUpdate(preset, (sorts) =>
+    sorts.some((sort) => sort.by === by)
+      ? null
+      : [...sorts, { by, direction: defaultDirection(by) }],
+  );
+}
+
+export function removeSort(preset: PresetId, by: SortKey): SettingUpdate {
+  return sortsUpdate(preset, (sorts) => {
+    const others = sorts.filter((sort) => sort.by !== by);
+    return others.length === sorts.length ? null : others;
+  });
+}
+
+/** Moves a sort one place up (-1) or down (1). */
+export function moveSort(preset: PresetId, by: SortKey, step: -1 | 1): SettingUpdate {
+  return sortsUpdate(preset, (sorts) => {
+    const from = sorts.findIndex((sort) => sort.by === by);
+    const moved = sorts[from];
+    const other = sorts[from + step];
+    if (moved === undefined || other === undefined) return null;
+    return sorts.map((sort) => (sort === moved ? other : sort === other ? moved : sort));
+  });
+}
+
+/** Turns a sort round; dependency order can't be. */
+export function turnSort(preset: PresetId, by: SortKey): SettingUpdate {
+  return sortsUpdate(preset, (sorts) => {
+    if (by === 'dependency' || !sorts.some((sort) => sort.by === by)) return null;
+    return sorts.map((sort) =>
+      sort.by === by ? { by, direction: sort.direction === 'asc' ? 'desc' : 'asc' } : sort,
+    );
+  });
 }
 
 /** Changes made in Settings: to the account's values in Account mode, to this device's in This device mode. */

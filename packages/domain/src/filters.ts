@@ -5,7 +5,7 @@ import { orderLists } from './lists.ts';
 import type { Id, Tag, Tagging, Task } from './model.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import type { TaskDates } from './scheduling.ts';
-import { defaultPresetView, offersShowLater, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type TagFilter } from './settings.ts';
+import { defaultPresetView, offersShowLater, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type Sort, type TagFilter } from './settings.ts';
 import { titleKey } from './tags.ts';
 
 /** What a preset can filter by: no `list` on Inbox, a list's preset or Shared with me. */
@@ -54,7 +54,10 @@ export function activeKinds(filters: PresetFilters): FilterKind[] {
   return kinds;
 }
 
-/** Whether the page, a toggle it offers, an active filter or All or Any differs from the preset's default. */
+const sameSorts = (a: readonly Sort[], b: readonly Sort[]): boolean =>
+  a.length === b.length && a.every((sort, i) => sort.by === b[i]?.by && sort.direction === b[i].direction);
+
+/** Whether the page, a toggle it offers, an active filter, All or Any, or the sorts differ from the preset's default. */
 export function isChanged(preset: PresetId, view: PresetView, records: FilterRecords): boolean {
   const original = defaultPresetView(preset);
   return (
@@ -63,6 +66,7 @@ export function isChanged(preset: PresetId, view: PresetView, records: FilterRec
     view.showBlocked !== original.showBlocked ||
     (offersShowLater(preset) && view.showLater !== original.showLater) ||
     view.filterMatch !== original.filterMatch ||
+    !sameSorts(view.sorts, original.sorts) ||
     activeKinds(activeFilters(preset, view, records)).length > 0
   );
 }

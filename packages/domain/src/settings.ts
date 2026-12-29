@@ -24,12 +24,34 @@ export interface PresetFilters {
   /** Whether a task must pass all of the filters that are on, or any one of them. */
   filterMatch: 'all' | 'any';
 }
+/** What a preset can be sorted by (Filtering and sorting), in the menu's order. */
+export const SORT_KEYS = [
+  'dependency',
+  'highPriority',
+  'effectiveDeadline',
+  'blocksDirectly',
+  'blocksTotal',
+  'title',
+  'schedule',
+  'deadline',
+  'prioritizeDate',
+  'createdAt',
+  'completedAt',
+] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+/** For `highPriority` and the two counts, `desc` is flagged or most first. `dependency` has only `asc`. */
+export interface Sort {
+  by: SortKey;
+  direction: 'asc' | 'desc';
+}
 export interface PresetView extends PresetFilters {
   page: Page;
   showCompleted: boolean;
   showBlocked: boolean;
   /** Whether tasks scheduled later than the page's range show (Filtering and sorting). */
   showLater: boolean;
+  /** Each breaks the ties of those before it. Stored as a whole, since their order is what they mean. */
+  sorts: Sort[];
 }
 
 export interface Settings {
@@ -82,6 +104,18 @@ export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({
   filterDeadline: null,
   filterFits: null,
   filterMatch: 'all',
+  sorts: [],
+});
+
+/** Today starts with the most urgent task. */
+const TODAY_VIEW: PresetView = deepFreeze({
+  ...DEFAULT_PRESET_VIEW,
+  showBlocked: false,
+  sorts: [
+    { by: 'highPriority', direction: 'desc' },
+    { by: 'effectiveDeadline', direction: 'asc' },
+    { by: 'blocksTotal', direction: 'desc' },
+  ],
 });
 
 /** Whether a preset offers the "tasks scheduled later" toggle: Today and Upcoming show only tasks due by today or later, so there is nothing to defer. */
@@ -89,9 +123,16 @@ export function offersShowLater(preset: PresetId): boolean {
   return preset !== 'today' && preset !== 'upcoming';
 }
 
-/** A preset's view before the user changes it: Today hides blocked tasks, the others show them. */
+/** A preset's view before the user changes it: Today hides blocked tasks and is sorted, the others show them as they were added. */
 export function defaultPresetView(preset: PresetId): PresetView {
-  return preset === 'today' ? { ...DEFAULT_PRESET_VIEW, showBlocked: false } : DEFAULT_PRESET_VIEW;
+  return preset === 'today' ? TODAY_VIEW : DEFAULT_PRESET_VIEW;
+}
+
+const DESCENDING_FIRST: readonly SortKey[] = ['highPriority', 'blocksDirectly', 'blocksTotal', 'completedAt'];
+
+/** The direction a sort starts with: most, flagged and newest completed first; the rest ascending. */
+export function defaultDirection(by: SortKey): Sort['direction'] {
+  return DESCENDING_FIRST.includes(by) ? 'desc' : 'asc';
 }
 
 /** Settings that are always the account's: a device can't override them. Device fields are too (see `isAccountOnly`). */
@@ -181,6 +222,28 @@ function parseFilterTags(v: unknown): Parsed {
 const parseFilterDeadline = (v: unknown): Parsed => (v === null ? good(v) : oneOf(DEADLINE_FILTERS)(v));
 const parseFilterFits = (v: unknown): Parsed => (v === null || (typeof v === 'string' && parseDuration(v) !== null) ? good(v) : bad);
 
+/** A `Sort` as a type rather than an interface, which TypeScript doesn't take for a JSON value. */
+type SortJson = Pick<Sort, keyof Sort>;
+
+function parseSort(v: unknown): SortJson | null {
+  if (!isObject(v) || Object.keys(v).length !== 2 || !SORT_KEYS.includes(v.by as SortKey)) return null;
+  const by = v.by as SortKey;
+  if (v.direction === 'asc') return { by, direction: 'asc' };
+  // Dependency order can't be turned round.
+  return v.direction === 'desc' && by !== 'dependency' ? { by, direction: 'desc' } : null;
+}
+
+function parseSorts(v: unknown): Parsed {
+  if (!Array.isArray(v)) return bad;
+  const sorts: SortJson[] = [];
+  for (const item of v) {
+    const sort = parseSort(item);
+    if (sort === null || sorts.some(({ by }) => by === sort.by)) return bad;
+    sorts.push(sort);
+  }
+  return good(sorts);
+}
+
 function parseChoice(v: unknown): Parsed {
   if (!isObject(v) || !isPresetId(v.preset) || !(v.page === null || isPage(v.page))) return bad;
   return good({ preset: v.preset, page: v.page });
@@ -256,6 +319,7 @@ const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
   filterDeadline: parseFilterDeadline,
   filterFits: parseFilterFits,
   filterMatch: oneOf(['all', 'any']),
+  sorts: parseSorts,
 };
 
 function isSimpleField(field: string): field is keyof typeof SIMPLE_FIELDS {

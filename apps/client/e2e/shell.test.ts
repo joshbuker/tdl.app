@@ -163,6 +163,21 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
   await createList(page, 'House');
   const house = page.url();
   const header = page.getByRole('banner');
+  const sort = header.getByRole('button', { name: /^Sort/ });
+
+  // With its longest text on Sort.
+  const sorted = 'Sort: Deadline or implied +2';
+  for (const url of [long, house]) {
+    await page.goto(url);
+    await sort.click();
+    const menu = page.getByRole('dialog', { name: 'Sort', exact: true });
+    for (const name of ['Deadline or implied', 'Title', 'Date added']) {
+      await menu.getByRole('button', { name, exact: true }).click();
+    }
+    await expect(sort).toHaveAccessibleName(sorted);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
 
   /** Checks the page fits the window, the sidebar included. */
   async function expectFits(width: number): Promise<void> {
@@ -187,20 +202,24 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     if (width < 840) {
       // Too narrow beside the sidebar: Share and Sort move into ⋯.
       await expect(header.getByRole('button', { name: 'Share' })).toHaveCount(0);
-      await expect(header.getByRole('link', { name: 'Sort' })).toHaveCount(0);
+      await expect(sort).toHaveCount(0);
       await header.getByRole('button', { name: 'More' }).click();
       await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
       await expect(page.getByRole('menuitem', { name: 'Sort' })).toBeVisible();
       await page.keyboard.press('Escape');
     } else {
       // Share and Sort keep their names when they're icons, and are big enough to tap.
-      for (const name of ['Share', 'Sort']) {
-        const control = header.getByRole(name === 'Share' ? 'button' : 'link', { name });
+      for (const name of ['Share', sorted]) {
+        const control = header.getByRole('button', { name, exact: true });
         await expect(control).toBeVisible();
         const box = await control.boundingBox();
         expect(box?.width).toBeGreaterThanOrEqual(24);
         expect(box?.height).toBeGreaterThanOrEqual(24);
       }
+      // Sort says it all where there is room, then only "Sort", then it's an icon.
+      await expect(sort.getByText(sorted, { exact: true })).toHaveCount(width >= 1280 ? 1 : 0);
+      const short = width >= 1024 && width < 1280;
+      await expect(sort.getByText('Sort', { exact: true })).toHaveCount(short ? 1 : 0);
     }
     if (width < 760) {
       // The page switcher: too narrow for joined buttons, so "List ▾" opens a menu of pages.
@@ -236,5 +255,46 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     await page.goto('/settings/appearance');
     await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
     await expectFits(width);
+  }
+});
+
+test("with the largest text, Sort leaves the list's name room until the window is wider still", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'shell-large-text');
+  await page.setViewportSize(DESKTOP);
+  await createList(page, 'House');
+  const house = page.url();
+  const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
+  await sort.click();
+  const menu = page.getByRole('dialog', { name: 'Sort', exact: true });
+  for (const name of ['Deadline or implied', 'Title', 'Date added']) {
+    await menu.getByRole('button', { name, exact: true }).click();
+  }
+  const sorted = 'Sort: Deadline or implied +2';
+  await expect(sort).toHaveAccessibleName(sorted);
+
+  await page.goto('/settings/appearance');
+  const size = page.getByRole('combobox', { name: 'Text size', exact: true });
+  await size.click();
+  await page.getByRole('option', { name: '150%' }).click();
+  await expect(size).toHaveValue(/150%/);
+
+  await page.goto(house);
+  const name = page.getByRole('heading', { name: 'House', level: 1 });
+  for (const [width, label] of [
+    [1280, 'Sort'],
+    [1919, 'Sort'],
+    [1920, sorted],
+  ] as const) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(sort.getByText(label, { exact: true })).toBeVisible();
+    // Polled: the header may still be settling into the new width.
+    await expect
+      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
+        message: `how much of the name is cut at ${String(width)} px`,
+      })
+      .toBe(0);
   }
 });

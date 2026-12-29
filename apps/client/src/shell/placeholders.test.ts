@@ -32,7 +32,6 @@ describe('PLACEHOLDERS', () => {
         "showInGraph",
         "comments",
         "notifications",
-        "sort",
         "settings.account.profile",
         "settings.account.password",
         "settings.account.twoStep",

@@ -6,13 +6,17 @@ import {
   type PresetId,
   type PresetView,
   type Settings,
+  type Sort,
   type TagFilter,
 } from '@tdl/domain';
 import {
+  addSort,
   changeSettings,
   clearFilter,
   FILTER_FULL_KEY,
+  moveSort,
   queueSettings,
+  removeSort,
   resetNavigationChanges,
   resetPreset,
   resetPresetChanges,
@@ -24,6 +28,7 @@ import {
   toggleListFilter,
   toggleTagFilter,
   toggleUntagged,
+  turnSort,
   viewUpdate,
   type SettingUpdate,
 } from './setting-changes.ts';
@@ -225,6 +230,70 @@ const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => 
   presets: { [preset]: { ...defaultPresetView(preset), ...view } },
 });
 
+describe('a tap in the Sort menu', () => {
+  const title: Sort = { by: 'title', direction: 'asc' };
+  const deadline: Sort = { by: 'deadline', direction: 'desc' };
+  const dependency: Sort = { by: 'dependency', direction: 'asc' };
+
+  /** What an update stores with these sorts on, or null if it writes nothing. */
+  function stores(update: SettingUpdate, ...sorts: Sort[]): unknown {
+    const changes = update(settingsWith('all', { sorts }));
+    expect(changes.length).toBeLessThanOrEqual(1);
+    if (changes[0] === undefined) return null;
+    expect(changes[0].field).toBe('preset.all.sorts');
+    return changes[0].value;
+  }
+
+  test('adds one at the end, in the direction it starts with', () => {
+    expect(stores(addSort('all', 'title'))).toEqual([title]);
+    expect(stores(addSort('all', 'blocksTotal'), title)).toEqual([
+      title,
+      { by: 'blocksTotal', direction: 'desc' },
+    ]);
+    expect(stores(addSort('all', 'deadline'), deadline)).toBeNull();
+  });
+
+  test('removes one', () => {
+    expect(stores(removeSort('all', 'title'), title, deadline)).toEqual([deadline]);
+    expect(stores(removeSort('all', 'schedule'), title, deadline)).toBeNull();
+  });
+
+  test('moves one up or down, but not past an end', () => {
+    expect(stores(moveSort('all', 'deadline', -1), title, deadline)).toEqual([deadline, title]);
+    expect(stores(moveSort('all', 'title', 1), title, deadline, dependency)).toEqual([
+      deadline,
+      title,
+      dependency,
+    ]);
+    expect(stores(moveSort('all', 'title', -1), title, deadline)).toBeNull();
+    expect(stores(moveSort('all', 'deadline', 1), title, deadline)).toBeNull();
+    expect(stores(moveSort('all', 'schedule', 1), title, deadline)).toBeNull();
+  });
+
+  test('turns one round, except dependency order', () => {
+    expect(stores(turnSort('all', 'title'), title, deadline)).toEqual([
+      { by: 'title', direction: 'desc' },
+      deadline,
+    ]);
+    expect(stores(turnSort('all', 'deadline'), deadline)).toEqual([
+      { by: 'deadline', direction: 'asc' },
+    ]);
+    expect(stores(turnSort('all', 'dependency'), dependency)).toBeNull();
+    expect(stores(turnSort('all', 'schedule'), title)).toBeNull();
+  });
+
+  test('two added at once are both kept, and so is moving one twice', async () => {
+    const c = slowController(undefined, 'sorts');
+    const by = () => presetView(c.settings(), 'all').sorts.map((sort) => sort.by);
+    const queue = (...updates: SettingUpdate[]) =>
+      Promise.all(updates.map((update) => queueSettings(c, update)));
+    await queue(addSort('all', 'title'), addSort('all', 'deadline'), addSort('all', 'schedule'));
+    expect(by()).toEqual(['title', 'deadline', 'schedule']);
+    await queue(moveSort('all', 'schedule', -1), moveSort('all', 'schedule', -1));
+    expect(by()).toEqual(['schedule', 'title', 'deadline']);
+  });
+});
+
 describe('resetPresetChanges', () => {
   test('gives nothing for a preset as it is by default', () => {
     expect(resetPresetChanges(DEFAULT_SETTINGS, 'today')).toEqual([]);
@@ -261,6 +330,12 @@ describe('resetPresetChanges', () => {
     ]);
   });
 
+  test("puts Today's sorts back", () => {
+    expect(resetPresetChanges(settingsWith('today', { sorts: [] }), 'today')).toEqual([
+      { field: 'preset.today.sorts', value: defaultPresetView('today').sorts },
+    ]);
+  });
+
   test('clears lists and tags that are gone, and a filter the preset does not offer', () => {
     // It knows nothing of the records, so these are cleared as any other.
     const stored = settingsWith('inbox', {
@@ -284,8 +359,9 @@ describe('showHiddenChanges', () => {
       filterDeadline: 'today',
       filterFits: 'PT15M',
       filterMatch: 'any',
+      sorts: [{ by: 'title', direction: 'asc' }],
     });
-    // Not the page, which hides nothing.
+    // Not the page or the sorts, which hide nothing.
     expect(showHiddenChanges(hiding, 'today')).toEqual([
       { field: 'preset.today.showCompleted', value: true },
       { field: 'preset.today.showBlocked', value: true },

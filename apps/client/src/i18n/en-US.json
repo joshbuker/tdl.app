@@ -433,7 +433,6 @@
     "savedFilters": "Saved filters",
     "search": "Search",
     "settings": "Settings",
-    "sort": "Sort",
     "tags": "Tags",
     "trash": "Trash"
   },
@@ -747,6 +746,47 @@
     "title": "Sign up",
     "toLogin": "I already have an account",
     "username": "Username"
+  },
+  "sorts": {
+    "asAdded": "In the order they were added",
+    "button": "Sort: {summary}",
+    "byDayThenTime": "By day, then time",
+    "directions": {
+      "aToZ": "A to Z",
+      "earliest": "Earliest first",
+      "fewest": "Fewest first",
+      "flaggedFirst": "Flagged first",
+      "flaggedLast": "Flagged last",
+      "latest": "Latest first",
+      "most": "Most first",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "zToA": "Z to A"
+    },
+    "done": "Done",
+    "more": "{first} +{count}",
+    "moveDown": "Move {sort} down",
+    "moveUp": "Move {sort} up",
+    "names": {
+      "blocksDirectly": "Blocks directly",
+      "blocksTotal": "Blocks in total",
+      "completedAt": "Date completed",
+      "createdAt": "Date added",
+      "deadline": "Own deadline",
+      "dependency": "Dependency order",
+      "effectiveDeadline": "Deadline or implied",
+      "highPriority": "High priority",
+      "prioritizeDate": "Prioritize date",
+      "schedule": "Schedule",
+      "title": "Title"
+    },
+    "place": "{sort}, {place} of {count}",
+    "remove": "Remove {sort}",
+    "sortBy": "Sort by",
+    "sortedBy": "Sorted by",
+    "thenBy": "Then by",
+    "title": "Sort",
+    "turn": "{sort}: {direction}"
   },
   "status": {
     "app-outdated": "This app is out of date. Update it to keep syncing.",

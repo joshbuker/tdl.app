@@ -122,6 +122,39 @@ test.describe('Filtering and sorting', () => {
     await expect(row.getByRole('button', { name: 'Reset' })).toHaveCount(0);
   });
 
+  test('Each preset remembers its sorts', async ({ page, signUp }) => {
+    await signUp(page, 'sorts-remembered');
+    await addTask(page, 'Mow lawn');
+    await addTask(page, 'Buy milk');
+    const tasks = page.getByRole('main').locator('[data-task-id]').getByRole('link');
+    const preset = (name: string) =>
+      page.getByRole('navigation', { name: 'Navigation' }).getByRole('link', { name });
+
+    // Given the user has sorted All Tasks by title
+    await preset('All tasks').click();
+    await expect(tasks).toHaveText(['Mow lawn', 'Buy milk']);
+    const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
+    await sort.click();
+    const menu = page.getByRole('dialog', { name: 'Sort', exact: true });
+    await menu.getByRole('button', { name: 'Title', exact: true }).click();
+    await expect(tasks).toHaveText(['Buy milk', 'Mow lawn']);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+
+    // When they select Inbox, then All Tasks again
+    await preset('Inbox').click();
+    await expect(page.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
+    // Then [...] Inbox is not
+    await expect(tasks).toHaveText(['Mow lawn', 'Buy milk']);
+    await expect(sort).toHaveAccessibleName('Sort');
+    await preset('All tasks').click();
+    await expect(page.getByRole('heading', { name: 'All tasks', level: 1 })).toBeVisible();
+
+    // Then All Tasks is sorted by title
+    await expect(tasks).toHaveText(['Buy milk', 'Mow lawn']);
+    await expect(sort).toHaveAccessibleName('Sort: Title');
+  });
+
   test('A new task takes the list and tags filtered for', async ({ page, signUp }) => {
     await signUp(page, 'new-takes');
     await createList(page, 'Home');

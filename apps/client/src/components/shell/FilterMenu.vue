@@ -108,6 +108,8 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SegmentedChoice from '@/components/SegmentedChoice.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import { useMenuChanges } from '@/composables/useMenuChanges.ts';
+import { useMenuRows } from '@/composables/useMenuRows.ts';
 import { renderText } from '@/display/date-text.ts';
 import {
   deadlineFilterRows,
@@ -125,7 +127,6 @@ import {
   viewUpdate,
   type SettingUpdate,
 } from '@/forms/setting-changes.ts';
-import { movePick } from '@/forms/tag-picker.ts';
 
 // `open` shows it for one filter, or for "+ Filter" (`more`), which only leads to another's menu.
 const props = defineProps<{
@@ -155,24 +156,26 @@ const kind = ref<FilterKind | 'more'>('list');
 const target = ref<HTMLElement | undefined>(undefined);
 const card = ref<QCard | null>(null);
 
-/** Counts the times it was opened, to tell whether it's still the menu a tap was made in. */
-let openings = 0;
+const { error, change, opened, opening } = useMenuChanges(
+  shown,
+  (update) => props.store(update),
+  (key) => emit('error', key),
+);
 
 /** Opens it at `anchor`; if it's open there already, closes it. */
-function open(anchor: HTMLElement, opened: FilterKind | 'more'): void {
-  if (shown.value && kind.value === opened) {
+function open(anchor: HTMLElement, next: FilterKind | 'more'): void {
+  if (shown.value && kind.value === next) {
     shown.value = false;
     return;
   }
   // On phones "+ Filter" and the menu it leads to are the same sheet, so focus is moved here.
   const swapped = shown.value && phone.value;
-  openings += 1;
-  kind.value = opened;
+  opened();
+  kind.value = next;
   target.value = anchor;
   reachable.value = 0;
   typed.value = '';
   lengthInvalid.value = false;
-  error.value = null;
   pickedMode.value = storedMode.value ?? 'any';
   shown.value = true;
   if (swapped) void nextTick(() => focusRow(0));
@@ -187,20 +190,6 @@ const name = computed(() =>
     ? t('quickFilters.addFilter')
     : t('quickFilters.chipName', { label: title.value }),
 );
-
-/** Why the last change couldn't be saved (a translation key). */
-const error = ref<string | null>(null);
-
-/** Stores a change, saying here why if it can't be. Whether it was stored. */
-async function change(update: SettingUpdate): Promise<boolean> {
-  const opening = openings;
-  error.value = null;
-  const refused = await props.store(update);
-  if (refused === null) return true;
-  if (shown.value && opening === openings) error.value = refused;
-  else emit('error', refused);
-  return false;
-}
 
 interface Row {
   key: string;
@@ -311,12 +300,12 @@ function toggleTag(ids: readonly Id[]): void {
 let chosenIn: number | null = null;
 
 async function choose(update: SettingUpdate): Promise<void> {
-  const opening = openings;
-  if (chosenIn === opening) return;
-  chosenIn = opening;
+  const tapped = opening();
+  if (chosenIn === tapped) return;
+  chosenIn = tapped;
   const stored = await change(update);
   // Another menu opened meanwhile stays as it is.
-  if (opening !== openings) return;
+  if (tapped !== opening()) return;
   if (stored) shown.value = false;
   else chosenIn = null;
 }
@@ -353,13 +342,10 @@ function onDone(): void {
 }
 
 // Moving through the rows. Tab goes to the row focus was on last.
-const reachable = ref(0);
-
-function focusRow(index: number): void {
-  (card.value?.$el as HTMLElement | undefined)
-    ?.querySelector<HTMLElement>(`[data-row="${index}"]`)
-    ?.focus();
-}
+const { reachable, focusRow, onKeydown } = useMenuRows(
+  () => card.value?.$el as HTMLElement | undefined,
+  () => rows.value.length,
+);
 
 // Rows can go while it's open (a list deleted elsewhere). Focus stays on its row, or, if that has
 // gone, moves to the one now in its place; Tab always has a row to go to.
@@ -373,16 +359,6 @@ watch(rows, async (now) => {
   if (held.isConnected) reachable.value = Number(held.dataset['row']);
   else focusRow(reachable.value);
 });
-
-function onKeydown(event: KeyboardEvent): void {
-  const row = (event.target as HTMLElement).closest<HTMLElement>('[data-row]');
-  if (row === null) return;
-  const next = movePick(Number(row.dataset['row']), rows.value.length, event.key);
-  if (next === null) return;
-  event.preventDefault();
-  reachable.value = Math.max(next, 0);
-  void nextTick(() => focusRow(reachable.value));
-}
 </script>
 
 <style scoped>
