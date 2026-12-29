@@ -365,6 +365,52 @@ test('a length that makes no sense shows its error, and changes nothing', async 
   await expect(chip(page, 'Fits in 2 hours')).toBeFocused();
 });
 
+test.describe('on a phone, Done in Fits in', () => {
+  test.use({ viewport: PHONE });
+
+  test('applies the length typed, as Enter does', async ({ page, signUp }) => {
+    await signUp(page, 'filters-done');
+    await page.goto('/presets/all/list');
+    await openMenu(page, 'Fits in');
+    const fits = menu(page, 'Fits in');
+    await fits.getByRole('textbox', { name: 'Another length' }).fill('45m');
+    await fits.getByRole('button', { name: 'Done' }).click();
+    await expect(fits).toBeHidden();
+    await expect(chip(page, 'Fits in 45 min')).toBeFocused();
+
+    // With nothing typed it only closes, and closing another way drops what was typed.
+    await chip(page, 'Fits in 45 min').click();
+    await fits.getByRole('button', { name: 'Done' }).click();
+    await expect(fits).toBeHidden();
+    await chip(page, 'Fits in 45 min').click();
+    await fits.getByRole('textbox', { name: 'Another length' }).fill('2h');
+    await page.keyboard.press('Escape');
+    await expect(fits).toBeHidden();
+    await expect(chip(page, 'Fits in 45 min')).toBeFocused();
+  });
+
+  test('shows the error of a length that makes no sense, and stays open', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'filters-done-wrong');
+    await page.goto('/presets/all/list');
+    await openMenu(page, 'Fits in');
+    const fits = menu(page, 'Fits in');
+    const other = fits.getByRole('textbox', { name: 'Another length' });
+    await other.fill('soon');
+    await fits.getByRole('button', { name: 'Done' }).click();
+    await expect(fits.getByText('Type a length such as 45m, 2h or 1 day.')).toBeVisible();
+    await expect(other).toBeFocused();
+
+    // Emptied, there is nothing to apply.
+    await other.fill('');
+    await fits.getByRole('button', { name: 'Done' }).click();
+    await expect(fits).toBeHidden();
+    await expect(chip(page, 'Add filter')).toBeFocused();
+  });
+});
+
 for (const [device, viewport] of [
   ['desktop', DESKTOP],
   ['a phone', PHONE],

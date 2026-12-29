@@ -69,6 +69,7 @@
       </q-list>
       <q-input
         v-if="kind === 'fits'"
+        ref="lengthBox"
         v-model="typed"
         class="other"
         dense
@@ -87,7 +88,7 @@
       <div v-if="error !== null" role="alert" class="error text-negative">{{ $t(error) }}</div>
       <!-- A way to close it that needs no gesture or Escape key. -->
       <q-card-actions v-if="phone" align="right">
-        <q-btn v-close-popup flat no-caps :label="$t('quickFilters.done')" />
+        <q-btn flat no-caps :label="$t('quickFilters.done')" @click="onDone" />
       </q-card-actions>
     </q-card>
   </component>
@@ -102,7 +103,7 @@ import {
   type Id,
   type PresetId,
 } from '@tdl/domain';
-import { QDialog, QMenu, useQuasar, type QCard } from 'quasar';
+import { QDialog, QMenu, useQuasar, type QCard, type QInput } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SegmentedChoice from '@/components/SegmentedChoice.vue';
@@ -328,11 +329,27 @@ const chooseLength = (value: string | null): Promise<void> =>
 
 const typed = ref('');
 const lengthInvalid = ref(false);
-function onLength(event: KeyboardEvent): void {
-  if (event.isComposing || typed.value.trim() === '') return;
+const lengthBox = ref<QInput | null>(null);
+
+/** Applies the length typed, or says why it can't. */
+function applyTyped(): void {
   const length = parseLength(typed.value);
-  if (length === null) lengthInvalid.value = true;
-  else void chooseLength(length);
+  if (length !== null) {
+    void chooseLength(length);
+    return;
+  }
+  lengthInvalid.value = true;
+  lengthBox.value?.focus();
+}
+
+function onLength(event: KeyboardEvent): void {
+  if (!event.isComposing && typed.value.trim() !== '') applyTyped();
+}
+
+/** Done applies a length still in the box, as Enter does; closing any other way drops it. */
+function onDone(): void {
+  if (kind.value === 'fits' && typed.value.trim() !== '') applyTyped();
+  else shown.value = false;
 }
 
 // Moving through the rows. Tab goes to the row focus was on last.
