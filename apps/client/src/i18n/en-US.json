@@ -770,6 +770,7 @@
     "more": "+{count}",
     "noMatch": "No tag matches. Creating it also adds it to this task.",
     "none": "No tags yet. Type a name to create one.",
+    "numbered": "{title}, {index} of {count}",
     "remove": "Remove the tag “{title}”",
     "search": "Search or create a tag",
     "ticked": "Ticked “{title}”",

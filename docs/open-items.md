@@ -176,11 +176,6 @@ Deferred review findings:
 
 Deferred review findings and questions from plan 7 of the v1 build order.
 
-- **Two tags with one title sound alike to a screen reader** in the tag picker: only their colour and icon tell them apart (a question for the author). Options:
-  - **Number them** in the name that is read out ("Errands, 1 of 2").
-  - **Read out the icon's name** ("Errands, cart"). Two can still have the same icon.
-  - **Leave it:** they show the same tasks, as tags match by title.
-- **A tag added offline after it was deleted elsewhere** shows in the task's history as added, with nothing on why it's gone. Options: show the removal after it; or leave it.
 - **A page closed right after Enter in the create dialog** can store the task without its dates or repeat. The task, its tags and its link are stored together; the dates and the repeat wait for the task. Option: start them with it too.
 - **Logging in and out:**
   - An aborted late sign-in can leave a session on the server that no device holds. It shows in the device list until it's revoked or expires. Options: wait a few seconds for the answer before aborting; or accept it.

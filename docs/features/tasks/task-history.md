@@ -35,7 +35,7 @@ Offline sync and sharing mean several people and devices can change a task concu
 - A link entry reads e.g. "Added the prerequisite “Buy paint”" or "postrequisite", from this task's side, under the other task's current title. A changed reason shows the old and new ones.
 - Switching a link reads "Made “Buy paint” a preferred prerequisite", or "required", or "postrequisite", named the same way.
 - Tags read "Added the tag “Phone”" or "Removed the tag “Phone”", under the tag's current title. Several changed in one action are one entry naming each tag once: "Added the tags “Phone” and “Errands”", or "Changed the tags: added “Phone”, removed “Errands”".
-- Deleting a tag adds "Removed the tag “Phone”: the tag was deleted" to each task that had it then. Its entries go by its last title.
+- Deleting a tag adds "Removed the tag “Phone”: the tag was deleted" to each task that had it then. A task given the tag offline, after it was deleted elsewhere, shows only that it was added (accepted 2026-12-29). Its entries go by its last title.
 - Changes to a tag itself (its title, color or icon) aren't in any task's history.
 - Once the other task is permanently deleted, the entry says "a deleted task". Someone who gains access to this task after that deletion doesn't see those entries, since nothing says whether they could have seen the other task.
 - A converted subtask reads "Converted the subtask “Buy brushes” to a task" to someone who can see the new task, or who has the link made with the conversion (they could see it). Anyone else reads "Removed the subtask “Buy brushes”", with no flag, and no other entry says it was kept: nothing reveals that a task was made.

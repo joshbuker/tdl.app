@@ -102,9 +102,22 @@ export function titleError(query: string): string | null {
   return query.trim() === '' ? null : failureKey(validateListInput({ title: query }));
 }
 
+/** Which of the tags with the same title one is, as only their colour and icon tell them apart. */
+export interface TitlePlace {
+  index: number;
+  count: number;
+}
+
+/** The tag's place among all those with its title, ignoring case, or null for the only one. */
+function placeOf(tag: TagChip, tags: readonly TagChip[]): TitlePlace | null {
+  const same = tags.filter((other) => sameTitle(other.title, tag.title));
+  if (same.length < 2) return null;
+  return { index: same.findIndex((other) => other.id === tag.id) + 1, count: same.length };
+}
+
 /** A row of the picker: a tag, one typed here that isn't made yet, or the offer to create one. */
 export type PickerRow =
-  | { kind: 'tag'; key: string; tag: TagChip; chosen: boolean }
+  | { kind: 'tag'; key: string; tag: TagChip; chosen: boolean; place: TitlePlace | null }
   | { kind: 'new'; key: string; title: string }
   | { kind: 'create'; key: string; title: string };
 
@@ -119,6 +132,7 @@ export function pickerRows(
     key: tag.id,
     tag,
     chosen: selection.isChosen(tag.id),
+    place: placeOf(tag, tags),
   }));
   const created = selection.created();
   for (const title of created) {
