@@ -20,7 +20,7 @@
 - Logic goes in `packages/*` or `apps/client/src/{display,forms,shell}/*.ts` with unit tests, never in `.vue` files.
 - WCAG 2.2 AA: targets at least 24 px, 4.5:1 text contrast in both themes, nothing told by colour alone, everything reachable by keyboard.
 - Acceptance tests: `describe` is the spec's title, the test name is the scenario's title, only scenarios go in `*.acceptance.test.ts`. A task adds its scenarios to `scenario-scope.json`.
-- Commits name their files, never `git add -A`, and end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+- Commits name their files, never `git add -A`, and end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`, then `Claude-Session: https://claude.ai/code/session_01B9qnzeNyYyhtXiFdusKozJ`.
 
 ## Review Focus
 
@@ -74,7 +74,7 @@ export const MAX_FILTER_IDS = 100;
 
 ### Task 2: What passes the filters
 
-**Files:** Create `packages/domain/src/filters.ts`, `packages/domain/test/filters.test.ts`; Modify `presets.ts`, `typed-dates.ts`, `index.ts` and their tests; the acceptance tests in `apps/server/test/acceptance/{filtering-and-sorting,tags}.acceptance.test.ts`; `scenario-scope.json`.
+**Files:** Create `packages/domain/src/filters.ts`, `packages/domain/test/filters.test.ts`; Modify `presets.ts`, `typed-dates.ts`, `index.ts` and their tests; `apps/client/src/display/preset-display.ts` (passes `lists: state.lists`); `apps/server/test/acceptance/{harness.ts,filtering-and-sorting.acceptance.test.ts,tags.acceptance.test.ts,lists.acceptance.test.ts}` (`presetShown` and `upcomingShown` pass lists, tags and taggings); `scenario-scope.json`. Create `apps/server/test/preset-filters.test.ts`.
 
 **Interfaces — produces:**
 
@@ -91,7 +91,8 @@ export function activeKinds(filters: PresetFilters): FilterKind[];
 export function isChanged(preset: PresetId, view: PresetView, records: FilterRecords): boolean;
 /** What new tasks start with: one list or null, and tags. Nothing under Any with two or more kinds on. */
 export function filterDefaults(filters: PresetFilters, tagOrder: readonly Id[], records: FilterRecords): { listId: Id | null; tagIds: Id[] };
-// presets.ts: PresetInput gains `lists?: ReadonlyMap<Id, unknown>`
+// presets.ts: PresetInput gains a required `lists: ReadonlyMap<Id, unknown>`. Required, so typecheck
+// finds every caller: without it, every list would count as gone and the filter would do nothing.
 /** Whether the preset has the task, but its filters or toggles hide it. */
 export function isHiddenHere(input: PresetInput, preset: PresetId, view: PresetView, taskId: Id): boolean;
 // typed-dates.ts: "45m", "45 min", "2h", "1 day", "an hour" to `PT45M`…; null when not understood
@@ -109,7 +110,7 @@ export function parseLength(text: string): string | null;
   - `isChanged`: false for Today's defaults; true for each property, including only `filterMatch: 'any'`.
   - `filterDefaults`: one list; two lists; tags All, Any with one, Any with two, None; the first in `tagOrder` of same-titled tags; nothing under Any with two kinds; the list still given under Any when it's the only kind.
   - `parseLength`: the examples above, and null for "", "soon", "0m", "1.5h", "400 days".
-- [ ] **Step 2: Failing acceptance tests** in the server's files, with the harness: "Combine a list and a tag", "Match any of the filters", "Any never brings back blocked tasks", "Filter by several lists", "Fits in the time available", "Filter by deadline counts implied deadlines", "Show only next-up tasks" (replacing "Hide blocked tasks"); in Tags, "Filter by any of several tags", "Filter by all tags", "Filter by no tags". Also `filters changed offline on two devices are both kept`, an ordinary server test.
+- [ ] **Step 2: Failing acceptance tests** in the server's files, with the harness: "Combine a list and a tag", "Match any of the filters", "Any never brings back blocked tasks", "Filter by several lists", "Fits in the time available", "Filter by deadline counts implied deadlines", "Show only next-up tasks" (replacing "Hide blocked tasks"); in Tags, "Filter by any of several tags", "Filter by all tags", "Filter by no tags". Also `filters changed offline on two devices are both kept`, in `preset-filters.test.ts`, as it's no scenario.
 - [ ] **Step 3: Run them.** Expected: fail.
 - [ ] **Step 4: Implement,** sharing the toggles and filters between `presetTasks` and `upcomingTasks` in one function. `FOR` in `typed-dates.ts` and `parseLength` share the unit pattern. Counts beside presets don't change.
 - [ ] **Step 5: Run** the domain tests, both acceptance files, typecheck and lint together. Expected: pass.
@@ -121,9 +122,9 @@ export function parseLength(text: string): string | null;
 
 **Interfaces:**
 - Consumes: `activeFilters`, `filterDefaults`, `isHiddenHere`.
-- Produces: the plain `CreateContext` becomes `{ kind: 'plain'; presetId: PresetId | null; title?: string }`, replacing `presetListId` and `presetTagId` there and in the `addTask` command. `createDefaults(context, state, me, settings)` keeps its result and works out the list and tags: the preset's own first, then the filters'. `UndoController.amend(action: Id, notice: NoticeText): void` replaces the held edit's notice without restarting its timer, and does nothing when that action is no longer held. `NoticeText` gains `more?: string`, an i18n key shown after the text.
+- Produces: the plain `CreateContext` becomes `{ kind: 'plain'; presetId: PresetId | null; title?: string }`, replacing `presetListId` and `presetTagId` there and in the `addTask` command. `createDefaults(context, state, me, settings)` keeps its result and works out the list and tags: the preset's own first, then the filters'. `UndoController.amend(action: Id, notice: NoticeText): void` replaces the held edit's notice without restarting its timer, and does nothing when that action is no longer held. It puts a new `Held` object in place and notifies, since `useHeld` is a `shallowRef` and wouldn't see a change inside the old one. The timer compares `held` by identity today, so it must check something `amend` keeps, such as a token per hold. `NoticeText` gains `more?: string`, an i18n key shown after the text.
 
-- [ ] **Step 1: Failing unit tests:** `createDefaults` for a tag's page filtered to one list (both), All tasks with tags on All, a list the user can only view (falls back to the default list), a tag's page whose filter names the same title (one tag), and Any with two kinds (nothing). `amend`: replaces the notice; keeps the time left; ignores another action. `createTask` given `hiddenHere: (id: Id) => boolean` amends the notice with `undo.hiddenByFilter` when it says true, after the dates, tags and link are set, and not otherwise.
+- [ ] **Step 1: Failing unit tests:** `createDefaults` for a tag's page filtered to one list (both), All tasks with tags on All, a list the user can only view (falls back to the default list), a tag's page whose filter names the same title (one tag), and Any with two kinds (nothing). `amend`: listeners get a different object with the new notice; the notice still goes, and the edit is applied, at the original time; another action is ignored. `createTask` given `hiddenHere: (id: Id) => boolean` amends the notice with `undo.hiddenByFilter` when it says true, after the dates, tags and link are set, and not otherwise.
 - [ ] **Step 2: Run them.** Expected: fail.
 - [ ] **Step 3: Implement.** The dialog passes `hiddenHere` only when it's open over a preset's page. The text is "A filter hides it here." and is part of the alert, so it is read out.
 - [ ] **Step 4: Run** the client's unit tests, `packages/app-core`, typecheck and lint. Expected: pass.
@@ -131,7 +132,7 @@ export function parseLength(text: string): string | null;
 
 ### Task 4: The row and its menus
 
-**Files:** Create `apps/client/src/display/filter-display.ts` and its test, `components/shell/FilterMenu.vue`, `apps/client/e2e/quick-filters.test.ts`; Modify `QuickFiltersRow.vue`, `AppHeader.vue`, `shell/placeholders.ts`, `forms/setting-changes.ts`, `en-US.json`, `e2e/shell.test.ts`, `keys.test.ts`, `placeholders.test.ts`.
+**Files:** Create `apps/client/src/display/filter-display.ts` and its test, `components/shell/FilterMenu.vue`, `apps/client/e2e/quick-filters.test.ts`; Modify `QuickFiltersRow.vue`, `AppHeader.vue`, `shell/placeholders.ts`, `forms/setting-changes.ts`, `en-US.json`, `e2e/shell.test.ts`, `keys.test.ts`, `placeholders.test.ts`, `apps/client/eslint.config.js` (its exception for the placeholder's key goes).
 
 **Interfaces — produces:**
 
@@ -149,17 +150,17 @@ export function toggleTagFilter(stored: TagFilter | null, ids: readonly Id[]): T
 
 - [ ] **Step 1: Failing unit tests:** the chips' order and labels from the design ("List: Home +1", "Any of: Errands, Phone", "Due: Next 7 days", "Fits in 15 min"); Tags and Fits in are in `more` until on; no List chip on Inbox; `match` is null with fewer than two kinds on unless it's Any; tag rows are one per title; the toggles keep gone IDs, unticking the last tag gives null, and ticking a tag replaces `untagged` with mode `any`.
 - [ ] **Step 2: Failing browser tests** in `quick-filters.test.ts`, on desktop and phone: each menu sets and clears its filter; ticking three lists in quick succession keeps all three (Review Focus 1); a filtered list deleted elsewhere takes its chip away and shows the other tasks (2); keyboard alone opens, ticks, closes, and returns focus to the chip, or to the next in the row after ✕; a wrong length shows its error; at 320 px with 1.5 times text and a 60-letter list title the page doesn't scroll sideways and ✕ can be reached (4).
-- [ ] **Step 3: Implement.** One `FilterMenu` for all four, a `QMenu` on wide screens and a bottom `QDialog` on phones, as `TagPicker.vue` does. Each tap reads the settings as they are then and queues its write after the last. A chip is a button, its ✕ another beside it, not inside it. Next up is a button with `aria-pressed`; All and Any are a radio group named "Match". Remove the `quickFilters` placeholder.
+- [ ] **Step 3: Implement.** One `FilterMenu` for all four, a `QMenu` on wide screens and a bottom `QDialog` on phones, as `TagPicker.vue` does. A tap's read, toggle and write all run in one queue, after the write before it has settled: the settings show a change only once it's stored, so reading at the tap would lose ticks. Reset uses the same queue. All new keys go under `quickFilters.*`, the row's own name included, which the unused-key rule already exempts. The page switcher is a button named "List" on narrow screens, so chips have names of their own that contain what they show ("List filter"); `shell.test.ts` selects the switcher exactly, and its placeholder test is replaced. A chip is a button, its ✕ another beside it, not inside it. Next up is a button with `aria-pressed`; All and Any are a radio group named "Match". Remove the `quickFilters` placeholder.
 - [ ] **Step 4: Run** unit tests, typecheck and lint together, then `quick-filters.test.ts` and `shell.test.ts`. Expected: pass.
 - [ ] **Step 5: Commit** — "Quick filters under every preset's header".
 
 ### Task 5: Changed, Reset and "Show them"
 
-**Files:** Modify `setting-changes.ts`, `QuickFiltersRow.vue`, `AppHeader.vue`, `NavigationEntry.vue`, `AppTabBar.vue`, `EmptyState.vue`, `PresetPage.vue`, `shell/{commands,navigation}.ts`, `en-US.json`, their tests; `e2e/{filtering-and-sorting.acceptance,quick-filters,presets}.test.ts`; `scenario-scope.json`.
+**Files:** Modify `setting-changes.ts`, `QuickFiltersRow.vue`, `AppHeader.vue`, `NavigationEntry.vue`, `AppTabBar.vue`, `EmptyState.vue`, `PresetPage.vue`, `AppSidebar.vue`, `BrowsePage.vue`, `composables/useCommands.ts`, `shell/{commands,navigation}.ts`, `en-US.json`, their tests; `e2e/{filtering-and-sorting.acceptance,quick-filters,presets,complete-task}.test.ts` (the last expects the empty page's button to be "Reset"); `scenario-scope.json`.
 
-**Interfaces — produces:** `resetPresetChanges(settings: Settings, preset: PresetId): SettingChange[]`, every property whose resolved value differs from `defaultPresetView(preset)`, gone lists and tags included. `showHiddenChanges(preset: PresetId): SettingChange[]` replaces `resetToggleChanges`: the three toggles on, filters off, `filterMatch` `'all'`. The command `page:reset`.
+**Interfaces — produces:** `resetPresetChanges(settings: Settings, preset: PresetId): SettingChange[]`, every property whose resolved value differs from `defaultPresetView(preset)`, gone lists and tags included. `showHiddenChanges(preset: PresetId): SettingChange[]` replaces `resetToggleChanges`: the three toggles on, filters off, `filterMatch` `'all'`. The command `page:reset`, run as a new kind of `CommandRun`, `{ kind: 'reset'; changes: SettingChange[]; path: string | null }`, handled in `useCommands.ts`. `CommandContext`, `sidebarSections`, `browseSections` and `browseEntries` gain `records: FilterRecords`, from the whole device state: their own lists leave out the default list and lists being left, which would then count as gone.
 
-- [ ] **Step 1: Failing unit tests** for both functions (nothing for an unchanged preset; Today's Next up goes back on), and for the commands: `page:reset` only while changed, and the blocked commands' new names.
+- [ ] **Step 1: Failing unit tests** for both functions (nothing for an unchanged preset; Today's Next up goes back on), and for the commands: `page:reset` only while changed, and the blocked commands' new names. With All tasks filtered by the default list, the sidebar and Browse entries are marked changed and the command is offered.
 - [ ] **Step 2: Failing acceptance tests** in the client: "Reset a changed preset", "A new task takes the list and tags filtered for", "A new task hidden by a filter says so". Browser tests: Reset goes back to the default page; a filter changed on this device only resets there and leaves the account's; the dot shows in the sidebar, Browse and a phone tab, whose names say "changed"; completing the last matching task shows the hidden count with focus on "Show them" (Review Focus 3).
 - [ ] **Step 3: Implement.** Reset ends the row, or starts it on phones. Take "Show blocked tasks" out of ⋯. Focus goes to the row's first chip after Reset.
 - [ ] **Step 4: Run** unit tests, typecheck and lint, then the touched browser tests. Expected: pass.
