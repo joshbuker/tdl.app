@@ -321,6 +321,23 @@ describe('Filtering and sorting', () => {
     expect(shown(phone, alice, 'all', { filterDeadline: 'week' })).toEqual(['Buy paint', 'Paint fence']);
   });
 
+  test('Due today includes overdue tasks', async () => {
+    // Given "File taxes" was due yesterday, "Renew insurance" is due today, and "Book flights" tomorrow
+    const { alice, phone } = await setup();
+    for (const [title, deadline] of [
+      ['File taxes', '2026-11-17'],
+      ['Renew insurance', '2026-11-18'],
+      ['Book flights', '2026-11-19'],
+    ] as const) {
+      ok(await phone.setTaskField(ok(await phone.createTask(alice.defaultListId, title)), 'deadline', deadline));
+    }
+    await settle(phone);
+
+    // When the user filters All Tasks for deadlines today
+    // Then "File taxes" and "Renew insurance" are shown, and "Book flights" is not
+    expect(shown(phone, alice, 'all', { filterDeadline: 'today' })).toEqual(['File taxes', 'Renew insurance']);
+  });
+
   test('Next 7 days includes overdue tasks', async () => {
     // Given "File taxes" was due yesterday, "Renew insurance" is due in 7 days, and "Book flights" in 8 days
     const { alice, phone } = await setup();

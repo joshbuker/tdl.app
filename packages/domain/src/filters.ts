@@ -104,12 +104,11 @@ function passesDeadline(filter: DeadlineFilter, dates: TaskDates | undefined, { 
   if (filter === 'none') return deadline === null;
   if (deadline === null) return false;
   if (filter === 'any') return true;
-  const overdue = dates?.overdue ?? false;
-  if (filter === 'overdue') return overdue;
+  // Overdue tasks are still to be done or rescheduled, so Today and the next 7 days have them too.
+  if (dates?.overdue) return true;
+  if (filter === 'overdue') return false;
   const day = dayOf(deadline, timeZone);
   if (filter === 'today') return day.equals(today);
-  // The next 7 days: overdue tasks are still to be done or rescheduled, so they count too.
-  if (overdue) return true;
   return Temporal.PlainDate.compare(day, today) >= 0 && Temporal.PlainDate.compare(day, today.add({ days: WEEK_DAYS })) <= 0;
 }
 
