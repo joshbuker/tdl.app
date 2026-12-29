@@ -13,7 +13,6 @@ export type PlaceholderKey =
   | 'showInGraph'
   | 'comments'
   | 'notifications'
-  | 'sort'
   | 'settings.account.profile'
   | 'settings.account.password'
   | 'settings.account.twoStep'
@@ -41,7 +40,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   showInGraph: { labelKey: 'placeholders.showInGraph', plan: '13' },
   comments: { labelKey: 'placeholders.comments', plan: '18' },
   notifications: { labelKey: 'nav.notifications', plan: '15' },
-  sort: { labelKey: 'nav.sort', plan: '9' },
   'settings.account.profile': { labelKey: 'placeholders.settings.account.profile', plan: '21' },
   'settings.account.password': { labelKey: 'placeholders.settings.account.password', plan: '20' },
   'settings.account.twoStep': { labelKey: 'placeholders.settings.account.twoStep', plan: '20' },

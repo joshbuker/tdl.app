@@ -1,7 +1,7 @@
 <template>
   <!-- Two groups: the preset's name and the page switcher, then the actions, on one line. Beside
-  the sidebar, as the window narrows, Share and Sort move into ⋯, then the page switcher becomes
-  "List ▾"; a long name is cut short with an ellipsis. -->
+  the sidebar, as the window narrows, Sort says less, then Share and Sort move into ⋯, then the page
+  switcher becomes "List ▾"; a long name is cut short with an ellipsis. -->
   <div class="header row no-wrap items-center q-px-sm">
     <div class="header-start row no-wrap items-center">
       <q-btn
@@ -105,25 +105,37 @@
           <q-tooltip v-if="compact">{{ $t('list.share') }}</q-tooltip>
         </q-btn>
         <q-btn
-          v-if="!phone && !narrow"
+          v-if="!sortInMore"
+          ref="sortButton"
           flat
           dense
           no-caps
+          no-wrap
           icon="sort"
-          :label="compact ? undefined : $t('nav.sort')"
-          :aria-label="$t('nav.sort')"
-          :to="placeholderPath('sort')"
+          :label="compact ? undefined : roomy ? sortText : $t('sorts.title')"
+          :aria-label="sortText"
+          aria-haspopup="dialog"
+          @click="openSort"
         >
-          <q-tooltip v-if="compact">{{ $t('nav.sort') }}</q-tooltip>
+          <q-tooltip v-if="compact || (!roomy && sortedBy !== null)">{{ sortText }}</q-tooltip>
         </q-btn>
       </template>
       <SyncStatus class="q-mx-sm" :compact="compact && !phone" />
-      <q-btn v-if="ready" flat round dense icon="more_vert" :aria-label="$t('layout.more')">
+      <q-btn
+        v-if="ready"
+        ref="moreButton"
+        flat
+        round
+        dense
+        icon="more_vert"
+        :aria-label="$t('layout.more')"
+        aria-haspopup="menu"
+      >
         <q-menu>
           <q-list>
-            <template v-if="narrow && current !== null">
+            <template v-if="sortInMore && current !== null">
               <q-item
-                v-if="header.shareListId !== null"
+                v-if="narrow && header.shareListId !== null"
                 v-close-popup
                 clickable
                 role="menuitem"
@@ -131,8 +143,17 @@
               >
                 <q-item-section>{{ $t('list.share') }}</q-item-section>
               </q-item>
-              <q-item v-close-popup clickable role="menuitem" :to="placeholderPath('sort')">
-                <q-item-section>{{ $t('nav.sort') }}</q-item-section>
+              <q-item
+                v-close-popup
+                clickable
+                role="menuitem"
+                aria-haspopup="dialog"
+                @click="openSort"
+              >
+                <q-item-section>
+                  <q-item-label>{{ $t('sorts.title') }}</q-item-label>
+                  <q-item-label v-if="sortedBy !== null" caption>{{ sortedBy }}</q-item-label>
+                </q-item-section>
               </q-item>
               <q-separator />
             </template>
@@ -198,6 +219,13 @@
           </q-list>
         </q-card>
       </q-dialog>
+      <SortMenu
+        v-if="current !== null"
+        ref="sortMenu"
+        :preset="current.preset"
+        :store="store"
+        @error="(key) => (settingError = key)"
+      />
       <ShareDialog
         v-if="shareTarget !== null"
         v-model="sharing"
@@ -230,13 +258,14 @@ import {
   type Page,
   type ShareTarget,
 } from '@tdl/domain';
-import { useQuasar } from 'quasar';
+import { useQuasar, type QBtn } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
 import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
+import SortMenu from '@/components/shell/SortMenu.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import {
   presetHeaderView,
@@ -244,6 +273,7 @@ import {
   type PresetHeaderView,
 } from '@/display/preset-display.ts';
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
+import { sortSummary } from '@/display/sort-display.ts';
 import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-changes.ts';
 import {
   pageChange,
@@ -271,6 +301,8 @@ const device = useDevice();
 const person = usePeople();
 
 const phone = computed(() => $q.screen.lt.sm);
+// Below this, Sort says only "Sort", not what the page is sorted by.
+const roomy = computed(() => $q.screen.width >= 1280);
 // Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);
@@ -279,6 +311,8 @@ const compact = computed(() => $q.screen.lt.md);
 // switcher becomes "List ▾" with a menu.
 const narrow = computed(() => !phone.value && $q.screen.width < 840);
 const dropdown = computed(() => !phone.value && $q.screen.width < 760);
+// Phones have no room for Sort in the header either; Share stays there.
+const sortInMore = computed(() => phone.value || narrow.value);
 const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
 
@@ -322,9 +356,14 @@ const sharedBy = computed(() => {
 // the quick filters', each worked out from the settings as they are by then (see queueSettings).
 const settingError = ref<string | null>(null);
 
-async function change(update: SettingUpdate): Promise<void> {
+/** Stores a change, in turn. Gives why it couldn't (a translation key), or null. */
+function store(update: SettingUpdate): Promise<string | null> {
   settingError.value = null;
-  const error = await queueSettings(controller, update);
+  return queueSettings(controller, update);
+}
+
+async function change(update: SettingUpdate): Promise<void> {
+  const error = await store(update);
   if (error !== null) settingError.value = error;
 }
 
@@ -355,6 +394,28 @@ const toggles = computed(() => {
 async function flipToggle(property: Toggle): Promise<void> {
   if (current.value === null) return;
   await change(viewUpdate(current.value.preset, property, (view) => !view[property]));
+}
+
+const sortMenu = ref<InstanceType<typeof SortMenu> | null>(null);
+const sortButton = ref<QBtn | null>(null);
+const moreButton = ref<QBtn | null>(null);
+
+/** What the page is sorted by, "Own deadline +1", or null with no sorts. */
+const sortedBy = computed(() => {
+  if (current.value === null) return null;
+  const summary = sortSummary(settings.value, current.value.preset);
+  if (summary === null) return null;
+  const first = t(summary.first.key);
+  return summary.more === 0 ? first : t('sorts.more', { first, count: summary.more });
+});
+const sortText = computed(() =>
+  sortedBy.value === null ? t('sorts.title') : t('sorts.button', { summary: sortedBy.value }),
+);
+
+/** Opens the Sort menu at its button, or at ⋯ where it's in there: that menu closes meanwhile. */
+function openSort(): void {
+  const anchor = (sortInMore.value ? moreButton : sortButton).value;
+  if (anchor !== null) sortMenu.value?.open(anchor.$el as HTMLElement);
 }
 
 // The dialog keeps its list while open, so leaving it (which removes the list) can finish.

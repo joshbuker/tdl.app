@@ -23,6 +23,7 @@ import { RECURRENCE_KEYS } from '../display/recurrence-text.ts';
 import { TYPED_REPEAT_KEY } from '../forms/date-picker.ts';
 import { REPEAT_MENU_KEYS } from '../forms/repeat-picker.ts';
 import { FILTER_FULL_KEY } from '../forms/setting-changes.ts';
+import { SORT_TEXT_KEYS } from '../display/sort-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
 import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
 import { TRASH_CANT_RESTORE_KEYS, TRASH_PEOPLE_KEYS } from '../display/trash-display.ts';
@@ -178,6 +179,10 @@ describe('translation keys', () => {
   });
 
   test.each([...FILTER_KEYS, FILTER_FULL_KEY])('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(SORT_TEXT_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

@@ -109,7 +109,8 @@ export default defineConfigWithVueTs(
       // .someone and .cantRestore*, named by display/trash-display.ts, and trash.groups.*, named
       // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
       // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts; quickFilters.*, named by
-      // display/filter-display.ts (FILTER_KEYS), by keys.test.ts.
+      // display/filter-display.ts (FILTER_KEYS), by keys.test.ts; sorts.*, named by
+      // display/sort-display.ts (SORT_TEXT_KEYS), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -136,6 +137,7 @@ export default defineConfigWithVueTs(
             '/^listStyle\\.colorInvalid$/',
             '/^create\\.cantLink\\./',
             '/^quickFilters\\./',
+            '/^sorts\\./',
             '/^settings\\.(categories|device)\\./',
             '/^settings\\.navigation\\.(tagName|unknownList|unknownTag)$/',
             '/^undo\\./',
