@@ -13,7 +13,6 @@ export type PlaceholderKey =
   | 'showInGraph'
   | 'comments'
   | 'notifications'
-  | 'quickFilters'
   | 'sort'
   | 'settings.account.profile'
   | 'settings.account.password'
@@ -42,7 +41,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   showInGraph: { labelKey: 'placeholders.showInGraph', plan: '13' },
   comments: { labelKey: 'placeholders.comments', plan: '18' },
   notifications: { labelKey: 'nav.notifications', plan: '15' },
-  quickFilters: { labelKey: 'placeholders.quickFilters', plan: '8' },
   sort: { labelKey: 'nav.sort', plan: '9' },
   'settings.account.profile': { labelKey: 'placeholders.settings.account.profile', plan: '21' },
   'settings.account.password': { labelKey: 'placeholders.settings.account.password', plan: '20' },
@@ -56,16 +54,6 @@ export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   'settings.server': { labelKey: 'placeholders.settings.server', plan: '22' },
   'settings.admin': { labelKey: 'placeholders.settings.admin', plan: '23' },
 };
-
-/** The quick filters' chips, as in the navigation wireframe; each opens the quickFilters placeholder. */
-export const QUICK_FILTER_CHIPS: readonly { key: string; labelKey: string; icon: string | null }[] =
-  [
-    { key: 'list', labelKey: 'quickFilters.list', icon: null },
-    { key: 'deadline', labelKey: 'quickFilters.deadline', icon: null },
-    { key: 'priority', labelKey: 'quickFilters.priority', icon: null },
-    { key: 'nextUp', labelKey: 'quickFilters.nextUp', icon: null },
-    { key: 'more', labelKey: 'quickFilters.more', icon: 'add' },
-  ];
 
 export function isPlaceholderKey(key: string): key is PlaceholderKey {
   return Object.hasOwn(PLACEHOLDERS, key);

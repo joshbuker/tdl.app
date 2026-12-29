@@ -1,11 +1,18 @@
 import { describe, expect, test, vi } from 'vitest';
-import { DEFAULT_SETTINGS } from '@tdl/domain';
+import { DEFAULT_SETTINGS, presetView, type Settings, type TagFilter } from '@tdl/domain';
 import {
   changeSettings,
+  clearFilter,
+  queueSettings,
   resetNavigationChanges,
   resetToggleChanges,
   saveSettings,
   followAccount,
+  toggleListFilter,
+  toggleTagFilter,
+  toggleUntagged,
+  viewUpdate,
+  withTagMode,
 } from './setting-changes.ts';
 
 const ok = { ok: true as const, value: undefined };
@@ -41,6 +48,99 @@ describe('changeSettings', () => {
     expect(changeSetting).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
+  });
+});
+
+describe('queueSettings', () => {
+  /** Shows a change only once it's stored, a moment after it was asked for. */
+  function slowController(refuse: (value: unknown) => boolean = () => false) {
+    let settings: Settings = DEFAULT_SETTINGS;
+    return {
+      settings: () => settings,
+      changeSetting: vi.fn(async (_field: string, value: unknown) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        if (refuse(value)) {
+          return { ok: false as const, errors: [{ field: 'x', code: 'invalid' as const }] };
+        }
+        const view = { ...presetView(settings, 'all'), filterLists: value as string[] };
+        settings = { ...settings, presets: { all: view } };
+        return ok;
+      }),
+    };
+  }
+  const tick = (id: string) =>
+    viewUpdate('all', 'filterLists', (view) => toggleListFilter(view.filterLists, id));
+
+  test('three lists ticked at once are all kept', async () => {
+    const c = slowController();
+    const results = await Promise.all(['a', 'b', 'c'].map((id) => queueSettings(c, tick(id))));
+    expect(results).toEqual([null, null, null]);
+    expect(presetView(c.settings(), 'all').filterLists).toEqual(['a', 'b', 'c']);
+    expect(c.changeSetting.mock.calls[0]?.[0]).toBe('preset.all.filterLists');
+  });
+
+  test("one that is refused or throws gives its own error, and doesn't stop the next", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const c = slowController((value) => (value as string[]).includes('b'));
+    const broken = queueSettings(c, () => {
+      throw new Error('not-ready');
+    });
+    const results = ['a', 'b', 'c'].map((id) => queueSettings(c, tick(id)));
+    expect(await Promise.all([broken, ...results])).toEqual([
+      'errors.unknown',
+      null,
+      'errors.invalid',
+      null,
+    ]);
+    expect(presetView(c.settings(), 'all').filterLists).toEqual(['a', 'c']);
+    logged.mockRestore();
+  });
+});
+
+describe("a tap in a filter's menu", () => {
+  test('ticks and unticks a list, keeping those that are gone', () => {
+    expect(toggleListFilter(['gone', 'home'], 'work')).toEqual(['gone', 'home', 'work']);
+    expect(toggleListFilter(['gone', 'home'], 'home')).toEqual(['gone']);
+  });
+
+  test('ticks and unticks a tag, with every tag of its title, keeping those that are gone', () => {
+    const stored: TagFilter = { mode: 'all', tagIds: ['gone', 'a'] };
+    expect(toggleTagFilter(stored, ['b', 'c'])).toEqual({
+      mode: 'all',
+      tagIds: ['gone', 'a', 'b', 'c'],
+    });
+    // Only one of the two was stored: the row shows ticked, so a tap unticks it.
+    expect(toggleTagFilter(stored, ['a', 'b'])).toEqual({ mode: 'all', tagIds: ['gone'] });
+  });
+
+  test('the first tag ticked starts with Any, also after "No tags"; unticking the last is off', () => {
+    expect(toggleTagFilter(null, ['a'])).toEqual({ mode: 'any', tagIds: ['a'] });
+    expect(toggleTagFilter({ mode: 'untagged' }, ['a'])).toEqual({ mode: 'any', tagIds: ['a'] });
+    expect(toggleTagFilter({ mode: 'none', tagIds: ['a'] }, ['a'])).toBeNull();
+  });
+
+  test('"No tags" replaces the tags ticked, and a second tap turns it off', () => {
+    expect(toggleUntagged({ mode: 'all', tagIds: ['a'] })).toEqual({ mode: 'untagged' });
+    expect(toggleUntagged(null)).toEqual({ mode: 'untagged' });
+    expect(toggleUntagged({ mode: 'untagged' })).toBeNull();
+  });
+
+  test('Any, All or None keeps the tags, and stores nothing without any', () => {
+    expect(withTagMode({ mode: 'any', tagIds: ['a'] }, 'none')).toEqual({
+      mode: 'none',
+      tagIds: ['a'],
+    });
+    expect(withTagMode({ mode: 'untagged' }, 'none')).toEqual({ mode: 'untagged' });
+    expect(withTagMode(null, 'none')).toBeNull();
+  });
+
+  test("a chip's ✕ turns its filter off", () => {
+    const changes = (kind: Parameters<typeof clearFilter>[1]) =>
+      clearFilter('all', kind)(DEFAULT_SETTINGS);
+    expect(changes('list')).toEqual([{ field: 'preset.all.filterLists', value: [] }]);
+    expect(changes('tags')).toEqual([{ field: 'preset.all.filterTags', value: null }]);
+    expect(changes('deadline')).toEqual([{ field: 'preset.all.filterDeadline', value: null }]);
+    expect(changes('fits')).toEqual([{ field: 'preset.all.filterFits', value: null }]);
   });
 });
 

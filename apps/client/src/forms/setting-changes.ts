@@ -1,14 +1,28 @@
 import type { AppController } from '@tdl/app-core';
-import { DEFAULT_SETTINGS, presetField, type PresetId, type Validated } from '@tdl/domain';
+import {
+  DEFAULT_PRESET_VIEW,
+  DEFAULT_SETTINGS,
+  presetField,
+  presetView,
+  type FilterKind,
+  type Id,
+  type PresetFilters,
+  type PresetId,
+  type PresetView,
+  type Settings,
+  type TagFilter,
+  type Validated,
+} from '@tdl/domain';
 import type { SettingsMode } from '../display/settings-display.ts';
 import { errorKey } from './account-forms.ts';
 
 // Writing settings, and turning a refusal or failure into the translation key of an error to show.
 // Changes made in Settings go where its mode says (saveSettings); changes made outside Settings (the
 // page switcher, the show/hide toggles, Reset) go where their effective value comes from
-// (changeSettings, through AppController.changeSetting).
+// (changeSettings, through AppController.changeSetting). The header's and quick filters' take turns
+// (queueSettings).
 
-type SettingChange = { field: string; value: unknown };
+export type SettingChange = { field: string; value: unknown };
 
 /** Writes the changes in order with `write`, stopping at the first that fails. Returns its error key, or null. */
 async function writeAll(
@@ -33,6 +47,94 @@ export async function changeSettings(
   changes: readonly SettingChange[],
 ): Promise<string | null> {
   return writeAll(changes, (field, value) => controller.changeSetting(field, value));
+}
+
+/** What to write, worked out from the settings as they are when its turn comes. */
+export type SettingUpdate = (settings: Settings) => readonly SettingChange[];
+
+type QueueController = Pick<AppController, 'changeSetting' | 'settings'>;
+
+/** The last update asked for, by controller. It never rejects. */
+const lastUpdates = new WeakMap<QueueController, Promise<string | null>>();
+
+/**
+ * `changeSettings`, one update at a time. The settings show a change only once it's stored, so an
+ * update that goes by the value now (ticking one more list) reads it after the one before has
+ * settled; read at the tap, quick taps would overwrite each other. One that fails doesn't stop
+ * the next.
+ */
+export function queueSettings(
+  controller: QueueController,
+  update: SettingUpdate,
+): Promise<string | null> {
+  const before = lastUpdates.get(controller) ?? Promise.resolve(null);
+  const result = before.then(async () => {
+    try {
+      return await changeSettings(controller, update(controller.settings()));
+    } catch (error) {
+      console.error(error);
+      return errorKey('unknown');
+    }
+  });
+  lastUpdates.set(controller, result);
+  return result;
+}
+
+/** Changes one property of a preset's view, going by the view as it is then. */
+export function viewUpdate<K extends keyof PresetView>(
+  preset: PresetId,
+  property: K,
+  next: (view: PresetView) => PresetView[K],
+): SettingUpdate {
+  return (settings) => [
+    { field: presetField(preset, property), value: next(presetView(settings, preset)) },
+  ];
+}
+
+const FILTER_PROPERTIES: Record<FilterKind, keyof PresetFilters> = {
+  list: 'filterLists',
+  tags: 'filterTags',
+  deadline: 'filterDeadline',
+  fits: 'filterFits',
+};
+
+/** Turns a filter off (its chip's ✕), whatever is stored in it. */
+export function clearFilter(preset: PresetId, kind: FilterKind): SettingUpdate {
+  const property = FILTER_PROPERTIES[kind];
+  return viewUpdate(preset, property, () => DEFAULT_PRESET_VIEW[property]);
+}
+
+// What a tap in a filter's menu stores, from what is stored now. Lists and tags that are gone from
+// the device stay in it, so restoring one brings it back.
+
+/** Ticks or unticks a list. */
+export function toggleListFilter(stored: readonly Id[], id: Id): Id[] {
+  return stored.includes(id) ? stored.filter((other) => other !== id) : [...stored, id];
+}
+
+/**
+ * Ticks or unticks a row of the Tags menu: all the tags with its title (`ids`), so whichever comes
+ * first in the user's order is among them. The first tag ticked replaces "No tags".
+ */
+export function toggleTagFilter(stored: TagFilter | null, ids: readonly Id[]): TagFilter | null {
+  if (stored === null || stored.mode === 'untagged') return { mode: 'any', tagIds: [...ids] };
+  const { mode, tagIds } = stored;
+  const others = tagIds.filter((id) => !ids.includes(id));
+  if (others.length === tagIds.length) return { mode, tagIds: [...tagIds, ...ids] };
+  return others.length === 0 ? null : { mode, tagIds: others };
+}
+
+/** Ticks or unticks "No tags", which replaces any tags ticked. */
+export function toggleUntagged(stored: TagFilter | null): TagFilter | null {
+  return stored?.mode === 'untagged' ? null : { mode: 'untagged' };
+}
+
+/** Any, All or None, for the tags ticked; with none ticked there is nothing to store it in. */
+export function withTagMode(
+  stored: TagFilter | null,
+  mode: 'any' | 'all' | 'none',
+): TagFilter | null {
+  return stored === null || stored.mode === 'untagged' ? stored : { ...stored, mode };
 }
 
 /** Changes made in Settings: to the account's values in Account mode, to this device's in This device mode. */

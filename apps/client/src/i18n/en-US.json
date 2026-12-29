@@ -471,7 +471,6 @@
     "comments": "Comments",
     "message": "{feature} isn't built yet. Plan {plan} builds it.",
     "notFound": "There's nothing here.",
-    "quickFilters": "Quick filters",
     "settings": {
       "account": {
         "delete": "Delete account",
@@ -498,11 +497,61 @@
     "upcoming": "Upcoming"
   },
   "quickFilters": {
+    "addFilter": "Add filter",
+    "chipName": "{label} filter",
     "deadline": "Deadline",
+    "deadlineOn": {
+      "any": "Any deadline",
+      "none": "No deadline",
+      "overdue": "Overdue",
+      "today": "Due: Today",
+      "week": "Due: Next 7 days"
+    },
+    "deadlines": {
+      "any": "Any deadline",
+      "none": "No deadline",
+      "overdue": "Overdue",
+      "today": "Today",
+      "week": "Next 7 days"
+    },
+    "done": "Done",
+    "fits": "Fits in",
+    "fitsOn": {
+      "days": "Fits in {count} day | Fits in {count} days",
+      "hours": "Fits in {count} hour | Fits in {count} hours",
+      "minutes": "Fits in {count} min"
+    },
+    "lengthInvalid": "Type a length such as 45m, 2h or 1 day.",
     "list": "List",
+    "listOn": "List: {title}",
+    "listOnMore": "List: {title} +{count}",
+    "match": "Match",
+    "matchAll": "All",
+    "matchAny": "Any",
     "more": "Filter",
     "nextUp": "Next up",
-    "priority": "Priority"
+    "noTags": "No tags",
+    "otherLength": "Another length, e.g. 45m",
+    "remove": {
+      "deadline": "Remove the deadline filter",
+      "fits": "Remove the fits in filter",
+      "list": "Remove the list filter",
+      "tags": "Remove the tags filter"
+    },
+    "tagModes": {
+      "all": "All",
+      "any": "Any",
+      "none": "None"
+    },
+    "tags": "Tags",
+    "tagsOn": {
+      "all": "All of: {titles}",
+      "any": "Any of: {titles}",
+      "none": "None of: {titles}",
+      "untagged": "No tags"
+    },
+    "title": "Quick filters",
+    "whichTags": "Which tags"
   },
   "repeat": {
     "after": "{count} {unit} after completion",

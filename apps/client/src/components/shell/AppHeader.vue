@@ -207,7 +207,11 @@
     </div>
   </div>
   <q-separator v-if="current !== null" />
-  <QuickFiltersRow v-if="current !== null" />
+  <QuickFiltersRow
+    v-if="current !== null"
+    :preset="current.preset"
+    @error="(key) => (settingError = key)"
+  />
   <!-- A change from the header that couldn't be saved. -->
   <q-banner v-if="settingError !== null" dense class="bg-negative text-white" role="alert">
     {{ $t(settingError) }}
@@ -241,7 +245,7 @@ import {
   type PresetHeaderView,
 } from '@/display/preset-display.ts';
 import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
-import { changeSettings } from '@/forms/setting-changes.ts';
+import { queueSettings } from '@/forms/setting-changes.ts';
 import {
   pageChange,
   parsePresetRoute,
@@ -315,11 +319,14 @@ const sharedBy = computed(() => {
   return 'key' in label ? t(label.key) : label.text;
 });
 
-// Changes from the header go where the effective value comes from (see changeSettings).
+// Changes from the header go where the effective value comes from (see changeSettings), in turn with
+// the quick filters' (see queueSettings).
 const settingError = ref<string | null>(null);
 
 async function change(changes: { field: string; value: unknown }[]): Promise<void> {
-  settingError.value = await changeSettings(controller, changes);
+  settingError.value = null;
+  const error = await queueSettings(controller, () => changes);
+  if (error !== null) settingError.value = error;
 }
 
 /** Switching page remembers it for the preset. */

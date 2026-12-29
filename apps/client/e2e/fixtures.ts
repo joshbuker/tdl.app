@@ -189,11 +189,15 @@ export async function setTaskFields(
 }
 
 /**
- * Moves a task to the Trash straight on the server, as another device would, without the open
+ * Moves a task (or a list) to the Trash straight on the server, as another device would, without the open
  * page losing focus (a second browser page would take it). The page gets it through the live feed.
  */
-export async function trashOnServer(page: Page, taskId: string): Promise<void> {
-  await pushMeta(page, { type: 'task', id: taskId }, { kind: 'trash', replaces: null });
+export async function trashOnServer(
+  page: Page,
+  id: string,
+  type: 'task' | 'list' = 'task',
+): Promise<void> {
+  await pushMeta(page, { type, id }, { kind: 'trash', replaces: null });
 }
 
 /** Chooses Delete in task detail's ⋯ menu. */
@@ -226,6 +230,11 @@ export function trashRow(page: Page, title: string): Locator {
     .getByRole('main')
     .getByRole('listitem')
     .filter({ has: page.getByText(title, { exact: true }) });
+}
+
+/** The quick filters under a preset's header. */
+export function quickFilters(page: Page): Locator {
+  return page.getByRole('banner').getByRole('group', { name: 'Quick filters' });
 }
 
 /** Closes task detail, and waits for it to go. */
