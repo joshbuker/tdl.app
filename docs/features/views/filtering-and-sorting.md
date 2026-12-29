@@ -31,9 +31,11 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Each preset remembers the page last used with it, its sorts, and any filters the user added to it, stored with the other settings (see [Personalization](../app/personalization.md)). A preset that differs from its defaults says so where it's shown ("Changed · Reset") and in navigation, and one tap resets it.
 - Quick filters narrow any preset in one tap, without leaving it: e.g. in the @phone tag's preset, only tasks in one list, or with a deadline. The common ones (list, deadline, next up, and priority (v2)) are always offered; the rest are one step further.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
-- Filters combine (e.g. a list and a tag at the same time).
+- Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable).
+- The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
+- The List filter can hold several lists, and shows the tasks in any of them (decided 2026-12-29).
 - Tasks can be filtered by status (v2, see [Statuses](../organization/statuses.md)).
-- Tasks can be filtered by how long they take, e.g. "fits in 15 minutes" shows tasks with a duration of 15 minutes or less. Tasks without a duration don't match (see [Schedule](../scheduling/schedule.md)).
+- Tasks can be filtered by how long they take, e.g. "fits in 15 minutes" shows tasks with a duration of 15 minutes or less. Tasks without a duration don't match (see [Schedule](../scheduling/schedule.md)). The filter offers fixed lengths, and a box to type any other (decided 2026-12-29).
 - Tasks can be filtered by assignee (including "assigned to me") and by participant (see [Assignment](../organization/assignment.md)).
 - Sorts combine, with each later sort breaking ties in the ones before it.
 - Tasks can be sorted by their own fields (e.g. title, schedule, deadline, prioritize date, completion time, creation time) and by computed fields:
@@ -55,6 +57,19 @@ When tasks from several lists are shown together, each one shows its list, so th
 - Given tasks in several lists and tags
 - When the user selects the list "Home" and the tag @Weekend
 - Then only tasks in "Home" tagged @Weekend are shown
+
+### Match any of the filters
+
+- Given "Mow lawn" is in "Home" with no deadline, "Send invoice" is in "Work" and due today, and "Write report" is in "Work" with no deadline
+- When the user filters All Tasks by the list "Home" and the deadline Today, and switches the filters to "Any"
+- Then "Mow lawn" and "Send invoice" are shown
+- And "Write report" is not shown
+
+### Filter by several lists
+
+- Given tasks in "Home", "Garden" and "Work"
+- When the user filters All Tasks by the lists "Home" and "Garden"
+- Then only the tasks in "Home" and "Garden" are shown
 
 ### Today shows missed plans
 
