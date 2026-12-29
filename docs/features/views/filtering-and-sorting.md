@@ -48,14 +48,18 @@ When tasks from several lists are shown together, each one shows its list, so th
   - **Blocks in total**: how many incomplete tasks it blocks through hard links, directly or through other tasks. On its own this favours tasks with long chains behind them, so it is best combined with other sorts.
   - **Effective deadline**: the earlier of its deadline and its implied deadline (see [Deadlines](../scheduling/deadlines.md)).
   - **High priority**: whether its [prioritize date](../scheduling/prioritize-date.md) has passed.
-- **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order.
+- **Dependency order** is a sort in which a task never comes before its incomplete prerequisites, hard or soft (see [Soft dependencies](../dependencies/soft-dependencies.md)). Among tasks whose prerequisites are already placed, the sorts after it decide the order. A prerequisite the page doesn't show still counts for what is behind it. Sorts placed before dependency order win over it: it then orders only the tasks they leave equal.
+- Each sort can be turned round (e.g. latest first), except dependency order. A task without the value sorted by comes last either way.
+- Tasks that are equal by every sort stay in the order they were added. Completed tasks, where shown, come after the incomplete ones, whatever the sort.
+- Today starts sorted by the most urgent: high priority first, then the earliest effective deadline, then the task blocking the most in total (decided 2026-12-29). Every other preset starts in the order its tasks were added.
+- Upcoming keeps its days in date order, and sorts order the tasks within each day; without one, those with a time come first (decided 2026-12-29).
 - Completed tasks can be shown or hidden. On Today, showing them adds the tasks completed today, crossed out, since Today otherwise matches only incomplete tasks.
 - The **Next up** quick filter hides blocked tasks (see [Next up](../dependencies/next-up.md)). It is the only control for them (decided 2026-12-29). Today starts with it on, every other preset with it off. Completed tasks have their own toggle, so with both on, completed tasks show beside the next-up ones.
 - The **Deadline** quick filter offers Overdue, Today, Next 7 days, Any deadline and No deadline. It goes by the effective deadline, so implied deadlines count, as they do in Today (decided 2026-12-29). Today and Next 7 days include overdue tasks, so none is missed by accident: they are to be done now or rescheduled (decided 2026-12-29).
 - A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
-Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters. Still to come, so this spec stays Specified until then: the sorts and dependency order (plan 9), the advanced filter and saved presets (plan 10), and the assignee and participant filters (plan 18).
+Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters, and plan 9 the sorts. Still to come, so this spec stays Specified until then: the advanced filter and saved presets (plan 10), and the assignee and participant filters (plan 18).
 
 ## Scenarios
 
@@ -171,6 +175,32 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - Given two tasks with the same deadline and different titles
 - When sorted by deadline, then by title
 - Then the two are shown in title order
+
+### Tasks without a date come last
+
+- Given "Book flights" is due next week, "File taxes" is due tomorrow, and "Mow lawn" has no deadline
+- When the user sorts All Tasks by deadline
+- Then the order is "File taxes", "Book flights", "Mow lawn"
+- And with the latest first, it is "Book flights", "File taxes", "Mow lawn"
+
+### Today starts with the most urgent
+
+- Given "Call plumber" is scheduled for today, "Renew insurance" is due today, "Renew passport" has a prioritize date of yesterday, and "Buy paint" is scheduled for today and blocks "Paint fence"
+- When the user selects Today
+- Then the order is "Renew passport", "Renew insurance", "Buy paint", "Call plumber"
+
+### Sorts order each day of Upcoming
+
+- Given "Write report" is scheduled for tomorrow at 9:00, "Buy milk" for tomorrow, and "Answer mail" for the day after
+- When the user sorts Upcoming by title
+- Then tomorrow shows "Buy milk", then "Write report"
+- And "Answer mail" is still shown under the day after
+
+### Each preset remembers its sorts
+
+- Given the user has sorted All Tasks by title
+- When they select Inbox, then All Tasks again
+- Then All Tasks is sorted by title, and Inbox is not
 
 ### Upcoming shows later tasks in date order
 

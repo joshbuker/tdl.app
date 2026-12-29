@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Sorts</title>
+<style>
+body{background:#14161b;color:#e6e8ee;font:14px system-ui;margin:24px}h2{margin:0 0 4px}h3{font-size:14px;color:#aab}
+p{color:#aab;max-width:900px}.g{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-bottom:28px}
+.w{background:#1d2027;border:1px solid #333845;border-radius:10px;width:760px;min-height:500px;position:relative}
+.p{width:330px;height:600px;border-radius:26px;overflow:hidden}.h{display:flex;gap:12px;align-items:center;padding:12px 14px;font-weight:700;font-size:17px;border-bottom:1px solid #333845}
+.h small{font-weight:400;color:#aab}.h .b{margin-left:auto;font-size:13px;font-weight:400}.r{display:flex;gap:8px;padding:9px 12px;font-size:13px}
+.c{border:1px solid #596075;border-radius:16px;padding:3px 11px}.on{background:#2f5fd0;border-color:#2f5fd0}.e{margin-left:auto;color:#f3c97a}u{color:#8fb0ff}
+.t{padding:10px 16px;border-top:1px solid #282c36}.t i{float:right;color:#99a;font-style:normal}
+.m{position:absolute;right:60px;top:46px;background:#272b35;border:1px solid #444b5c;border-radius:8px;width:320px;padding:8px 0;box-shadow:0 8px 24px #000a}
+.l{padding:6px 14px 2px;color:#99a;font-size:12px}.s{display:flex;align-items:center;gap:10px;padding:6px 14px}.s b{font-weight:400;flex:1}.s a{display:block;color:#8fb0ff;font-size:12px}
+.s span{color:#aab}.x{padding:6px 14px}.sheet{left:0;right:0;top:auto;bottom:0;width:auto;border-radius:16px 16px 0 0}.sheet .x{padding:9px 14px}
+</style>
+<h2>Sorts</h2><p>Builder's wireframe for plan 9, not seen by the author before building. The Sort button's place follows the navigation wireframe; the menu is new.</p>
+<h3>Desktop</h3><div class="g">
+<div class="w"><div class="h">All tasks <small>[List] Calendar Tree Graph</small><span class="b">⇅ Sort: Dependency order +1 &nbsp; ⋯</span></div>
+<div class="r"><span class="c">List</span><span class="c">Deadline</span><span class="c">Next up</span><span class="e">Changed · <u>Reset</u></span></div>
+<div class="t">○ Buy paint<i>Fri</i></div><div class="t">○ Paint fence<i>Mon</i></div><div class="t">○ Mow lawn</div>
+<div class="m"><div class="l">Sorted by</div>
+<div class="s"><span>1</span><b>Dependency order</b><span>↓</span><span>✕</span></div>
+<div class="s"><span>2</span><b>Deadline or implied<a>Earliest first ⇅</a></b><span>↑</span><span>✕</span></div>
+<div class="l">Then by</div><div class="x">+ High priority</div><div class="x">+ Blocks directly</div><div class="x">+ Blocks in total</div><div class="x">+ Title</div><div class="x">+ Schedule</div><div class="x">+ Own deadline</div><div class="x">…</div></div></div>
+</div><h3>Phone</h3><div class="g">
+<div class="w p"><div class="h">Today <small>List ▾</small><span class="b">⋯</span></div><div class="t">○ Send invoice</div>
+<div class="m" style="right:12px;width:230px"><div class="x">Sort<br><small style="color:#99a">High priority +2</small></div><div class="x">☐ Show completed tasks</div><div class="x">Devices</div><div class="x">Log out</div></div></div>
+<div class="w p"><div class="h">Today <small>List ▾</small><span class="b">⋯</span></div><div class="t">○ Send invoice</div>
+<div class="m sheet"><div class="x"><b>Sort</b></div><div class="l">Sorted by</div>
+<div class="s"><span>1</span><b>High priority<a>Flagged first ⇅</a></b><span>↓</span><span>✕</span></div>
+<div class="s"><span>2</span><b>Deadline or implied<a>Earliest first ⇅</a></b><span>↑</span><span>↓</span><span>✕</span></div>
+<div class="s"><span>3</span><b>Blocks in total<a>Most first ⇅</a></b><span>↑</span><span>✕</span></div>
+<div class="l">Then by</div><div class="x">+ Dependency order</div><div class="x">+ Blocks directly</div><div class="x">…</div><div class="x" style="text-align:right"><u>Done</u></div></div></div>
+<div class="w p"><div class="h">All tasks <small>List ▾</small><span class="b">⋯</span></div><div class="t">○ Buy milk</div>
+<div class="m sheet"><div class="x"><b>Sort</b></div><div class="l">In the order they were added</div><div class="l">Sort by</div><div class="x">+ Dependency order</div><div class="x">+ High priority</div><div class="x">+ Deadline or implied</div><div class="x">+ Blocks directly</div><div class="x">+ Blocks in total</div><div class="x">+ Title</div><div class="x">…</div><div class="x" style="text-align:right"><u>Done</u></div></div></div>
+</div>
