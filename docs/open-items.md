@@ -14,7 +14,7 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 8 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, and Quick filters). Development databases from before plan 7 need a reset. **Next:** plan 9, Sorts, which starts with its design. Deferred review findings from plans 3 to 8 are under "Follow-ups from plan 3" to "Follow-ups from plan 8" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 8 are done, and plan 9 (Sorts) is built on the branch `plan-9-sorts`, waiting for the author's review before it is merged (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, and Quick filters). Development databases from before plan 7 need a reset. **Next:** plan 10, the advanced filter and saved presets, which starts with its design. Deferred review findings from plans 3 to 9 are under "Follow-ups from plan 3" to "Follow-ups from plan 9" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -147,6 +147,25 @@ Findings from plan 2's final review, deferred.
 - **Duplicate grants:** two pending invitations for the same person and target, both accepted, make two grants, because accepting doesn't re-check `already-shared` and `grants` has no unique constraint on user and target. Removing the collaborator then takes two deletes. Options:
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
+
+## Follow-ups from plan 9 (Sorts)
+
+Choices made while building, for the author to confirm or change:
+
+- **"Blocking the most" in Today's order counts in total,** through other tasks too, not only the tasks waiting directly.
+- **Completed tasks come after incomplete ones, whatever the sort.** In Upcoming that holds within each day, sorted or not.
+- **Tasks without the value sorted by come last,** with the direction turned round too.
+- **Sorts placed before dependency order win over it,** so after "Title" it only orders tasks with equal titles. Option: always apply dependency order first.
+- **The names "Deadline or implied" and "Own deadline"** for the two deadline sorts.
+- **Move up and Move down buttons, not dragging.**
+- **On phones, Sort is in the ⋯ menu,** as the header has no room for it. Option: a chip in the row of quick filters.
+- **Titles sort by English rules on every device,** so the order is the same everywhere: Swedish å, ä and ö sort beside a and o. To look at again with other languages (v2).
+- **A row doesn't show how many tasks it blocks,** so an order by blocks can't be checked at a glance. Option: a count on the row, as #3 had.
+- **The command palette has no command for sorting.**
+
+Deferred review findings:
+
+- **A slow double click on Move up or Remove** can hit the sort that has just taken its place.
 
 ## Follow-ups from plan 8 (Quick filters)
 
