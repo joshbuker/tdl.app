@@ -150,6 +150,7 @@ export function presetPageView(
   const access = accessData(state);
   const input = {
     access,
+    lists: state.lists,
     tasks: state.tasks.values(),
     links: state.links.values(),
     userId: me.userId,

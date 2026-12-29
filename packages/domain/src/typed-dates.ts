@@ -35,7 +35,7 @@ const NONE: ParsedDateInput = { kind: 'none' };
  * ("march on", "sat down") never becomes a date.
  */
 export function parseDateInput(text: string, field: DateInputField, ctx: DateInputContext): ParsedDateInput {
-  const input = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  const input = normalized(text);
   if (input === '') return NONE;
   if (looksRecurring(input)) {
     const parsed = parseRecurrence(input, ctx);
@@ -43,6 +43,16 @@ export function parseDateInput(text: string, field: DateInputField, ctx: DateInp
     return field === 'schedule' ? parsed : { kind: 'rejected', code: 'recurrence-not-allowed' };
   }
   return parseOneOff(input, ctx) ?? NONE;
+}
+
+/** A length of time typed on its own ("45m", "2 h", "1 day", "an hour") as tasks store it (`PT45M`), or null when not understood. */
+export function parseLength(text: string): string | null {
+  const match = WHOLE_LENGTH.exec(normalized(text));
+  return match === null ? null : matchedLength(match);
+}
+
+function normalized(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 // ---- Words.
@@ -331,16 +341,16 @@ const RELATIVE = new RegExp(`^(?:in ${AMOUNT} ?${RELATIVE_UNIT}|${AMOUNT} ?${REL
 /** A phrase that is ours but doesn't hold together: not understood, and not handed to chrono either. */
 const REFUSED = Symbol('refused');
 const NEXT = /^next (\w+)(?: (?:at )?(.+))?$/;
-const FOR = / for (\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)$/;
+const LENGTH = '(\\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)';
+const FOR = new RegExp(` for ${LENGTH}$`);
+const WHOLE_LENGTH = new RegExp(`^${LENGTH}$`);
 
 function parseOneOff(input: string, ctx: DateInputContext): OneOff | null {
   let text = input;
   let duration: string | null = null;
   const forPart = FOR.exec(text);
   if (forPart) {
-    const amount = /^\d/.test(forPart[1] as string) ? Number(forPart[1]) : 1;
-    const unit = (forPart[2] as string)[0];
-    duration = durationText(amount, unit === 'd' ? 'D' : unit === 'h' ? 'H' : 'M');
+    duration = matchedLength(forPart);
     if (duration === null) return null;
     text = text.slice(0, forPart.index);
   }
@@ -455,6 +465,13 @@ function chronoWhole(text: string, ctx: DateInputContext | null) {
 }
 
 // ---- Values.
+
+/** The duration in a match of `LENGTH`, or null if it is more or less than one may be. */
+function matchedLength(match: RegExpExecArray): string | null {
+  const [, amountWord, unitWord] = match as unknown as [string, string, string];
+  const amount = /^\d/.test(amountWord) ? Number(amountWord) : 1;
+  return durationText(amount, unitWord.startsWith('d') ? 'D' : unitWord.startsWith('h') ? 'H' : 'M');
+}
 
 /** The day chrono's components name, or null if they name none. */
 function dayOfComponents(c: ParsedResult['start']): Temporal.PlainDate | null {

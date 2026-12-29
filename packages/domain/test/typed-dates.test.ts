@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseDateInput, type DateInputField, type ParsedDateInput, type Recurrence, type Weekday } from '../src/index.ts';
+import { parseDateInput, parseLength, type DateInputField, type ParsedDateInput, type Recurrence, type Weekday } from '../src/index.ts';
 
 // Also run under TZ=America/New_York (the `domain-new-york` project): the machine's zone must not leak in.
 
@@ -311,5 +311,23 @@ describe('parseDateInput, a repeat that names no day takes the schedule\'s', () 
   test('a named day or a typed start wins over the schedule', () => {
     expect(parse('every monday', { schedule: '2026-12-26' })).toMatchObject({ schedule: '2026-12-28' });
     expect(parse('every week starting jan 11', { schedule: '2026-12-26' })).toEqual(repeats(weekly(['mon'], '2027-01-11'), '2027-01-11'));
+  });
+});
+
+describe('parseLength', () => {
+  test.each([
+    ['45m', 'PT45M'],
+    ['45 min', 'PT45M'],
+    ['2h', 'PT2H'],
+    ['1 day', 'P1D'],
+    ['an hour', 'PT1H'],
+    ['  2  Hours ', 'PT2H'],
+    ['366 days', 'P366D'],
+  ])('%s', (text, duration) => {
+    expect(parseLength(text)).toBe(duration);
+  });
+
+  test.each(['', 'soon', '0m', '1.5h', '400 days', '45', 'in 45m'])('"%s" is not understood', (text) => {
+    expect(parseLength(text)).toBeNull();
   });
 });
