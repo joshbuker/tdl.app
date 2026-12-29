@@ -153,7 +153,6 @@ Findings from plan 2's final review, deferred.
 Choices made while building, for the author to confirm or change:
 
 - **Next up stays outside All and Any:** with "Any" on, blocked tasks still stay hidden while Next up is on.
-- **"Next 7 days" leaves out overdue tasks,** which have their own choice.
 - **The counts in navigation ignore filters.**
 - **The empty page's button is "Show them":** it turns off the filters and shows completed, blocked and later tasks, but leaves the page (List, Tree and so on) alone. Reset puts back everything, the page included.
 - **The Tags menu has one row per title,** since tag filters match by title.

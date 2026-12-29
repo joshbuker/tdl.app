@@ -59,7 +59,7 @@ One function decides whether a task passes a preset's filters. `presetTasks` and
 
 - **List:** the task is in any of the lists.
 - **Tags** match by title, ignoring case, as a tag's page does. Any: at least one of them. All: every one. None: none of them. Untagged: no tag the user can see.
-- **Deadline** goes by the effective deadline's day in the account's time zone. Overdue: as the row's overdue mark says, so never a completed task. Today: that day is today. Next 7 days: from today to 7 days from today, both included (builder's call); tasks from earlier days are under Overdue. Any deadline, No deadline: whether there is one.
+- **Deadline** goes by the effective deadline's day in the account's time zone. Overdue: as the row's overdue mark says, so never a completed task. Today: that day is today. Next 7 days: from today to 7 days from today, both included, and everything overdue (the author, 2026-12-29). Any deadline, No deadline: whether there is one.
 - **Fits in:** the duration is that long or less, a day counting as 24 hours. No duration doesn't match.
 - **All or any** combines those four. With one of them on, it makes no difference.
 - **The preset always applies,** also under Any: filters narrow a preset and never add to it (builder's call).

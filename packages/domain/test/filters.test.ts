@@ -119,7 +119,7 @@ describe('the deadline filter', () => {
   test('goes by the day of the deadline, and never calls a completed task overdue', () => {
     expect(shown(input(tasks), { filterDeadline: 'overdue' })).toEqual(['yesterday']);
     expect(shown(input(tasks), { filterDeadline: 'today' })).toEqual(['today']);
-    expect(shown(input(tasks), { filterDeadline: 'week' })).toEqual(['in 7 days', 'today']);
+    expect(shown(input(tasks), { filterDeadline: 'week' })).toEqual(['in 7 days', 'today', 'yesterday']);
     expect(shown(input(tasks), { filterDeadline: 'any' })).toEqual(['done late', 'in 7 days', 'in 8 days', 'today', 'yesterday']);
     expect(shown(input(tasks), { filterDeadline: 'none' })).toEqual(['none']);
   });
@@ -151,7 +151,7 @@ describe('the deadline filter', () => {
   test('moves on when midnight passes', () => {
     const after = input(tasks, { now: Temporal.Instant.from('2026-11-19T00:00:00Z') });
     expect(shown(after, { filterDeadline: 'today' })).toEqual([]);
-    expect(shown(after, { filterDeadline: 'week' })).toEqual(['in 7 days', 'in 8 days']);
+    expect(shown(after, { filterDeadline: 'week' })).toEqual(['in 7 days', 'in 8 days', 'today', 'yesterday']);
     expect(shown(after, { filterDeadline: 'overdue' })).toEqual(['today', 'yesterday']);
   });
 });
