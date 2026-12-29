@@ -39,6 +39,7 @@ When tasks from several lists are shown together, each one shows its list, so th
     - Every field a task has can be a condition, with "is not", "is empty", and before or after a date, besides everything the quick filters offer.
     - Next up is a condition like the others, so it can sit in an "any" group.
     - While it is on, the row shows one chip for it, and no quick filters. They come back, empty, when it is removed: it never turns back into chips by itself.
+    - A new task takes the list and tags every match must have, and nothing from an "any" group or an "is not" condition.
   - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
@@ -326,9 +327,3 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - Given the user has filtered All Tasks for overdue tasks
 - When they create "Buy milk"
 - Then its notice says that a filter hides it
-
-## Open questions
-
-For the design of plan 10 (the advanced filter and saved presets):
-
-- **What a new task takes from an advanced filter.** Options: nothing; the lists and tags every match must have, as with quick filters.
