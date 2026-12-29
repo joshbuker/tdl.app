@@ -202,11 +202,30 @@ function focusRow(id: Id | null): void {
   target.focus();
 }
 
+/**
+ * Called before the rows change on the page: a row that moves, as when it's completed or sorted
+ * anew, loses focus as Vue puts it in its new place, and gets it back. The page doesn't scroll
+ * after it, so whoever ticks a task keeps their place in the list. Focus that has gone elsewhere
+ * meanwhile stays there.
+ */
+async function keepFocus(): Promise<void> {
+  const held = document.activeElement;
+  const element = list.value?.$el as HTMLElement | undefined;
+  if (!(held instanceof HTMLElement) || element?.contains(held) !== true) return;
+  await nextTick();
+  if (held.isConnected && document.activeElement === document.body) {
+    held.focus({ preventScroll: true });
+  }
+}
+
 watch(
   () => props.rows.map((row) => row.id),
   async (after, before) => {
     const id = leaving;
-    if (id === null || after.includes(id)) return;
+    if (id === null || after.includes(id)) {
+      await keepFocus();
+      return;
+    }
     leaving = null;
     const target = focusAfterRemoval(before, after, id);
     if (warningOpen.value) {

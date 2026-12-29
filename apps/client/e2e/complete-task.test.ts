@@ -6,10 +6,12 @@ import {
   expect,
   openNewTask,
   openTask,
+  setTaskFields,
   showCompleted,
   taskDialog,
   test,
   undoNotice,
+  untilOnServer,
 } from './fixtures.ts';
 
 /** "A" and "C" as open prerequisites of "B", which is left open in task detail. */
@@ -23,6 +25,8 @@ async function blockedB(page: Page): Promise<void> {
 
 const checkbox = (page: Page, title: string) =>
   page.getByRole('main').getByRole('checkbox', { name: `Complete ${title}` });
+const more = (page: Page) =>
+  page.getByRole('banner').getByRole('button', { name: 'More', exact: true });
 const row = (page: Page, title: string) =>
   page.getByRole('main').getByRole('link', { name: title, exact: true });
 
@@ -144,5 +148,74 @@ test.describe('Focus when a completed row leaves the list', () => {
     await expect(warning).toBeHidden();
     await expect(row(page, 'B')).toHaveCount(0);
     await expect(checkbox(page, 'C')).toBeFocused();
+  });
+});
+
+test.describe('Focus when a row moves within the list', () => {
+  test('stays on a completed row that goes to the end of its day, without scrolling to it', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await signUp(page, 'complete-focus-day');
+    for (const title of ['A', 'B', 'C']) {
+      const id = await openNewTask(page, title);
+      await closeTask(page);
+      await untilOnServer(contentChanges, id);
+      await setTaskFields(page, id, { schedule: '2099-06-01' });
+    }
+    await page.goto('/presets/upcoming/list');
+    await showCompleted(page);
+    // The menu gives focus back once it has faded out.
+    await expect(more(page)).toBeFocused();
+    const links = page.getByRole('main').locator('[data-task-id]').getByRole('link');
+    await expect(links).toHaveText(['A', 'B', 'C']);
+    // So low that the end of the day is out of view.
+    await page.setViewportSize({ width: 1280, height: 200 });
+    await checkbox(page, 'A').focus();
+    const scrolled = await page.evaluate(() => window.scrollY);
+
+    await page.keyboard.press('Space');
+    await expect(links).toHaveText(['B', 'C', 'A']);
+    await expect(checkbox(page, 'A')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await expect(checkbox(page, 'A')).not.toBeInViewport();
+
+    // Space again marks it incomplete, and it goes back.
+    await page.keyboard.press('Space');
+    await expect(links).toHaveText(['A', 'B', 'C']);
+    await expect(checkbox(page, 'A')).toBeFocused();
+  });
+
+  test("stays on a row that another device's change moves, and is never taken from elsewhere", async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await signUp(page, 'complete-focus-sorted');
+    const id = await openNewTask(page, 'Apple');
+    await closeTask(page);
+    await addTask(page, 'Banana');
+    await addTask(page, 'Cherry');
+    await untilOnServer(contentChanges, id);
+    const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
+    await sort.click();
+    const menu = page.getByRole('dialog', { name: 'Sort', exact: true });
+    await menu.getByRole('button', { name: 'Title', exact: true }).click();
+    await expect(menu.getByRole('listitem')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    // It gives focus back once it has faded out.
+    await expect(sort).toBeFocused();
+    const links = page.getByRole('main').locator('[data-task-id]').getByRole('link');
+
+    await row(page, 'Apple').focus();
+    await setTaskFields(page, id, { title: 'Date' });
+    await expect(links).toHaveText(['Banana', 'Cherry', 'Date']);
+    await expect(row(page, 'Date')).toBeFocused();
+
+    await more(page).focus();
+    await setTaskFields(page, id, { title: 'Avocado' });
+    await expect(links).toHaveText(['Avocado', 'Banana', 'Cherry']);
+    await expect(more(page)).toBeFocused();
   });
 });
