@@ -42,6 +42,8 @@ When tasks from several lists are shown together, each one shows its list, so th
     - A new task takes the list and tags every match must have, and nothing from an "any" group or an "is not" condition.
   - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
+  - A saved preset shows the tasks of the preset it was made from, narrowed by its filters. What was saved is its default: changing a filter or sort on it shows "Changed", Reset goes back to what was saved, and Save keeps the change.
+  - Saving one from a changed preset puts that preset back to its defaults.
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
 - The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
 - The List filter can hold several lists, and shows the tasks in any of them (decided 2026-12-29).
@@ -100,6 +102,24 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - When they open the advanced filter
 - Then it starts with those two as its conditions
 - And the same tasks are shown
+
+### Removing the advanced filter
+
+- Given the user has turned the quick filters "Home" and Next up into an advanced filter
+- When they remove it
+- Then the quick filters are back, all of them off
+
+### Is not
+
+- Given "Mow lawn" is in "Home", and "Send invoice" is in "Work"
+- When the user builds an advanced filter: the list is not "Work"
+- Then "Mow lawn" is shown, and "Send invoice" is not
+
+### A new task takes what every match must have
+
+- Given the user has built an advanced filter: the list is "Home", and any of: due today, or tagged @Phone
+- When they create "Buy paint"
+- Then it is in "Home", with no tags
 
 ### Filter by several lists
 
@@ -163,6 +183,24 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - Given the user has filtered for the tag @Errands and sorted by deadline
 - When the user saves this as "Errands by deadline"
 - Then "Errands by deadline" appears among their presets and shows the same tasks in the same order
+
+### Reset a saved preset to what was saved
+
+- Given the user's preset "Errands by deadline" filters for the tag @Errands
+- When they filter it for the list "Home" too, and reset it
+- Then it shows every task tagged @Errands again
+
+### Save changes to a saved preset
+
+- Given the user has filtered their preset "Errands by deadline" for the list "Home" too
+- When they save it
+- Then it no longer says "Changed", and shows the same tasks on their other devices
+
+### Rename and reorder saved presets
+
+- Given the user saved "Errands by deadline", then "Quick calls"
+- When they rename "Quick calls" to "Calls" and move it up
+- Then their presets are "Calls", then "Errands by deadline"
 
 ### Dependency order puts prerequisites first
 
