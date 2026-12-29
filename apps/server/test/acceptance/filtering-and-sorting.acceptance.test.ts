@@ -356,6 +356,42 @@ describe('Filtering and sorting', () => {
     expect(shown(phone, alice, 'all', { filterDeadline: 'week' })).toEqual(['File taxes', 'Renew insurance']);
   });
 
+  test('Dependency order puts prerequisites first', async () => {
+    // Given "A" before "B", and an unrelated task "C"
+    const { alice, phone } = await setup();
+    const a = ok(await phone.createTask(alice.defaultListId, 'A'));
+    const b = ok(await phone.createTask(alice.defaultListId, 'B'));
+    ok(await phone.createTask(alice.defaultListId, 'C'));
+    expect((await phone.addLink(a, b)).ok).toBe(true);
+    await settle(phone);
+
+    // When the user sorts by dependency order, then by title descending
+    // Then "A" appears before "B"
+    const byTitle: PresetView['sorts'] = [{ by: 'title', direction: 'desc' }];
+    expect(shown(phone, alice, 'all', { sorts: byTitle })).toEqual(['C', 'B', 'A']);
+    expect(shown(phone, alice, 'all', { sorts: [{ by: 'dependency', direction: 'asc' }, ...byTitle] })).toEqual(['C', 'A', 'B']);
+  });
+
+  test('Most-blocking first', async () => {
+    // Given next-up tasks "A" blocking 3 tasks and "C" blocking none
+    const { alice, phone } = await setup();
+    const blocked: Id[] = [];
+    for (const title of ['X', 'Y', 'Z']) blocked.push(ok(await phone.createTask(alice.defaultListId, title)));
+    ok(await phone.createTask(alice.defaultListId, 'C'));
+    const a = ok(await phone.createTask(alice.defaultListId, 'A'));
+    for (const id of blocked) expect((await phone.addLink(a, id)).ok).toBe(true);
+    await settle(phone);
+
+    // When the user sorts by dependency order, then by blocks
+    // Then "A" appears before "C"
+    const sorts: PresetView['sorts'] = [
+      { by: 'dependency', direction: 'asc' },
+      { by: 'blocksTotal', direction: 'desc' },
+    ];
+    // What "A" blocks ties with "C", and stays in the order added.
+    expect(shown(phone, alice, 'all', { sorts })).toEqual(['A', 'X', 'Y', 'Z', 'C']);
+  });
+
   test('Tiebreak sorting', async () => {
     // Given two tasks with the same deadline and different titles
     const { alice, phone } = await setup();

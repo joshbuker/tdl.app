@@ -2,8 +2,9 @@
 // it. The one place that decides it, for every page.
 import { dayOf, parseDateValue, startOfDay } from './dates.ts';
 import { openLinkTest } from './graph/analysis.ts';
+import { dependencyOrder } from './graph/dependency-order.ts';
 import type { Graph } from './graph/graph.ts';
-import type { CreatedTask, Id } from './model.ts';
+import type { CreatedTask, Id, Link } from './model.ts';
 import { dateMoments, type TaskDates } from './scheduling.ts';
 import type { Sort, SortKey } from './settings.ts';
 
@@ -32,6 +33,12 @@ function once(read: Reading): Reading {
   };
 }
 
+/** Works something out when it is first needed, and only then. */
+function lazy<T extends object>(make: () => T): () => T {
+  let made: T | null = null;
+  return () => (made ??= make());
+}
+
 /** How many incomplete tasks wait on a task through hard links, each counted once. */
 interface BlockCounts {
   directly(id: Id): number;
@@ -39,11 +46,10 @@ interface BlockCounts {
   total(id: Id): number;
 }
 
-function blockCounts(g: Graph): BlockCounts {
+function blockCounts(g: Graph, isOpen: (l: Link) => boolean): BlockCounts {
   // Tasks as numbers: counting in total walks much of a big graph again for each task.
   const ids = [...g.tasks.keys()];
   const numbers = new Map(ids.map((id, n) => [id, n]));
-  const isOpen = openLinkTest(g);
   const blocked = ids.map((id) => {
     const links = (g.outgoing.get(id) ?? []).filter((l) => l.kind === 'hard' && isOpen(l));
     return [...new Set(links.map((l) => numbers.get(l.postrequisiteId) as number))];
@@ -72,18 +78,14 @@ function blockCounts(g: Graph): BlockCounts {
   };
 }
 
-/** What each sort compares, one after the other. */
-function sortReadings({ graph, dates, timeZone }: SortContext): (by: SortKey) => Reading[] {
+/** What each sort but dependency order compares, one after the other. */
+function sortReadings({ dates, timeZone }: SortContext, blocks: () => BlockCounts): (by: Exclude<SortKey, 'dependency'>) => Reading[] {
   const moments = dateMoments(timeZone);
-  let counts: BlockCounts | null = null;
-  const blocks = (): BlockCounts => (counts ??= blockCounts(graph));
   /** For sorts about work still to do: completed tasks are equal by them. */
   const open = (read: Reading): Reading => (task) => (task.completedAt === null ? read(task) : null);
   const schedule = (task: CreatedTask) => (task.schedule === null ? null : parseDateValue(task.schedule));
   return (by) => {
     switch (by) {
-      case 'dependency':
-        return [];
       case 'highPriority':
         return [open((task) => (dates.get(task.id)?.highPriority === true ? 1 : 0))];
       case 'effectiveDeadline':
@@ -149,6 +151,28 @@ function comparison(read: Reading, direction: Sort['direction']): Comparison {
 
 const completedLast: Comparison = (a, b) => Number(a.completedAt !== null) - Number(b.completedAt !== null);
 
+/** Each comparison breaks the ties of those before it. */
+function inTurn(comparisons: readonly Comparison[]): Comparison {
+  return (a, b) => {
+    for (const compare of comparisons) {
+      const result = compare(a, b);
+      if (result !== 0) return result;
+    }
+    return 0;
+  };
+}
+
+/** Splits sorted tasks into the runs that a comparison leaves equal. */
+function ties(tasks: readonly CreatedTask[], compare: Comparison): CreatedTask[][] {
+  const runs: CreatedTask[][] = [];
+  for (const task of tasks) {
+    const run = runs.at(-1);
+    if (run?.[0] !== undefined && compare(run[0], task) === 0) run.push(task);
+    else runs.push([task]);
+  }
+  return runs;
+}
+
 /**
  * Puts tasks, given in display order, in the order of the sorts, completed ones last. Ties keep the
  * order they came in. Made once per page and used for each of Upcoming's days, so what it works out
@@ -156,14 +180,21 @@ const completedLast: Comparison = (a, b) => Number(a.completedAt !== null) - Num
  * first needed.
  */
 export function taskSorter(sorts: readonly Sort[], ctx: SortContext): (tasks: readonly CreatedTask[]) => CreatedTask[] {
-  const readings = sortReadings(ctx);
-  const comparisons = [completedLast, ...sorts.flatMap(({ by, direction }) => readings(by).map((read) => comparison(read, direction)))];
-  return (tasks) =>
-    [...tasks].sort((a, b) => {
-      for (const compare of comparisons) {
-        const result = compare(a, b);
-        if (result !== 0) return result;
-      }
-      return 0;
-    });
+  const { graph } = ctx;
+  const isOpen = lazy(() => openLinkTest(graph));
+  const readings = sortReadings(ctx, lazy(() => blockCounts(graph, isOpen())));
+  const inDependencyOrder = lazy(() => dependencyOrder(graph, isOpen()));
+  const comparisons = (some: readonly Sort[]): Comparison[] =>
+    some.flatMap(({ by, direction }) => (by === 'dependency' ? [] : readings(by).map((read) => comparison(read, direction))));
+
+  const at = sorts.findIndex(({ by }) => by === 'dependency');
+  if (at === -1) {
+    const compare = inTurn([completedLast, ...comparisons(sorts)]);
+    return (tasks) => [...tasks].sort(compare);
+  }
+  // Dependency order isn't a comparison of two tasks: whether one comes first depends on the others.
+  // It orders each group that the sorts before it leave equal, starting from the order of those after it.
+  const before = inTurn([completedLast, ...comparisons(sorts.slice(0, at))]);
+  const compare = inTurn([before, ...comparisons(sorts.slice(at + 1))]);
+  return (tasks) => ties([...tasks].sort(compare), before).flatMap((group) => (group.length === 1 ? group : inDependencyOrder()(group)));
 }

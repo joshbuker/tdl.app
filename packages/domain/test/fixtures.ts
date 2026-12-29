@@ -38,7 +38,7 @@ export function created(id: Id, createdAt: string, opts: Partial<Task> = {}): Ta
 }
 
 /** Deterministic pseudo-random numbers in [0, 1) (mulberry32). */
-function random(seed: number): () => number {
+export function random(seed: number): () => number {
   let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

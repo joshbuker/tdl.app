@@ -5,7 +5,10 @@ import { presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts'
 import { taskDates } from '../src/scheduling.ts';
 import { DEFAULT_PRESET_VIEW, defaultPresetView, type PresetView, type Sort } from '../src/settings.ts';
 import { taskSorter } from '../src/sorting.ts';
-import { created, link, list } from './fixtures.ts';
+import { created, link, list, random } from './fixtures.ts';
+
+// The domain package has no DOM or Node types, so declare the one global the timings use.
+declare const performance: { now(): number };
 
 // It is noon on Wednesday 2026-11-18 in London.
 const NOW = '2026-11-18T12:00:00Z';
@@ -245,6 +248,168 @@ describe('what a task blocks', () => {
     const sort = sorter(tasks, [desc('blocksTotal')], [link('a', 'b')]);
     expect(sort(tasks.slice(0, 2)).map((task) => task.id)).toEqual(['a', 'x']);
     expect(sort(tasks).map((task) => task.id)).toEqual(['a', 'x', 'b']);
+  });
+});
+
+describe('dependency order', () => {
+  const byDependency = asc('dependency');
+  /** The order of the tasks a page shows, where the user can see `hidden` too. */
+  const shown = (tasks: CreatedTask[], hidden: CreatedTask[], sorts: Sort[], links: Link[]) =>
+    sorter([...tasks, ...hidden], sorts, links)(tasks).map((task) => task.id);
+
+  test('prerequisites come first, then the sorts after it decide', () => {
+    const tasks = [t('B'), t('A'), t('C')];
+    expect(sorted(tasks, [byDependency, desc('title')], [link('A', 'B')])).toEqual(['C', 'A', 'B']);
+    expect(sorted(tasks, [byDependency], [link('A', 'B')])).toEqual(['A', 'B', 'C']);
+    expect(sorted(tasks, [byDependency])).toEqual(['B', 'A', 'C']);
+  });
+
+  test('of the tasks that are ready, the one blocking the most comes first', () => {
+    // "first" blocks nothing, being a soft prerequisite, and "A" still waits for it.
+    const tasks = [t('first'), t('C'), t('x'), t('y'), t('z'), t('A')];
+    const links = [link('first', 'A', { kind: 'soft' }), link('A', 'x'), link('A', 'y'), link('y', 'z')];
+    expect(sorted(tasks, [byDependency, desc('blocksTotal')], links)).toEqual(['first', 'A', 'y', 'C', 'x', 'z']);
+  });
+
+  test('soft links count', () => {
+    expect(sorted([t('B'), t('A')], [byDependency], [link('A', 'B', { kind: 'soft' })])).toEqual(['A', 'B']);
+  });
+
+  test('two links between the same tasks hold one back no more than one link does', () => {
+    expect(sorted([t('B'), t('A'), t('C')], [byDependency], [link('A', 'B'), link('A', 'B', { id: 'again', kind: 'soft' })])).toEqual(['A', 'B', 'C']);
+  });
+
+  test('a task waits for what is before a hidden prerequisite', () => {
+    const links = [link('A', 'B'), link('B', 'C')];
+    expect(shown([t('C'), t('A')], [t('B')], [byDependency], links)).toEqual(['A', 'C']);
+    // A hidden task with nothing shown before it holds nothing back.
+    expect(shown([t('C'), t('D')], [t('B')], [byDependency], links)).toEqual(['C', 'D']);
+  });
+
+  test('a completed prerequisite holds nothing back, nor does what is before it', () => {
+    const completed = t('B', { completedAt: '2026-11-01T00:00:00Z' });
+    const links = [link('A', 'B'), link('B', 'C')];
+    expect(shown([t('C'), t('A')], [completed], [byDependency], links)).toEqual(['C', 'A']);
+    expect(shown([t('C'), completed, t('A')], [], [byDependency], links)).toEqual(['C', 'A', 'B']);
+  });
+
+  test('sorts before it win, and it orders the tasks they leave equal', () => {
+    const tasks = [t('B2', { title: 'b' }), t('B1', { title: 'B' }), t('A2', { title: 'a' }), t('A1', { title: 'a' })];
+    const links = [link('A1', 'A2'), link('B1', 'B2'), link('B2', 'A1')];
+    expect(sorted(tasks, [asc('title'), byDependency], links)).toEqual(['A1', 'A2', 'B1', 'B2']);
+    expect(sorted(tasks, [byDependency, asc('title')], links)).toEqual(['B1', 'B2', 'A1', 'A2']);
+  });
+
+  test('completed tasks stay after the others, in the order of the other sorts', () => {
+    const done = (id: string) => t(id, { completedAt: '2026-11-01T00:00:00Z' });
+    const tasks = [done('d'), done('c'), t('B'), t('A')];
+    const links = [link('A', 'B'), link('c', 'd'), link('c', 'A')];
+    expect(sorted(tasks, [byDependency], links)).toEqual(['A', 'B', 'd', 'c']);
+    expect(sorted(tasks, [byDependency, asc('title')], links)).toEqual(['A', 'B', 'c', 'd']);
+  });
+
+  test('tasks in a loop are all listed once, whatever order the links are in', () => {
+    const tasks = [t('behind'), t('c'), t('b'), t('a'), t('before')];
+    const links = [link('a', 'b'), link('b', 'c'), link('c', 'a'), link('c', 'behind'), link('before', 'a')];
+    // The loop's own links don't count, and the links into and out of it do.
+    const expected = ['c', 'behind', 'b', 'before', 'a'];
+    expect(sorted(tasks, [byDependency], links)).toEqual(expected);
+    expect(sorted(tasks, [byDependency], [...links].reverse())).toEqual(expected);
+  });
+
+  /** `n` tasks and links from lower to higher numbers, so without loops, both in random order. */
+  function randomGraph(rand: () => number, n: number, linkCount: number, task: (i: number) => Partial<CreatedTask>) {
+    const pick = (size: number) => Math.floor(rand() * size);
+    const tasks: CreatedTask[] = [];
+    for (let i = 0; i < n; i++) tasks.splice(pick(i + 1), 0, t(String(i), task(i)));
+    const links = Array.from({ length: linkCount }, (_, i) => {
+      const post = 1 + pick(n - 1);
+      return link(String(pick(post)), String(post), { id: `link ${String(i)}`, kind: rand() < 0.5 ? 'hard' : 'soft' });
+    });
+    return { tasks, links };
+  }
+
+  /** The order worked out the slow way: again and again, the first task that waits for none of those left. */
+  function slowOrder(tasks: CreatedTask[], all: CreatedTask[], links: Link[]): string[] {
+    const open = new Set(all.filter((task) => task.completedAt === null).map((task) => task.id));
+    const waitsFor = (id: string): Set<string> => {
+      const found = new Set<string>();
+      const add = (post: string) => {
+        for (const l of links) {
+          if (l.postrequisiteId !== post || !open.has(l.prerequisiteId) || found.has(l.prerequisiteId)) continue;
+          found.add(l.prerequisiteId);
+          add(l.prerequisiteId);
+        }
+      };
+      if (open.has(id)) add(id);
+      return found;
+    };
+    const left = tasks.map((task) => ({ id: task.id, waitsFor: waitsFor(task.id) }));
+    const order: string[] = [];
+    while (left.length > 0) {
+      const next = left.findIndex((one) => !left.some((other) => one.waitsFor.has(other.id)));
+      order.push(...left.splice(next, 1).map((one) => one.id));
+    }
+    return order;
+  }
+
+  test('200 random graphs: no task comes before what it waits for, and none is lost or repeated', () => {
+    const rand = random(9);
+    let moved = 0;
+    for (let run = 0; run < 200; run++) {
+      const { tasks, links } = randomGraph(rand, 25, 10 + (run % 40), () => ({
+        title: rand() < 0.5 ? 'x' : 'y',
+        completedAt: rand() < 0.15 ? '2026-11-01T00:00:00Z' : null,
+      }));
+      const visible = tasks.filter(() => rand() < 0.7);
+      const hidden = tasks.filter((task) => !visible.includes(task));
+      const group = (title: string | null) => visible.filter((task) => (title === null ? task.completedAt !== null : task.completedAt === null && task.title === title));
+      const slow = (some: CreatedTask[]) => slowOrder(some, tasks, links);
+
+      const given = [...group('x'), ...group('y')].sort((a, b) => visible.indexOf(a) - visible.indexOf(b));
+      const order = shown(visible, hidden, [byDependency], links);
+      expect(order).toEqual([...slow(given), ...slow(group(null))]);
+      if (order.join() !== [...given, ...group(null)].map((task) => task.id).join()) moved++;
+
+      // Within each title, what a task waits for can go through tasks of the other one.
+      const completed = [...group(null)].sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
+      expect(shown(visible, hidden, [asc('title'), byDependency], links)).toEqual([...slow(group('x')), ...slow(group('y')), ...slow(completed)]);
+    }
+    // The graphs do ask for tasks to be moved.
+    expect(moved).toBeGreaterThan(150);
+  });
+
+  describe('with 2,000 tasks and 4,000 links, in under 500 ms', () => {
+    // Loose, so a busy machine doesn't fail it: each takes a small part of that.
+    const LIMIT_MS = 500;
+    /** Runs it once: the sorter given is new, so this includes what it works out from the graph. */
+    function timeMs(fn: () => unknown): number {
+      const start = performance.now();
+      fn();
+      return performance.now() - start;
+    }
+
+    test('by dependency, then blocks in total', () => {
+      const { tasks, links } = randomGraph(random(1), 2000, 4000, () => ({}));
+      const sort = sorter(tasks, [byDependency, desc('blocksTotal')], links);
+      expect(timeMs(() => sort(tasks))).toBeLessThan(LIMIT_MS);
+    });
+
+    test('by title, then dependency, with 1,000 pairs of the same title', () => {
+      const { tasks, links } = randomGraph(random(2), 2000, 4000, (i) => ({ title: `Step ${String(i % 1000)}` }));
+      const sort = sorter(tasks, [asc('title'), byDependency], links);
+      expect(timeMs(() => sort(tasks))).toBeLessThan(LIMIT_MS);
+    });
+
+    test('each of 200 days of Upcoming', () => {
+      const first = Temporal.PlainDate.from('2026-11-19');
+      const { tasks, links } = randomGraph(random(3), 2000, 4000, (i) => ({ schedule: first.add({ days: i % 200 }).toString() }));
+      const days = new Map<string | null, CreatedTask[]>();
+      for (const task of tasks) days.set(task.schedule, [...(days.get(task.schedule) ?? []), task]);
+      expect(days.size).toBe(200);
+      const sort = sorter(tasks, [byDependency, desc('blocksTotal')], links);
+      expect(timeMs(() => [...days.values()].map(sort))).toBeLessThan(LIMIT_MS);
+    });
   });
 });
 
