@@ -3,6 +3,7 @@ import {
   DEFAULT_PRESET_VIEW,
   ACCOUNT_ONLY_SETTINGS,
   DEFAULT_SETTINGS,
+  defaultDirection,
   defaultPresetView,
   deviceField,
   deviceInfos,
@@ -15,6 +16,7 @@ import {
   resolveSettings,
   resolveTimeZone,
   shownPages,
+  SORT_KEYS,
   validateSetting,
   type PresetId,
   type Settings,
@@ -27,6 +29,12 @@ const resolve = (account: [string, unknown][] = [], overrides: [string, unknown]
   resolveSettings(new Map(account), new Map(overrides));
 /** What a preset's filters are when all of them are off. */
 const NO_FILTERS = { filterLists: [], filterTags: null, filterDeadline: null, filterFits: null, filterMatch: 'all' };
+/** Today's own sorts: the most urgent first. */
+const TODAY_SORTS = [
+  { by: 'highPriority', direction: 'desc' },
+  { by: 'effectiveDeadline', direction: 'asc' },
+  { by: 'blocksTotal', direction: 'desc' },
+];
 
 describe('validateSetting', () => {
   test('accepts valid values and rejects invalid and unknown ones', () => {
@@ -119,7 +127,7 @@ describe('resolveSettings', () => {
     expect(() => { s.start.preset = 'inbox'; }).toThrow(TypeError);
     expect(() => { presetView(s, 'inbox').page = 'tree'; }).toThrow(TypeError);
     expect(resolve()).toEqual(DEFAULT_SETTINGS);
-    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
+    expect(presetView(resolve(), 'inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS, sorts: [] });
   });
 
   test('completed tasks are hidden by default (Complete a task spec)', () => {
@@ -141,13 +149,13 @@ describe('resolveSettings', () => {
 
   test('per-preset fields merge over the default view', () => {
     const s = resolve([['preset.inbox.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
-    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS, sorts: [] });
+    expect(presetView(s, 'today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS, sorts: TODAY_SORTS });
   });
 
   test('one field per preset view: fields from different sources combine', () => {
     const s = resolve([['preset.inbox.page', 'tree']], [['preset.inbox.showCompleted', false], ['preset.bogus.page', 'tree']]);
-    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
+    expect(presetView(s, 'inbox')).toEqual({ page: 'tree', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS, sorts: [] });
     expect(Object.keys(s.presets)).toEqual(['inbox']);
   });
 });
@@ -237,11 +245,11 @@ describe('list order and keep-create-open settings', () => {
   });
 
   test('presets resolve from the preset-specific defaults', () => {
-    expect(defaultPresetView('today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS });
-    expect(defaultPresetView('inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS });
+    expect(defaultPresetView('today')).toEqual({ page: 'list', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS, sorts: TODAY_SORTS });
+    expect(defaultPresetView('inbox')).toEqual({ page: 'list', showCompleted: false, showBlocked: true, showLater: true, ...NO_FILTERS, sorts: [] });
     expect(presetView(resolve(), 'today').showBlocked).toBe(false);
     expect(presetView(resolve(), 'inbox').showBlocked).toBe(true);
-    expect(resolve([['preset.today.page', 'tree']]).presets.today).toEqual({ page: 'tree', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS });
+    expect(resolve([['preset.today.page', 'tree']]).presets.today).toEqual({ page: 'tree', showCompleted: false, showBlocked: false, showLater: true, ...NO_FILTERS, sorts: TODAY_SORTS });
     expect(resolve([['preset.today.showBlocked', true]]).presets.today?.showBlocked).toBe(true);
     expect(DEFAULT_PRESET_VIEW.showLater).toBe(true);
   });
@@ -442,5 +450,52 @@ describe('quick filter settings', () => {
     expect(() => DEFAULT_PRESET_VIEW.filterLists.push(LIST_ID)).toThrow(TypeError);
     expect(() => defaultPresetView('today').filterLists.push(LIST_ID)).toThrow(TypeError);
     expect(() => { DEFAULT_PRESET_VIEW.filterMatch = 'any'; }).toThrow(TypeError);
+  });
+});
+
+describe('sort settings', () => {
+  test.each([
+    [[]],
+    [[{ by: 'dependency', direction: 'asc' }]],
+    [[{ by: 'title', direction: 'desc' }, { by: 'deadline', direction: 'asc' }]],
+    [SORT_KEYS.map((by) => ({ by, direction: 'asc' }))],
+  ])('hold %j', (value) => {
+    expect(validateSetting('preset.all.sorts', value)).toEqual({ ok: true, value });
+    expect(presetView(resolve([['preset.all.sorts', value]]), 'all').sorts).toEqual(value);
+  });
+
+  test('are stored the same however their properties were ordered', () => {
+    const valid = validateSetting('preset.all.sorts', [{ direction: 'asc', by: 'title' }]);
+    expect(JSON.stringify(valid)).toBe('{"ok":true,"value":[{"by":"title","direction":"asc"}]}');
+  });
+
+  test.each([
+    ['a key twice', [{ by: 'title', direction: 'asc' }, { by: 'title', direction: 'desc' }]],
+    ['an unknown key', [{ by: 'priority', direction: 'asc' }]],
+    ['an unknown direction', [{ by: 'title', direction: 'down' }]],
+    ['no direction', [{ by: 'title' }]],
+    ['dependency order turned round', [{ by: 'dependency', direction: 'desc' }]],
+    ['an extra property', [{ by: 'title', direction: 'asc', locale: 'en' }]],
+    ['a key alone', ['title']],
+    ['one sort without a list', { by: 'title', direction: 'asc' }],
+    ['null', null],
+  ])('refuse %s', (_, value) => {
+    expect(validateSetting('preset.today.sorts', value)).toEqual({ ok: false, errors: [{ field: 'preset.today.sorts', code: 'invalid' }] });
+    expect(presetView(resolve([['preset.today.sorts', value]]), 'today').sorts).toEqual(TODAY_SORTS);
+  });
+
+  test('Today can have none, unlike its default', () => {
+    expect(presetView(resolve([['preset.today.sorts', []]]), 'today').sorts).toEqual([]);
+  });
+
+  test('only Today starts with any, and its defaults cannot be changed by a caller', () => {
+    expect(defaultPresetView('today').sorts).toEqual(TODAY_SORTS);
+    for (const preset of ['all', 'inbox', 'upcoming', 'shared', listPreset] as const) expect(defaultPresetView(preset).sorts).toEqual([]);
+    expect(() => defaultPresetView('today').sorts.pop()).toThrow(TypeError);
+    expect(() => defaultPresetView('all').sorts.push({ by: 'title', direction: 'asc' })).toThrow(TypeError);
+  });
+
+  test('start with the most, the flagged and the newest completed first, and the rest ascending', () => {
+    expect(SORT_KEYS.filter((by) => defaultDirection(by) === 'desc')).toEqual(['highPriority', 'blocksDirectly', 'blocksTotal', 'completedAt']);
   });
 });

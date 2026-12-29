@@ -25,6 +25,9 @@ export interface Task {
   outcome: Outcome | null;
 }
 
+/** A task with when it was added, as an ISO instant. */
+export type CreatedTask = Task & { createdAt: string };
+
 /** What happened to a recurring task's occurrence: `occurrence` is the slot it was on, `at` the ISO instant. */
 export interface Outcome {
   result: 'completed' | 'skipped' | 'completedForever';

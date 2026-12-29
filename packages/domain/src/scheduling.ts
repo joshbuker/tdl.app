@@ -2,7 +2,7 @@
 // overdue, high priority, and prerequisites scheduled after their task. Computed, never stored.
 import type { Id, Link, Task } from './model.ts';
 import { durationMs, endOfDay, parseDateValue, parseDuration, startOfDay, type DateValue } from './dates.ts';
-import { findLoops } from './graph/analysis.ts';
+import { openLinkTest } from './graph/analysis.ts';
 import type { Graph } from './graph/graph.ts';
 
 /** A date passed down the graph, and the directly blocked task it came through. */
@@ -48,12 +48,16 @@ interface TaskRecord {
   impliedPriority: (Bounded & { fromTaskId: Id }) | null;
 }
 
-/** Dates for every task in the graph (the user's visible graph). */
-export function taskDates(g: Graph, ctx: DateContext): Map<Id, TaskDates> {
-  const { timeZone: zone } = ctx;
-  const nowMs = ctx.now.epochMilliseconds;
+/** The moments (epoch ms) dates are compared by, in one zone. */
+export interface DateMoments {
+  /** A deadline: without a time, the end of its day. */
+  deadline(v: DateValue): number;
+  /** A prioritize date or a schedule: without a time, the start of its day. */
+  start(v: DateValue): number;
+}
 
-  // Cached per date within this call: zone rules make these the costly part.
+export function dateMoments(zone: string): DateMoments {
+  // Cached per date: zone rules make these the costly part.
   const startMs = new Map<string, number>();
   const endMs = new Map<string, number>();
   const startOf = (d: Temporal.PlainDate) => {
@@ -68,9 +72,20 @@ export function taskDates(g: Graph, ctx: DateContext): Map<Id, TaskDates> {
     if (ms === undefined) endMs.set(key, (ms = endOfDay(d, zone).epochMilliseconds));
     return ms;
   };
-  /** Deadlines compare by their end, prioritize dates and schedules by their start. */
-  const deadlineBound = (v: DateValue): Bounded => ({ value: v, ms: v.kind === 'date' ? endOf(v.date) : v.at.epochMilliseconds });
-  const startBound = (v: DateValue): Bounded => ({ value: v, ms: v.kind === 'date' ? startOf(v.date) : v.at.epochMilliseconds });
+  return {
+    deadline: (v) => (v.kind === 'date' ? endOf(v.date) : v.at.epochMilliseconds),
+    start: (v) => (v.kind === 'date' ? startOf(v.date) : v.at.epochMilliseconds),
+  };
+}
+
+/** Dates for every task in the graph (the user's visible graph). */
+export function taskDates(g: Graph, ctx: DateContext): Map<Id, TaskDates> {
+  const { timeZone: zone } = ctx;
+  const nowMs = ctx.now.epochMilliseconds;
+
+  const moments = dateMoments(zone);
+  const deadlineBound = (v: DateValue): Bounded => ({ value: v, ms: moments.deadline(v) });
+  const startBound = (v: DateValue): Bounded => ({ value: v, ms: moments.start(v) });
   const dayOfMs = (ms: number) => Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone).toPlainDate();
 
   const read = (text: string | null): DateValue | null => (text === null ? null : parseDateValue(text));
@@ -106,11 +121,8 @@ export function taskDates(g: Graph, ctx: DateContext): Map<Id, TaskDates> {
   };
 
   // Loop links count as absent. Only hard links between incomplete tasks pass dates on.
-  const loopLinks = new Set(findLoops(g).flatMap((loop) => loop.linkIds));
-  const passes = (l: Link): boolean => {
-    if (l.kind !== 'hard' || loopLinks.has(l.id)) return false;
-    return records.get(l.prerequisiteId)?.task.completedAt === null && records.get(l.postrequisiteId)?.task.completedAt === null;
-  };
+  const isOpen = openLinkTest(g);
+  const passes = (l: Link): boolean => l.kind === 'hard' && isOpen(l);
 
   // Postrequisites first, iteratively: a task is ready once every task it blocks is done.
   const waiting = new Map<Id, number>();
@@ -156,7 +168,7 @@ export function taskDates(g: Graph, ctx: DateContext): Map<Id, TaskDates> {
 
   /** Whether the prerequisite's earliest moment is after the task's, on another day unless both have times. */
   const scheduledLater = (pre: DateValue, post: DateValue): boolean => {
-    if (startBound(pre).ms <= startBound(post).ms) return false;
+    if (moments.start(pre) <= moments.start(post)) return false;
     if (pre.kind === 'dateTime' && post.kind === 'dateTime') return true;
     const day = (v: DateValue) => (v.kind === 'date' ? v.date : v.at.withTimeZone(zone).toPlainDate());
     return !day(pre).equals(day(post));

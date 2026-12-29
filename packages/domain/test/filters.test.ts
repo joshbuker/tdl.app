@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { activeFilters, activeKinds, filterDefaults, isChanged, offeredFilters, type FilterRecords } from '../src/filters.ts';
-import type { Tag, Tagging } from '../src/model.ts';
-import { isHiddenHere, presetTasks, upcomingTasks, type CreatedTask, type PresetInput } from '../src/presets.ts';
+import type { CreatedTask, Tag, Tagging } from '../src/model.ts';
+import { isHiddenHere, presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
 import { DEFAULT_PRESET_VIEW, defaultPresetView, type PresetFilters, type PresetId, type PresetView } from '../src/settings.ts';
 import { created, link, list } from './fixtures.ts';
 
@@ -293,8 +293,22 @@ describe('isChanged', () => {
     { filterDeadline: 'none' },
     { filterFits: 'PT15M' },
     { filterMatch: 'any' },
+    { sorts: [{ by: 'title', direction: 'asc' }] },
   ])('is true with only %o', (change) => {
     expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, ...change }, records)).toBe(true);
+  });
+});
+
+describe('isChanged and sorts', () => {
+  const today = defaultPresetView('today');
+
+  test('is false for the same sorts as by default, and true for others, none, one turned round or another order', () => {
+    const changed = (sorts: PresetView['sorts']) => isChanged('today', { ...today, sorts }, records);
+    expect(changed(today.sorts.map((sort) => ({ ...sort })))).toBe(false);
+    expect(changed([])).toBe(true);
+    expect(changed(today.sorts.slice(0, 2))).toBe(true);
+    expect(changed([...today.sorts].reverse())).toBe(true);
+    expect(changed(today.sorts.map(({ by }) => ({ by, direction: 'asc' })))).toBe(true);
   });
 });
 

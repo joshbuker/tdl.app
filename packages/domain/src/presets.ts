@@ -2,15 +2,14 @@ import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts'
 import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
 import { activeFilters, filterTest } from './filters.ts';
 import type { Graph } from './graph/graph.ts';
-import type { Id, Link, Tag, Tagging, Task } from './model.ts';
+import type { CreatedTask, Id, Link, Tag, Tagging, Task } from './model.ts';
 import { nextUpTaskIds } from './next-up.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import { taskDates, type TaskDates } from './scheduling.ts';
 import { offersShowLater, type PresetId, type PresetView } from './settings.ts';
+import { taskSorter } from './sorting.ts';
 import { tagIdOfPreset, taskIdsWithTagTitle } from './tags.ts';
 import { userGraph } from './view.ts';
-
-export type CreatedTask = Task & { createdAt: string };
 
 /** The preset that shows one list. */
 export function listPresetId(listId: Id): PresetId {
@@ -185,7 +184,7 @@ export function isHiddenHere(input: PresetInput, preset: PresetId, view: PresetV
   return task !== undefined && matcher(input, preset, prepared)(task) && !showTest(input, preset, view, prepared)(task);
 }
 
-/** The tasks a preset shows the user, in display order, and how many its filters and toggles hide. */
+/** The tasks a preset shows the user, in display order and then by its sorts, and how many its filters and toggles hide. */
 export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcoming'>, view: PresetView): PresetResult {
   const prepared = prepare(input);
   const { visibleTasks, graph, allDates, nextUp } = prepared;
@@ -193,7 +192,8 @@ export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcom
     .filter(matcher(input, preset, prepared))
     .sort(preset === 'today' ? byTodayOrder : byDisplayOrder);
   const shown = matched.filter(showTest(input, preset, view, prepared));
-  return { tasks: shown, hiddenCount: matched.length - shown.length, nextUp, dates: datesOfShown(allDates, shown), graph };
+  const sort = taskSorter(view.sorts, { graph, dates: allDates, timeZone: input.timeZone });
+  return { tasks: sort(shown), hiddenCount: matched.length - shown.length, nextUp, dates: datesOfShown(allDates, shown), graph };
 }
 
 export interface UpcomingEntry {
@@ -211,7 +211,7 @@ export interface UpcomingResult extends Omit<PresetResult, 'tasks'> {
   days: UpcomingDay[];
 }
 
-/** Tasks scheduled after today, and unscheduled tasks with their own deadline after today, by day. */
+/** Tasks scheduled after today, and unscheduled tasks with their own deadline after today, by day, each day in the order of the sorts. */
 export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingResult {
   const prepared = prepare(input);
   const { visibleTasks, graph, allDates, nextUp, today } = prepared;
@@ -232,16 +232,20 @@ export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingRes
     day.items.push(item);
     byDay.set(key, day);
   }
-  // Timed entries first, by time; then the rest; each tie in display order.
+  // Before the sorts: timed entries first, by time; then the rest; each tie in display order.
   const rank = (i: (typeof shown)[number]) => (i.value.kind === 'dateTime' ? 0 : 1);
   const time = (i: (typeof shown)[number]) => (i.value.kind === 'dateTime' ? i.value.at.epochMilliseconds : 0);
+  const sort = taskSorter(view.sorts, { graph, dates: allDates, timeZone: zone });
+  const asDeadline = new Set(shown.filter((i) => i.asDeadline).map((i) => i.task.id));
   const days = [...byDay.values()]
     .sort((a, b) => Temporal.PlainDate.compare(a.date, b.date))
     .map(({ date, items }) => ({
       date,
-      entries: items
-        .sort((a, b) => rank(a) - rank(b) || time(a) - time(b) || (order.get(a.task.id) as number) - (order.get(b.task.id) as number))
-        .map(({ task, asDeadline }) => ({ task, asDeadline })),
+      entries: sort(
+        items
+          .sort((a, b) => rank(a) - rank(b) || time(a) - time(b) || (order.get(a.task.id) as number) - (order.get(b.task.id) as number))
+          .map((i) => i.task),
+      ).map((task) => ({ task, asDeadline: asDeadline.has(task.id) })),
     }));
   return {
     days,

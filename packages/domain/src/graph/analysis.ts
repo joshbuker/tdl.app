@@ -1,4 +1,4 @@
-import type { Id } from '../model.ts';
+import type { Id, Link } from '../model.ts';
 import { buildGraph, type Graph } from './graph.ts';
 import { componentDepths, stronglyConnectedComponents } from './components.ts';
 import { searchPath } from './paths.ts';
@@ -52,4 +52,11 @@ export function findLoops(g: Graph): Loop[] {
       return { taskIds: taskIds.sort(byCodeUnit), linkIds: linkIds.sort(byCodeUnit) };
     })
     .sort((a, b) => byCodeUnit(a.taskIds[0] as Id, b.taskIds[0] as Id));
+}
+
+/** Whether a link of the graph is between two incomplete tasks and not part of a loop: those are the ones that order work still to do. */
+export function openLinkTest(g: Graph): (l: Link) => boolean {
+  const loopLinks = new Set(findLoops(g).flatMap((loop) => loop.linkIds));
+  const open = (id: Id) => g.tasks.get(id)?.completedAt === null;
+  return (l) => !loopLinks.has(l.id) && open(l.prerequisiteId) && open(l.postrequisiteId);
 }
