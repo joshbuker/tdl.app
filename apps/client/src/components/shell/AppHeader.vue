@@ -302,8 +302,8 @@ const device = useDevice();
 const person = usePeople();
 
 const phone = computed(() => $q.screen.lt.sm);
-// Below this, Sort says only "Sort", not what the page is sorted by.
-const roomy = computed(() => $q.screen.width >= 1280);
+// Below this, Sort says only "Sort", not what the page is sorted by. Larger text needs more room.
+const roomy = computed(() => $q.screen.width >= 1280 * settings.value.textScale);
 // Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);

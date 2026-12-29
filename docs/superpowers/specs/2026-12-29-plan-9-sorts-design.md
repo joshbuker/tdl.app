@@ -80,7 +80,7 @@ Plan 9 of the [v1 build order](2026-12-15-v1-build-order-design.md). Filters say
 
 As in [this plan's wireframe](wireframes/2026-12-29-sorts.html).
 
-- **The Sort button** in the header says the first sort and how many follow: "Sort: Own deadline +1", or "Sort" with none. Below 1280 px it shows only "Sort", then only an icon; its tooltip and name still say the rest. Where the header is narrow, and on phones, Sort is in ⋯, with that text under it (builder's call: phones have no room for it in the header).
+- **The Sort button** in the header says the first sort and how many follow: "Sort: Own deadline +1", or "Sort" with none. Below 1280 px (more with larger text) it shows only "Sort", then only an icon; its tooltip and name still say the rest. Where the header is narrow, and on phones, Sort is in ⋯, with that text under it (builder's call: phones have no room for it in the header).
 - **It opens** a popover on wide screens and a sheet from the bottom on phones, as the filters do. A tap applies at once and the menu stays open.
 - **"Sorted by":** the sorts in order, numbered. Each has a button for its direction, in words ("Earliest first"), and Move up, Move down and Remove. Buttons rather than dragging, so it works the same by touch, keyboard and screen reader (builder's call). With none: "In the order they were added", or on Upcoming "By day, then time".
 - **"Then by"** ("Sort by" while there are none): the sorts not used yet, in the table's order. A tap adds one at the end.

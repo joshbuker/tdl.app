@@ -257,3 +257,44 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     await expectFits(width);
   }
 });
+
+test("with the largest text, Sort leaves the list's name room until the window is wider still", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'shell-large-text');
+  await page.setViewportSize(DESKTOP);
+  await createList(page, 'House');
+  const house = page.url();
+  const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
+  await sort.click();
+  const menu = page.getByRole('dialog', { name: 'Sort', exact: true });
+  for (const name of ['Deadline or implied', 'Title', 'Date added']) {
+    await menu.getByRole('button', { name, exact: true }).click();
+  }
+  const sorted = 'Sort: Deadline or implied +2';
+  await expect(sort).toHaveAccessibleName(sorted);
+
+  await page.goto('/settings/appearance');
+  const size = page.getByRole('combobox', { name: 'Text size', exact: true });
+  await size.click();
+  await page.getByRole('option', { name: '150%' }).click();
+  await expect(size).toHaveValue(/150%/);
+
+  await page.goto(house);
+  const name = page.getByRole('heading', { name: 'House', level: 1 });
+  for (const [width, label] of [
+    [1280, 'Sort'],
+    [1919, 'Sort'],
+    [1920, sorted],
+  ] as const) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(sort.getByText(label, { exact: true })).toBeVisible();
+    // Polled: the header may still be settling into the new width.
+    await expect
+      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
+        message: `how much of the name is cut at ${String(width)} px`,
+      })
+      .toBe(0);
+  }
+});
