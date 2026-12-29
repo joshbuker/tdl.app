@@ -780,6 +780,7 @@
       "schedule": "Schedule",
       "title": "Title"
     },
+    "place": "{sort}, {place} of {count}",
     "remove": "Remove {sort}",
     "sortBy": "Sort by",
     "sortedBy": "Sorted by",

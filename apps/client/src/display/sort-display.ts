@@ -95,6 +95,10 @@ export interface SortControl {
   kind: 'turn' | 'up' | 'down' | 'remove' | 'add';
 }
 
+/** What can have focus: a button, a sort's own row, or the words shown while there are no sorts. */
+export type SortFocus =
+  { by: SortKey; kind: SortControl['kind'] | 'row' } | { by: null; kind: 'empty' };
+
 /** A sort's buttons, in the order they show. */
 function controlsOf(row: SortRow): SortControl['kind'][] {
   return [
@@ -105,7 +109,7 @@ function controlsOf(row: SortRow): SortControl['kind'][] {
   ];
 }
 
-/** The menu's first button. */
+/** The menu's first button, which has focus as it opens. */
 export function firstControl(view: SortMenuView): SortControl | null {
   const [row] = view.rows;
   if (row !== undefined) return { by: row.by, kind: controlsOf(row)[0] ?? 'remove' };
@@ -114,24 +118,18 @@ export function firstControl(view: SortMenuView): SortControl | null {
 }
 
 /**
- * Where focus goes when the menu changes under it: it stays on its sort, wherever that went. When
- * that was removed, it goes to the one now in its place: to its first button, so a second press
- * doesn't remove that too, unless Remove is all it has.
+ * Where focus goes when the menu changes under it. It stays on its button while that is there. When
+ * that has gone, it goes to its sort's row, or, if the sort was removed, to the one now in its
+ * place: never to another button, which would undo or change something if Enter is pressed again.
  */
-export function controlAfter(
-  before: SortMenuView,
-  now: SortMenuView,
-  held: SortControl,
-): SortControl | null {
+export function focusAfter(before: SortMenuView, now: SortMenuView, held: SortFocus): SortFocus {
   const row = now.rows.find(({ by }) => by === held.by);
   if (row !== undefined) {
-    const kinds = controlsOf(row);
-    // Moved to an end, only the way back is left.
-    const back = held.kind === 'up' ? 'down' : held.kind === 'down' ? 'up' : null;
-    const kind = kinds.find((k) => k === held.kind) ?? kinds.find((k) => k === back) ?? kinds[0];
-    return { by: row.by, kind: kind ?? 'remove' };
+    const stays = controlsOf(row).some((kind) => kind === held.kind);
+    return stays ? held : { by: row.by, kind: 'row' };
   }
+  if (held.kind === 'add') return held;
   const index = before.rows.findIndex(({ by }) => by === held.by);
-  if (index === -1) return held;
-  return firstControl({ ...now, rows: now.rows.slice(Math.min(index, now.rows.length - 1)) });
+  const next = now.rows[Math.max(index, 0)] ?? now.rows.at(-1);
+  return next === undefined ? { by: null, kind: 'empty' } : { by: next.by, kind: 'row' };
 }

@@ -10,11 +10,11 @@ import {
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import {
-  controlAfter,
   firstControl,
+  focusAfter,
   sortMenuView,
   sortSummary,
-  type SortControl,
+  type SortFocus,
 } from './sort-display.ts';
 
 const asc = (by: SortKey): Sort => ({ by, direction: 'asc' });
@@ -122,7 +122,8 @@ describe('sortSummary', () => {
 });
 
 describe('where focus goes', () => {
-  const at = (by: SortKey, kind: SortControl['kind']): SortControl => ({ by, kind });
+  const at = (by: SortKey, kind: Exclude<SortFocus['kind'], 'empty'>): SortFocus => ({ by, kind });
+  const EMPTY: SortFocus = { by: null, kind: 'empty' };
   const [a, b, c] = [asc('title'), asc('deadline'), asc('schedule')] as const;
 
   test('opening: the first sort, or with none the first offered', () => {
@@ -131,32 +132,32 @@ describe('where focus goes', () => {
     expect(firstControl(view())).toEqual(at('dependency', 'add'));
   });
 
-  test('a sort that moved keeps it, on the same button, or at an end on the other one', () => {
-    expect(controlAfter(view(a, b, c), view(a, c, b), at('schedule', 'up'))).toEqual(
+  test('it stays on the button pressed while that is there', () => {
+    expect(focusAfter(view(a, b, c), view(a, c, b), at('schedule', 'up'))).toEqual(
       at('schedule', 'up'),
     );
-    expect(controlAfter(view(a, b), view(b, a), at('deadline', 'up'))).toEqual(
-      at('deadline', 'down'),
-    );
-    expect(controlAfter(view(a, b), view(b, a), at('title', 'down'))).toEqual(at('title', 'up'));
-  });
-
-  test('one removed gives it to the one now in its place, on its first button', () => {
-    expect(controlAfter(view(a, b, c), view(a, c), at('deadline', 'remove'))).toEqual(
-      at('schedule', 'turn'),
-    );
-    expect(controlAfter(view(a, b), view(a), at('deadline', 'remove'))).toEqual(
+    expect(focusAfter(view(a), view(desc('title')), at('title', 'turn'))).toEqual(
       at('title', 'turn'),
     );
-    expect(controlAfter(view(a), view(), at('title', 'remove'))).toEqual(at('dependency', 'add'));
+    // Another sort was added elsewhere.
+    expect(focusAfter(view(a), view(a, b), at('schedule', 'add'))).toEqual(at('schedule', 'add'));
   });
 
-  test('one added takes it', () => {
-    expect(controlAfter(view(a), view(a, b), at('deadline', 'add'))).toEqual(
-      at('deadline', 'turn'),
+  // Never to another button, which a second press would choose.
+  test('a sort moved to an end, or added, takes it to its own row', () => {
+    expect(focusAfter(view(a, b), view(b, a), at('deadline', 'up'))).toEqual(at('deadline', 'row'));
+    expect(focusAfter(view(a, b), view(b, a), at('title', 'down'))).toEqual(at('title', 'row'));
+    expect(focusAfter(view(a), view(a, b), at('deadline', 'add'))).toEqual(at('deadline', 'row'));
+  });
+
+  test('one removed gives it to the row now in its place, else the last, else the words for none', () => {
+    expect(focusAfter(view(a, b, c), view(a, c), at('deadline', 'remove'))).toEqual(
+      at('schedule', 'row'),
     );
-    expect(controlAfter(view(), view(asc('dependency')), at('dependency', 'add'))).toEqual(
-      at('dependency', 'remove'),
-    );
+    expect(focusAfter(view(a, b), view(a), at('deadline', 'remove'))).toEqual(at('title', 'row'));
+    expect(focusAfter(view(a), view(), at('title', 'remove'))).toEqual(EMPTY);
+    // A row that had it goes too, when its sort is removed elsewhere.
+    expect(focusAfter(view(a, b), view(b), at('title', 'row'))).toEqual(at('deadline', 'row'));
+    expect(focusAfter(view(), view(a), EMPTY)).toEqual(at('title', 'row'));
   });
 });

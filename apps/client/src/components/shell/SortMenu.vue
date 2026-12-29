@@ -23,7 +23,10 @@
         {{ $t('sorts.title') }}
       </q-card-section>
       <div class="sorts scroll">
-        <div v-if="view.rows.length === 0" class="heading muted">{{ $t(view.emptyText.key) }}</div>
+        <!-- This and the rows take focus only from a button that has gone (focusAfter). -->
+        <div v-if="view.rows.length === 0" class="heading muted" tabindex="-1" data-focus="empty">
+          {{ $t(view.emptyText.key) }}
+        </div>
         <template v-else>
           <div class="heading muted" aria-hidden="true">{{ $t('sorts.sortedBy') }}</div>
           <!-- Safari takes a list without markers for no list, unless it's told. -->
@@ -32,6 +35,15 @@
               v-for="(row, index) in view.rows"
               :key="row.by"
               :data-sort="row.by"
+              data-focus="row"
+              tabindex="-1"
+              :aria-label="
+                $t('sorts.place', {
+                  sort: $t(row.label.key),
+                  place: index + 1,
+                  count: view.rows.length,
+                })
+              "
               class="sort row no-wrap items-center"
             >
               <span class="number muted" aria-hidden="true">{{ index + 1 }}</span>
@@ -117,10 +129,11 @@ import { useSettings } from '@/composables/useApp.ts';
 import { useMenuChanges } from '@/composables/useMenuChanges.ts';
 import { useMenuRows } from '@/composables/useMenuRows.ts';
 import {
-  controlAfter,
   firstControl,
+  focusAfter,
   sortMenuView,
   type SortControl,
+  type SortFocus,
 } from '@/display/sort-display.ts';
 import {
   addSort,
@@ -180,7 +193,14 @@ function open(anchor: HTMLElement): void {
   anchor.focus();
   shown.value = true;
 }
-defineExpose({ open });
+
+/** Closes it. Whether it was open. */
+function close(): boolean {
+  const was = shown.value;
+  shown.value = false;
+  return was;
+}
+defineExpose({ open, close });
 
 const UPDATES: Record<SortControl['kind'], (preset: PresetId, by: SortKey) => SettingUpdate> = {
   add: addSort,
@@ -194,35 +214,35 @@ const UPDATES: Record<SortControl['kind'], (preset: PresetId, by: SortKey) => Se
 function control(by: SortKey, kind: SortControl['kind']) {
   const first = firstControl(view.value);
   return {
-    'data-control': kind,
+    'data-focus': kind,
     'data-autofocus': first?.by === by && first.kind === kind ? '' : undefined,
     onClick: () => void change(UPDATES[kind](props.preset, by)),
   };
 }
 
-/** The button that has focus, or null if it's elsewhere. */
-function heldControl(): { element: HTMLElement; held: SortControl } | null {
-  const element = document.activeElement?.closest<HTMLElement>('[data-control]') ?? null;
+/** What has focus in the menu, or null if it's elsewhere. */
+function heldFocus(): { element: HTMLElement; held: SortFocus } | null {
+  const element = document.activeElement?.closest<HTMLElement>('[data-focus]') ?? null;
   if (element === null || root()?.contains(element) !== true) return null;
-  const by = element.closest<HTMLElement>('[data-sort]')?.dataset['sort'] as SortKey;
-  return { element, held: { by, kind: element.dataset['control'] as SortControl['kind'] } };
+  const by = element.closest<HTMLElement>('[data-sort]')?.dataset['sort'] ?? null;
+  return { element, held: { by, kind: element.dataset['focus'] } as SortFocus };
+}
+
+function focusOn({ by, kind }: SortFocus): void {
+  const found = [...(root()?.querySelectorAll<HTMLElement>(`[data-focus="${kind}"]`) ?? [])].find(
+    (element) => (element.closest<HTMLElement>('[data-sort]')?.dataset['sort'] ?? null) === by,
+  );
+  found?.focus();
 }
 
 // A change shows once it's stored, and may take the button that has focus away, or move it, which
-// loses its focus too: focus goes after its sort.
+// loses its focus too.
 watch(view, async (now, before) => {
   reachable.value = Math.min(reachable.value, Math.max(now.unused.length - 1, 0));
-  const focused = heldControl();
+  const focused = heldFocus();
   if (focused === null) return;
   await nextTick();
-  if (document.activeElement === focused.element) return;
-  const next = controlAfter(before, now, focused.held);
-  if (next === null) return;
-  root()
-    ?.querySelector<HTMLElement>(
-      `[data-sort="${next.by}"] [data-control="${next.kind}"], [data-sort="${next.by}"][data-control="${next.kind}"]`,
-    )
-    ?.focus();
+  if (document.activeElement !== focused.element) focusOn(focusAfter(before, now, focused.held));
 });
 </script>
 
@@ -257,6 +277,12 @@ watch(view, async (now, before) => {
   min-width: 0;
   padding-left: 4px;
   overflow-wrap: anywhere;
+}
+
+.sort:focus-visible,
+.heading:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 
 /* As wide as the + below, so the names line up. */

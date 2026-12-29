@@ -131,7 +131,8 @@
         :aria-label="$t('layout.more')"
         aria-haspopup="menu"
       >
-        <q-menu>
+        <!-- The Sort menu may stand here too. -->
+        <q-menu @before-show="sortMenu?.close()">
           <q-list>
             <template v-if="sortInMore && current !== null">
               <q-item
@@ -259,7 +260,7 @@ import {
   type ShareTarget,
 } from '@tdl/domain';
 import { useQuasar, type QBtn } from 'quasar';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ShareDialog from '@/components/ShareDialog.vue';
@@ -307,8 +308,8 @@ const roomy = computed(() => $q.screen.width >= 1280);
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);
 // Narrower still, below about 840 px, even icons don't leave the header room on one line: Share
-// and Sort move into ⋯. Below about 760 px the joined page buttons leave the name too little room, and the
-// switcher becomes "List ▾" with a menu.
+// and Sort move into ⋯. Below about 760 px the joined page buttons leave the name too little room,
+// and the switcher becomes "List ▾" with a menu.
 const narrow = computed(() => !phone.value && $q.screen.width < 840);
 const dropdown = computed(() => !phone.value && $q.screen.width < 760);
 // Phones have no room for Sort in the header either; Share stays there.
@@ -412,11 +413,25 @@ const sortText = computed(() =>
   sortedBy.value === null ? t('sorts.title') : t('sorts.button', { summary: sortedBy.value }),
 );
 
-/** Opens the Sort menu at its button, or at ⋯ where it's in there: that menu closes meanwhile. */
-function openSort(): void {
-  const anchor = (sortInMore.value ? moreButton : sortButton).value;
-  if (anchor !== null) sortMenu.value?.open(anchor.$el as HTMLElement);
+/** What opens the Sort menu: its button, or ⋯ where it's in there. */
+function sortOpener(): HTMLElement | null {
+  const button = (sortInMore.value ? moreButton : sortButton).value;
+  return (button?.$el as HTMLElement | undefined) ?? null;
 }
+
+/** Opens the Sort menu at what opens it. If that is ⋯, its own menu closes meanwhile. */
+function openSort(): void {
+  const opener = sortOpener();
+  if (opener !== null) sortMenu.value?.open(opener);
+}
+
+// Resizing the window can take away the button the menu stands at, or make it a sheet: it closes,
+// and focus goes to what opens it now.
+watch([sortInMore, phone], async () => {
+  if (sortMenu.value?.close() !== true) return;
+  await nextTick();
+  sortOpener()?.focus();
+});
 
 // The dialog keeps its list while open, so leaving it (which removes the list) can finish.
 const sharing = ref(false);

@@ -65,6 +65,12 @@ async function expectTasks(page: Page, titles: string[]): Promise<void> {
 const button = (page: Page, name: string): Locator =>
   sortMenu(page).getByRole('button', { name, exact: true });
 
+/** A sort's row in the menu, which has focus when the button pressed has gone. */
+const row = (page: Page, name: string): Locator =>
+  sortMenu(page).getByRole('listitem', { name, exact: true });
+
+const NO_SORTS = 'In the order they were added';
+
 type ContentChanges = (recordId: string) => Promise<unknown[]>;
 
 /** Adds tasks to Inbox, in order, with the fields given. */
@@ -104,7 +110,7 @@ for (const [device, viewport] of [
 
     // A tap applies at once, and the menu stays open.
     await openSort(page);
-    await expect(sortMenu(page)).toContainText('In the order they were added');
+    await expect(sortMenu(page)).toContainText(NO_SORTS);
     await expect(sortMenu(page).getByRole('list')).toHaveCount(0);
     await button(page, 'Title').click();
     await expectSorts(page, ['Title']);
@@ -163,6 +169,8 @@ for (const [device, viewport] of [
     for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowDown');
     await expect(button(page, 'Title')).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(row(page, 'Title, 1 of 1')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(button(page, 'Title: A to Z')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(button(page, 'Title: Z to A')).toBeFocused();
@@ -174,28 +182,30 @@ for (const [device, viewport] of [
     await expect(button(page, 'Schedule')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Space');
-    await expect(button(page, 'Own deadline: Earliest first')).toBeFocused();
+    await expect(row(page, 'Own deadline, 2 of 2')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await expect(button(page, 'Title: Z to A')).toBeFocused();
 
-    // Moved: it stays on the sort. At the end, on the button that still does something.
+    // Moved to the end: on its row, as the button has gone.
     await page.keyboard.press('Tab');
     await expect(button(page, 'Move Title down')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expectSorts(page, ['Own deadline', 'Title']);
-    await expect(button(page, 'Move Title up')).toBeFocused();
+    await expect(row(page, 'Title, 2 of 2')).toBeFocused();
 
-    // Removed: on the one now in its place.
+    // Removed: on the one now in its place, or the words for no sorts.
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('Tab');
+    await expect(button(page, 'Remove Title')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(row(page, 'Own deadline, 1 of 1')).toBeFocused();
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await expectSorts(page, ['Own deadline']);
-    await expect(button(page, 'Own deadline: Earliest first')).toBeFocused();
+    await expect(sortMenu(page).getByText(NO_SORTS)).toBeFocused();
+    // On to the ones offered, at the place the arrow keys were last.
     await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
-    await expect(sortMenu(page)).toContainText('In the order they were added');
-    await expect(button(page, 'Dependency order')).toBeFocused();
+    await expect(button(page, 'Schedule')).toBeFocused();
 
     await page.keyboard.press('Escape');
     await expect(sortMenu(page)).toBeHidden();
@@ -258,6 +268,78 @@ test('quick taps each count: two sorts added, one moved up twice', async ({ page
   await expect(sortButton(page)).toHaveAccessibleName('Sort: Schedule +2');
 });
 
+test('a second Enter never undoes the first: adding, moving to the top, removing', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'sorts-twice');
+  await page.goto('/presets/all/list');
+  await openSort(page);
+  /** Presses Enter on a button, and again once focus has moved, then waits for what that could do. */
+  const twice = async (name: string, then: Locator): Promise<void> => {
+    await button(page, name).press('Enter');
+    await expect(then).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    await expect(then).toBeFocused();
+  };
+  await twice('Dependency order', row(page, 'Dependency order, 1 of 1'));
+  await twice('Title', row(page, 'Title, 2 of 2'));
+  await expect(button(page, 'Title: A to Z')).toBeVisible();
+  // The ring shows where focus is.
+  await expect(row(page, 'Title, 2 of 2')).toHaveCSS('outline-style', 'solid');
+  await twice('Move Title up', row(page, 'Title, 1 of 2'));
+  await expectSorts(page, ['Title', 'Dependency order']);
+  await twice('Remove Title', row(page, 'Dependency order, 1 of 1'));
+  await twice('Remove Dependency order', sortMenu(page).getByText(NO_SORTS));
+  await expect(sortMenu(page).getByRole('list')).toHaveCount(0);
+});
+
+for (const [from, to] of [
+  [1100, 760],
+  [760, 1100],
+  [1100, 500],
+  [700, 500],
+  [500, 1100],
+] as const) {
+  test(`from ${String(from)} to ${String(to)} px wide, the open menu closes, and focus is on what opens it now`, async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, `sorts-resize-${String(from)}-${String(to)}`);
+    await page.setViewportSize({ width: from, height: 720 });
+    await page.goto('/presets/all/list');
+    await openSort(page);
+    await button(page, 'Title').click();
+    await expectSorts(page, ['Title']);
+    await page.setViewportSize({ width: to, height: 720 });
+    await expect(sortMenu(page)).toHaveCount(0);
+    const opener = inMore(page) ? more(page) : sortButton(page);
+    await expect(opener).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(opener).toBeFocused();
+    // It opens again there.
+    await openSort(page);
+    await expectSorts(page, ['Title']);
+  });
+}
+
+test("in a narrow window, opening ⋯'s menu closes the Sort menu that stands there", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'sorts-stacked');
+  await page.setViewportSize(NARROW);
+  await page.goto('/presets/all/list');
+  await openSort(page);
+  await more(page).click();
+  await expect(sortItem(page)).toBeVisible();
+  await expect(sortMenu(page)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(sortItem(page)).toHaveCount(0);
+  await expect(more(page)).toBeFocused();
+});
+
 test('Upcoming says its own order, and a second press on Sort closes the menu', async ({
   page,
   signUp,
@@ -283,7 +365,7 @@ test('in a narrow window the menu opens at ⋯, and focus goes back there', asyn
   await expectSorts(page, ['Title']);
   // Once ⋯'s own menu has faded out, too.
   await page.waitForTimeout(500);
-  await expect(button(page, 'Title: A to Z')).toBeFocused();
+  await expect(row(page, 'Title, 1 of 1')).toBeFocused();
   const anchor = await more(page).boundingBox();
   const popover = await sortMenu(page).boundingBox();
   expect(popover?.y).toBeGreaterThanOrEqual((anchor?.y ?? 0) + (anchor?.height ?? 0));
@@ -310,7 +392,12 @@ test('at 320 px with large text, nothing scrolls sideways and every button can b
   await page.goto('/presets/today/list');
   await openSort(page);
   // Once it has slid in.
-  await page.waitForTimeout(500);
+  let last: unknown = null;
+  await expect(async () => {
+    const before = last;
+    last = await button(page, 'Done').boundingBox();
+    expect(last).toEqual(before);
+  }).toPass({ intervals: [100] });
   const sideways = await sortMenu(page).evaluate((menu) =>
     [document.documentElement, menu, ...menu.querySelectorAll('.scroll')].map(
       (element) => element.scrollWidth - element.clientWidth,
