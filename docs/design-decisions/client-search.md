@@ -29,7 +29,7 @@ None has a known vulnerability.
 
 - **MiniSearch** (chosen by the author on 2026-12-22, "fine for now") for search, possible duplicates and the command palette.
 - **Settings that passed the tests:** edit distance 0 for words of up to 3 letters, 1 for 4 letters and 2 for 5 or more; prefix matching for the word being typed; every word must match (`AND`); titles boosted 3 times over notes.
-- **Version 7.3.0 or later.** It fixes bugs in the index's clean-up after removals, which matters because sync removes and re-adds tasks often. It was released on 2026-12-22, so it was let through the 7-day release-age gate by name until 2026-12-29 (approved by the author on 2026-12-23; see [PINS.md](../../PINS.md) and [Dependency safety](dependency-safety.md)).
+- **Version 7.3.0 or later.** It fixes bugs in the index's clean-up after removals, which matters because sync removes and re-adds tasks often.
 - **The search code sits behind our own module,** with tests for the scenarios, so the library can be swapped without touching screens.
 
 ## Alternatives considered

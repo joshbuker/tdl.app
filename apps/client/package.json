@@ -24,7 +24,7 @@
     "@tdl/domain": "workspace:*",
     "@tdl/sync": "workspace:*",
     "diff": "9.0.0",
-    "markdown-it": "15.2.1",
+    "markdown-it": "^15.2.1",
     "pinia": "^4.0.2",
     "quasar": "^2.37.0",
     "temporal-polyfill": "1.0.9",
