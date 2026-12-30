@@ -1,13 +1,8 @@
 import { computed, shallowRef, type ComputedRef } from 'vue';
 import { useRoute } from 'vue-router';
-import {
-  canAddHere,
-  presetListIdOf,
-  presetTagIdOf,
-  type CreateContext,
-} from '../display/create-display.ts';
+import { canAddHere, type CreateContext } from '../display/create-display.ts';
 import { presetOfRoute } from '../shell/navigation.ts';
-import { useApp, useDevice } from './useApp.ts';
+import { useApp, useDevice, useSettings } from './useApp.ts';
 
 // The create dialog has no address of its own: it opens over whatever is showing, from + Add
 // task, the phone's +, the `q` shortcut and (plan 1b's Task 12) search and the command palette.
@@ -46,15 +41,14 @@ export function useCreateDialog(): CreateDialog {
 export function useAddTaskHere(): { offered: ComputedRef<boolean>; open: () => boolean } {
   const { state } = useApp();
   const device = useDevice();
+  const settings = useSettings();
   const route = useRoute();
   const dialog = useCreateDialog();
-  const presetListId = computed(() => presetListIdOf(route.params.presetId));
-  const presetTagId = computed(() => presetTagIdOf(route.params.presetId));
   const offered = computed(
     () =>
       state.value.kind === 'ready' &&
       device.value !== null &&
-      canAddHere(device.value, state.value.me, presetListId.value, presetTagId.value),
+      canAddHere(device.value, state.value.me, settings.value, route.params.presetId),
   );
   return {
     offered,

@@ -21,6 +21,7 @@ import { leavingListIds } from '../display/sharing-display.ts';
 import {
   navigationLists,
   navigationTags,
+  presetNames,
   type NavigationList,
   type NavigationTag,
   type PresetNames,
@@ -159,8 +160,9 @@ export function useNavigationTags(): ComputedRef<NavigationTag[]> {
   });
 }
 
-/** The lists and tags on the device, for naming presets: none until the app is ready. */
+/** The lists, tags and saved presets on the device, for naming presets: none until the app is ready. */
 export function usePresetNames(): ComputedRef<PresetNames> {
   const device = useDevice();
-  return computed(() => device.value ?? { lists: new Map(), tags: new Map() });
+  const settings = useSettings();
+  return computed(() => presetNames(device.value, settings.value));
 }

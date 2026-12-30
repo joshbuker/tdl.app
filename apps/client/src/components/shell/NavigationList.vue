@@ -7,13 +7,7 @@
       :data-entry="entry.key"
     />
 
-    <SectionHeading
-      :label="$t('nav.savedFilters')"
-      :add-label="$t(sections.add.savedFilters.labelKey)"
-      :to="sections.add.savedFilters.path"
-    />
-    <NavigationEntry v-for="entry in sections.savedFilters" :key="entry.key" :entry="entry" />
-
+    <EntrySection kind="saved" :entries="sections.savedFilters" @delete="deleteSavedPreset" />
     <EntrySection kind="list" :entries="sections.lists" @share="openShare" @delete="deleteList" />
     <EntrySection kind="tag" :entries="sections.tags" @delete="deleteTag" />
 
@@ -37,7 +31,14 @@
 </template>
 
 <script setup lang="ts">
-import { listPresetId, tagPresetId, type Id, type PresetId, type ShareTarget } from '@tdl/domain';
+import {
+  listPresetId,
+  savedPresetId,
+  tagPresetId,
+  type Id,
+  type PresetId,
+  type ShareTarget,
+} from '@tdl/domain';
 import { QList } from 'quasar';
 import { nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -45,12 +46,12 @@ import DeleteTagDialog from '@/components/DeleteTagDialog.vue';
 import ShareDialog from '@/components/ShareDialog.vue';
 import EntrySection from '@/components/shell/EntrySection.vue';
 import NavigationEntry from '@/components/shell/NavigationEntry.vue';
-import SectionHeading from '@/components/shell/SectionHeading.vue';
 import { useApp } from '@/composables/useApp.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { listDeletion, tagDeletion } from '@/display/delete-display.ts';
 import { errorKey } from '@/forms/account-forms.ts';
+import { deleteSaved } from '@/forms/saved-presets.ts';
 import { tagDeletionError } from '@/forms/delete-tag.ts';
 import {
   entryAfterDeleting,
@@ -62,7 +63,7 @@ import type { EntryKindName } from '@/shell/entry-kinds.ts';
 import { notices } from '@/shell/notices.ts';
 
 // The sidebar's entries, also shown by Browse on phones: each section under a small heading with
-// + to add one, as in the navigation wireframe. Lists and tags share EntrySection.
+// + to add one, as in the navigation wireframe. Those the user makes share EntrySection.
 const props = defineProps<{ sections: SidebarSections }>();
 const { state, controller } = useApp();
 const router = useRouter();
@@ -92,8 +93,9 @@ const list = ref<QList | null>(null);
 let deleting: { entry: string; next: string } | null = null;
 
 function noteDeleting(kind: EntryKindName, id: Id): void {
-  const { lists, tags } = props.sections;
-  const next = entryAfterDeleting((kind === 'list' ? lists : tags).map(entryId), id);
+  const { lists, tags, savedFilters } = props.sections;
+  const entries = { list: lists, tag: tags, saved: savedFilters }[kind];
+  const next = entryAfterDeleting(entries.map(entryId), id);
   deleting = {
     entry: `[data-${kind}-id="${id}"]`,
     next: next === null ? `[data-section="${kind}"] button` : `[data-${kind}-id="${next}"] a`,
@@ -179,6 +181,20 @@ async function deleteUsedTag(tagId: Id): Promise<void> {
   await leavePage(tagPresetId(tagId));
   const result = await current.replica.deleteTag(tagId);
   showTagError(tagDeletionError(current.replica.state(), tagId, result));
+  await moveFocusOn();
+}
+
+/** Deletes a saved preset, held with an Undo notice. On its own page, the app goes to Today first. */
+async function deleteSavedPreset(id: Id): Promise<void> {
+  const current = state.value;
+  const saved = controller.settings().saved.get(id);
+  if (current.kind !== 'ready' || saved === undefined) return;
+  noteDeleting('saved', id);
+  await leavePage(savedPresetId(id));
+  const result = await current.undo.edit(notices.savedDeleted(saved.title), (options) =>
+    deleteSaved(controller, id, options),
+  );
+  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
   await moveFocusOn();
 }
 

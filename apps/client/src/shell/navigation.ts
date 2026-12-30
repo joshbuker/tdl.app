@@ -1,7 +1,10 @@
 import type { AppController } from '@tdl/app-core';
 import {
+  baseOf,
+  defaultViewOf,
   isChanged,
   isPresetId,
+  isSavedPreset,
   listIdOfPreset,
   listColor,
   listPresetId,
@@ -11,6 +14,8 @@ import {
   PAGES,
   presetField,
   presetView,
+  savedIdOfPreset,
+  savedPresetId,
   tagIdOfPreset,
   tagPresetId,
   type BuiltInPreset,
@@ -19,17 +24,12 @@ import {
   type List,
   type Page,
   type PresetId,
+  type SavedPreset,
   type Settings,
   type Tab,
   type Tag,
 } from '@tdl/domain';
-import {
-  isAvailablePreset,
-  placeholderPath,
-  PLACEHOLDERS,
-  type Placeholder,
-  type PlaceholderKey,
-} from './placeholders.ts';
+import { isAvailablePreset, PLACEHOLDERS, type Placeholder } from './placeholders.ts';
 import { listIcon, tagIcon } from './list-icons.ts';
 
 // Where the sidebar, the phone's tabs, Browse and the home page go. The routes are
@@ -46,7 +46,7 @@ export interface SidebarEntry {
   placeholder: boolean;
   /** A Material icon name, or for a list or tag, its icon's SVG. */
   icon: string;
-  /** Opens a preset that differs from its defaults, which its entry marks. */
+  /** Opens a preset that differs from its defaults (a saved one, from what was saved), which its entry marks. */
   changed: boolean;
 }
 
@@ -56,22 +56,24 @@ export type ListEntry = SidebarEntry & { listId: Id; color: string; count: numbe
 /** A tag's entry, as a list's. */
 export type TagEntry = SidebarEntry & { tagId: Id; color: string; count: number };
 
-/** The list or tag an entry stands for. */
-export function entryId(entry: ListEntry | TagEntry): Id {
-  return 'listId' in entry ? entry.listId : entry.tagId;
-}
+/** A saved preset's entry: no colour or count, as the built-in presets have none. */
+export type SavedEntry = SidebarEntry & { savedId: Id };
 
-/** An entry whose label is always translated, like the + on a section's heading. */
-export type AddEntry = SidebarEntry & { labelKey: string };
+/** An entry the user made: it can be renamed, moved and deleted. */
+export type OwnEntry = ListEntry | TagEntry | SavedEntry;
+
+/** The list, tag or saved preset an entry stands for. */
+export function entryId(entry: OwnEntry): Id {
+  if ('listId' in entry) return entry.listId;
+  return 'tagId' in entry ? entry.tagId : entry.savedId;
+}
 
 export interface SidebarSections {
   presets: SidebarEntry[];
-  savedFilters: SidebarEntry[];
+  savedFilters: SavedEntry[];
   lists: ListEntry[];
   tags: TagEntry[];
   bottom: SidebarEntry[];
-  /** The + on the Saved filters heading (the Lists and Tags headings' + add one in place). */
-  add: { savedFilters: AddEntry };
 }
 
 /** A list as search and the command palette name it (a `NavigationList` will do). */
@@ -79,6 +81,17 @@ export type ListName = Pick<NavigationList, 'id' | 'title' | 'icon' | 'color'>;
 
 /** A tag as search and the command palette name it. */
 export type TagName = Pick<NavigationTag, 'id' | 'title' | 'icon' | 'color'>;
+
+/** A saved preset as search and the command palette name it. */
+export type SavedName = { id: Id; title: string; icon: string };
+
+export function savedNames(settings: Settings): SavedName[] {
+  return savedPresetsInOrder(settings).map(({ id, title }) => ({
+    id,
+    title,
+    icon: iconOf('saved'),
+  }));
+}
 
 /** A list as the sidebar and Browse show it. */
 export interface NavigationList {
@@ -102,10 +115,19 @@ export interface NavigationTag {
   count: number;
 }
 
-/** The lists and tags on the device, which name their presets, give them icons and say which can open. */
+/** The lists, tags and saved presets on the device, which name their presets, give them icons and say which can open. */
 export interface PresetNames {
   lists: ReadonlyMap<Id, { title: string; icon: string }>;
   tags: ReadonlyMap<Id, { title: string; icon: string }>;
+  saved: ReadonlyMap<Id, Pick<SavedPreset, 'title' | 'base'>>;
+}
+
+/** The names of what is on the device: only saved presets, if anything, until it's ready (null). */
+export function presetNames(
+  device: Pick<PresetNames, 'lists' | 'tags'> | null,
+  { saved }: Settings,
+): PresetNames {
+  return { lists: device?.lists ?? new Map(), tags: device?.tags ?? new Map(), saved };
 }
 
 const ICONS: Record<string, string> = {
@@ -115,12 +137,20 @@ const ICONS: Record<string, string> = {
   shared: 'group',
   all: 'list',
   search: 'search',
-  savedFilters: 'add',
+  saved: 'filter_alt',
   invitations: 'mail',
   trash: 'delete',
   editTabs: 'tab',
   settings: 'settings',
   browse: 'menu',
+};
+
+/** The icon of each page, in the page switcher. */
+export const PAGE_ICONS: Record<Page, string> = {
+  list: 'format_list_bulleted',
+  calendar: 'calendar_month',
+  tree: 'account_tree',
+  graph: 'hub',
 };
 
 /** The icon of a built-in preset or other entry. */
@@ -130,6 +160,7 @@ function iconOf(key: string): string {
 
 /** A preset's icon: a list's or tag's own, else its kind's default. */
 function presetIcon(preset: PresetId, names: PresetNames): string {
+  if (isSavedPreset(preset)) return iconOf('saved');
   const listId = listIdOfPreset(preset);
   if (listId !== null) return listIcon(names.lists.get(listId)?.icon ?? '');
   const tagId = tagIdOfPreset(preset);
@@ -200,7 +231,7 @@ export function startPath(settings: Settings, names: PresetNames): string {
   return presetPath(target.preset, target.page);
 }
 
-/** Where a phone tab goes; a list or tag that's gone opens Inbox. */
+/** Where a phone tab goes; a list, tag or saved preset that's gone opens Inbox. */
 export function tabPath(tab: Tab, settings: Settings, names: PresetNames): string {
   if (tab.kind === 'search') return SEARCH_PATH;
   const target = tabTarget(tab, settings, names);
@@ -215,19 +246,23 @@ function tabTarget(
   return openTarget(tab, settings, (p) => isAvailablePreset(p, names));
 }
 
-/** `startPath`, with the lists and tags on the device when called (none before the app is ready). */
+/** `startPath`, with what is on the device when called (nothing before the app is ready). */
 export function homePath(controller: Pick<AppController, 'settings' | 'state'>): string {
   const state = controller.state();
-  const names: PresetNames =
-    state.kind === 'ready' ? state.replica.state() : { lists: new Map(), tags: new Map() };
-  return startPath(controller.settings(), names);
+  const settings = controller.settings();
+  const device = state.kind === 'ready' ? state.replica.state() : null;
+  return startPath(settings, presetNames(device, settings));
 }
 
-/** A preset's name: a built-in's i18n key, or a list's or tag's title (null while it isn't on the device). */
+/** A preset's name: a built-in's i18n key, or the title of a list, a tag or a saved one (null while it isn't on the device). */
 export function presetLabel(
   preset: PresetId,
   names: PresetNames,
 ): { labelKey: string | null; label: string | null } {
+  if (isSavedPreset(preset)) {
+    const saved = names.saved.get(savedIdOfPreset(preset) ?? '');
+    return { labelKey: null, label: saved?.title ?? null };
+  }
   const listId = listIdOfPreset(preset);
   if (listId !== null) return { labelKey: null, label: names.lists.get(listId)?.title ?? null };
   const tagId = tagIdOfPreset(preset);
@@ -278,8 +313,16 @@ export function navigationTags(
   return orderLists(shown, order);
 }
 
+/** The saved presets, in the user's order (the rest by title). */
+export function savedPresetsInOrder({
+  saved,
+  savedOrder,
+}: Pick<Settings, 'saved' | 'savedOrder'>): SavedPreset[] {
+  return orderLists([...saved.values()], savedOrder);
+}
+
 /**
- * The list or tag order to save after Move up (-1) or Move down (1) among those as `shown`, or
+ * The order to save after Move up (-1) or Move down (1) among those as `shown`, or
  * null when it is already first or last.
  */
 export function movedListOrder(
@@ -301,21 +344,11 @@ export function entryAfterDeleting(ids: readonly Id[], id: Id): Id | null {
   return ids[index + 1] ?? ids[index - 1] ?? null;
 }
 
-function placeholderEntry(key: PlaceholderKey, labelKey: string): AddEntry {
-  return {
-    key,
-    labelKey,
-    label: null,
-    path: placeholderPath(key),
-    placeholder: true,
-    icon: iconOf(key),
-    changed: false,
-  };
-}
-
-/** Whether a preset differs from its defaults. */
+/** Whether a preset differs from its defaults, or a saved one from what was saved. */
 function presetChanged(preset: PresetId, settings: Settings, records: FilterRecords): boolean {
-  return isChanged(preset, presetView(settings, preset), records);
+  const base = baseOf(settings, preset);
+  if (base === null) return false;
+  return isChanged(base, presetView(settings, preset), defaultViewOf(settings, preset), records);
 }
 
 function builtInEntry(
@@ -367,8 +400,19 @@ export function sidebarSections(
 ): SidebarSections {
   return {
     presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings, records)),
-    // None until plan 10 builds saved filters.
-    savedFilters: [],
+    savedFilters: savedPresetsInOrder(settings).map((saved) => {
+      const preset = savedPresetId(saved.id);
+      return {
+        key: preset,
+        labelKey: null,
+        label: saved.title,
+        path: rememberedPath(preset, settings),
+        placeholder: false,
+        icon: iconOf('saved'),
+        changed: presetChanged(preset, settings, records),
+        savedId: saved.id,
+      };
+    }),
     lists: [...lists].map((list) => ({
       ...recordEntry(listPresetId(list.id), list, settings, records),
       listId: list.id,
@@ -406,9 +450,6 @@ export function sidebarSections(
         changed: false,
       },
     ],
-    add: {
-      savedFilters: placeholderEntry('savedFilters', 'nav.newSavedFilter'),
-    },
   };
 }
 
@@ -472,7 +513,7 @@ export function tabEntries(settings: Settings, names: PresetNames): SidebarEntry
         changed: false,
       };
     }
-    // Named after the preset it opens: Inbox, for a list or tag that's gone.
+    // Named after the preset it opens: Inbox, for a list, tag or saved preset that's gone.
     const { preset, page } = tabTarget(tab, settings, names);
     return {
       key,

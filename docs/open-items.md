@@ -14,7 +14,7 @@ The stack is chosen (each choice is a record in `design-decisions/`), except the
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 9 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, Quick filters, and Sorts). Development databases from before plan 7 need a reset. **Next:** plan 10, the advanced filter and saved presets, which starts with its design. Deferred review findings from plans 3 to 9 are under "Follow-ups from plan 3" to "Follow-ups from plan 9" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 10 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, Quick filters, Sorts, and the Advanced filter and saved presets). Development databases from before plan 7 need a reset. **Next:** the NUL-character fix under "Found while building plan 10", on a branch of its own, then plan 11. Deferred review findings from plans 3 to 10 are under "Follow-ups from plan 3" to "Follow-ups from plan 10" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -45,6 +45,12 @@ Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), 
    - **Testing Android while the homelab is down:** the Android emulator, reaching the laptop's server through `adb reverse` at `http://localhost:3000`. A real phone joins the deferred homelab check.
    - **Desktop origin:** the window loads the app from a private `tdl://app` scheme, so it has a real origin instead of `null`.
    - **Session tokens:** OS-protected storage: the Android Keystore through `@aparajita/capacitor-secure-storage` (MIT, about 559,000 downloads a week, AES-GCM with a Keystore key; chosen over `capacitor-secure-storage-plugin`, which is as popular but encrypts with RSA and PKCS#1 v1.5 padding and is still 0.x), and Electron's `safeStorage` on desktop.
+
+**README pictures:** retake them (`pnpm screenshots`, about half a minute) once the features that change the look and feel are built: the Tree, Graph and Calendar pages, which could each have a picture of their own. The README says those three pages aren't there yet; update that too.
+
+### Security update due: ws
+
+- **`pnpm check:audit` fails since 2026-12-30 on `ws` 8.23.1** (the server's WebSockets, through `@fastify/websocket`), on `main` too: two advisories let a client exhaust or crash the server (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr). Fixed in 8.23.2. Update it before the next merge; if it is under 7 days old, it needs a release-age exception.
 
 ### Release-age exceptions to remove
 
@@ -147,6 +153,29 @@ Findings from plan 2's final review, deferred.
 - **Duplicate grants:** two pending invitations for the same person and target, both accepted, make two grants, because accepting doesn't re-check `already-shared` and `grants` has no unique constraint on user and target. Removing the collaborator then takes two deletes. Options:
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
+
+## Found while building plan 10
+
+- **A NUL character, or half a surrogate pair, in a title or notes stops a device syncing for good** (tried on the test database; older than plan 10). Postgres refuses it, so the server answers every push with a 500, and the device takes that for being offline: it sends the same change again for ever, and receives nothing. To fix soon, on a branch of its own: the domain's text checks refuse such text (`fields.ts`, `validateTaskInput`, `validateListInput`, and `parseText` for filters), the device strips it as it is typed or pasted, and `pushOne` rejects only that change when Postgres refuses it.
+
+## Follow-ups from plan 10 (Advanced filter and saved presets)
+
+Choices made while building, for the author to confirm or change:
+
+- **Saved presets are private settings of the account,** synced and merged field by field, not records like lists. Sharing one would need another design.
+- **A saved preset is the preset it was made from plus a saved view.** A new task on it goes where that preset puts it.
+- **The advanced filter applies as it is built,** as every other menu does, and is stored whole: of two devices changing it offline, the newest wins. An open builder takes another device's change unless it holds unfinished input.
+- **Quick filters turn into conditions at the first change in the builder,** not on opening it.
+- **There are no conditions on subtasks, links or comments.** Next up covers being blocked.
+- **New filter starts with the chosen preset's own conditions** (Today: next up). Left as they are, they stay quick filters.
+- **A press beside New filter doesn't close it,** as that would throw away what is built.
+- **Saved presets show no count, and no Share or "Shared by",** even when made on a shared list.
+- **The page switcher's icons are hidden below 1180 px,** where they would cut a list's name short.
+
+Deferred review findings:
+
+- **An error from the save made on leaving the page isn't shown.**
+- **An open builder stays open when its saved preset is deleted on another device,** over the message that it is gone. What is changed in it then is stored for a preset nobody sees.
 
 ## Follow-ups from plan 9 (Sorts)
 

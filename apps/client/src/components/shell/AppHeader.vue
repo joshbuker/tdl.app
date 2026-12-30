@@ -65,29 +65,22 @@
                 :to="presetPath(current.preset, page)"
                 @click="savePage(page)"
               >
+                <q-item-section side><q-icon :name="PAGE_ICONS[page]" /></q-item-section>
                 <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
               </q-item>
             </q-list>
           </q-menu>
         </q-btn>
         <!-- Wider: joined buttons right after the preset's name. -->
-        <nav v-else class="switcher q-mx-sm" :aria-label="$t('layout.page')">
-          <q-btn-group outline>
-            <q-btn
-              v-for="page in pages"
-              :key="page"
-              outline
-              dense
-              no-caps
-              padding="2px 10px"
-              :color="page === current.page ? 'primary' : undefined"
-              :aria-current="page === current.page ? 'page' : undefined"
-              :to="presetPath(current.preset, page)"
-              :label="$t(`pages.${page}`)"
-              @click="savePage(page)"
-            />
-          </q-btn-group>
-        </nav>
+        <PageSwitcher
+          v-else
+          class="switcher q-mx-sm"
+          :preset="current.preset"
+          :current="current.page"
+          :pages="pages"
+          :icons="pageIcons"
+          @switch="savePage"
+        />
       </template>
     </div>
     <div class="actions row no-wrap items-center q-ml-auto">
@@ -172,6 +165,16 @@
                   <q-icon :name="toggle.checked ? 'check_box' : 'check_box_outline_blank'" />
                 </q-item-section>
               </q-item>
+              <q-item
+                v-if="current !== null"
+                v-close-popup
+                clickable
+                role="menuitem"
+                aria-haspopup="dialog"
+                @click="saveAsNew(current.preset)"
+              >
+                <q-item-section>{{ $t('saveFilter.menu') }}</q-item-section>
+              </q-item>
               <q-separator />
             </template>
             <q-item v-close-popup clickable role="menuitem" to="/settings/account">
@@ -212,6 +215,7 @@
               :to="presetPath(current.preset, page)"
               @click="savePage(page)"
             >
+              <q-item-section side><q-icon :name="PAGE_ICONS[page]" /></q-item-section>
               <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
               <q-item-section v-if="page === current.page" side>
                 <q-icon name="check" />
@@ -252,11 +256,13 @@
 
 <script setup lang="ts">
 import {
+  baseOf,
   offersShowLater,
   presetView,
   shownPages,
   type Id,
   type Page,
+  type PresetId,
   type ShareTarget,
 } from '@tdl/domain';
 import { useQuasar, type QBtn } from 'quasar';
@@ -265,9 +271,11 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
+import PageSwitcher from '@/components/shell/PageSwitcher.vue';
 import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
 import SortMenu from '@/components/shell/SortMenu.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
+import { saveFilterRequest } from '@/composables/useShellRequests.ts';
 import {
   presetHeaderView,
   presetTagIcon,
@@ -277,6 +285,7 @@ import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import { sortSummary } from '@/display/sort-display.ts';
 import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-changes.ts';
 import {
+  PAGE_ICONS,
   pageChange,
   parsePresetRoute,
   presetLabel,
@@ -304,6 +313,8 @@ const person = usePeople();
 const phone = computed(() => $q.screen.lt.sm);
 // Below this, Sort says only "Sort", not what the page is sorted by. Larger text needs more room.
 const roomy = computed(() => $q.screen.width >= 1280 * settings.value.textScale);
+// Below this, the page switcher leaves out its icons, which would take the name's room.
+const pageIcons = computed(() => $q.screen.width >= 1180 * settings.value.textScale);
 // Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);
@@ -378,18 +389,25 @@ async function savePage(page: Page): Promise<void> {
   });
 }
 
+function saveAsNew(preset: PresetId): void {
+  saveFilterRequest.value = { preset };
+}
+
 type Toggle = 'showCompleted' | 'showLater';
 
 /** Show completed and scheduled-later tasks (Next up, a quick filter, hides blocked ones); Today and Upcoming have no later to hide. */
 const toggles = computed(() => {
   if (current.value === null) return null;
   const { preset } = current.value;
+  const base = baseOf(settings.value, preset);
+  // A saved preset that isn't there.
+  if (base === null) return null;
   const view = presetView(settings.value, preset);
   const all: { property: Toggle; label: string; checked: boolean }[] = [
     { property: 'showCompleted', label: t('layout.showCompleted'), checked: view.showCompleted },
     { property: 'showLater', label: t('layout.showLater'), checked: view.showLater },
   ];
-  return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(preset));
+  return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(base));
 });
 
 async function flipToggle(property: Toggle): Promise<void> {

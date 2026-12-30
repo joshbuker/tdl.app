@@ -181,7 +181,7 @@ export class AppController {
     return this.settingsStore.get(field);
   }
 
-  /** Changes a setting for the whole account; it syncs. Only the list order is held with an action (see `Replica.setSetting`). */
+  /** Changes a setting for the whole account; it syncs. The user's orders and their saved presets are held with an action (see `Replica.setSetting`). */
   async setAccountSetting(field: string, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     return this.readyState().replica.setSetting(field, value, options);
   }

@@ -5,6 +5,7 @@ import { openLinkTest } from './graph/analysis.ts';
 import { dependencyOrder } from './graph/dependency-order.ts';
 import type { Graph } from './graph/graph.ts';
 import type { CreatedTask, Id, Link } from './model.ts';
+import { once } from './once.ts';
 import { dateMoments, type TaskDates } from './scheduling.ts';
 import type { Sort, SortKey } from './settings.ts';
 
@@ -22,16 +23,6 @@ type Reading = (task: CreatedTask) => number | string | null;
 
 // One language for everyone, so tasks are in the same order on every device. 'base' ignores case and accents.
 const titles = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
-
-/** Each task's value is worked out once, and only if it is compared at all. */
-function once(read: Reading): Reading {
-  const values = new Map<Id, ReturnType<Reading>>();
-  return (task) => {
-    let value = values.get(task.id);
-    if (value === undefined) values.set(task.id, (value = read(task)));
-    return value;
-  };
-}
 
 /** Works something out when it is first needed, and only then. */
 function lazy<T extends object>(make: () => T): () => T {

@@ -11,6 +11,7 @@ export interface FieldError {
     | 'taken'
     | 'already-shared'
     | 'forbidden'
+    | 'not-found'
     /** A recurrence for a task with live links: recurring tasks stay outside the dependency graph. */
     | 'linked'
     /** A link to or from a recurring task: recurring tasks stay outside the dependency graph. */

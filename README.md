@@ -16,6 +16,32 @@ The goal is "mind like water": always knowing what to work on now, and trusting 
 - **Works with assistants.** Voice and AI assistants can manage tasks through an MCP server.
 - **Scheduling.** Tasks are planned by date, time and duration, with auto-scheduling and time blocking (e.g. work tasks only in work hours) planned right after launch.
 
+## How it looks
+
+![Today, in the dark theme: the tasks to do now, with their dates, tags and lists](docs/screenshots/today-dark.png)
+
+A task shows what has to come before it, and what is waiting for it:
+
+![A task's details: notes, subtasks, prerequisites and postrequisites](docs/screenshots/task-dark.png)
+
+Filters can be as simple or as exact as needed, and one search box finds tasks and runs commands:
+
+| Advanced filter | Search and commands |
+| --- | --- |
+| ![Building a filter from conditions and groups](docs/screenshots/filter-dark.png) | ![Searching for "book"](docs/screenshots/search-dark.png) |
+
+It works the same on phones:
+
+| Today | A task | Browse |
+| --- | --- | --- |
+| ![Today on a phone](docs/screenshots/phone-today-dark.png) | ![A task on a phone](docs/screenshots/phone-task-dark.png) | ![Lists and tags on a phone](docs/screenshots/phone-browse-dark.png) |
+
+There is a light theme too:
+
+![Today, in the light theme](docs/screenshots/today-light.png)
+
+The app is still being built: the Calendar, Tree and Graph pages aren't there yet. `pnpm screenshots` takes these pictures again, from made-up tasks.
+
 ## How it's built
 
 This is attempt #4 at building TDL App, built test-first from the outset:

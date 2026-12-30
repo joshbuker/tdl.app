@@ -89,7 +89,7 @@ export default defineConfigWithVueTs(
       // pages.<page>, empty.<preset> named by preset-display.ts, and couldntSync.setting, named by
       // sync-display.ts as SETTING_TITLE_KEY) are checked by
       // src/i18n/keys.test.ts; the nav.*, layout.lists, layout.newList and placeholders.* keys named only in src/shell/*.ts by its tests;
-      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), and settings.navigation.unknown* and tagName, named by
+      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), and settings.navigation.unknown*, tagName and savedName, named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
       // history.byOther, named by sharing-display.ts, by keys.test.ts; activity.* and the other history.*
       // keys, named by display/activity/ (ACTIVITY_KEYS, SECTION_KEYS), by keys.test.ts; the rule texts'
@@ -110,7 +110,8 @@ export default defineConfigWithVueTs(
       // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
       // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts; quickFilters.*, named by
       // display/filter-display.ts (FILTER_KEYS), by keys.test.ts; sorts.*, named by
-      // display/sort-display.ts (SORT_TEXT_KEYS), by keys.test.ts.
+      // display/sort-display.ts (SORT_TEXT_KEYS), by keys.test.ts; advancedFilter.*, named by
+      // display/advanced-filter-display.ts (ADVANCED_FILTER_KEYS), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -132,20 +133,21 @@ export default defineConfigWithVueTs(
             '/^empty\\.(inbox|today|upcoming|shared|all|list|tag)$/',
             '/^layout\\.(lists|newList)$/',
             '/^list\\.(deadline|deadlineImplied|overdue|overdueImplied)$/',
-            '/^nav\\.(newSavedFilter|tags|newTag|invitations|trash|settings|editTabs|browse)$/',
+            '/^nav\\.(savedFilters|newSavedFilter|tags|newTag|invitations|trash|settings|editTabs|browse)$/',
             '/^placeholders\\.(showInGraph|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',
             '/^create\\.cantLink\\./',
             '/^quickFilters\\./',
             '/^sorts\\./',
+            '/^advancedFilter\\./',
             '/^settings\\.(categories|device)\\./',
-            '/^settings\\.navigation\\.(tagName|unknownList|unknownTag)$/',
+            '/^settings\\.navigation\\.(savedName|tagName|unknownList|unknownTag|unknownSaved)$/',
             '/^undo\\./',
             '/^history\\.subtask/',
             '/^history\\.(createTask|notes|completed|uncompleted|completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped|linkChanged|other)$/',
             '/^repeat\\.(every|everyInline|count|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
             '/^commands\\./',
-            '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|tags|commands|noTasks)$/',
+            '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|tags|saved|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|linkKept|notCopied|restored|restoredCount|restoredWithList|tagsNotSaved)$/',
             '/^trash\\.(you|someone|cantRestoreList|cantRestoreTask|groups\\..+)$/',
             '/^task\\.notSavedInTrash$/',

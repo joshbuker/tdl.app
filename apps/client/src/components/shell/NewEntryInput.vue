@@ -18,13 +18,13 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useApp } from '@/composables/useApp.ts';
 import { errorKey } from '@/forms/account-forms.ts';
-import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
+import { ENTRY_KINDS, type RecordKindName } from '@/shell/entry-kinds.ts';
 import { rememberedPath } from '@/shell/navigation.ts';
 
 // Creates a list or tag (held with an Undo notice), then opens it, unless the user
 // has gone elsewhere meanwhile. Under its heading's +, in the sidebar and in Browse on
 // phones; Escape closes it, as does creating it.
-const props = defineProps<{ kind: EntryKindName }>();
+const props = defineProps<{ kind: RecordKindName }>();
 const emit = defineEmits<{ done: [] }>();
 const kinds = computed(() => ENTRY_KINDS[props.kind]);
 const { state, controller } = useApp();

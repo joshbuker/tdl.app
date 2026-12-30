@@ -122,6 +122,20 @@ export function dayOf(value: DateValue, zone: string): Temporal.PlainDate {
   return value.kind === 'date' ? value.date : value.at.withTimeZone(zone).toPlainDate();
 }
 
+/** The calendar date a stored instant (ISO, UTC) falls on in `zone`; null if Temporal can't read it. */
+export function dayOfInstant(text: string, zone: string): Temporal.PlainDate | null {
+  try {
+    return todayIn(zone, Temporal.Instant.from(text));
+  } catch {
+    return null;
+  }
+}
+
+/** A day as a number that sorts as days do, so that comparing many is quick. */
+export function dayNumber({ year, month, day }: Temporal.PlainDate): number {
+  return year * 10_000 + month * 100 + day;
+}
+
 /** The first instant of the day. */
 export function startOfDay(date: Temporal.PlainDate, zone: string): Temporal.Instant {
   return date.toZonedDateTime(zone).toInstant();

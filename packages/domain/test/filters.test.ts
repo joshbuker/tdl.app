@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { activeFilters, activeKinds, filterDefaults, isChanged, offeredFilters, type FilterRecords } from '../src/filters.ts';
 import type { CreatedTask, Tag, Tagging } from '../src/model.ts';
 import { isHiddenHere, presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
-import { DEFAULT_PRESET_VIEW, defaultPresetView, type PresetFilters, type PresetId, type PresetView } from '../src/settings.ts';
+import { DEFAULT_PRESET_VIEW, defaultPresetView, type PresetFilters, type BasePreset, type PresetView } from '../src/settings.ts';
 import { created, link, list } from './fixtures.ts';
 
 const view = (opts: Partial<PresetView> = {}): PresetView => ({ ...DEFAULT_PRESET_VIEW, showCompleted: true, ...opts });
@@ -40,7 +40,7 @@ const input = (tasks: CreatedTask[], opts: Partial<PresetInput> = {}): PresetInp
 });
 
 /** The IDs of the tasks All Tasks shows, sorted. */
-const shown = (from: PresetInput, opts: Partial<PresetView>, preset: Exclude<PresetId, 'upcoming'> = 'all'): string[] =>
+const shown = (from: PresetInput, opts: Partial<PresetView>, preset: Exclude<BasePreset, 'upcoming'> = 'all'): string[] =>
   presetTasks(from, preset, view(opts))
     .tasks.map((task) => task.id)
     .sort();
@@ -67,7 +67,7 @@ describe('the list filter', () => {
   test('is ignored where it is not offered', () => {
     const all = [t('milk')];
     expect(shown(input(all), { filterLists: ['Home'] }, 'inbox')).toEqual(['milk']);
-    expect(isChanged('inbox', { ...DEFAULT_PRESET_VIEW, filterLists: ['Home'] }, records)).toBe(false);
+    expect(isChanged('inbox', { ...DEFAULT_PRESET_VIEW, filterLists: ['Home'] }, defaultPresetView('inbox'), records)).toBe(false);
   });
 });
 
@@ -98,6 +98,14 @@ describe('the tags filter', () => {
   test('none: not one of them', () => {
     expect(shown(tagged, { filterTags: { mode: 'none', tagIds: ['errands'] } })).toEqual(['none', 'phone']);
     expect(shown(tagged, { filterTags: { mode: 'none', tagIds: ['errands', 'phone'] } })).toEqual(['none']);
+  });
+
+  test("narrows a tag's page, with taggings that can be walked only once, as the app gives them", () => {
+    // Made anew each time: a map's values are used up by walking them.
+    const once = () => ({ ...tagged, taggings: new Map([...(tagged.taggings ?? [])].map((one) => [one.id, one])).values() });
+    expect(shown(once(), { filterTags: { mode: 'any', tagIds: ['errands'] } }, 'tag-phone')).toEqual(['both']);
+    expect(shown(once(), { filterTags: { mode: 'none', tagIds: ['errands'] } }, 'tag-phone')).toEqual(['phone']);
+    expect(isHiddenHere(once(), 'tag-phone', view({ filterTags: { mode: 'any', tagIds: ['errands'] } }), 'both')).toBe(false);
   });
 
   test('untagged: no tag the user can see', () => {
@@ -235,7 +243,7 @@ describe('lists and tags that are gone', () => {
   test('turn the filter off when none is left', () => {
     for (const off of [{ filterLists: ['gone'] }, { filterTags: { mode: 'all', tagIds: ['gone'] } }] satisfies Partial<PresetView>[]) {
       expect(shown(tagged, off)).toEqual(['home', 'work']);
-      expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, ...off }, records)).toBe(false);
+      expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, ...off }, defaultPresetView('all'), records)).toBe(false);
     }
   });
 
@@ -278,9 +286,9 @@ describe('which filters count', () => {
 
 describe('isChanged', () => {
   test("is false for a preset's defaults, Today's own included", () => {
-    expect(isChanged('today', defaultPresetView('today'), records)).toBe(false);
-    expect(isChanged('all', defaultPresetView('all'), records)).toBe(false);
-    expect(isChanged('today', DEFAULT_PRESET_VIEW, records)).toBe(true);
+    expect(isChanged('today', defaultPresetView('today'), defaultPresetView('today'), records)).toBe(false);
+    expect(isChanged('all', defaultPresetView('all'), defaultPresetView('all'), records)).toBe(false);
+    expect(isChanged('today', DEFAULT_PRESET_VIEW, defaultPresetView('today'), records)).toBe(true);
   });
 
   test.each<Partial<PresetView>>([
@@ -295,7 +303,7 @@ describe('isChanged', () => {
     { filterMatch: 'any' },
     { sorts: [{ by: 'title', direction: 'asc' }] },
   ])('is true with only %o', (change) => {
-    expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, ...change }, records)).toBe(true);
+    expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, ...change }, defaultPresetView('all'), records)).toBe(true);
   });
 });
 
@@ -303,7 +311,7 @@ describe('isChanged and sorts', () => {
   const today = defaultPresetView('today');
 
   test('is false for the same sorts as by default, and true for others, none, one turned round or another order', () => {
-    const changed = (sorts: PresetView['sorts']) => isChanged('today', { ...today, sorts }, records);
+    const changed = (sorts: PresetView['sorts']) => isChanged('today', { ...today, sorts }, defaultPresetView('today'), records);
     expect(changed(today.sorts.map((sort) => ({ ...sort })))).toBe(false);
     expect(changed([])).toBe(true);
     expect(changed(today.sorts.slice(0, 2))).toBe(true);
@@ -315,7 +323,7 @@ describe('isChanged and sorts', () => {
 describe('isChanged and "scheduled later"', () => {
   test('counts only where the toggle is offered', () => {
     for (const preset of ['today', 'upcoming'] as const) {
-      expect(isChanged(preset, { ...defaultPresetView(preset), showLater: false }, records)).toBe(false);
+      expect(isChanged(preset, { ...defaultPresetView(preset), showLater: false }, defaultPresetView(preset), records)).toBe(false);
     }
   });
 });

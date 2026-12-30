@@ -68,6 +68,12 @@ export const notices = {
   tagsNotSaved: (title: string): NoticeText => ({ key: 'notices.tagsNotSaved', params: { title } }),
   /** Deleting a tag that no task has; one that tasks have is confirmed first, and has no Undo. */
   tagDeleted: (title: string): NoticeText => ({ key: 'undo.tagDeleted', params: { title } }),
+  savedCreated: (title: string): NoticeText => ({ key: 'undo.savedCreated', params: { title } }),
+  /** Keeping the changes to a saved preset. */
+  savedChanged: (title: string): NoticeText => ({ key: 'undo.savedChanged', params: { title } }),
+  savedRenamed: (title: string): NoticeText => ({ key: 'undo.savedRenamed', params: { title } }),
+  savedMoved: (title: string): NoticeText => ({ key: 'undo.savedMoved', params: { title } }),
+  savedDeleted: (title: string): NoticeText => ({ key: 'undo.savedDeleted', params: { title } }),
   linked: (): NoticeText => ({ key: 'undo.linked' }),
   /** Switching a link between hard and soft. */
   linkKindChanged: (kind: 'hard' | 'soft'): NoticeText => ({
@@ -176,6 +182,11 @@ export const NOTICE_KEYS = [
   'undo.tagMoved',
   'undo.tagDeleted',
   'undo.tagsChanged',
+  'undo.savedCreated',
+  'undo.savedChanged',
+  'undo.savedRenamed',
+  'undo.savedMoved',
+  'undo.savedDeleted',
   'undo.linked',
   'undo.linkMadePreferred',
   'undo.linkMadeRequired',

@@ -1,8 +1,9 @@
 import {
+  DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
   defaultPresetView,
   SORT_KEYS,
-  type PresetId,
+  type BasePreset,
   type Settings,
   type Sort,
   type SortKey,
@@ -21,7 +22,7 @@ import {
 const asc = (by: SortKey): Sort => ({ by, direction: 'asc' });
 const desc = (by: SortKey): Sort => ({ by, direction: 'desc' });
 
-function settingsWith(sorts: Sort[], preset: PresetId = 'all'): Settings {
+function settingsWith(sorts: Sort[], preset: BasePreset = 'all'): Settings {
   return { ...DEFAULT_SETTINGS, presets: { [preset]: { ...defaultPresetView(preset), sorts } } };
 }
 
@@ -37,6 +38,15 @@ describe('sortMenuView', () => {
 
   test('Upcoming has an order of its own', () => {
     const { emptyText } = sortMenuView(DEFAULT_SETTINGS, 'upcoming');
+    expect(emptyText).toEqual({ key: 'sorts.byDayThenTime' });
+  });
+
+  test('a saved preset made on Upcoming has its order too', () => {
+    const view = DEFAULT_PRESET_VIEW;
+    const saved = new Map([
+      ['mine', { id: 'mine', title: 'Mine', base: 'upcoming' as const, view }],
+    ]);
+    const { emptyText } = sortMenuView({ ...DEFAULT_SETTINGS, saved }, 'saved-mine');
     expect(emptyText).toEqual({ key: 'sorts.byDayThenTime' });
   });
 

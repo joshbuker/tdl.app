@@ -1,6 +1,7 @@
 import type { Recurrence } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import {
+  dayOnly,
   showsRepeat,
   calendarDay,
   calendarMarks,
@@ -41,6 +42,14 @@ import type { DateTextOptions } from '../display/date-text.ts';
 
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
 const time = (text: string): Temporal.PlainTime => Temporal.PlainTime.from(text);
+
+test('dayOnly keeps the day of a value, without its time or length', () => {
+  const value = { date: date('2026-11-18'), time: time('15:00'), duration: null };
+  expect(dayOnly({ ...value, duration: Temporal.Duration.from('PT1H') })).toEqual({
+    ...value,
+    time: null,
+  });
+});
 
 describe('quickChoices', () => {
   // 2026-11-18 is a Wednesday.
@@ -665,6 +674,14 @@ describe('typedDate', () => {
     today: date('2026-12-24'),
   };
   const empty = { date: null, time: null, duration: null };
+
+  test('where only a day is asked for, a time typed with it is left out', () => {
+    const typed = typedDate('monday 3pm', 'deadline', empty, { ...typedCtx, dayOnly: true }, o);
+    if (typed.kind !== 'understood' || typed.result.kind !== 'dates') throw new Error('no date');
+    expect(typed.result.value).toMatchObject({ time: null, duration: null });
+    expect(typed.result.value.date?.dayOfWeek).toBe(1);
+    expect(JSON.stringify(typed.line)).not.toContain('3');
+  });
 
   test('"monday 3pm" is a picker value with a date and a time, keeping the duration', () => {
     const current = { ...empty, duration: Temporal.Duration.from('PT1H') };

@@ -2,12 +2,37 @@
   <!-- Never wider than the window: what doesn't fit scrolls sideways, in the row alone. -->
   <div ref="row" class="quick-filters row no-wrap items-center" role="group" :aria-label="label">
     <!-- Phones: first, so it's in sight. The tab's dot says that the preset is changed. -->
-    <q-btn
-      v-if="changed && phone"
-      v-bind="RESET"
-      :label="$t('quickFilters.reset')"
-      @click="reset"
-    />
+    <template v-if="changed && phone">
+      <q-btn v-bind="RESET" :label="$t('quickFilters.reset')" @click="reset" />
+      <q-btn v-bind="SAVE" :label="$t('quickFilters.save')" @click="save" />
+    </template>
+    <!-- In place of all the quick filters. First, so the popover at it stays where it is. -->
+    <span
+      v-if="advanced !== null"
+      data-item="advanced"
+      class="chip row no-wrap"
+      :class="{ on: advanced.on }"
+    >
+      <q-btn
+        v-bind="CHIP"
+        :outline="!advanced.on"
+        class="open"
+        aria-haspopup="dialog"
+        :aria-label="text(advanced.label)"
+        @click="openAdvanced"
+      >
+        <q-icon name="filter_alt" class="on-left" aria-hidden="true" />
+        <span class="ellipsis">{{ text(advanced.label) }}</span>
+      </q-btn>
+      <q-btn
+        v-if="advanced.on"
+        v-bind="CHIP"
+        class="remove"
+        icon="close"
+        :aria-label="$t('quickFilters.remove.advanced')"
+        @click="change(advancedFilterUpdate(preset, null))"
+      />
+    </span>
     <span
       v-for="chip in chips"
       :key="chip.kind"
@@ -47,7 +72,7 @@
         />
       </template>
     </span>
-    <span v-if="more.length > 0" data-item="more" class="chip row no-wrap">
+    <span v-if="offersMore" data-item="more" class="chip row no-wrap">
       <q-btn
         v-bind="CHIP"
         outline
@@ -71,6 +96,8 @@
     <span v-if="changed && !phone" class="changed row no-wrap items-center">
       <span class="text-changed">{{ $t('quickFilters.changed') }}</span>
       <q-btn v-bind="RESET" :label="$t('quickFilters.reset')" @click="reset" />
+      <span class="between text-changed" aria-hidden="true"></span>
+      <q-btn v-bind="SAVE" :label="$t('quickFilters.save')" @click="save" />
     </span>
     <FilterMenu
       ref="menu"
@@ -79,20 +106,31 @@
       :store="store"
       @error="(key) => emit('error', key)"
       @pick="openMenu"
+      @advanced="openAdvanced"
       @closing="onClosing"
+    />
+    <AdvancedFilterMenu
+      ref="builder"
+      :preset="preset"
+      :store="store"
+      @error="(key) => emit('error', key)"
+      @closing="onClosing('advanced')"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { FilterKind, PresetId } from '@tdl/domain';
+import { isSavedPreset, type FilterKind, type PresetId } from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SegmentedChoice from '@/components/SegmentedChoice.vue';
+import AdvancedFilterMenu from '@/components/shell/AdvancedFilterMenu.vue';
 import FilterMenu from '@/components/shell/FilterMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useResetPreset } from '@/composables/useResetPreset.ts';
+import { useSaveChanges } from '@/composables/useSavedFilters.ts';
+import { advancedFilterRequest, saveFilterRequest } from '@/composables/useShellRequests.ts';
 import {
   chipsWithOpen,
   filterRowView,
@@ -100,6 +138,7 @@ import {
   type FilterText,
 } from '@/display/filter-display.ts';
 import {
+  advancedFilterUpdate,
   clearFilter,
   queueSettings,
   viewUpdate,
@@ -107,8 +146,9 @@ import {
 } from '@/forms/setting-changes.ts';
 
 // Quick filters, under the header of a preset's page at every width: List, Deadline, Next up, the
-// others that are on, "+ Filter", All or Any once two combine, and "Changed · Reset" while the preset
-// differs from its defaults. What they say is in display/filter-display.ts.
+// others that are on, "+ Filter", All or Any once two combine, and "Changed · Reset · Save" while the preset
+// differs from its defaults. While the advanced filter is on, its one chip is there instead. What
+// they say is in display/filter-display.ts.
 const props = defineProps<{ preset: PresetId }>();
 const emit = defineEmits<{
   /** Why a change couldn't be saved (a translation key), or null as the next one starts. */
@@ -134,7 +174,15 @@ const RESET = {
   'data-item': 'reset',
 };
 
+const SAVE = computed(() => ({
+  ...RESET,
+  'data-item': 'save',
+  // A saved preset is saved at once; any other asks for a name.
+  'aria-haspopup': isSavedPreset(props.preset) ? undefined : ('dialog' as const),
+}));
+
 const $q = useQuasar();
+const saveChanges = useSaveChanges();
 const resetPreset = useResetPreset();
 const { t } = useI18n();
 const { controller } = useApp();
@@ -144,12 +192,17 @@ const label = computed(() => t('quickFilters.title'));
 const phone = computed(() => $q.screen.lt.sm);
 
 /** The menu that's open. Its chip stays until it closes. */
-const open = ref<FilterKind | 'more' | null>(null);
+const open = ref<FilterKind | 'more' | 'advanced' | null>(null);
 const view = computed(() =>
-  device.value === null ? null : filterRowView(device.value, settings.value, props.preset),
+  device.value === null
+    ? null
+    : filterRowView(device.value, settings.value, props.preset, open.value === 'advanced'),
 );
+const advanced = computed(() => view.value?.advanced ?? null);
 const chips = computed(() => (view.value === null ? [] : chipsWithOpen(view.value, open.value)));
 const more = computed(() => view.value?.more ?? []);
+/** + Filter always has the advanced filter to offer, on a preset that is there. */
+const offersMore = computed(() => chips.value.length > 0);
 const changed = computed(() => view.value?.changed ?? false);
 
 function text({ key, params = {}, count }: FilterText): string {
@@ -189,6 +242,7 @@ const matches = computed(() => [
 
 const row = ref<HTMLElement | null>(null);
 const menu = ref<InstanceType<typeof FilterMenu> | null>(null);
+const builder = ref<InstanceType<typeof AdvancedFilterMenu> | null>(null);
 
 /** What takes focus of an item of the row: its button, or the option chosen. */
 function control(item: string): HTMLElement | null {
@@ -204,6 +258,7 @@ function focusItem(item: string): void {
 }
 
 async function openMenu(kind: FilterKind | 'more'): Promise<void> {
+  openings += 1;
   open.value = kind;
   // A filter picked under + Filter gets its chip first, for its menu to stand at.
   await nextTick();
@@ -213,18 +268,82 @@ async function openMenu(kind: FilterKind | 'more'): Promise<void> {
   menu.value?.open(anchor, kind);
 }
 
+/** Counts the menus opened, to tell whether the one closing is still the last. */
+let openings = 0;
+
+/** Opens the advanced filter's builder at its chip, which takes the place of the others first. */
+async function openAdvanced(): Promise<void> {
+  openings += 1;
+  menu.value?.close();
+  open.value = 'advanced';
+  await nextTick();
+  const anchor = control('advanced');
+  if (anchor === null) return;
+  anchor.focus();
+  builder.value?.open(anchor);
+}
+
+// The palette's command. A request made before this row was there, on a page just opened, counts.
+watch(
+  advancedFilterRequest,
+  (request) => {
+    if (request === null || Date.now() - request.at > 2000) return;
+    advancedFilterRequest.value = null;
+    void nextTick(() => {
+      if (open.value !== 'advanced') void openAdvanced();
+    });
+  },
+  { immediate: true },
+);
+
+// Resizing the window can make it a sheet, or a popover, and another preset has a filter of its
+// own: it closes, and focus goes to what opens it now.
+watch([phone, () => props.preset], () => {
+  if (open.value === 'advanced') builder.value?.close();
+});
+
+// Turned on by another device, it takes the place of the chip a quick filter's menu is at.
+watch(
+  () => advanced.value?.on === true,
+  (on) => {
+    if (on && open.value !== 'advanced') menu.value?.close();
+  },
+);
+
 /** The menu is closing: focus goes back to its chip, once what it changed is stored. */
-async function onClosing(kind: FilterKind | 'more'): Promise<void> {
+async function onClosing(kind: FilterKind | 'more' | 'advanced'): Promise<void> {
+  const closed = openings;
   await pending;
   await nextTick();
-  // Another was opened meanwhile.
-  if (open.value !== kind) return;
+  // Another was opened meanwhile, or the same one again.
+  if (open.value !== kind || openings !== closed) return;
   const focused = document.activeElement;
   // Not if a press elsewhere closed it, and took focus there.
-  if (focused === null || focused === document.body || focused.closest('.filter-menu') !== null) {
-    focusItem(kind);
-  }
+  const takes =
+    focused === null ||
+    focused === document.body ||
+    focused.closest('.filter-menu, .advanced-filter') !== null;
+  // The quick filters come back only once the builder has closed, and its chip may go.
+  const back = kind === 'advanced' || advanced.value !== null;
+  if (takes && !back) focusItem(kind);
   open.value = null;
+  if (!takes || !back) return;
+  await nextTick();
+  focusItem(advanced.value === null ? 'more' : 'advanced');
+}
+
+/** Keeps what the preset shows: as what was saved, for a saved one, or as a new one. */
+async function save(): Promise<void> {
+  const { preset } = props;
+  // What was being typed in the builder counts: closing stores it, ahead of this.
+  if (open.value === 'advanced') builder.value?.close();
+  if (!isSavedPreset(preset)) {
+    saveFilterRequest.value = { preset };
+    return;
+  }
+  emit('error', null);
+  const error = await saveChanges(preset);
+  if (error !== null) emit('error', error);
 }
 
 /** Puts the preset back to its defaults, which may change the page open. */
@@ -243,11 +362,12 @@ async function reset(): Promise<void> {
 }
 
 // When the row changes under the focus (a chip or its ✕ goes), focus stays in the row: on the same
-// chip, or, if it has gone, on what comes after it. Never on Reset, which a second press would
-// choose; from Reset itself, it goes to the first chip.
+// chip, or, if it has gone, on what comes after it. Never on Reset or Save, which a second press
+// would choose; from those, it goes to the first chip.
 const items = computed((): string[] => [
+  ...(advanced.value !== null ? ['advanced'] : []),
   ...chips.value.map((chip) => chip.kind),
-  ...(more.value.length > 0 ? ['more'] : []),
+  ...(offersMore.value ? ['more'] : []),
   ...(match.value !== null ? ['match'] : []),
 ]);
 watch([items, changed], async ([now], [before]) => {
@@ -256,12 +376,18 @@ watch([items, changed], async ([now], [before]) => {
   const held = focused.closest<HTMLElement>('[data-item]')?.dataset['item'];
   await nextTick();
   if (held === undefined || focused.isConnected) return;
-  const next = held === 'reset' ? (now[0] ?? null) : itemAfter(before, now, held);
+  // The advanced filter leaves every quick filter off: + Filter is where it came from.
+  const after = held === 'advanced' && now.includes('more') ? 'more' : itemAfter(before, now, held);
+  const next = held === 'reset' || held === 'save' ? (now[0] ?? null) : after;
   if (next !== null) focusItem(next);
 });
 </script>
 
 <style scoped>
+.between::before {
+  content: '·';
+}
+
 .quick-filters {
   /* For the unseen radios inside it. */
   position: relative;

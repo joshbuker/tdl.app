@@ -1,4 +1,4 @@
-import { type Id, type PresetId, type PresetView } from '@tdl/domain';
+import { presetField, presetView, resolveSettings, type Id, type BasePreset, type PresetView } from '@tdl/domain';
 import type { Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ok, presetShown, settle, startServer, upcomingShown, type TestServer, type User } from './harness.ts';
@@ -18,8 +18,16 @@ describe('Filtering and sorting', () => {
   });
 
   /** The titles the preset shows on the user's device, from the preset's default view with `view` applied. */
-  function shown(replica: Replica, user: User, preset: Exclude<PresetId, 'upcoming'>, view: Partial<PresetView> = {}, at = NOW): string[] {
+  function shown(replica: Replica, user: User, preset: Exclude<BasePreset, 'upcoming'>, view: Partial<PresetView> = {}, at = NOW): string[] {
     return presetShown(replica, user, preset, at, view).tasks.map((t) => t.title);
+  }
+
+  /** The titles All Tasks shows on another of the user's devices, once this one has stored the advanced filter. */
+  async function shownWith(replica: Replica, user: User, filterAdvanced: PresetView['filterAdvanced']): Promise<string[]> {
+    ok(await replica.setSetting(presetField('all', 'filterAdvanced'), filterAdvanced));
+    const other = await server.device(user);
+    await settle(replica, other);
+    return shown(other, user, 'all', presetView(resolveSettings(other.state().settings, new Map()), 'all'));
   }
 
   /** Each day Upcoming shows, with its entries' titles (deadlines marked). */
@@ -253,6 +261,54 @@ describe('Filtering and sorting', () => {
     const both: Partial<PresetView> = { filterLists: [home], filterDeadline: 'today' };
     expect(shown(phone, alice, 'all', both)).toEqual([]);
     expect(shown(phone, alice, 'all', { ...both, filterMatch: 'any' })).toEqual(['Mow lawn', 'Send invoice']);
+  });
+
+  test('Nest conditions in the advanced filter', async () => {
+    // Given "Mow lawn" is in "Home" and due today, "Call plumber" is in "Home" and tagged @Phone,
+    // "Paint fence" is in "Home" with no deadline or tags, and "Send invoice" is in "Work" and due today
+    const { alice, phone } = await setup();
+    const home = ok(await phone.createList('Home'));
+    const work = ok(await phone.createList('Work'));
+    const phoneTag = ok(await phone.createTag({ title: 'Phone' }));
+    const mowLawn = ok(await phone.createTask(home, 'Mow lawn'));
+    const plumber = ok(await phone.createTask(home, 'Call plumber'));
+    ok(await phone.createTask(home, 'Paint fence'));
+    const invoice = ok(await phone.createTask(work, 'Send invoice'));
+    for (const id of [mowLawn, invoice]) ok(await phone.setTaskField(id, 'deadline', '2026-11-18'));
+    ok(await phone.addTag(plumber, phoneTag));
+    await settle(phone);
+
+    // When the user builds an advanced filter: the list is "Home", and any of: due today, or tagged @Phone
+    const filterAdvanced: PresetView['filterAdvanced'] = {
+      match: 'all',
+      items: [
+        { field: 'list', op: 'any', listIds: [home] },
+        {
+          match: 'any',
+          items: [
+            { field: 'effectiveDeadline', op: 'due', within: 'today' },
+            { field: 'tags', op: 'any', tagIds: [phoneTag] },
+          ],
+        },
+      ],
+    };
+
+    // Then "Mow lawn" and "Call plumber" are shown, and "Paint fence" and "Send invoice" are not
+    expect(await shownWith(phone, alice, filterAdvanced)).toEqual(['Mow lawn', 'Call plumber']);
+  });
+
+  test('Is not', async () => {
+    // Given "Mow lawn" is in "Home", and "Send invoice" is in "Work"
+    const { alice, phone } = await setup();
+    const home = ok(await phone.createList('Home'));
+    const work = ok(await phone.createList('Work'));
+    ok(await phone.createTask(home, 'Mow lawn'));
+    ok(await phone.createTask(work, 'Send invoice'));
+    await settle(phone);
+
+    // When the user builds an advanced filter: the list is not "Work"
+    // Then "Mow lawn" is shown, and "Send invoice" is not
+    expect(await shownWith(phone, alice, { match: 'all', items: [{ field: 'list', op: 'none', listIds: [work] }] })).toEqual(['Mow lawn']);
   });
 
   test('Filter by several lists', async () => {

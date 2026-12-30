@@ -17,7 +17,13 @@
             <q-item-section side><q-icon name="edit" /></q-item-section>
             <q-item-section>{{ $t('listMenu.rename') }}</q-item-section>
           </q-item>
-          <q-item v-close-popup clickable role="menuitem" @click="emit('style')">
+          <q-item
+            v-if="controls.style"
+            v-close-popup
+            clickable
+            role="menuitem"
+            @click="emit('style')"
+          >
             <q-item-section side><q-icon name="palette" /></q-item-section>
             <q-item-section>{{ $t('listMenu.style') }}</q-item-section>
           </q-item>
@@ -61,12 +67,12 @@
 import { computed } from 'vue';
 import { useApp, useDevice } from '@/composables/useApp.ts';
 import { listControls, tagControls } from '@/display/sharing-display.ts';
-import { entryId, type ListEntry, type TagEntry } from '@/shell/navigation.ts';
+import { entryId, type OwnEntry } from '@/shell/navigation.ts';
 
-// A list's or tag's ⋮ in the sidebar and Browse: Rename (in place), Color and icon, Move up and
-// Move down, Share (lists only), and Delete. The parent does each, and hosts the dialogs, which
+// The ⋮ of a list, tag or saved preset in the sidebar and Browse: Rename (in place), Color and icon
+// (not for a saved preset), Move up and Move down, Share (lists only), and Delete. The parent does each, and hosts the dialogs, which
 // stay open if the entry leaves the sidebar (as when leaving a shared list).
-const props = defineProps<{ entry: ListEntry | TagEntry; first: boolean; last: boolean }>();
+const props = defineProps<{ entry: OwnEntry; first: boolean; last: boolean }>();
 const emit = defineEmits<{
   rename: [];
   style: [];
@@ -78,13 +84,17 @@ const { state } = useApp();
 const device = useDevice();
 
 const controls = computed(() => {
+  // Always the user's own.
+  if ('savedId' in props.entry) return { edit: true, style: false, delete: true, share: false };
   if (state.value.kind !== 'ready' || device.value === null) {
-    return { edit: false, delete: false, share: false };
+    return { edit: false, style: false, delete: false, share: false };
   }
   const { userId } = state.value.me;
-  return 'listId' in props.entry
-    ? listControls(device.value, userId, props.entry.listId)
-    : tagControls(device.value, userId, props.entry.tagId);
+  const offered =
+    'listId' in props.entry
+      ? listControls(device.value, userId, props.entry.listId)
+      : tagControls(device.value, userId, props.entry.tagId);
+  return { ...offered, style: offered.edit };
 });
 </script>
 

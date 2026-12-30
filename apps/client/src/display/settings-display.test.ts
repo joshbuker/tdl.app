@@ -138,17 +138,18 @@ describe('shownFixedPage', () => {
 });
 
 describe('presetOptions', () => {
-  test('the built-in presets, then the lists and the tags in the order given', () => {
+  test('the built-in presets, then the saved ones, the lists and the tags in the order given', () => {
     const lists = [
       { id: HOME, title: 'Home' },
       { id: WORK, title: 'Work' },
     ];
-    expect(presetOptions(lists, [{ id: PHONE }])).toEqual([
+    expect(presetOptions([{ id: GONE }], lists, [{ id: PHONE }])).toEqual([
       'inbox',
       'today',
       'upcoming',
       'shared',
       'all',
+      `saved-${GONE}`,
       `list-${HOME}`,
       `list-${WORK}`,
       `tag-${PHONE}`,
@@ -167,7 +168,7 @@ describe('presetOptions with presets in use', () => {
       ],
     });
     expect(used).toEqual([`list-${GONE}`, `list-${GONE}`, 'inbox']);
-    expect(presetOptions([{ id: HOME }], [], used)).toEqual([
+    expect(presetOptions([], [{ id: HOME }], [], used)).toEqual([
       'inbox',
       'today',
       'upcoming',
@@ -183,6 +184,7 @@ describe('presetChoiceLabel', () => {
   const names = {
     lists: new Map([[HOME, { title: 'Home', icon: '' }]]),
     tags: new Map([[PHONE, { title: 'Home', icon: '' }]]),
+    saved: new Map([[WORK, { title: 'Quick calls', base: 'all' as const }]]),
   };
 
   test('a list by its title, and a tag as a tag, so the same title tells them apart', () => {
@@ -190,6 +192,17 @@ describe('presetChoiceLabel', () => {
     expect(presetChoiceLabel(`tag-${PHONE}`, names)).toEqual({
       key: 'settings.navigation.tagName',
       params: { name: 'Home' },
+    });
+  });
+
+  test('a saved preset as a saved filter, so it too is told apart', () => {
+    expect(presetChoiceLabel(`saved-${WORK}`, names)).toEqual({
+      key: 'settings.navigation.savedName',
+      params: { name: 'Quick calls' },
+    });
+    expect(presetChoiceLabel(`saved-${GONE}`, names)).toEqual({
+      key: 'settings.navigation.unknownSaved',
+      params: {},
     });
   });
 
@@ -207,9 +220,10 @@ describe('presetChoiceLabel', () => {
 });
 
 describe('unknownPresetKey', () => {
-  test('says whether a list or a tag is missing', () => {
+  test('says whether a list, a tag or a saved filter is missing', () => {
     expect(unknownPresetKey(`list-${GONE}`)).toBe('settings.navigation.unknownList');
     expect(unknownPresetKey(`tag-${GONE}`)).toBe('settings.navigation.unknownTag');
+    expect(unknownPresetKey(`saved-${GONE}`)).toBe('settings.navigation.unknownSaved');
   });
 });
 

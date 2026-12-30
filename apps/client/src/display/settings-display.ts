@@ -5,6 +5,8 @@ import {
   tagIdOfPreset,
   tagPresetId,
   PAGES,
+  isSavedPreset,
+  savedPresetId,
   shownPages,
   validateSetting,
   type BuiltInPreset,
@@ -25,8 +27,8 @@ import { regionWeekStart } from './week-start.ts';
 /** Account mode edits what every device follows; This device mode edits this device's own values. */
 export type SettingsMode = 'account' | 'device';
 
-/** A setting Settings shows as one row (presets' remembered pages are changed outside Settings). */
-export type SettingField = Exclude<keyof Settings, 'presets'>;
+/** A setting Settings shows as one row (presets' views and the saved presets are changed outside Settings). */
+export type SettingField = Exclude<keyof Settings, 'presets' | 'saved'>;
 
 export type SettingsCategoryKey =
   | 'account'
@@ -242,25 +244,28 @@ export function shownFixedPage(page: Page | null, settings: Settings): Page | nu
 const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 
 /**
- * The presets to open on or put in a tab: the built-in ones, then the lists and the tags given,
- * then any preset in `used` that isn't among them (e.g. a list no longer on the device), so a
+ * The presets to open on or put in a tab: the built-in ones, then the saved ones, the lists and
+ * the tags given, then any preset in `used` that isn't among them (e.g. a list no longer on the device), so a
  * select can name it.
  */
 export function presetOptions(
+  saved: readonly { id: Id }[],
   lists: readonly { id: Id }[],
   tags: readonly { id: Id }[],
   used: readonly PresetId[] = [],
 ): PresetId[] {
   const options: PresetId[] = [
     ...BUILT_IN_PRESETS,
+    ...saved.map((s) => savedPresetId(s.id)),
     ...lists.map((l) => listPresetId(l.id)),
     ...tags.map((tag) => tagPresetId(tag.id)),
   ];
   return [...options, ...new Set(used.filter((p) => !options.includes(p)))];
 }
 
-/** What a list's or tag's preset is called when it isn't on this device (an i18n key). */
+/** What the preset of a list or tag, or a saved one, is called when it isn't on this device (an i18n key). */
 export function unknownPresetKey(preset: PresetId): string {
+  if (isSavedPreset(preset)) return 'settings.navigation.unknownSaved';
   return tagIdOfPreset(preset) === null
     ? 'settings.navigation.unknownList'
     : 'settings.navigation.unknownTag';
@@ -268,7 +273,8 @@ export function unknownPresetKey(preset: PresetId): string {
 
 /**
  * A preset as the start and tab selects name it: a list by its title, and the rest by an i18n key
- * with what to fill in. A tag is named as a tag, since a list may have the same title.
+ * with what to fill in. A tag and a saved one are named as what they are, since a list may have the
+ * same title.
  */
 export function presetChoiceLabel(
   preset: PresetId,
@@ -276,6 +282,9 @@ export function presetChoiceLabel(
 ): { text: string } | { key: string; params: Record<string, string> } {
   const { labelKey, label } = presetLabel(preset, names);
   if (label === null) return { key: labelKey ?? unknownPresetKey(preset), params: {} };
+  if (isSavedPreset(preset)) {
+    return { key: 'settings.navigation.savedName', params: { name: label } };
+  }
   if (tagIdOfPreset(preset) === null) return { text: label };
   return { key: 'settings.navigation.tagName', params: { name: label } };
 }

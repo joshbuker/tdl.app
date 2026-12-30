@@ -35,12 +35,17 @@ When tasks from several lists are shown together, each one shows its list, so th
   - The **advanced filter** builds nested conditions, as Airtable does: conditions and groups of conditions, each group matching all or any of what it holds. It can also be used to build a new preset.
   - Opening the advanced filter while quick filters are on turns them into its first conditions, and it takes over from them, so there is only ever one filter to read.
   - In the advanced filter (decided 2026-12-29):
-    - Groups go two levels deep: a group can hold groups, and those hold only conditions. What is stored, and the code that reads it, works for any depth, as more levels are likely later.
+    - Groups go two levels deep inside the outermost one: a group can hold groups, and those hold only conditions. What is stored, and the code that reads it, works for any depth, as more levels are likely later.
     - Every field a task has can be a condition, with "is not", "is empty", and before or after a date, besides everything the quick filters offer.
+    - "Is not", "doesn't contain" and "none of" match tasks without the value too, as in Airtable; before, after, at most and at least don't (decided 2026-12-30).
     - Next up is a condition like the others, so it can sit in an "any" group.
     - While it is on, the row shows one chip for it, and no quick filters. They come back, empty, when it is removed: it never turns back into chips by itself.
+    - A new task takes the list and tags every match must have, and nothing from an "any" group or an "is not" condition.
   - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
+  - A saved preset shows the tasks of the preset it was made from, narrowed by its filters. What was saved is its default: changing a filter or sort on it shows "Changed", Reset goes back to what was saved, and Save keeps the change, at once, with Undo (decided 2026-12-30).
+  - A new one can also be made from nothing: a name, the preset it takes its tasks from, and the advanced filter's builder. Nothing is stored until it is created. The presets offered don't include saved ones: Save as new filter copies one of those (decided 2026-12-30).
+  - Saving one from a changed preset puts that preset back to its defaults, and one Undo takes back both (decided 2026-12-30).
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
 - The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
 - The List filter can hold several lists, and shows the tasks in any of them (decided 2026-12-29).
@@ -64,7 +69,7 @@ When tasks from several lists are shown together, each one shows its list, so th
 - A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
-Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters, and plan 9 the sorts. Still to come, so this spec stays Specified until then: the advanced filter and saved presets (plan 10), and the assignee and participant filters (plan 18).
+Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters, plan 9 the sorts, and plan 10 the advanced filter and saved presets. Still to come, so this spec stays Specified until then: the assignee and participant filters (plan 18).
 
 ## Scenarios
 
@@ -99,6 +104,24 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - When they open the advanced filter
 - Then it starts with those two as its conditions
 - And the same tasks are shown
+
+### Removing the advanced filter
+
+- Given the user has turned the quick filters "Home" and Next up into an advanced filter
+- When they remove it
+- Then the quick filters are back, all of them off
+
+### Is not
+
+- Given "Mow lawn" is in "Home", and "Send invoice" is in "Work"
+- When the user builds an advanced filter: the list is not "Work"
+- Then "Mow lawn" is shown, and "Send invoice" is not
+
+### A new task takes what every match must have
+
+- Given the user has built an advanced filter: the list is "Home", and any of: due today, or tagged @Phone
+- When they create "Buy paint"
+- Then it is in "Home", with no tags
 
 ### Filter by several lists
 
@@ -162,6 +185,24 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - Given the user has filtered for the tag @Errands and sorted by deadline
 - When the user saves this as "Errands by deadline"
 - Then "Errands by deadline" appears among their presets and shows the same tasks in the same order
+
+### Reset a saved preset to what was saved
+
+- Given the user's preset "Errands by deadline" filters for the tag @Errands
+- When they filter it for the list "Home" too, and reset it
+- Then it shows every task tagged @Errands again
+
+### Save changes to a saved preset
+
+- Given the user has filtered their preset "Errands by deadline" for the list "Home" too
+- When they save it
+- Then it no longer says "Changed", and shows the same tasks on their other devices
+
+### Rename and reorder saved presets
+
+- Given the user saved "Errands by deadline", then "Quick calls"
+- When they rename "Quick calls" to "Calls" and move it up
+- Then their presets are "Calls", then "Errands by deadline"
 
 ### Dependency order puts prerequisites first
 
@@ -326,9 +367,3 @@ Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order
 - Given the user has filtered All Tasks for overdue tasks
 - When they create "Buy milk"
 - Then its notice says that a filter hides it
-
-## Open questions
-
-For the design of plan 10 (the advanced filter and saved presets):
-
-- **What a new task takes from an advanced filter.** Options: nothing; the lists and tags every match must have, as with quick filters.

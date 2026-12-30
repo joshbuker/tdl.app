@@ -18,7 +18,24 @@ export * from './account.ts';
 export * from './access/visibility.ts';
 export * from './access/sharing.ts';
 export * from './settings.ts';
+export * from './saved-presets.ts';
 export * from './filters.ts';
+export {
+  isFilterGroup,
+  MAX_CONDITIONS,
+  MAX_FILTER_IDS,
+  MAX_GROUP_DEPTH,
+  MAX_GROUPS,
+  MAX_RELATIVE_DAYS,
+  OFFERED_GROUP_DEPTH,
+  parseFilterGroup,
+  type DateFilterField,
+  type DayComparison,
+  type FilterCondition,
+  type FilterDay,
+  type FilterGroup,
+} from './filter-group.ts';
+export * from './advanced-filter.ts';
 export * from './sorting.ts';
 export * from './presets.ts';
 export * from './people.ts';

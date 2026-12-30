@@ -1,23 +1,24 @@
 import { listRole, visibleTaskIds, type AccessData } from './access/resolver.ts';
-import { dayOf, parseDateValue, todayIn, type DateValue } from './dates.ts';
-import { activeFilters, filterTest } from './filters.ts';
+import { activeGroup, groupTest } from './advanced-filter.ts';
+import { dayOf, dayOfInstant, parseDateValue, todayIn, type DateValue } from './dates.ts';
+import { activeFilters, filterTest, type FilterContext, type FilterRecords } from './filters.ts';
 import type { Graph } from './graph/graph.ts';
 import type { CreatedTask, Id, Link, Tag, Tagging, Task } from './model.ts';
-import { nextUpTaskIds } from './next-up.ts';
+import { isBlocked, nextUpTaskIds } from './next-up.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import { taskDates, type TaskDates } from './scheduling.ts';
-import { offersShowLater, type PresetId, type PresetView } from './settings.ts';
+import { offersShowLater, type BasePreset, type PresetView } from './settings.ts';
 import { taskSorter } from './sorting.ts';
 import { tagIdOfPreset, taskIdsWithTagTitle } from './tags.ts';
 import { userGraph } from './view.ts';
 
 /** The preset that shows one list. */
-export function listPresetId(listId: Id): PresetId {
+export function listPresetId(listId: Id): BasePreset {
   return `${LIST_PREFIX}${listId}`;
 }
 
 /** The list a preset shows, or null for any other preset. */
-export function listIdOfPreset(preset: PresetId): Id | null {
+export function listIdOfPreset(preset: BasePreset): Id | null {
   return preset.startsWith(LIST_PREFIX) ? preset.slice(LIST_PREFIX.length) : null;
 }
 
@@ -74,9 +75,9 @@ function scheduledDay(task: Task, zone: string): Temporal.PlainDate | null {
   return value === null ? null : dayOf(value, zone);
 }
 
-/** Whether a completion time falls on `day` in `zone`. */
+/** Whether a completion time falls on `day` in `zone`; one that can't be read falls on none. */
 function completedOn(completedAt: string, day: Temporal.PlainDate, zone: string): boolean {
-  return Temporal.Instant.from(completedAt).toZonedDateTimeISO(zone).toPlainDate().equals(day);
+  return dayOfInstant(completedAt, zone)?.equals(day) ?? false;
 }
 
 /** Today's tasks: incomplete ones scheduled today or earlier, flagged high priority, or with an effective deadline today or earlier; and those completed today. */
@@ -91,7 +92,7 @@ function dueToday(task: CreatedTask, dates: TaskDates, today: Temporal.PlainDate
 /** The tasks a built-in or list preset matches, before the filters and show/hide toggles. */
 function matches(
   input: PresetInput,
-  preset: Exclude<PresetId, 'today' | 'upcoming'>,
+  preset: Exclude<BasePreset, 'today' | 'upcoming'>,
   task: CreatedTask,
 ): boolean {
   const { access, userId } = input;
@@ -122,6 +123,8 @@ function prepare(input: PresetInput) {
     graph: g,
     allDates,
     nextUp: nextUpTaskIds(g),
+    // Copied, as the app gives a map's values, which can be walked only once, and a tag's page and the filters both read them.
+    taggings: [...(input.taggings ?? [])],
     today: todayIn(input.timeZone, input.now),
   };
 }
@@ -143,31 +146,35 @@ function upcomingAt(task: Task, today: Temporal.PlainDate, zone: string): { valu
 }
 
 /** Which of the visible tasks a preset matches, before the filters and show/hide toggles. */
-function matcher(input: PresetInput, preset: PresetId, { allDates, today }: Prepared): (task: CreatedTask) => boolean {
+function matcher(input: PresetInput, preset: BasePreset, { allDates, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   if (preset === 'upcoming') return (t) => upcomingAt(t, today, input.timeZone) !== null;
   if (preset === 'today') return (t) => dueToday(t, allDates.get(t.id) as TaskDates, today, input.timeZone);
   const tagId = tagIdOfPreset(preset);
   if (tagId === null) return (t) => matches(input, preset, t);
-  const tagged = taskIdsWithTagTitle(tagId, input.tags ?? new Map(), input.taggings ?? []);
+  const tagged = taskIdsWithTagTitle(tagId, input.tags ?? new Map(), taggings);
   return (t) => tagged.has(t.id);
 }
 
+/** Which tasks pass the preset's filters: the advanced filter while it is on, even if nothing in it counts, otherwise the quick filters. */
+function passesFilters(preset: BasePreset, view: PresetView, records: FilterRecords, ctx: FilterContext): (task: CreatedTask) => boolean {
+  if (view.filterAdvanced === null) {
+    const passes = filterTest(activeFilters(preset, view, records), ctx);
+    // Next up always applies, whatever All or Any says of the filters.
+    return (t) => (view.showBlocked || !isBlocked(t, ctx.nextUp)) && passes(t);
+  }
+  const group = activeGroup(view.filterAdvanced, records);
+  return group === null ? () => true : groupTest(group, ctx);
+}
+
 /** Which of the tasks a preset matches it shows: those that pass its toggles, and its filters. */
-function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allDates, nextUp, today }: Prepared): (task: CreatedTask) => boolean {
+function showTest(input: PresetInput, preset: BasePreset, view: PresetView, { allDates, nextUp, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   const zone = input.timeZone;
   const tags = input.tags ?? new Map<Id, Tag>();
-  const passes = filterTest(activeFilters(preset, view, { lists: input.lists, tags }), {
-    dates: allDates,
-    today,
-    timeZone: zone,
-    tags,
-    taggings: input.taggings ?? [],
-  });
+  const ctx = { dates: allDates, today, timeZone: zone, tags, taggings, nextUp };
+  const passes = passesFilters(preset, view, { lists: input.lists, tags }, ctx);
   return (t) => {
-    // The toggles always apply, whatever All or Any says of the filters.
+    // These toggles always apply, whatever the filters are.
     if (!view.showCompleted && t.completedAt !== null) return false;
-    const blocked = t.completedAt === null && !nextUp.has(t.id);
-    if (!view.showBlocked && blocked) return false;
     // What Today and Upcoming match by their own dates stays; every other page can defer tasks scheduled later.
     if (!view.showLater && offersShowLater(preset)) {
       const scheduled = scheduledDay(t, zone);
@@ -178,14 +185,14 @@ function showTest(input: PresetInput, preset: PresetId, view: PresetView, { allD
 }
 
 /** Whether the preset has the task, but its filters or toggles hide it. */
-export function isHiddenHere(input: PresetInput, preset: PresetId, view: PresetView, taskId: Id): boolean {
+export function isHiddenHere(input: PresetInput, preset: BasePreset, view: PresetView, taskId: Id): boolean {
   const prepared = prepare(input);
   const task = prepared.visibleTasks.find((t) => t.id === taskId);
   return task !== undefined && matcher(input, preset, prepared)(task) && !showTest(input, preset, view, prepared)(task);
 }
 
 /** The tasks a preset shows the user, in display order and then by its sorts, and how many its filters and toggles hide. */
-export function presetTasks(input: PresetInput, preset: Exclude<PresetId, 'upcoming'>, view: PresetView): PresetResult {
+export function presetTasks(input: PresetInput, preset: Exclude<BasePreset, 'upcoming'>, view: PresetView): PresetResult {
   const prepared = prepare(input);
   const { visibleTasks, graph, allDates, nextUp } = prepared;
   const matched = visibleTasks

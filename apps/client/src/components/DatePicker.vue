@@ -26,7 +26,7 @@
     <q-card class="date-picker" :class="{ popover: !phone, main: view === 'main' }">
       <q-card-section class="q-pb-none">
         <div class="text-subtitle1 text-weight-bold">
-          {{ view === 'custom' ? $t('datePicker.custom.title') : $t(`datePicker.title.${kind}`) }}
+          {{ view === 'custom' ? $t('datePicker.custom.title') : title }}
         </div>
       </q-card-section>
 
@@ -41,11 +41,7 @@
           autocomplete="off"
           :aria-label="$t('datePicker.typed.label')"
           :aria-describedby="typedLineId"
-          :placeholder="
-            kind === 'schedule'
-              ? $t('datePicker.typed.placeholder')
-              : $t('datePicker.typed.placeholderOneOff')
-          "
+          :placeholder="placeholder"
           @keydown.enter.prevent="saveTyped"
           @keyup.enter="closeTyped"
         />
@@ -72,7 +68,7 @@
       </div>
 
       <div v-else ref="body" class="date-picker-body scroll">
-        <q-list dense role="group" :aria-label="$t(`datePicker.title.${kind}`)">
+        <q-list dense role="group" :aria-label="title">
           <q-item
             v-for="choice in choices"
             :key="choice.id"
@@ -110,7 +106,7 @@
 
         <!-- Time, Duration and Repeat: a row each, showing what's set and opening its choices. One
         is open at a time, so the picker stays short. -->
-        <div class="q-px-md q-pb-sm">
+        <div v-if="!dayOnly" class="q-px-md q-pb-sm">
           <q-separator />
           <div class="row no-wrap items-center">
             <q-btn
@@ -391,8 +387,12 @@ const props = withDefaults(
     occurrence?: string | null;
     /** False for a task that will be linked: no Repeat row, and a typed repeat is refused. */
     repeatable?: boolean;
+    /** Asks for a day and nothing else, which picking one answers: no time, and no "No date". */
+    dayOnly?: boolean;
+    /** What it's for, when that isn't one of a task's dates. */
+    heading?: string | null;
   }>(),
-  { repeat: null, occurrence: null, repeatable: true },
+  { repeat: null, occurrence: null, repeatable: true, dayOnly: false, heading: null },
 );
 const emit = defineEmits<{
   /** A change to save: dates, or a repeat (see `PickerResult`). */
@@ -478,7 +478,11 @@ const weekStart = computed(() => weekStartOf(settings.value.weekStart, locale.va
 const hour12 = computed(() => hour12Of(settings.value.timeFormat));
 const format24h = computed(() => uses24Hour(hour12.value, locale.value));
 const calendarNames = computed(() => calendarLocale(locale.value));
-const choices = computed(() => quickChoices(today.value, weekStart.value, props.kind));
+const choices = computed(() =>
+  quickChoices(today.value, weekStart.value, props.kind).filter(
+    ({ date }) => !props.dayOnly || date !== null,
+  ),
+);
 const nextRepeat = computed(() => {
   void now.value;
   const stored = storedDate(props.modelValue, timeZone.value);
@@ -491,7 +495,13 @@ const nextRepeat = computed(() => {
 });
 const marks = computed(() => calendarMarks(today.value, props.otherDates, nextRepeat.value));
 const defaultMonth = computed(() => defaultMonthText(props.modelValue.date ?? today.value));
-const title = computed(() => t(`datePicker.title.${props.kind}`));
+const title = computed(() => props.heading ?? t(`datePicker.title.${props.kind}`));
+const placeholder = computed(() => {
+  if (props.dayOnly) return t('datePicker.typed.placeholderDay');
+  return props.kind === 'schedule'
+    ? t('datePicker.typed.placeholder')
+    : t('datePicker.typed.placeholderOneOff');
+});
 const hasDuration = computed(() => pickerHasDuration(props.kind));
 
 const QUICK_ICONS: Record<QuickChoice['id'], string> = {
@@ -553,6 +563,7 @@ const typedState = computed(() => {
       weekStart: weekStart.value,
       recurring: props.repeat !== null,
       repeatable: props.repeatable,
+      dayOnly: props.dayOnly,
     },
     textOptions.value,
   );
@@ -656,6 +667,7 @@ function pickQuick(date: Temporal.PlainDate | null): void {
 }
 function pickDate(text: string | null): void {
   update(withDate(props.modelValue, plainDateOfCalendar(text)));
+  if (props.dayOnly) close();
 }
 function pickTime(time: Temporal.PlainTime | null): void {
   if (time !== null && props.modelValue.date === null) {

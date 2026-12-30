@@ -10,7 +10,7 @@ import {
   upcomingTasks,
   userGraph,
   type Id,
-  type PresetId,
+  type BasePreset,
   type PresetInput,
   type PresetResult,
   type PresetView,
@@ -300,7 +300,7 @@ function presetInput(replica: Replica, user: User, now: string, timeZone: string
 export function presetShown(
   replica: Replica,
   user: User,
-  preset: Exclude<PresetId, 'upcoming'>,
+  preset: Exclude<BasePreset, 'upcoming'>,
   now: string,
   view: Partial<PresetView> = {},
   timeZone = 'Europe/London',

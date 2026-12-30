@@ -2,6 +2,7 @@ import {
   DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
   defaultPresetView,
+  type BasePreset,
   type PresetId,
   type PresetView,
   type Settings,
@@ -30,7 +31,7 @@ const base: CommandContext = {
 };
 
 /** `settings` with one preset changed. */
-const withView = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+const withView = (preset: BasePreset, view: Partial<PresetView>): Settings => ({
   ...DEFAULT_SETTINGS,
   presets: { [preset]: { ...defaultPresetView(preset), ...view } },
 });
@@ -84,6 +85,8 @@ describe('commandsFor', () => {
       // Blocked tasks show by default.
       'page:hideBlocked',
       'page:hideLater',
+      'page:advancedFilter',
+      'page:saveAsNew',
       // App.
       'app:search',
       'app:theme',
@@ -176,18 +179,10 @@ describe('commandsFor', () => {
   test('placeholder commands are marked and open their placeholder', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
-    expect(placeholders).toEqual([
-      'create:savedFilter',
-      'page:calendar',
-      'page:tree',
-      'page:graph',
-    ]);
+    expect(placeholders).toEqual(['page:calendar', 'page:tree', 'page:graph']);
     expect(commandRun('go:today', base)).toEqual({ kind: 'navigate', path: '/presets/today/list' });
     expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/trash' });
-    expect(commandRun('create:savedFilter', base)).toEqual({
-      kind: 'navigate',
-      path: '/placeholder/savedFilters',
-    });
+    expect(commandRun('create:savedFilter', base)).toEqual({ kind: 'newFilter' });
     expect(commandRun('page:tree', base)).toEqual({
       kind: 'page',
       path: '/presets/inbox/tree',
@@ -257,6 +252,21 @@ describe('commandsFor', () => {
     );
   });
 
+  test('while the advanced filter is on, the commands for blocked tasks are not offered', () => {
+    const settings = withView('inbox', { filterAdvanced: { match: 'all', items: [] } });
+    const offered = ids(commandsFor({ ...base, settings }));
+    expect(offered).not.toContain('page:hideBlocked');
+    expect(offered).not.toContain('page:showBlocked');
+    expect(offered).toContain('page:advancedFilter');
+  });
+
+  test('Advanced filter… opens its builder, not under an open task', () => {
+    const command = byId(commandsFor(base), 'page:advancedFilter');
+    expect(text(command?.labelKey ?? '')).toBe('Advanced filter…');
+    expect(commandRun('page:advancedFilter', base)).toEqual({ kind: 'advancedFilter' });
+    expect(commandRun('page:advancedFilter', { ...base, openTaskId: TASK })).toBeNull();
+  });
+
   test('Reset this page is offered only while the preset showing is changed', () => {
     expect(ids(commandsFor(base))).not.toContain('page:reset');
     expect(commandRun('page:reset', base)).toBeNull();
@@ -294,6 +304,8 @@ describe('commandsFor', () => {
       'page:showCompleted',
       'page:hideBlocked',
       'page:hideLater',
+      'page:advancedFilter',
+      'page:saveAsNew',
     ]);
   });
 
@@ -389,5 +401,67 @@ describe('commandsFor', () => {
     expect(commandRun('task:complete', base)).toBeNull();
     expect(commandRun('go:inbox', base)).toBeNull();
     expect(commandRun('nonsense', base)).toBeNull();
+  });
+});
+
+describe("a saved preset's page", () => {
+  const saved: PresetId = `saved-${HOUSE}`;
+  const on = (preset: BasePreset, view: Partial<PresetView> = {}): string[] => {
+    const own = { ...defaultPresetView(preset), filterDeadline: 'today' as const };
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      saved: new Map([[HOUSE, { id: HOUSE, title: 'Mine', base: preset, view: own }]]),
+      presets: { [saved]: { ...own, ...view } },
+    };
+    return ids(commandsFor({ ...base, presetId: saved, settings })).filter((id) =>
+      id.startsWith('page:'),
+    );
+  };
+
+  test('is offered to go to, by its name as a saved filter', () => {
+    const own = defaultPresetView('all');
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      saved: new Map([[HOUSE, { id: HOUSE, title: 'Mine', base: 'all', view: own }]]),
+    };
+    const command = byId(commandsFor({ ...base, settings }), `go:${saved}`);
+    expect(command).toMatchObject({
+      labelKey: 'commands.goToSaved',
+      labelParams: { name: 'Mine' },
+    });
+    expect(commandRun(`go:${saved}`, { ...base, settings })).toEqual({
+      kind: 'navigate',
+      path: `/presets/${saved}/list`,
+    });
+  });
+
+  test('offers Reset once it differs from what was saved', () => {
+    expect(on('all')).not.toContain('page:reset');
+    expect(on('all', { filterDeadline: null })).toContain('page:reset');
+  });
+
+  test('offers to save its changes, once there are some, and always to save it as a new one', () => {
+    expect(on('all')).not.toContain('page:saveChanges');
+    expect(on('all')).toContain('page:saveAsNew');
+    expect(on('all', { filterDeadline: null })).toContain('page:saveChanges');
+    expect(on('all', { filterDeadline: null })).toContain('page:saveAsNew');
+    // A preset that isn't a saved one has nothing to save them to.
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { all: { ...defaultPresetView('all'), filterDeadline: 'today' } },
+    };
+    const page = { ...base, presetId: 'all' as const, settings };
+    expect(commandRun('page:saveChanges', page)).toBeNull();
+    expect(commandRun('page:saveAsNew', page)).toEqual({ kind: 'saveAsNew', preset: 'all' });
+  });
+
+  test('offers "scheduled later" as what it was made from does', () => {
+    expect(on('all')).toContain('page:hideLater');
+    expect(on('today')).not.toContain('page:hideLater');
+  });
+
+  test("offers nothing for one that isn't there", () => {
+    const commands = commandsFor({ ...base, presetId: saved });
+    expect(ids(commands).filter((id) => id.startsWith('page:'))).toEqual([]);
   });
 });

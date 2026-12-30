@@ -1,11 +1,15 @@
 import type { AppController, AppState } from '@tdl/app-core';
 import {
   DEFAULT_LIST_ICON,
+  DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
   DEFAULT_TAG_ICON,
   defaultPresetView,
   listColor,
+  PAGES,
+  type BasePreset,
   type PresetId,
+  type PresetView,
   type Settings,
   type Tab,
 } from '@tdl/domain';
@@ -16,7 +20,10 @@ import {
   browseEntries,
   homePath,
   entryAfterDeleting,
+  entryId,
   movedListOrder,
+  PAGE_ICONS,
+  savedNames,
   navigationLists,
   navigationTags,
   parsePresetRoute,
@@ -25,6 +32,7 @@ import {
   pageChange,
   presetContent,
   presetPath,
+  presetNames,
   rememberedPath,
   sidebarSections,
   startPath,
@@ -62,6 +70,7 @@ const names = {
     [PHONE, { title: 'Phone', icon: 'bell' }],
     [ERRANDS, { title: 'Errands', icon: '' }],
   ]),
+  saved: new Map(),
 };
 
 /** Every list and tag on the device: the default list too, which the lists shown leave out. */
@@ -73,6 +82,24 @@ const records = {
 function settingsWith(changes: Partial<Settings>): Settings {
   return { ...DEFAULT_SETTINGS, ...changes };
 }
+
+const CALLS = '0190a1b2-c3d4-7e5f-8a6b-000000000006';
+const saved: PresetId = `saved-${CALLS}`;
+/** Settings with a saved preset, "Quick calls", made from `base`. */
+const savedFrom = (
+  base: BasePreset,
+  view: Partial<PresetView> = {},
+  changes: Partial<Settings> = {},
+): Settings => ({
+  ...DEFAULT_SETTINGS,
+  saved: new Map([
+    [
+      CALLS,
+      { id: CALLS, title: 'Quick calls', base, view: { ...defaultPresetView(base), ...view } },
+    ],
+  ]),
+  ...changes,
+});
 
 const keys = (entries: SidebarEntry[]): string[] => entries.map((e) => e.key);
 
@@ -266,6 +293,9 @@ describe('homePath', () => {
 
     settings = settingsWith({ start: { preset: `tag-${PHONE}`, page: null } });
     expect(homePath(controller)).toBe(`/presets/tag-${PHONE}/list`);
+
+    settings = savedFrom('all', {}, { start: { preset: saved, page: null } });
+    expect(homePath(controller)).toBe(`/presets/${saved}/list`);
   });
 });
 
@@ -417,19 +447,35 @@ describe('sidebarSections', () => {
     });
   });
 
-  test("saved filters have none yet; their heading's + is a placeholder", () => {
-    expect(sections.savedFilters).toEqual([]);
-    expect(sections.add).toEqual({
-      savedFilters: {
-        key: 'savedFilters',
-        labelKey: 'nav.newSavedFilter',
-        label: null,
-        path: '/placeholder/savedFilters',
-        placeholder: true,
-        icon: 'add',
-        changed: false,
-      },
+  test('saved presets in their order, each on its remembered page, marked once it is changed', () => {
+    const other = '0190a1b2-c3d4-7e5f-8a6b-000000000007';
+    const view = defaultPresetView('all');
+    const settings = settingsWith({
+      saved: new Map([
+        [CALLS, { id: CALLS, title: 'Quick calls', base: 'all', view }],
+        [other, { id: other, title: 'Errands', base: 'today', view }],
+      ]),
+      savedOrder: [CALLS, other],
+      presets: { [saved]: { ...view, page: 'tree', showCompleted: true } },
     });
+    const { savedFilters } = sidebarSections(settings, [], [], records);
+    expect(savedFilters.map(entryId)).toEqual([CALLS, other]);
+    expect(savedFilters[0]).toEqual({
+      key: saved,
+      labelKey: null,
+      label: 'Quick calls',
+      path: `/presets/${saved}/tree`,
+      placeholder: false,
+      icon: 'filter_alt',
+      changed: true,
+      savedId: CALLS,
+    });
+    expect(savedFilters[1]?.changed).toBe(false);
+    expect(savedNames(settings).map((name) => name.title)).toEqual(['Quick calls', 'Errands']);
+  });
+
+  test('every page has an icon', () => {
+    expect(new Set(PAGES.map((page) => PAGE_ICONS[page])).size).toBe(PAGES.length);
   });
 
   test('tags in the order given, each with its icon, colour and count, on its remembered page', () => {
@@ -607,7 +653,7 @@ describe('browseEntries', () => {
 describe('changed presets', () => {
   const changedKeys = (entries: SidebarEntry[]): string[] =>
     keys(entries.filter((entry) => entry.changed));
-  const filtered = (preset: PresetId, filterLists: string[]): Settings =>
+  const filtered = (preset: BasePreset, filterLists: string[]): Settings =>
     settingsWith({ presets: { [preset]: { ...defaultPresetView(preset), filterLists } } });
 
   test('none are by default', () => {
@@ -640,19 +686,16 @@ describe('changed presets', () => {
   });
 
   function sidebarOf(settings: Settings) {
-    const { add, ...sections } = sidebarSections(settings, [house], [phone], records);
-    void add;
-    return sections;
+    return sidebarSections(settings, [house], [phone], records);
   }
 });
 
 describe('labels', () => {
   test('every translated label exists', () => {
     const settings = settingsWith({ tabs: [...DEFAULT_SETTINGS.tabs] });
-    const { add, ...sections } = sidebarSections(settings, [house], [phone], records);
+    const sections = sidebarSections(settings, [house], [phone], records);
     const entries = [
       ...Object.values(sections).flat(),
-      ...Object.values(add),
       ...browseEntries(settingsWith({ tabs: [] }), [house], [phone], records),
       ...tabEntries(settings, names),
     ];
@@ -664,5 +707,61 @@ describe('labels', () => {
       const messages = namespace === 'nav' ? nav : namespace === 'presets' ? presets : {};
       expect(messages[key ?? ''], labelKey).toBeTypeOf('string');
     }
+  });
+});
+
+describe('a saved preset', () => {
+  const tab: Tab = { kind: 'preset', preset: saved, page: null };
+  const open: Partial<Settings> = { start: { preset: saved, page: null }, tabs: [tab] };
+  const paths = (settings: Settings) => {
+    const all = presetNames(names, settings);
+    return [startPath(settings, all), tabPath(tab, settings, all)];
+  };
+
+  test('has an address of its own', () => {
+    expect(parsePresetRoute(saved, 'list')).toEqual({ preset: saved, page: 'list' });
+    expect(presetContent(saved, 'list')).toEqual({ kind: 'preset', preset: saved });
+    expect(parsePresetRoute('saved-calls', 'list')).toBeNull();
+  });
+
+  test('opens on the page it was saved with, until it is switched to another', () => {
+    const settings = savedFrom('all', { page: 'tree' });
+    expect(rememberedPath(saved, settings)).toBe(`/presets/${saved}/tree`);
+    expect(pageChange(settings, saved, 'tree')).toBeNull();
+    expect(pageChange(settings, saved, 'list')).toEqual({
+      field: `preset.${saved}.page`,
+      value: 'list',
+    });
+  });
+
+  test('is what a tab or the start opens; once it, or what it was made from, is gone, Inbox', () => {
+    const own = `/presets/${saved}/list`;
+    expect(paths(savedFrom('all', {}, open))).toEqual([own, own]);
+    expect(paths(savedFrom(`list-${HOUSE}`, {}, open))).toEqual([own, own]);
+    const inbox = ['/presets/inbox/list', '/presets/inbox/list'];
+    expect(paths(settingsWith(open))).toEqual(inbox);
+    expect(paths(savedFrom(`list-${GONE}`, {}, open))).toEqual(inbox);
+    expect(paths(savedFrom(`tag-${GONE}`, {}, open))).toEqual(inbox);
+  });
+
+  test('names its tab, and marks it once it differs from what was saved', () => {
+    const view: Partial<PresetView> = { filterDeadline: 'today' };
+    const entryOf = (changes: Partial<Settings>) => {
+      const settings = savedFrom('all', view, { ...open, ...changes });
+      return tabEntries(settings, presetNames(names, settings))[0];
+    };
+    expect(entryOf({})).toMatchObject({
+      labelKey: null,
+      label: 'Quick calls',
+      icon: 'filter_alt',
+      changed: false,
+    });
+    const presets = { [saved]: { ...DEFAULT_PRESET_VIEW, showCompleted: true, ...view } };
+    expect(entryOf({ presets })?.changed).toBe(true);
+    expect(entryOf({ presets: { [saved]: DEFAULT_PRESET_VIEW } })?.changed).toBe(true);
+  });
+
+  test("has no name while it isn't there", () => {
+    expect(presetLabel(saved, names)).toEqual({ labelKey: null, label: null });
   });
 });

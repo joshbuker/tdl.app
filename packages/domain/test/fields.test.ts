@@ -15,6 +15,10 @@ describe('validateField', () => {
   test('completedAt is null or an ISO UTC instant', () => {
     expect(validateField('task', 'completedAt', '2026-11-11T10:00:00Z').ok).toBe(true);
     expect(validateField('task', 'completedAt', '2026-11-11T10:00:00.123Z').ok).toBe(true);
+    // As many digits as Temporal reads, which every page does.
+    expect(validateField('task', 'completedAt', '2026-11-11T10:00:00.123456789Z').ok).toBe(true);
+    expect(validateField('task', 'completedAt', '2026-11-11T10:00:00.1234567890Z').ok).toBe(false);
+    expect(validateField('task', 'outcome', { result: 'completed', occurrence: null, at: '2026-11-11T10:00:00.1234567890Z' }).ok).toBe(false);
     expect(validateField('task', 'completedAt', null)).toEqual({ ok: true, value: null });
     expect(validateField('task', 'completedAt', 'yesterday')).toEqual({
       ok: false,

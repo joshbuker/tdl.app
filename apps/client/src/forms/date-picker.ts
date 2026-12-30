@@ -60,6 +60,8 @@ export type TypedContext = OccurrenceContext & {
   recurring: boolean;
   /** False for a task that is or will be linked: it can't repeat (see `showsRepeat`). Default true. */
   repeatable?: boolean;
+  /** Only a day is asked for: a time or length typed with it is left out. */
+  dayOnly?: boolean;
 };
 
 /**
@@ -115,7 +117,8 @@ export function typedDate(
     }
     case 'date': {
       const fresh = pickerValueOf(parsed.value, parsed.duration, ctx.timeZone);
-      const value = { ...fresh, duration: fresh.duration ?? current.duration };
+      const full = { ...fresh, duration: fresh.duration ?? current.duration };
+      const value = ctx.dayOnly === true ? dayOnly(full) : full;
       return {
         kind: 'understood',
         result: { kind: 'dates', value, replacesRepeat: kind === 'schedule' && ctx.recurring },
@@ -202,6 +205,11 @@ export const TIME_CHOICES: readonly string[] = ['09:00', '12:00', '17:00', '23:0
 /** Keeps the time and duration; clearing the date clears the time, which needs a date. */
 export function withDate(v: PickerValue, date: Temporal.PlainDate | null): PickerValue {
   return { ...v, date, time: date === null ? null : v.time };
+}
+
+/** The day alone, without a time or length. */
+export function dayOnly(v: PickerValue): PickerValue {
+  return { ...v, time: null, duration: null };
 }
 
 export function withTime(v: PickerValue, time: Temporal.PlainTime | null): PickerValue {

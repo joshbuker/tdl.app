@@ -37,6 +37,14 @@ describe('SettingsStore', () => {
     expect(await keyValue.get('device-settings')).toBeNull();
   });
 
+  test("a saved preset can't be overridden, but how its page is now can", async () => {
+    const { store } = await loaded();
+    const id = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
+    const field = `saved.${id}.title`;
+    expect(await store.set(field, 'Mine')).toEqual({ ok: false, errors: [{ field, code: 'forbidden' }] });
+    expect(await store.set(`preset.saved-${id}.page`, 'tree')).toEqual({ ok: true, value: undefined });
+  });
+
   test('overrides are stored, and a new store on the same key-value store loads them', async () => {
     const { store, keyValue } = await loaded();
     await store.set('theme', 'dark');

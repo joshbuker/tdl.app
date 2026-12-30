@@ -10,9 +10,10 @@ import { describe, expect, test } from 'vitest';
 
 import { ACTIVITY_KEYS } from '../display/activity/lines.ts';
 import { SECTION_KEYS } from '../display/activity/section.ts';
+import { ADVANCED_FILTER_KEYS } from '../display/advanced-filter-display.ts';
 import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { FILTER_KEYS } from '../display/filter-display.ts';
-import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
+import { EMPTY_MESSAGE_KEYS, NOT_FOUND_KEYS } from '../display/preset-display.ts';
 import {
   SETTING_CHOICES,
   SETTINGS_CATEGORIES,
@@ -44,6 +45,7 @@ const fieldErrorCodes = Object.keys({
   taken: true,
   'already-shared': true,
   forbidden: true,
+  'not-found': true,
   linked: true,
   recurring: true,
   'recurrence-not-allowed': true,
@@ -182,6 +184,10 @@ describe('translation keys', () => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 
+  test.each(ADVANCED_FILTER_KEYS)('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
   test.each(SORT_TEXT_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
@@ -233,7 +239,10 @@ describe('translation keys', () => {
   test.each([
     unknownPresetKey('list-gone'),
     unknownPresetKey('tag-gone'),
+    unknownPresetKey('saved-gone'),
+    ...Object.values(NOT_FOUND_KEYS),
     // The key presetChoiceLabel gives a tag's name.
+    'settings.navigation.savedName',
     'settings.navigation.tagName',
   ])('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');

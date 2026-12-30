@@ -131,7 +131,7 @@ import {
 // `open` shows it for one filter, or for "+ Filter" (`more`), which only leads to another's menu.
 const props = defineProps<{
   preset: PresetId;
-  /** What "+ Filter" offers. */
+  /** What "+ Filter" offers, besides the advanced filter. */
   more: readonly FilterKind[];
   /** Stores a change, in turn. Gives why it couldn't (a translation key), or null. */
   store: (update: SettingUpdate) => Promise<string | null>;
@@ -139,6 +139,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** A filter was picked under "+ Filter": open its menu. */
   pick: [kind: FilterKind];
+  /** The advanced filter was, which has a menu of its own. */
+  advanced: [];
   closing: [kind: FilterKind | 'more'];
   /** Why a change couldn't be saved, when the menu it was made in has closed since. */
   error: [key: string];
@@ -180,7 +182,10 @@ function open(anchor: HTMLElement, next: FilterKind | 'more'): void {
   shown.value = true;
   if (swapped) void nextTick(() => focusRow(0));
 }
-defineExpose({ open });
+function close(): void {
+  shown.value = false;
+}
+defineExpose({ open, close });
 
 const title = computed(() =>
   kind.value === 'more' ? t('quickFilters.more') : t(`quickFilters.${kind.value}`),
@@ -206,13 +211,22 @@ const rows = computed((): Row[] => {
   if (state.value.kind !== 'ready' || device.value === null) return [];
   switch (kind.value) {
     case 'more':
-      return props.more.map((other) => ({
-        key: other,
-        title: t(`quickFilters.${other}`),
-        ticks: false,
-        on: null,
-        act: () => emit('pick', other),
-      }));
+      return [
+        ...props.more.map((other) => ({
+          key: other,
+          title: t(`quickFilters.${other}`),
+          ticks: false,
+          on: null,
+          act: () => emit('pick', other),
+        })),
+        {
+          key: 'advanced',
+          title: t('quickFilters.advanced'),
+          ticks: false,
+          on: null,
+          act: () => emit('advanced'),
+        },
+      ];
     case 'list':
       return listFilterRows(device.value, settings.value, state.value.me, props.preset).map(
         (list) => ({

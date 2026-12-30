@@ -4,10 +4,13 @@ import {
   DEFAULT_SETTINGS,
   MAX_FILTER_IDS,
   defaultDirection,
-  defaultPresetView,
+  defaultViewOf,
   presetField,
   presetView,
+  sameViewValue,
+  type FilterGroup,
   type FilterKind,
+  type FilterRecords,
   type Id,
   type PresetFilters,
   type PresetId,
@@ -22,6 +25,13 @@ import type { TagMode } from '../display/filter-display.ts';
 import type { SettingsMode } from '../display/settings-display.ts';
 import { presetPath } from '../shell/navigation.ts';
 import { errorKey } from './account-forms.ts';
+import {
+  draftConditions,
+  filterOf,
+  filterShown,
+  sameFilter,
+  type DraftGroup,
+} from './filter-builder.ts';
 
 // Writing settings, and turning a refusal or failure into the translation key of an error to show.
 // Changes made in Settings go where its mode says (saveSettings); changes made outside Settings (the
@@ -71,23 +81,32 @@ export async function changeSettings(
 /** What to write, worked out from the settings as they are when its turn comes. */
 export type SettingUpdate = (settings: Settings) => readonly SettingChange[];
 
-type QueueController = Pick<AppController, 'changeSetting' | 'settings'>;
+export type QueueController = Pick<AppController, 'changeSetting' | 'settings'>;
 
-/** The last update asked for, by controller. It never rejects. */
-const lastUpdates = new WeakMap<QueueController, Promise<string | null>>();
+/** The last turn asked for, by controller. It never rejects. */
+const lastTurns = new WeakMap<object, Promise<unknown>>();
+
+/** Runs changes to settings once those asked for before have settled. One that fails doesn't stop the next. */
+export function inTurn<T>(controller: QueueController, run: () => Promise<T>): Promise<T> {
+  const before = lastTurns.get(controller) ?? Promise.resolve();
+  const result = before.then(run);
+  lastTurns.set(
+    controller,
+    result.catch(() => undefined),
+  );
+  return result;
+}
 
 /**
  * `changeSettings`, one update at a time. The settings show a change only once it's stored, so an
  * update that goes by the value now (ticking one more list) reads it after the one before has
- * settled; read at the tap, quick taps would overwrite each other. One that fails doesn't stop
- * the next.
+ * settled; read at the tap, quick taps would overwrite each other.
  */
 export function queueSettings(
   controller: QueueController,
   update: SettingUpdate,
 ): Promise<string | null> {
-  const before = lastUpdates.get(controller) ?? Promise.resolve(null);
-  const result = before.then(async () => {
+  return inTurn(controller, async () => {
     try {
       return await changeSettings(controller, update(controller.settings()));
     } catch (error) {
@@ -95,8 +114,6 @@ export function queueSettings(
       return errorKey('unknown');
     }
   });
-  lastUpdates.set(controller, result);
-  return result;
 }
 
 /** Changes one property of a preset's view, going by the view as it is then. */
@@ -265,17 +282,59 @@ function changesTo(
   target: Partial<PresetView>,
 ): SettingChange[] {
   const view = presetView(settings, preset);
+  const wanted = { ...view, ...target };
   return (Object.keys(target) as (keyof PresetView)[])
-    .filter((property) => JSON.stringify(view[property]) !== JSON.stringify(target[property]))
+    .filter((property) => !sameViewValue(property, view, wanted))
     .map((property) => ({ field: presetField(preset, property), value: target[property] }));
 }
 
+/** Every quick filter off, Next up not among them. */
+function quickFiltersOff(): PresetFilters {
+  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch } = DEFAULT_PRESET_VIEW;
+  return { filterLists, filterTags, filterDeadline, filterFits, filterMatch };
+}
+
 /**
- * "Reset" of a changed preset: every property that differs from its default, the page included.
- * Filters for lists and tags that are gone are put back too, so none comes back with them.
+ * Stores the builder's filter: the filter first, then every quick filter off, Next up included.
+ * In that order the page never shows more in between: while the filter is on, they are ignored.
+ */
+export function advancedFilterUpdate(preset: PresetId, filter: FilterGroup | null): SettingUpdate {
+  return (settings) => {
+    const same = sameFilter(presetView(settings, preset).filterAdvanced, filter);
+    return [
+      ...(same ? [] : [{ field: presetField(preset, 'filterAdvanced'), value: filter }]),
+      ...changesTo(settings, preset, { ...quickFiltersOff(), showBlocked: true }),
+    ];
+  };
+}
+
+/**
+ * A change in the open builder. Until the advanced filter is on, the quick filters the builder shows
+ * as conditions stay as they are, for as long as the finished conditions are the same ones, or there
+ * are none yet. With every condition removed, the quick filters they came from go too.
+ */
+export function builderUpdate(
+  preset: PresetId,
+  draft: DraftGroup,
+  records: FilterRecords,
+): SettingUpdate {
+  return (settings) => {
+    const filter = filterOf(draft);
+    if (presetView(settings, preset).filterAdvanced === null) {
+      const waiting = filter === null && draftConditions(draft) > 0;
+      if (waiting || sameFilter(filter, filterShown(settings, preset, records))) return [];
+    }
+    return advancedFilterUpdate(preset, filter)(settings);
+  };
+}
+
+/**
+ * "Reset" of a changed preset: every property that differs from its default (what was saved, for a
+ * saved one), the page included. Filters for lists and tags that are gone are put back too, so none
+ * comes back with them.
  */
 export function resetPresetChanges(settings: Settings, preset: PresetId): SettingChange[] {
-  return changesTo(settings, preset, defaultPresetView(preset));
+  return changesTo(settings, preset, defaultViewOf(settings, preset));
 }
 
 /**
@@ -286,24 +345,23 @@ export async function resetPreset(
   controller: QueueController,
   preset: PresetId,
 ): Promise<{ error: string | null; path: string | null }> {
-  const { page } = defaultPresetView(preset);
-  let moves = false;
+  let path: string | null = null;
   const error = await queueSettings(controller, (settings) => {
-    moves = presetView(settings, preset).page !== page;
+    const { page } = defaultViewOf(settings, preset);
+    if (presetView(settings, preset).page !== page) path = presetPath(preset, page);
     return resetPresetChanges(settings, preset);
   });
-  return { error, path: error === null && moves ? presetPath(preset, page) : null };
+  return { error, path: error === null ? path : null };
 }
 
 /**
- * "Show them" on a page whose tasks are all hidden: the toggles on and the filters off. Not the
- * defaults, which hide completed tasks: it's there to show what is hidden.
+ * "Show them" on a page whose tasks are all hidden: the toggles on and the filters off, the
+ * advanced one and the quick ones it takes over from. Not the defaults, which hide completed tasks:
+ * it's there to show what is hidden.
  */
 export function showHiddenChanges(settings: Settings, preset: PresetId): SettingChange[] {
-  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch } = DEFAULT_PRESET_VIEW;
   const shown = { showCompleted: true, showBlocked: true, showLater: true };
-  const off = { filterLists, filterTags, filterDeadline, filterFits, filterMatch };
-  return changesTo(settings, preset, { ...shown, ...off });
+  return changesTo(settings, preset, { ...shown, ...quickFiltersOff(), filterAdvanced: null });
 }
 
 /** "Reset navigation": the pages shown, what the app opens on and the phone's tabs, as by default. */

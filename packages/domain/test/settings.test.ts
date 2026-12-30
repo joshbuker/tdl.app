@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { MAX_FILTER_IDS } from '../src/filter-group.ts';
 import {
   DEFAULT_PRESET_VIEW,
   ACCOUNT_ONLY_SETTINGS,
@@ -8,7 +9,6 @@ import {
   deviceField,
   deviceInfos,
   isAccountOnly,
-  MAX_FILTER_IDS,
   noticeDurationMs,
   openTarget,
   presetField,
@@ -18,17 +18,18 @@ import {
   shownPages,
   SORT_KEYS,
   validateSetting,
+  type BasePreset,
   type PresetId,
   type Settings,
 } from '../src/settings.ts';
 
 const LIST_ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
-const listPreset = `list-${LIST_ID}` as PresetId;
+const listPreset = `list-${LIST_ID}` as BasePreset;
 const none: ReadonlyMap<string, unknown> = new Map();
 const resolve = (account: [string, unknown][] = [], overrides: [string, unknown][] = []): Settings =>
   resolveSettings(new Map(account), new Map(overrides));
 /** What a preset's filters are when all of them are off. */
-const NO_FILTERS = { filterLists: [], filterTags: null, filterDeadline: null, filterFits: null, filterMatch: 'all' };
+const NO_FILTERS = { filterLists: [], filterTags: null, filterDeadline: null, filterFits: null, filterMatch: 'all', filterAdvanced: null };
 /** Today's own sorts: the most urgent first. */
 const TODAY_SORTS = [
   { by: 'highPriority', direction: 'desc' },

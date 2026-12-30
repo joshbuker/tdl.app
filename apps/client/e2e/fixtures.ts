@@ -1,4 +1,5 @@
 import { test as base, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { defaultPresetView, type BasePreset, type PresetView } from '@tdl/domain';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   contentChangesOf,
@@ -94,7 +95,7 @@ export function searchDialog(page: Page): Locator {
 /** The box's field. */
 export function searchField(page: Page): Locator {
   return searchDialog(page).getByRole('combobox', {
-    name: 'Search tasks, lists, tags and commands',
+    name: 'Search tasks, lists, tags, saved filters and commands',
   });
 }
 
@@ -235,6 +236,25 @@ export function trashRow(page: Page, title: string): Locator {
 /** The quick filters under a preset's header. */
 export function quickFilters(page: Page): Locator {
   return page.getByRole('banner').getByRole('group', { name: 'Quick filters' });
+}
+
+/** The advanced filter's builder: a popover on wide screens, a sheet on phones. */
+export function advancedFilter(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Advanced filter', exact: true });
+}
+
+/** Opens one of a condition's boxes in the builder, and chooses in it. */
+export async function chooseIn(
+  page: Page,
+  condition: string,
+  box: string,
+  choice: string,
+): Promise<void> {
+  await advancedFilter(page)
+    .getByRole('group', { name: condition, exact: true })
+    .getByRole('combobox', { name: box })
+    .click();
+  await page.getByRole('option', { name: choice, exact: true }).click();
 }
 
 /** Closes task detail, and waits for it to go. */
@@ -548,6 +568,15 @@ interface Fixtures {
    * validation (it refuses, e.g., a time zone it doesn't know). Takes effect when the app next loads.
    */
   insertSettingOp: (username: string, field: string, value: unknown) => Promise<void>;
+  /**
+   * Gives `username` a saved preset as another device would have, last in their order. Gives its ID.
+   * Shows when the app next loads, or as its live feed next brings something.
+   */
+  insertSaved: (
+    username: string,
+    title: string,
+    saved?: { base?: BasePreset; view?: Partial<PresetView> },
+  ) => Promise<string>;
 }
 
 export const test = base.extend<Fixtures, { db: Db }>({
@@ -587,6 +616,19 @@ export const test = base.extend<Fixtures, { db: Db }>({
   },
   exists: async ({ db }, use) => {
     await use((type, id) => existsOn(db, type, id));
+  },
+  insertSaved: async ({ insertSettingOp }, use) => {
+    const orders = new Map<string, string[]>();
+    await use(async (username, title, { base = 'all', view = {} } = {}) => {
+      const id = crypto.randomUUID();
+      const order = [...(orders.get(username) ?? []), id];
+      orders.set(username, order);
+      await insertSettingOp(username, `saved.${id}.base`, base);
+      await insertSettingOp(username, `saved.${id}.view`, { ...defaultPresetView(base), ...view });
+      await insertSettingOp(username, 'savedOrder', order);
+      await insertSettingOp(username, `saved.${id}.title`, title);
+      return id;
+    });
   },
   insertSettingOp: async ({ db }, use) => {
     await use(async (username, field, value) => {

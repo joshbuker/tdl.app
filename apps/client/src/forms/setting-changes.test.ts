@@ -3,14 +3,19 @@ import {
   DEFAULT_SETTINGS,
   defaultPresetView,
   presetView,
+  type BasePreset,
+  type FilterGroup,
   type PresetId,
   type PresetView,
   type Settings,
   type Sort,
   type TagFilter,
 } from '@tdl/domain';
+import { addCondition, draftOf, removeItem } from './filter-builder.ts';
 import {
   addSort,
+  advancedFilterUpdate,
+  builderUpdate,
   changeSettings,
   clearFilter,
   FILTER_FULL_KEY,
@@ -225,7 +230,7 @@ describe("a tap in a filter's menu", () => {
   });
 });
 
-const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+const settingsWith = (preset: BasePreset, view: Partial<PresetView>): Settings => ({
   ...DEFAULT_SETTINGS,
   presets: { [preset]: { ...defaultPresetView(preset), ...view } },
 });
@@ -294,6 +299,88 @@ describe('a tap in the Sort menu', () => {
   });
 });
 
+describe('the advanced filter', () => {
+  const flagged: FilterGroup = { match: 'all', items: [{ field: 'highPriority', op: 'yes' }] };
+  const overdue: FilterGroup = {
+    match: 'all',
+    items: [{ field: 'effectiveDeadline', op: 'due', within: 'overdue' }],
+  };
+  const quick: Partial<PresetView> = {
+    filterLists: ['gone'],
+    filterDeadline: 'overdue',
+    filterMatch: 'any',
+    showBlocked: false,
+  };
+
+  describe('advancedFilterUpdate', () => {
+    const changes = (view: Partial<PresetView>, filter: FilterGroup | null) =>
+      advancedFilterUpdate('all', filter)(settingsWith('all', view));
+
+    test('stores the filter first, then turns off the quick filters that are on', () => {
+      expect(changes(quick, flagged)).toEqual([
+        { field: 'preset.all.filterAdvanced', value: flagged },
+        { field: 'preset.all.filterLists', value: [] },
+        { field: 'preset.all.filterDeadline', value: null },
+        { field: 'preset.all.filterMatch', value: 'all' },
+        { field: 'preset.all.showBlocked', value: true },
+      ]);
+      expect(changes({}, flagged)).toEqual([
+        { field: 'preset.all.filterAdvanced', value: flagged },
+      ]);
+    });
+
+    test('writes nothing when nothing differs', () => {
+      expect(changes({}, null)).toEqual([]);
+      expect(changes({ filterAdvanced: flagged }, structuredClone(flagged))).toEqual([]);
+    });
+
+    test('taking it off leaves every quick filter off, Next up on Today too', () => {
+      expect(changes({ filterAdvanced: flagged }, null)).toEqual([
+        { field: 'preset.all.filterAdvanced', value: null },
+      ]);
+      const today = settingsWith('today', { filterAdvanced: flagged });
+      expect(advancedFilterUpdate('today', null)(today)).toEqual([
+        { field: 'preset.today.filterAdvanced', value: null },
+        { field: 'preset.today.showBlocked', value: true },
+      ]);
+    });
+  });
+
+  describe('builderUpdate', () => {
+    const records = { lists: new Map(), tags: new Map() };
+    const changes = (view: Partial<PresetView>, draft: ReturnType<typeof draftOf>) =>
+      builderUpdate('all', draft, records)(settingsWith('all', view)).map(({ value }) => value);
+    const draft = draftOf(overdue);
+    const more = addCondition(draft, draft.key);
+
+    test('quick filters stay as they are until the conditions differ from them', () => {
+      expect(changes({ filterDeadline: 'overdue' }, draft)).toEqual([]);
+      // One that isn't finished is no difference yet.
+      expect(changes({ filterDeadline: 'overdue' }, more)).toEqual([]);
+      expect(changes({ filterDeadline: 'today' }, draft)).toEqual([overdue, null]);
+    });
+
+    test('nor when nothing finished is left', () => {
+      const unfinished = removeItem(more, draft.items[0]!.key);
+      expect(changes({ filterDeadline: 'overdue' }, unfinished)).toEqual([]);
+      // On already, the filter goes off meanwhile.
+      expect(changes({ filterAdvanced: overdue }, unfinished)).toEqual([null]);
+    });
+
+    test('with every condition removed, the quick filters they came from go too', () => {
+      const none = removeItem(draft, draft.items[0]!.key);
+      expect(changes({ filterDeadline: 'overdue' }, none)).toEqual([null]);
+      expect(changes({ filterAdvanced: overdue }, none)).toEqual([null]);
+      expect(changes({}, none)).toEqual([]);
+    });
+
+    test('goes by what is stored when its turn comes', () => {
+      // Back to what the quick filters were, once the change before has been stored.
+      expect(changes({ filterAdvanced: flagged }, draft)).toEqual([overdue]);
+    });
+  });
+});
+
 describe('resetPresetChanges', () => {
   test('gives nothing for a preset as it is by default', () => {
     expect(resetPresetChanges(DEFAULT_SETTINGS, 'today')).toEqual([]);
@@ -336,6 +423,19 @@ describe('resetPresetChanges', () => {
     ]);
   });
 
+  test('takes the advanced filter off', () => {
+    const filterAdvanced: PresetView['filterAdvanced'] = {
+      match: 'any',
+      items: [{ field: 'nextUp', op: 'yes' }],
+    };
+    expect(
+      resetPresetChanges(settingsWith('today', { showBlocked: true, filterAdvanced }), 'today'),
+    ).toEqual([
+      { field: 'preset.today.showBlocked', value: false },
+      { field: 'preset.today.filterAdvanced', value: null },
+    ]);
+  });
+
   test('clears lists and tags that are gone, and a filter the preset does not offer', () => {
     // It knows nothing of the records, so these are cleared as any other.
     const stored = settingsWith('inbox', {
@@ -346,6 +446,47 @@ describe('resetPresetChanges', () => {
       { field: 'preset.inbox.filterLists', value: [] },
       { field: 'preset.inbox.filterTags', value: null },
     ]);
+  });
+});
+
+describe('Reset of a saved preset', () => {
+  const saved: PresetId = 'saved-mine';
+  const own: PresetView = {
+    ...defaultPresetView('all'),
+    page: 'tree',
+    filterLists: ['home', 'work'],
+    sorts: [{ by: 'title', direction: 'asc' }],
+  };
+  const settings = (changes: Partial<PresetView>): Settings => ({
+    ...DEFAULT_SETTINGS,
+    saved: new Map([['mine', { id: 'mine', title: 'Mine', base: 'all', view: own }]]),
+    presets: { [saved]: { ...own, ...changes } },
+  });
+
+  test('goes back to what was saved, not to the defaults of what it was made from', () => {
+    expect(resetPresetChanges(settings({}), saved)).toEqual([]);
+    expect(resetPresetChanges(settings({ sorts: [], filterLists: ['home'] }), saved)).toEqual([
+      { field: 'preset.saved-mine.filterLists', value: ['home', 'work'] },
+      { field: 'preset.saved-mine.sorts', value: own.sorts },
+    ]);
+  });
+
+  test('writes nothing for the same lists in another order', () => {
+    expect(resetPresetChanges(settings({ filterLists: ['work', 'home'] }), saved)).toEqual([]);
+  });
+
+  test('gives the page that was saved to go to, as saved when its turn comes', async () => {
+    let current = settings({ page: 'list' });
+    const c = { settings: () => current, changeSetting: vi.fn().mockResolvedValue(ok) };
+    const reset = resetPreset(c, saved);
+    current = {
+      ...current,
+      saved: new Map([
+        ['mine', { id: 'mine', title: 'Mine', base: 'all', view: { ...own, page: 'graph' } }],
+      ]),
+    };
+    expect(await reset).toEqual({ error: null, path: '/presets/saved-mine/graph' });
+    expect(c.changeSetting.mock.calls).toEqual([['preset.saved-mine.page', 'graph']]);
   });
 });
 
@@ -371,6 +512,20 @@ describe('showHiddenChanges', () => {
       { field: 'preset.today.filterDeadline', value: null },
       { field: 'preset.today.filterFits', value: null },
       { field: 'preset.today.filterMatch', value: 'all' },
+    ]);
+  });
+});
+
+describe('showHiddenChanges, for an advanced filter', () => {
+  test('takes it off, and quick filters stored beside it, which would hide tasks again', () => {
+    const hiding = settingsWith('all', {
+      showCompleted: true,
+      filterDeadline: 'today',
+      filterAdvanced: { match: 'all', items: [] },
+    });
+    expect(showHiddenChanges(hiding, 'all')).toEqual([
+      { field: 'preset.all.filterDeadline', value: null },
+      { field: 'preset.all.filterAdvanced', value: null },
     ]);
   });
 });

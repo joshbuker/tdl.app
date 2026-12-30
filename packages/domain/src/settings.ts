@@ -1,13 +1,16 @@
 import type { Id } from './model.ts';
 import { canonicalTimeZone, isTimeZone, isZoneNameForm, parseDuration } from './dates.ts';
-import { isId } from './ids.ts';
-import { LIST_PREFIX, TAG_PREFIX } from './preset-prefixes.ts';
-import { exceedsLength, type FieldError, type Validated } from './validation.ts';
+import { isFilterIds, isObject, parseFilterGroup, type FilterGroup } from './filter-group.ts';
+import { isId, isIdList } from './ids.ts';
+import { LIST_PREFIX, SAVED_PREFIX, TAG_PREFIX } from './preset-prefixes.ts';
+import { exceedsLength, validateListInput, type FieldError, type Validated } from './validation.ts';
 
 export const PAGES = ['list', 'calendar', 'tree', 'graph'] as const;
 export type Page = (typeof PAGES)[number];
 export type BuiltInPreset = 'inbox' | 'today' | 'upcoming' | 'shared' | 'all';
-export type PresetId = BuiltInPreset | `list-${Id}` | `tag-${Id}`;
+/** A preset that isn't a saved one: what a saved one is made from. */
+export type BasePreset = BuiltInPreset | `list-${Id}` | `tag-${Id}`;
+export type PresetId = BasePreset | `saved-${Id}`;
 export type Tab = { kind: 'preset'; preset: PresetId; page: Page | null } | { kind: 'search' };
 /** Which tags a preset's tasks must have: any, all or none of these, or no tags at all. */
 export type TagFilter = { mode: 'any' | 'all' | 'none'; tagIds: Id[] } | { mode: 'untagged' };
@@ -50,8 +53,19 @@ export interface PresetView extends PresetFilters {
   showBlocked: boolean;
   /** Whether tasks scheduled later than the page's range show (Filtering and sorting). */
   showLater: boolean;
+  /** Nested conditions in place of the quick filters, which are ignored while it is on, Next up included; null is off. Stored as a whole. */
+  filterAdvanced: FilterGroup | null;
   /** Each breaks the ties of those before it. Stored as a whole, since their order is what they mean. */
   sorts: Sort[];
+}
+
+/** Filters and sorts kept under a name (Filtering and sorting): the tasks of its base, narrowed by its view. */
+export interface SavedPreset {
+  id: Id;
+  title: string;
+  base: BasePreset;
+  /** What was saved: its default, until it is saved again. */
+  view: PresetView;
 }
 
 export interface Settings {
@@ -70,6 +84,8 @@ export interface Settings {
   listOrder: Id[];
   /** The user's order of their tags, as `listOrder` is of lists. */
   tagOrder: Id[];
+  /** The user's order of their saved presets, as `listOrder` is of lists. */
+  savedOrder: Id[];
   /** Whether the create dialog stays open after a task is added. */
   keepCreateOpen: boolean;
   /** The account's time zone, which decides what "today" is. Never overridden on a device. */
@@ -80,6 +96,8 @@ export interface Settings {
   showChanges: boolean;
   /** Keyed by PresetId; each property of a view is stored as the field `preset.<PresetId>.<property>`. */
   presets: Record<string, PresetView>;
+  /** The saved presets that are there, stored as the fields `saved.<id>.<property>`. Never overridden on a device. */
+  saved: ReadonlyMap<Id, SavedPreset>;
 }
 
 /** A plain JSON value (the domain does not depend on @tdl/sync). */
@@ -104,6 +122,7 @@ export const DEFAULT_PRESET_VIEW: PresetView = deepFreeze({
   filterDeadline: null,
   filterFits: null,
   filterMatch: 'all',
+  filterAdvanced: null,
   sorts: [],
 });
 
@@ -119,13 +138,29 @@ const TODAY_VIEW: PresetView = deepFreeze({
 });
 
 /** Whether a preset offers the "tasks scheduled later" toggle: Today and Upcoming show only tasks due by today or later, so there is nothing to defer. */
-export function offersShowLater(preset: PresetId): boolean {
+export function offersShowLater(preset: BasePreset): boolean {
   return preset !== 'today' && preset !== 'upcoming';
 }
 
-/** A preset's view before the user changes it: Today hides blocked tasks and is sorted, the others show them as they were added. */
-export function defaultPresetView(preset: PresetId): PresetView {
+/** The view of a preset that isn't a saved one before the user changes it: Today hides blocked tasks and is sorted, the others show them as they were added. */
+export function defaultPresetView(preset: BasePreset): PresetView {
   return preset === 'today' ? TODAY_VIEW : DEFAULT_PRESET_VIEW;
+}
+
+/** Whether a preset is a saved one; any other is what a saved one can be made from. */
+export function isSavedPreset(preset: PresetId): preset is `saved-${Id}` {
+  return preset.startsWith(SAVED_PREFIX);
+}
+
+/** The ID of a saved preset, or null for any other preset. */
+export function savedIdOfPreset(preset: PresetId): Id | null {
+  return isSavedPreset(preset) ? preset.slice(SAVED_PREFIX.length) : null;
+}
+
+/** A preset's view before the user changes it; a saved one's is what was saved. */
+export function defaultViewOf({ saved }: Pick<Settings, 'saved'>, preset: PresetId): PresetView {
+  if (!isSavedPreset(preset)) return defaultPresetView(preset);
+  return saved.get(savedIdOfPreset(preset) ?? '')?.view ?? DEFAULT_PRESET_VIEW;
 }
 
 const DESCENDING_FIRST: readonly SortKey[] = ['highPriority', 'blocksDirectly', 'blocksTotal', 'completedAt'];
@@ -135,7 +170,7 @@ export function defaultDirection(by: SortKey): Sort['direction'] {
   return DESCENDING_FIRST.includes(by) ? 'desc' : 'asc';
 }
 
-/** Settings that are always the account's: a device can't override them. Device fields are too (see `isAccountOnly`). */
+/** Settings that are always the account's: a device can't override them. Device fields and saved presets are too (see `isAccountOnly`). */
 export const ACCOUNT_ONLY_SETTINGS: readonly string[] = ['timeZone'];
 
 /** What a device is, which its user's own history entries name it by. Not a finished text, so it can be translated. */
@@ -158,33 +193,37 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   sounds: true,
   listOrder: [],
   tagOrder: [],
+  savedOrder: [],
   keepCreateOpen: true,
   timeZone: 'UTC',
   weekStart: 'region',
   showChanges: false,
   presets: {},
+  saved: new Map(),
 });
 
 const BUILT_IN_PRESETS: readonly string[] = ['inbox', 'today', 'upcoming', 'shared', 'all'];
 const MAX_TABS = 4;
 const DEVICE_PREFIX = 'device.';
-/** How many lists, or tags, one filter can hold. */
-export const MAX_FILTER_IDS = 100;
 const MAX_DEVICE_TEXT_LENGTH = 60;
 const PRESET_FIELD = /^preset\.(.+)\.([^.]+)$/;
+const SAVED_FIELD = /^saved\.([^.]+)\.([^.]+)$/;
 
 type Parsed = { ok: true; value: JsonValue } | { ok: false };
 const good = (value: JsonValue): Parsed => ({ ok: true, value });
 const bad: Parsed = { ok: false };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPage = (v: unknown): v is Page => PAGES.includes(v as Page);
 const RECORD_PRESET_PREFIXES = [LIST_PREFIX, TAG_PREFIX];
 
-/** Whether `v` names a preset: a built-in one, or `list-` and a list's ID, or `tag-` and a tag's. */
-export const isPresetId = (v: unknown): v is PresetId =>
-  typeof v === 'string' &&
-  (BUILT_IN_PRESETS.includes(v) || RECORD_PRESET_PREFIXES.some((prefix) => v.startsWith(prefix) && isId(v.slice(prefix.length))));
+const isPrefixedId = (v: string, prefix: string): boolean => v.startsWith(prefix) && isId(v.slice(prefix.length));
+
+/** Whether `v` names a preset that isn't a saved one: a built-in one, or `list-` and a list's ID, or `tag-` and a tag's. */
+const isBasePreset = (v: unknown): v is BasePreset =>
+  typeof v === 'string' && (BUILT_IN_PRESETS.includes(v) || RECORD_PRESET_PREFIXES.some((prefix) => isPrefixedId(v, prefix)));
+
+/** Whether `v` names a preset: one that isn't saved, or `saved-` and a saved one's ID. */
+export const isPresetId = (v: unknown): v is PresetId => isBasePreset(v) || (typeof v === 'string' && isPrefixedId(v, SAVED_PREFIX));
 
 const oneOf = (options: readonly (string | number)[]) => (v: unknown): Parsed =>
   options.includes(v as string | number) ? good(v as string | number) : bad;
@@ -198,16 +237,8 @@ function parsePagesShown(v: unknown): Parsed {
   return good(PAGES.filter((p) => v.includes(p)));
 }
 
-function parseIdOrder(v: unknown): Parsed {
-  if (!Array.isArray(v) || !v.every(isId) || new Set(v).size !== v.length) return bad;
-  return good(v);
-}
-
-/** Distinct IDs, as an order is, but no more than a filter holds. */
-function parseFilterIds(v: unknown): Parsed {
-  const order = parseIdOrder(v);
-  return order.ok && (v as Id[]).length <= MAX_FILTER_IDS ? order : bad;
-}
+const parseIdOrder = (v: unknown): Parsed => (isIdList(v) ? good(v) : bad);
+const parseFilterIds = (v: unknown): Parsed => (isFilterIds(v) ? good(v) : bad);
 
 function parseFilterTags(v: unknown): Parsed {
   if (v === null) return good(v);
@@ -221,6 +252,13 @@ function parseFilterTags(v: unknown): Parsed {
 
 const parseFilterDeadline = (v: unknown): Parsed => (v === null ? good(v) : oneOf(DEADLINE_FILTERS)(v));
 const parseFilterFits = (v: unknown): Parsed => (v === null || (typeof v === 'string' && parseDuration(v) !== null) ? good(v) : bad);
+
+function parseFilterAdvanced(v: unknown): Parsed {
+  if (v === null) return good(v);
+  const group = parseFilterGroup(v);
+  // Made of plain JSON values, which TypeScript doesn't take an interface for.
+  return group === null ? bad : good(group as unknown as JsonValue);
+}
 
 /** A `Sort` as a type rather than an interface, which TypeScript doesn't take for a JSON value. */
 type SortJson = Pick<Sort, keyof Sort>;
@@ -291,7 +329,7 @@ function parseDeviceInfo(v: unknown): Parsed {
   return good(info);
 }
 
-const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => Parsed> = {
+const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets' | 'saved'>, (v: unknown) => Parsed> = {
   pagesShown: parsePagesShown,
   start: parseChoice,
   tabs: parseTabs,
@@ -303,6 +341,7 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets'>, (v: unknown) => 
   sounds: parseBoolean,
   listOrder: parseIdOrder,
   tagOrder: parseIdOrder,
+  savedOrder: parseIdOrder,
   keepCreateOpen: parseBoolean,
   timeZone: parseTimeZone,
   weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),
@@ -319,8 +358,36 @@ const PRESET_PROPERTIES: Record<keyof PresetView, (v: unknown) => Parsed> = {
   filterDeadline: parseFilterDeadline,
   filterFits: parseFilterFits,
   filterMatch: oneOf(['all', 'any']),
+  filterAdvanced: parseFilterAdvanced,
   sorts: parseSorts,
 };
+
+function parseSavedTitle(v: unknown): Parsed {
+  const valid = typeof v === 'string' ? validateListInput({ title: v }) : null;
+  return valid?.ok === true ? good(valid.value.title) : bad;
+}
+
+/** Each property on its own: one that is unknown or invalid is left out, so an older app can read what a newer one saved. */
+function parseSavedView(v: unknown): Parsed {
+  if (!isObject(v)) return bad;
+  const view: { [key: string]: JsonValue } = {};
+  for (const [property, parse] of Object.entries(PRESET_PROPERTIES)) {
+    const parsed = Object.hasOwn(v, property) ? parse(v[property]) : bad;
+    if (parsed.ok) view[property] = parsed.value;
+  }
+  return good(view);
+}
+
+const SAVED_PROPERTIES = {
+  title: parseSavedTitle,
+  // Not another saved one, which could be deleted, or be made from this one.
+  base: (v: unknown): Parsed => (isBasePreset(v) ? good(v) : bad),
+  view: parseSavedView,
+  // A field of its own, so that a rename made offline can't bring a deleted one back.
+  deleted: parseBoolean,
+};
+
+export type SavedPresetField = keyof typeof SAVED_PROPERTIES;
 
 function isSimpleField(field: string): field is keyof typeof SIMPLE_FIELDS {
   return Object.hasOwn(SIMPLE_FIELDS, field);
@@ -338,6 +405,20 @@ function parsePresetField(field: string): { preset: PresetId; property: keyof Pr
   const property = match?.[2];
   if (!isPresetId(preset) || property === undefined || !Object.hasOwn(PRESET_PROPERTIES, property)) return null;
   return { preset, property: property as keyof PresetView };
+}
+
+/** The stored field of one of a saved preset's properties: `saved.<id>.<property>`. */
+export function savedField(id: Id, property: SavedPresetField): string {
+  return `saved.${id}.${property}`;
+}
+
+/** Splits `saved.<id>.<property>`, or returns null if the field is not a known field of a saved preset. */
+function parseSavedField(field: string): { id: Id; property: SavedPresetField } | null {
+  const match = SAVED_FIELD.exec(field);
+  const id = match?.[1];
+  const property = match?.[2];
+  if (!isId(id) || property === undefined || !Object.hasOwn(SAVED_PROPERTIES, property)) return null;
+  return { id, property: property as SavedPresetField };
 }
 
 /** The stored field of what a device is: `device.<deviceId>`. Each device writes only its own. */
@@ -363,7 +444,7 @@ export function deviceInfos(account: ReadonlyMap<string, unknown>): Map<Id, Devi
 
 /** Whether a setting is always the account's, so a device can't override it. */
 export function isAccountOnly(field: string): boolean {
-  return ACCOUNT_ONLY_SETTINGS.includes(field) || parseDeviceField(field) !== null;
+  return ACCOUNT_ONLY_SETTINGS.includes(field) || parseDeviceField(field) !== null || parseSavedField(field) !== null;
 }
 
 const failWith = (field: string, code: FieldError['code']): Validated<JsonValue> => ({ ok: false, errors: [{ field, code }] });
@@ -375,7 +456,9 @@ export function validateSetting(field: string, value: unknown): Validated<JsonVa
   else if (parseDeviceField(field) !== null) parse = parseDeviceInfo;
   else {
     const preset = parsePresetField(field);
+    const saved = parseSavedField(field);
     if (preset) parse = PRESET_PROPERTIES[preset.property];
+    else if (saved) parse = SAVED_PROPERTIES[saved.property];
   }
   if (!parse) return failWith(field, 'unknown-field');
   const parsed = parse(value);
@@ -402,6 +485,25 @@ export function resolveTimeZone(raw: unknown, deviceZone: string): { zone: strin
   return isZoneNameForm(raw) ? { zone: deviceZone, unknown: true } : { zone: DEFAULT_SETTINGS.timeZone, unknown: false };
 }
 
+/** The account's saved presets that are there: with a title and a base, and not deleted, whatever was stored after that. */
+function savedPresets(account: ReadonlyMap<string, unknown>): Map<Id, SavedPreset> {
+  const saved = new Map<Id, SavedPreset>();
+  for (const field of account.keys()) {
+    const parsed = parseSavedField(field);
+    if (parsed?.property !== 'title') continue;
+    const { id } = parsed;
+    const read = (property: SavedPresetField): JsonValue => {
+      const found = firstValid(savedField(id, property), account);
+      return found.found ? found.value : null;
+    };
+    const title = read('title') as string | null;
+    const base = read('base') as BasePreset | null;
+    if (title === null || base === null || read('deleted') === true) continue;
+    saved.set(id, { id, title, base, view: { ...defaultPresetView(base), ...(read('view') as Partial<PresetView> | null) } });
+  }
+  return saved;
+}
+
 /** Combines stored settings: the device override first, then the account value, then the default, one field at a time. */
 export function resolveSettings(account: ReadonlyMap<string, unknown>, overrides: ReadonlyMap<string, unknown>): Settings {
   const resolved: Record<string, unknown> = { ...DEFAULT_SETTINGS };
@@ -409,19 +511,20 @@ export function resolveSettings(account: ReadonlyMap<string, unknown>, overrides
     const found = isAccountOnly(field) ? firstValid(field, account) : firstValid(field, overrides, account);
     if (found.found) resolved[field] = found.value;
   }
+  const saved = savedPresets(account);
   const presets: Record<string, PresetView> = {};
   const presetFields = new Set([...overrides.keys(), ...account.keys()].filter((f) => parsePresetField(f) !== null));
   for (const field of presetFields) {
     const found = firstValid(field, overrides, account);
     const parsed = parsePresetField(field);
     if (!found.found || !parsed) continue;
-    presets[parsed.preset] = { ...(presets[parsed.preset] ?? defaultPresetView(parsed.preset)), [parsed.property]: found.value };
+    presets[parsed.preset] = { ...(presets[parsed.preset] ?? defaultViewOf({ saved }, parsed.preset)), [parsed.property]: found.value };
   }
-  return { ...(resolved as unknown as Settings), presets };
+  return { ...(resolved as unknown as Settings), presets, saved };
 }
 
 export function presetView(settings: Settings, preset: PresetId): PresetView {
-  return settings.presets[preset] ?? defaultPresetView(preset);
+  return settings.presets[preset] ?? defaultViewOf(settings, preset);
 }
 
 const NOTICE_DURATION_MS = { slow: 4500, medium: 3000, fast: 1500 } as const;

@@ -6,6 +6,7 @@ import {
   filterDefaults,
   listPresetId,
   presetView,
+  type BasePreset,
   type Id,
   type PresetId,
   type PresetView,
@@ -21,7 +22,9 @@ import {
   fitsFilterRows,
   itemAfter,
   listFilterRows,
+  listRows,
   tagFilterRows,
+  tagRows,
 } from './filter-display.ts';
 
 const me: Me = { userId: 'me', username: 'alice', defaultListId: 'inbox' };
@@ -63,7 +66,7 @@ const state = device(
 );
 
 function settingsWith(
-  preset: PresetId,
+  preset: BasePreset,
   view: Partial<PresetView>,
   more: Partial<Settings> = {},
 ): Settings {
@@ -71,7 +74,7 @@ function settingsWith(
   return { ...DEFAULT_SETTINGS, ...more, presets };
 }
 
-const row = (view: Partial<PresetView>, preset: PresetId = 'all', more: Partial<Settings> = {}) =>
+const row = (view: Partial<PresetView>, preset: BasePreset = 'all', more: Partial<Settings> = {}) =>
   filterRowView(state, settingsWith(preset, view, more), preset);
 
 /** The label of a filter's chip on All tasks. */
@@ -89,6 +92,53 @@ describe('filterRowView', () => {
       more: ['tags', 'fits'],
       match: null,
       changed: false,
+      advanced: null,
+    });
+  });
+
+  describe('with the advanced filter', () => {
+    const filterAdvanced: PresetView['filterAdvanced'] = {
+      match: 'all',
+      items: [
+        { field: 'highPriority', op: 'yes' },
+        {
+          match: 'any',
+          items: [
+            { field: 'repeats', op: 'yes' },
+            { field: 'nextUp', op: 'no' },
+          ],
+        },
+      ],
+    };
+    const building = (view: Partial<PresetView>, preset: BasePreset = 'all') =>
+      filterRowView(state, settingsWith(preset, view), preset, true);
+
+    test('one chip with how many conditions it has, and no quick filters', () => {
+      const view = row({ filterAdvanced, filterDeadline: 'today', filterMatch: 'any' });
+      expect(view).toEqual({
+        chips: [],
+        more: [],
+        match: null,
+        changed: true,
+        advanced: { label: { key: 'quickFilters.advancedOn', count: 3 }, on: true },
+      });
+      expect(chipsWithOpen(view, 'tags')).toEqual([]);
+    });
+
+    test('while the builder is open, its chip is there whatever is stored', () => {
+      expect(building({ filterAdvanced }).advanced).toEqual(row({ filterAdvanced }).advanced);
+      expect(building({})).toEqual({
+        chips: [],
+        more: [],
+        match: null,
+        changed: false,
+        advanced: { label: { key: 'quickFilters.advancedNone' }, on: false },
+      });
+      // The quick filters it shows as conditions.
+      expect(building({ filterDeadline: 'today', filterMatch: 'any' }, 'today').advanced).toEqual({
+        label: { key: 'quickFilters.advancedOn', count: 2 },
+        on: false,
+      });
     });
   });
 
@@ -254,6 +304,16 @@ describe('listFilterRows', () => {
   });
 });
 
+describe('listRows and tagRows', () => {
+  test('tick the IDs given, whatever the quick filters are', () => {
+    const settings = settingsWith('all', { filterLists: ['work'] });
+    const ticked = (rows: { title: string; ticked: boolean }[]) =>
+      rows.filter((r) => r.ticked).map((r) => r.title);
+    expect(ticked(listRows(state, settings, me, ['home', 'gone']))).toEqual(['Home']);
+    expect(ticked(tagRows(state, settings, ['phone', 'errands']))).toEqual(['Errands', 'Phone']);
+  });
+});
+
 describe('tagFilterRows', () => {
   const twice = device({ inbox: 'Inbox' }, { errands: 'Errands', mine: 'Phone', theirs: 'phone' });
 
@@ -319,5 +379,41 @@ describe('fitsFilterRows', () => {
   test('one typed that is as long as a choice is that choice', () => {
     expect(values('PT60M')).toHaveLength(6);
     expect(chosen('PT60M')).toEqual(['PT1H']);
+  });
+});
+
+describe('the row of a saved preset', () => {
+  const saved: PresetId = 'saved-mine';
+  const own = { filterLists: ['home', 'work'], filterMatch: 'any' as const };
+  const settings = (base: BasePreset, changes: Partial<PresetView> = {}): Settings => {
+    const view = { ...defaultPresetView(base), ...own };
+    return {
+      ...DEFAULT_SETTINGS,
+      saved: new Map([['mine', { id: 'mine', title: 'Mine', base, view }]]),
+      presets: { [saved]: { ...view, ...changes } },
+    };
+  };
+  const rowOf = (from: Settings) => filterRowView(state, from, saved);
+
+  test('has the filters saved in it, and is changed only once they differ', () => {
+    const view = rowOf(settings('all'));
+    expect(view.chips[0]).toMatchObject({ kind: 'list', on: true });
+    expect([view.match, view.changed]).toEqual(['any', false]);
+    expect(rowOf(settings('all', { filterLists: ['work', 'home'] })).changed).toBe(false);
+    expect(rowOf(settings('all', { filterLists: ['home'] })).changed).toBe(true);
+  });
+
+  test('offers the filters of what it was made from', () => {
+    expect(rowOf(settings('inbox')).chips.map((chip) => chip.kind)).toEqual(['deadline', 'nextUp']);
+  });
+
+  test("is empty for one that isn't there", () => {
+    expect(rowOf(DEFAULT_SETTINGS)).toEqual({
+      advanced: null,
+      chips: [],
+      more: [],
+      match: null,
+      changed: false,
+    });
   });
 });

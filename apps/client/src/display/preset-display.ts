@@ -1,5 +1,6 @@
 import type { Me } from '@tdl/app-core';
 import {
+  baseOf,
   contrastText,
   listColor,
   dayOf,
@@ -9,11 +10,15 @@ import {
   parseDateValue,
   parseDuration,
   presetTasks,
+  presetView,
   sameTitle,
+  isSavedPreset,
+  savedIdOfPreset,
   spansLists,
   tagIdOfPreset,
   todayIn,
   upcomingTasks,
+  type BasePreset,
   type CreatedTask,
   type TaskDates,
   type UpcomingEntry,
@@ -21,7 +26,7 @@ import {
   type List,
   type PresetId,
   type PresetInput,
-  type PresetView,
+  type Settings,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
 import { listControls } from './sharing-display.ts';
@@ -36,29 +41,31 @@ import {
   type ViewContext,
 } from './task-display.ts';
 
-// What a preset's List page shows (Inbox, Shared with me, All tasks, a list or a tag), worked out from
-// the replica's state. Which tasks a preset matches is domain code (presetTasks); this module only
-// picks what to show.
+// What a preset's List page shows (Inbox, Shared with me, All tasks, a list, a tag or a saved one),
+// worked out from the replica's state. Which tasks a preset matches is domain code (presetTasks);
+// this module only picks what to show.
 
 export type EmptyView =
   { kind: 'nothing'; messageKey: string } | { kind: 'filtered'; hiddenCount: number };
 
 export interface PresetPageView {
-  /** A built-in preset's i18n key, or null for a list or tag. */
+  /** A built-in preset's i18n key, or null for a list, a tag or a saved preset. */
   titleKey: string | null;
-  /** A list's or tag's title, or null for a built-in preset (and for one not on the device). */
+  /** The title of a list, a tag or a saved preset, or null for a built-in preset (and for one not on the device). */
   title: string | null;
   rows: TaskRow[];
   /** Upcoming's tasks by day, earliest first (and `rows` is empty then); null on every other page. */
   days: { date: Temporal.PlainDate; rows: TaskRow[] }[] | null;
   /** Why there are no rows, or null when there are some. */
   empty: EmptyView | null;
-  /** The list the page adds to (its empty state offers + Add task): the list, or the default list for Inbox and a tag; null elsewhere, or if the user can't add tasks there. */
+  /** The list the page adds to (its empty state offers + Add task): the list, or the default list for Inbox and a tag, for a saved preset too; null elsewhere, or if the user can't add tasks there. */
   addToListId: Id | null;
-  /** The list's owner, when it isn't the user. */
+  /** The list's owner, when it isn't the user; null for a saved preset, which isn't the list. */
   sharedBy: Id | null;
   /** As the slice's `pageContent`: a list or tag not synced yet is loading, not "not found". */
   content: 'found' | 'loading' | 'not-found';
+  /** What the page says when its content isn't found (an i18n key). */
+  notFoundKey: string;
 }
 
 export interface PresetHeaderView {
@@ -69,7 +76,7 @@ export interface PresetHeaderView {
 }
 
 /** The one list a preset shows: the default list for Inbox, the list for a list's preset; none for a tag. */
-function presetListId(me: Me, preset: PresetId): Id | null {
+function presetListId(me: Me, preset: BasePreset): Id | null {
   return preset === 'inbox' ? me.defaultListId : listIdOfPreset(preset);
 }
 
@@ -78,9 +85,12 @@ function ownerIfNotMe(state: DeviceState, me: Me, listId: Id | null): Id | null 
   return ownerId === undefined || ownerId === me.userId ? null : ownerId;
 }
 
-/** What the header adds on a preset's page: Share for the list it shows, and who shares that list. */
+/**
+ * What the header adds on a preset's page: Share for the list it shows, and who shares that list.
+ * Nothing for a saved preset, also when it was made on a list: it isn't the list.
+ */
 export function presetHeaderView(state: DeviceState, me: Me, preset: PresetId): PresetHeaderView {
-  const listId = presetListId(me, preset);
+  const listId = isSavedPreset(preset) ? null : presetListId(me, preset);
   const share = listId !== null && listControls(state, me.userId, listId).share;
   return { shareListId: share ? listId : null, sharedBy: ownerIfNotMe(state, me, listId) };
 }
@@ -90,6 +100,7 @@ export function presetTagIcon(
   state: DeviceState,
   preset: PresetId,
 ): { icon: string; color: string } | null {
+  if (isSavedPreset(preset)) return null;
   const tag = state.tags.get(tagIdOfPreset(preset) ?? '');
   return tag === undefined ? null : { icon: tagIcon(tag.icon), color: listColor(tag) };
 }
@@ -105,7 +116,7 @@ export const EMPTY_MESSAGE_KEYS = {
   tag: 'empty.tag',
 } as const;
 
-function emptyMessageKey(preset: PresetId): string {
+function emptyMessageKey(preset: BasePreset): string {
   if (tagIdOfPreset(preset) !== null) return EMPTY_MESSAGE_KEYS.tag;
   return preset === 'inbox' ||
     preset === 'today' ||
@@ -115,6 +126,13 @@ function emptyMessageKey(preset: PresetId): string {
     ? EMPTY_MESSAGE_KEYS[preset]
     : EMPTY_MESSAGE_KEYS.list;
 }
+
+/** What a page that isn't found says: a saved preset's, that what it was made from is gone (i18n keys, checked by keys.test.ts). */
+export const NOT_FOUND_KEYS = {
+  other: 'errors.not-found',
+  savedList: 'errors.saved-list-gone',
+  savedTag: 'errors.saved-tag-gone',
+} as const;
 
 /** What the domain's preset rules read, from the device's state. */
 function presetInput(
@@ -140,24 +158,49 @@ function presetInput(
 export function hiddenOnPreset(
   state: DeviceState,
   me: Me,
+  settings: Settings,
   preset: PresetId,
-  view: PresetView,
   ctx: Pick<ViewContext, 'timeZone' | 'now'>,
   taskId: Id,
 ): boolean {
-  return isHiddenHere(presetInput(state, me, ctx), preset, view, taskId);
+  const base = baseOf(settings, preset);
+  if (base === null) return false;
+  return isHiddenHere(presetInput(state, me, ctx), base, presetView(settings, preset), taskId);
 }
 
+/** A page without its content: still loading, or not found. */
+function emptyPage(
+  titleKey: string | null,
+  title: string | null,
+  content: PresetPageView['content'],
+): PresetPageView {
+  return {
+    titleKey,
+    title,
+    rows: [],
+    days: null,
+    empty: null,
+    addToListId: null,
+    sharedBy: null,
+    content,
+    notFoundKey: NOT_FOUND_KEYS.other,
+  };
+}
+
+/** What a preset's page shows, by its view in the settings: for a saved one, the tasks of the preset it was made from. */
 export function presetPageView(
   state: DeviceState,
   me: Me,
+  settings: Settings,
   preset: PresetId,
-  view: PresetView,
   ctx: ViewContext,
 ): PresetPageView {
-  const listId = presetListId(me, preset);
+  const saved = settings.saved.get(savedIdOfPreset(preset) ?? '');
+  const base = baseOf(settings, preset);
+  if (base === null) return emptyPage(null, null, pageContent(false, state, me.defaultListId));
+  const listId = presetListId(me, base);
   const list = listId === null ? undefined : state.lists.get(listId);
-  const tagId = tagIdOfPreset(preset);
+  const tagId = tagIdOfPreset(base);
   const tag = tagId === null ? undefined : state.tags.get(tagId);
   // Built-in presets other than Inbox are there once the first sync has brought the user's data.
   const found =
@@ -165,25 +208,18 @@ export function presetPageView(
       ? state.lists.has(me.defaultListId)
       : list !== undefined || tag !== undefined;
   const content = pageContent(found, state, me.defaultListId);
-  const builtIn = listIdOfPreset(preset) === null && tagId === null;
-  const titleKey = builtIn ? `presets.${preset}` : null;
-  const title = builtIn ? null : ((list ?? tag)?.title ?? null);
+  const builtIn = saved === undefined && listIdOfPreset(base) === null && tagId === null;
+  const titleKey = builtIn ? `presets.${base}` : null;
+  const title = builtIn ? null : ((saved ?? list ?? tag)?.title ?? null);
+  const goneKey = tagId === null ? NOT_FOUND_KEYS.savedList : NOT_FOUND_KEYS.savedTag;
+  const notFoundKey = saved === undefined ? NOT_FOUND_KEYS.other : goneKey;
   if (content !== 'found') {
-    return {
-      titleKey,
-      title,
-      rows: [],
-      days: null,
-      empty: null,
-      addToListId: null,
-      sharedBy: null,
-      content,
-    };
+    return { ...emptyPage(titleKey, title, content), notFoundKey };
   }
 
   const input = presetInput(state, me, ctx);
-  const result =
-    preset === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, preset, view);
+  const view = presetView(settings, preset);
+  const result = base === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, base, view);
   const { hiddenCount, nextUp, dates, graph } = result;
   const entries =
     'days' in result
@@ -219,7 +255,7 @@ export function presetPageView(
     empty =
       hiddenCount > 0
         ? { kind: 'filtered', hiddenCount }
-        : { kind: 'nothing', messageKey: emptyMessageKey(preset) };
+        : { kind: 'nothing', messageKey: emptyMessageKey(base) };
   }
   // A tag's tasks can be in any list, so a new one starts in the default list.
   const addTo = tagId === null ? listId : me.defaultListId;
@@ -231,8 +267,9 @@ export function presetPageView(
     days,
     empty,
     addToListId: canAdd ? addTo : null,
-    sharedBy: ownerIfNotMe(state, me, listId),
+    sharedBy: saved === undefined ? ownerIfNotMe(state, me, listId) : null,
     content,
+    notFoundKey,
   };
 }
 

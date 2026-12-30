@@ -55,6 +55,11 @@
     "renamed": "Renamed it",
     "repeatChanged": "Changed the repeat",
     "restored": "Restored it",
+    "savedChanged": "Saved the changes to “{title}”",
+    "savedCreated": "Saved the filter “{title}”",
+    "savedDeleted": "Deleted the saved filter “{title}”",
+    "savedMoved": "Moved “{title}”",
+    "savedRenamed": "Renamed the saved filter to “{title}”",
     "scheduleChanged": "Changed the schedule",
     "scheduleCleared": "Cleared the schedule",
     "scheduleSet": "Set the schedule",
@@ -221,7 +226,8 @@
       "notUnderstood": "Not understood",
       "placeholder": "Type a date, or “every monday”",
       "placeholderOneOff": "Type a date, like “monday 3pm”",
-      "repeat": "↻ {rule} · first {date}"
+      "repeat": "↻ {rule} · first {date}",
+      "placeholderDay": "Type a date, like “monday”"
     },
     "title": {
       "schedule": "Schedule",
@@ -310,6 +316,8 @@
     "recurring": "This task repeats, so it can't be linked.",
     "redundant": "These tasks are already linked through other tasks.",
     "required": "This is required.",
+    "saved-list-gone": "The list this saved filter was made from is gone, or you can't see it any more.",
+    "saved-tag-gone": "The tag this saved filter was made from is gone.",
     "self": "A task can't depend on itself.",
     "session-expired": "Your session has expired. Log in again.",
     "session-revoked": "You were logged out from another device.",
@@ -426,7 +434,7 @@
     "changed": "changed",
     "editTabs": "Edit tabs",
     "invitations": "Invitations",
-    "newSavedFilter": "New saved filter",
+    "newSavedFilter": "New filter",
     "newTag": "New tag",
     "nextUpCount": "{count} next up",
     "notifications": "Notifications",
@@ -497,6 +505,9 @@
   },
   "quickFilters": {
     "addFilter": "Add filter",
+    "advanced": "Advanced filter…",
+    "advancedNone": "Filter: no conditions yet",
+    "advancedOn": "Filter: {count} condition | Filter: {count} conditions",
     "changed": "Changed ·",
     "chipName": "{label} filter",
     "deadline": "Deadline",
@@ -534,11 +545,13 @@
     "noTags": "No tags",
     "otherLength": "Another length, e.g. 45m",
     "remove": {
+      "advanced": "Remove the advanced filter",
       "deadline": "Remove the deadline filter",
       "fits": "Remove the fits in filter",
       "list": "Remove the list filter",
       "tags": "Remove the tags filter"
     },
+    "save": "Save",
     "reset": "Reset",
     "tagModes": {
       "all": "All",
@@ -554,6 +567,105 @@
     },
     "title": "Quick filters",
     "whichTags": "Which tags"
+  },
+  "advancedFilter": {
+    "title": "Advanced filter",
+    "showTasks": "Show tasks that match",
+    "match": "Match",
+    "matchAll": "All of these",
+    "matchAny": "Any of these",
+    "group": "Group {group}",
+    "condition": "Condition {place} of {of}",
+    "conditionInGroup": "Condition {place} of {of}, in group {group}",
+    "removeCondition": "Remove condition {place} of {of}",
+    "removeConditionInGroup": "Remove condition {place} of {of}, in group {group}",
+    "removeGroup": "Remove group {group} and what it holds",
+    "addCondition": "Condition",
+    "addConditionLabel": "Add condition",
+    "addGroup": "Group",
+    "addGroupLabel": "Add group",
+    "field": "Field",
+    "comparison": "Comparison",
+    "value": "Value",
+    "text": "Text",
+    "length": "Length",
+    "lengthHint": "e.g. 45m",
+    "day": "Day",
+    "daysCount": "Number of days",
+    "date": "Date: {date}",
+    "pickDate": "Pick a date",
+    "noTags": "You have no tags yet.",
+    "changedElsewhere": "The filter was changed on another device.",
+    "done": "Done",
+    "fields": {
+      "list": "List",
+      "tags": "Tags",
+      "title": "Title",
+      "notes": "Notes",
+      "effectiveDeadline": "Deadline or implied",
+      "deadline": "Own deadline",
+      "schedule": "Schedule",
+      "prioritizeDate": "Prioritize date",
+      "createdAt": "Date added",
+      "completedAt": "Date completed",
+      "duration": "Duration",
+      "nextUp": "Next up",
+      "highPriority": "High priority",
+      "repeats": "Repeats"
+    },
+    "ops": {
+      "list": {
+        "any": "is any of",
+        "none": "is none of"
+      },
+      "tags": {
+        "any": "any of",
+        "all": "all of",
+        "none": "none of",
+        "empty": "has no tags",
+        "notEmpty": "has tags"
+      },
+      "contains": "contains",
+      "notContains": "doesn't contain",
+      "is": "is",
+      "isNot": "is not",
+      "empty": "is empty",
+      "notEmpty": "is not empty",
+      "overdue": "is overdue",
+      "today": "is today or overdue",
+      "week": "is in the next 7 days or overdue",
+      "on": "is",
+      "notOn": "is not",
+      "before": "is before",
+      "after": "is after",
+      "onOrBefore": "is on or before",
+      "onOrAfter": "is on or after",
+      "atMost": "is at most",
+      "atLeast": "is at least",
+      "yes": "yes",
+      "no": "no"
+    },
+    "days": {
+      "today": "today",
+      "ahead": "days from today",
+      "ago": "days ago",
+      "date": "exact date"
+    },
+    "choose": {
+      "list": "Choose lists",
+      "tags": "Choose tags"
+    },
+    "gone": {
+      "list": "a list that's gone | {count} lists that are gone",
+      "tags": "a tag that's gone | {count} tags that are gone"
+    },
+    "notes": {
+      "empty": "Not used until it's filled in",
+      "days": "Not used: type a whole number of days, at most {max}.",
+      "full": "Not used: it can't name more than {max}.",
+      "goneLists": "Not used: it names no list that's still there",
+      "goneTags": "Not used: it names no tag that's still there"
+    }
   },
   "repeat": {
     "after": "{count} {unit} after completion",
@@ -695,8 +807,10 @@
       "tab": "Tab {n}",
       "tabPage": "Tab {n} page",
       "tabs": "Phone tabs",
+      "savedName": "Saved filter {name}",
       "tagName": "Tag {name}",
       "unknownList": "A list that isn't on this device",
+      "unknownSaved": "A saved filter that isn't on this device",
       "unknownTag": "A tag that isn't on this device"
     },
     "notFound": "There's no such settings category.",
@@ -963,6 +1077,11 @@
     "repeatReplaced": "Rescheduled “{title}”: it no longer repeats",
     "repeatSet": "“{title}” repeats {rule}",
     "repeatStopped": "“{title}” stopped repeating",
+    "savedChanged": "Saved the changes to “{title}”",
+    "savedCreated": "Saved the filter “{title}”",
+    "savedDeleted": "Deleted the saved filter “{title}”",
+    "savedMoved": "Moved “{title}”",
+    "savedRenamed": "Renamed the saved filter to “{title}”",
     "scheduleChanged": "Changed the schedule of “{title}”",
     "skipped": "Skipped “{title}”: next is {date}",
     "subtaskAdded": "Added the subtask “{title}”",
@@ -984,7 +1103,23 @@
     "uncompleted": "Marked “{title}” incomplete",
     "unlinked": "Removed the link"
   },
+  "newFilter": {
+    "title": "New filter",
+    "name": "Name",
+    "base": "Tasks from",
+    "cancel": "Cancel",
+    "create": "Create"
+  },
+  "saveFilter": {
+    "title": "Save as new filter",
+    "menu": "Save as new filter…",
+    "name": "Name",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
   "commands": {
+    "saveAsNew": "Save as new filter…",
+    "saveChanges": "Save changes to this filter",
     "go": {
       "inbox": "Go to Inbox",
       "today": "Go to Today",
@@ -997,6 +1132,7 @@
       "devices": "Devices"
     },
     "goToList": "Go to {name}",
+    "goToSaved": "Go to saved filter {name}",
     "goToTag": "Go to tag {name}",
     "settingsCategory": {
       "account": "Account settings",
@@ -1014,7 +1150,7 @@
     "addTask": "Add task",
     "newList": "New list",
     "newTag": "New tag",
-    "newSavedFilter": "New saved filter",
+    "newSavedFilter": "New filter",
     "showAs": {
       "list": "Show as List",
       "calendar": "Show as Calendar",
@@ -1027,6 +1163,7 @@
     "hideBlocked": "Show only next-up tasks",
     "showLater": "Show tasks scheduled later",
     "hideLater": "Hide tasks scheduled later",
+    "advancedFilter": "Advanced filter…",
     "resetPage": "Reset this page",
     "task": {
       "complete": "Complete task",
@@ -1045,7 +1182,7 @@
   },
   "search": {
     "dialog": "Search and commands",
-    "field": "Search tasks, lists, tags and commands",
+    "field": "Search tasks, lists, tags, saved filters and commands",
     "fieldShort": "Search",
     "results": "Results",
     "includeDone": "Include done",
@@ -1056,6 +1193,7 @@
     "tasksCount": "Tasks · {count}",
     "lists": "Lists",
     "tags": "Tags",
+    "saved": "Saved filters",
     "commands": "Commands",
     "noTasks": "No matching tasks",
     "nothingRecent": "Nothing opened recently. Type to search.",

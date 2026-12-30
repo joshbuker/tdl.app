@@ -16,6 +16,7 @@
     "check:audit": "pnpm audit --prod --audit-level high && pnpm -C apps/client/src-capacitor audit --prod --audit-level high && pnpm -C apps/client/src-electron audit --audit-level high",
     "check:licences": "node tools/licence-check/src/cli.ts",
     "test:e2e": "node apps/client/tools/build-if-changed.ts && pnpm --filter @tdl/client exec playwright test",
+    "screenshots": "node apps/client/tools/build-if-changed.ts && pnpm --filter @tdl/client exec playwright test -c playwright.screenshots.config.ts",
     "test:electron": "TDL_SERVER_URL=http://127.0.0.1:3917 pnpm --filter @tdl/client exec quasar build -m electron --skip-pkg && xvfb-run -a pnpm --filter @tdl/client exec playwright test -c e2e-electron",
     "stats:packages": "node tools/package-stats/src/cli.ts"
   },

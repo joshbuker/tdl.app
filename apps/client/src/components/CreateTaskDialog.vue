@@ -297,7 +297,7 @@
 </template>
 
 <script setup lang="ts">
-import { presetView, type Id, type LinkKind, type LinkRejection, type Person } from '@tdl/domain';
+import { type Id, type LinkKind, type LinkRejection, type Person } from '@tdl/domain';
 import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -378,9 +378,8 @@ const entry = reactive(
     const hiddenHere = (id: Id): boolean => {
       const preset = presetOfRoute(route.params);
       if (preset === null) return false;
-      const view = presetView(settings.value, preset);
       const clock = { timeZone: timeZone.value, now: Temporal.Now.instant() };
-      return hiddenOnPreset(current.replica.state(), current.me, preset, view, clock, id);
+      return hiddenOnPreset(current.replica.state(), current.me, settings.value, preset, clock, id);
     };
     return createTask(
       current.undo,

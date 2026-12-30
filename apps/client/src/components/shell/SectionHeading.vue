@@ -8,9 +8,9 @@
       size="12px"
       icon="add"
       :aria-label="addLabel"
-      :aria-expanded="to === undefined ? String(expanded) : undefined"
-      :to="to"
-      @click="add"
+      :aria-expanded="expanded === undefined ? undefined : String(expanded)"
+      :aria-haspopup="expanded === undefined ? 'dialog' : undefined"
+      @click="emit('add')"
     >
       <q-tooltip>{{ addLabel }}</q-tooltip>
     </q-btn>
@@ -18,11 +18,12 @@
 </template>
 
 <script setup lang="ts">
-// A sidebar section's heading, with + to add one: a link (`to`), or a button that emits `add`.
-const props = defineProps<{ label: string; addLabel: string; to?: string; expanded?: boolean }>();
+// A sidebar section's heading, with + to add one: in a field under it (`expanded` says whether it
+// shows), or in a dialog.
+withDefaults(
+  defineProps<{ label: string; addLabel: string; expanded?: boolean | undefined }>(),
+  // Not false, as Vue would have it.
+  { expanded: undefined },
+);
 const emit = defineEmits<{ add: [] }>();
-
-function add(): void {
-  if (props.to === undefined) emit('add');
-}
 </script>

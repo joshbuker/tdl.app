@@ -1,5 +1,5 @@
 <template>
-  <!-- One option of search (SearchDialog): a task, a list, a tag, a command, or "Add task ‹text›". -->
+  <!-- One option of search (SearchDialog): a task, a list, a tag, a saved preset, a command, or "Add task ‹text›". -->
   <template v-if="row.kind === 'task'">
     <q-item-section side>
       <q-icon
@@ -21,9 +21,13 @@
     </q-item-section>
   </template>
 
-  <template v-else-if="row.kind === 'list' || row.kind === 'tag'">
+  <template v-else-if="row.kind === 'list' || row.kind === 'tag' || row.kind === 'saved'">
     <q-item-section side>
-      <q-icon :name="row.icon" size="xs" :style="{ color: row.color }" />
+      <q-icon
+        :name="row.icon"
+        size="xs"
+        :style="row.color === null ? undefined : { color: row.color }"
+      />
     </q-item-section>
     <q-item-section>
       <q-item-label><MarkedText :text="row.title" :ranges="row.titleRanges" /></q-item-label>
