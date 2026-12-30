@@ -3347,3 +3347,17 @@ describe('userPending', () => {
     expect(replica.userPending()).toHaveLength(2);
   });
 });
+
+test('text that cannot be stored is removed before it is sent', async () => {
+  const server = world();
+  const { replica } = await device(server);
+  const created = await replica.createTask('inbox', 'Sand\u0000 door', 'first\ud83d\nsecond');
+  expect(created.ok).toBe(true);
+  const id = created.ok ? created.value : '';
+  await replica.setTaskField('paint', 'title', 'Buy \u0000paint 🎨');
+  expect(replica.state().tasks.get(id)?.title).toBe('Sand door');
+  await replica.sync();
+  const other = await device(server);
+  expect(other.replica.state().tasks.get(id)).toMatchObject({ title: 'Sand door', notes: 'first\nsecond' });
+  expect(other.replica.state().tasks.get('paint')?.title).toBe('Buy paint 🎨');
+});

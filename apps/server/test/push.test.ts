@@ -187,6 +187,22 @@ describe('push', () => {
     expect(replica.rejected()).toEqual([]);
   });
 
+  test.each([
+    ['a NUL character', '\u0000'],
+    ['half a surrogate pair', '\ud83d'],
+  ])('text with %s is invalid on its own; the others in the push are still accepted', async (_name, character) => {
+    const text = `Paint${character} fence`;
+    const filter = { match: 'all', items: [{ field: 'title', op: 'contains', text }] };
+    const bad = [
+      set('task', paintFence, 'title', text),
+      set('task', paintFence, 'notes', text),
+      set('settings', aliceId, 'preset.all.filterAdvanced', filter),
+    ];
+    const results = await push(alice, [...bad, set('task', buyPaint, 'notes', 'Two tins')]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected', 'accepted']);
+    expect(results[0]).toEqual({ id: bad[0]?.id, status: 'rejected', code: 'invalid', errors: [{ field: 'title', code: 'invalid' }] });
+  });
+
   test('a blank title is invalid', async () => {
     const ops = [set('task', paintFence, 'title', '  ')];
     expect(await push(alice, ops)).toEqual([

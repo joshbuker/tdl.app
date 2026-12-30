@@ -17,6 +17,7 @@ Titles don't have to be unique. #1 and #2 enforced unique titles, but legitimate
 ## Rules
 
 - A title is required, and is at most 500 characters. Leading and trailing whitespace is stripped.
+- Characters that can't be stored are removed from all text the user enters, such as titles, notes and filters, without a message: NUL characters, and halves of characters such as emoji that were cut in two. They can't be seen, and mostly come from pasting.
 - If no list is given, the task goes into the user's default list.
 - While the title is typed, matching existing tasks are shown, and choosing one opens it instead of creating a new task. Completed tasks are included after incomplete ones, marked as completed. Trashed tasks are not included.
 - Titles do not have to be unique.

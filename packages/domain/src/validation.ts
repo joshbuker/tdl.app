@@ -42,9 +42,27 @@ export function exceedsLength(value: string, max: number): boolean {
   return count > max;
 }
 
-/** Trims leading and trailing whitespace (including Unicode spaces), and nothing else. */
+/** Half a surrogate pair: with the `u` flag, whole pairs are read as the character they make. */
+const LONE_SURROGATE = /\p{Surrogate}/gu;
+
+/**
+ * `raw` without what the server's database can't store: NUL characters, and halves of surrogate
+ * pairs. They can't be seen, and get in by pasting, or when something cuts an emoji in two.
+ */
+export function storableText(raw: string): string {
+  return raw.replaceAll('\0', '').replace(LONE_SURROGATE, '');
+}
+
+/** Whether every string in a JSON value, keys included, can be stored (see `storableText`). */
+export function isStorable(value: unknown): boolean {
+  if (typeof value === 'string') return storableText(value) === value;
+  if (typeof value !== 'object' || value === null) return true;
+  return Object.entries(value).every(([key, item]) => isStorable(key) && isStorable(item));
+}
+
+/** Removes what can't be stored, then leading and trailing whitespace (including Unicode spaces), and nothing else. */
 export function normalizeTitle(raw: string): string {
-  return raw.trim();
+  return storableText(raw).trim();
 }
 
 export function validateTaskInput(input: {
@@ -55,7 +73,7 @@ export function validateTaskInput(input: {
   if (title === '') return { ok: false, errors: [{ field: 'title', code: 'required' }] };
   const errors: FieldError[] = [];
   if (exceedsLength(title, MAX_TITLE_LENGTH)) errors.push({ field: 'title', code: 'too-long' });
-  const notes = input.notes ?? '';
+  const notes = storableText(input.notes ?? '');
   if (exceedsLength(notes, MAX_TEXT_LENGTH)) errors.push({ field: 'notes', code: 'too-long' });
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, value: { title, notes } };

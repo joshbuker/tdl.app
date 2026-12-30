@@ -1,5 +1,5 @@
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
-import { validateField, validateSetting, type FieldError } from '@tdl/domain';
+import { isStorable, validateField, validateSetting, type FieldError } from '@tdl/domain';
 import { operationSchema, pushRequestSchema, pushResponseSchema, type Operation, type PushResult } from '@tdl/sync';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -43,7 +43,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** An operation, or the rejection of one that fails its shape. An element with no usable ID can't be reported, so it fails the request. */
 function parseOperation(raw: unknown): { op: Operation } | { result: PushResult } {
   const parsed = operationSchema.safeParse(raw);
-  if (parsed.success) return { op: parsed.data };
+  if (parsed.success) {
+    const op = parsed.data;
+    if (isStorable(op)) return { op };
+    // Devices remove such text, but older ones may still hold some. Postgres would refuse it, and
+    // the device would send the same push again for ever.
+    return { result: rejected(op, 'invalid', { errors: [{ field: op.content?.field ?? 'meta', code: 'invalid' }] }) };
+  }
   const id = typeof raw === 'object' && raw !== null ? (raw as { id?: unknown }).id : undefined;
   if (typeof id !== 'string' || !UUID.test(id)) throw invalidRequest();
   const errors = parsed.error.issues.map((issue): FieldError => ({ field: issue.path.join('.'), code: 'invalid' }));

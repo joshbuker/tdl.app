@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, validateListInput, validateTaskInput } from '../src/validation.ts';
+import { validateField } from '../src/fields.ts';
+import { validateSetting } from '../src/settings.ts';
+import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, isStorable, storableText, validateListInput, validateTaskInput } from '../src/validation.ts';
 
 describe('validateTaskInput', () => {
   test('trims the title and defaults notes to empty', () => {
@@ -78,5 +80,43 @@ describe('field limits', () => {
       errors: [{ field: 'notes', code: 'too-long' }],
     });
     expect(validateTaskInput({ title: 'a', notes: 'n'.repeat(100_000) }).ok).toBe(true);
+  });
+});
+
+describe('text that cannot be stored', () => {
+  const NUL = '\u0000';
+  const HALF = '\ud83d';
+
+  test('NUL characters and halves of surrogate pairs are removed; everything else is kept', () => {
+    expect(storableText(`a${NUL}b${HALF}c\udc00d`)).toBe('abcd');
+    // Whole pairs, tabs, line breaks, joiners and other controls stay.
+    const kept = 'Paint 🎨 👩‍👩‍👧\tand\r\nmore\u0001\u00a0\ufffd';
+    expect(storableText(kept)).toBe(kept);
+  });
+
+  test('it is removed from every title and text, as spaces around a title are', () => {
+    const bad = ` Buy${NUL} milk${HALF} `;
+    expect(validateTaskInput({ title: bad, notes: `a${NUL}\nb` })).toEqual({ ok: true, value: { title: 'Buy milk', notes: 'a\nb' } });
+    expect(validateListInput({ title: bad })).toEqual({ ok: true, value: { title: 'Buy milk' } });
+    for (const type of ['list', 'task', 'subtask', 'tag'] as const) {
+      expect(validateField(type, 'title', bad)).toEqual({ ok: true, value: 'Buy milk' });
+    }
+    expect(validateField('task', 'notes', `a${NUL}\nb`)).toEqual({ ok: true, value: 'a\nb' });
+    expect(validateField('link', 'reason', `a${HALF}b`)).toEqual({ ok: true, value: 'ab' });
+    const filter = { match: 'all', items: [{ field: 'title', op: 'contains', text: bad }] };
+    expect(validateSetting('preset.all.filterAdvanced', filter)).toEqual({
+      ok: true,
+      value: { match: 'all', items: [{ field: 'title', op: 'contains', text: 'Buy milk' }] },
+    });
+  });
+
+  test('a title of nothing else is required', () => {
+    expect(validateListInput({ title: ` ${NUL} ${HALF}` })).toEqual({ ok: false, errors: [{ field: 'title', code: 'required' }] });
+  });
+
+  test('is found anywhere in a value, keys included', () => {
+    expect(isStorable({ a: ['x', { b: 'Paint 🎨' }], n: 1, no: null, yes: true })).toBe(true);
+    expect(isStorable({ a: ['x', { b: NUL }] })).toBe(false);
+    expect(isStorable({ [`a${HALF}`]: 1 })).toBe(false);
   });
 });
