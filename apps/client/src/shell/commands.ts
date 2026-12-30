@@ -1,4 +1,6 @@
 import {
+  baseOf,
+  defaultViewOf,
   isChanged,
   listPresetId,
   offersShowLater,
@@ -162,7 +164,9 @@ function create(context: CommandContext): Entry[] {
 
 function currentPage(context: CommandContext): Entry[] {
   const { presetId: preset, page: open, settings, records } = context;
-  if (preset === null || open === null) return [];
+  const base = preset === null ? null : baseOf(settings, preset);
+  // No page, or one of a saved preset that isn't there.
+  if (preset === null || base === null || open === null) return [];
   const pages = shownPages(settings)
     .filter((page) => page !== open)
     .map((page) =>
@@ -193,9 +197,10 @@ function currentPage(context: CommandContext): Entry[] {
   };
   const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
   // Today and Upcoming have nothing to defer.
-  if (offersShowLater(preset)) toggles.push(toggle('showLater', 'Later'));
+  if (offersShowLater(base)) toggles.push(toggle('showLater', 'Later'));
   const reset = entry('page', 'page:reset', 'commands.resetPage', { kind: 'reset', preset });
-  return [...pages, ...toggles, ...(isChanged(preset, view, records) ? [reset] : [])];
+  const changed = isChanged(base, view, defaultViewOf(settings, preset), records);
+  return [...pages, ...toggles, ...(changed ? [reset] : [])];
 }
 
 function openTask(context: CommandContext): Entry[] {

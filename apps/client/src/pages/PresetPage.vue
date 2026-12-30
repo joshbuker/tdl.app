@@ -1,7 +1,7 @@
 <template>
   <PlaceholderPage v-if="shown.kind === 'placeholder'" v-bind="shown.placeholder" in-preset />
   <q-page v-else-if="shown.kind === 'not-found' || view?.content === 'not-found'" padding>
-    <div role="alert">{{ $t('errors.not-found') }}</div>
+    <div role="alert">{{ $t(view?.notFoundKey ?? 'errors.not-found') }}</div>
   </q-page>
   <q-page v-else-if="view === null || view.content === 'loading'" padding class="flex flex-center">
     <q-spinner size="lg" color="primary" role="progressbar" :aria-label="$t('page.loading')" />
@@ -32,7 +32,6 @@
 </template>
 
 <script setup lang="ts">
-import { presetView } from '@tdl/domain';
 import type { QPage } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -64,8 +63,7 @@ const shown = computed(() => presetContent(props.presetId, props.page));
 const view = computed(() => {
   if (shown.value.kind !== 'preset') return null;
   if (state.value.kind !== 'ready' || device.value === null) return null;
-  const { preset } = shown.value;
-  return presetPageView(device.value, state.value.me, preset, presetView(settings.value, preset), {
+  return presetPageView(device.value, state.value.me, settings.value, shown.value.preset, {
     timeZone: timeZone.value,
     now: now.value,
     tagOrder: settings.value.tagOrder,

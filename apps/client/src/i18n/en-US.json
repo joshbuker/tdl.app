@@ -310,6 +310,8 @@
     "recurring": "This task repeats, so it can't be linked.",
     "redundant": "These tasks are already linked through other tasks.",
     "required": "This is required.",
+    "saved-list-gone": "The list this saved filter was made from is gone, or you can't see it any more.",
+    "saved-tag-gone": "The tag this saved filter was made from is gone.",
     "self": "A task can't depend on itself.",
     "session-expired": "Your session has expired. Log in again.",
     "session-revoked": "You were logged out from another device.",
@@ -697,6 +699,7 @@
       "tabs": "Phone tabs",
       "tagName": "Tag {name}",
       "unknownList": "A list that isn't on this device",
+      "unknownSaved": "A saved filter that isn't on this device",
       "unknownTag": "A tag that isn't on this device"
     },
     "notFound": "There's no such settings category.",

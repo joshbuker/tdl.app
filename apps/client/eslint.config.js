@@ -139,7 +139,7 @@ export default defineConfigWithVueTs(
             '/^quickFilters\\./',
             '/^sorts\\./',
             '/^settings\\.(categories|device)\\./',
-            '/^settings\\.navigation\\.(tagName|unknownList|unknownTag)$/',
+            '/^settings\\.navigation\\.(tagName|unknownList|unknownTag|unknownSaved)$/',
             '/^undo\\./',
             '/^history\\.subtask/',
             '/^history\\.(createTask|notes|completed|uncompleted|completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped|linkChanged|other)$/',

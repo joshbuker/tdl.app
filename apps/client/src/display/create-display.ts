@@ -1,6 +1,7 @@
 import type { Me, TaskHit } from '@tdl/app-core';
 import {
   activeFilters,
+  baseOf,
   filterDefaults,
   groupDefaults,
   linkCheckerFor,
@@ -79,20 +80,23 @@ function canAddTo(state: DeviceState, me: Me, listId: Id): boolean {
 }
 
 /**
- * What a new task gets from the preset's page: its own list or tag (unless deleted) first, then the
- * list and tags filtered for. Of tags with the same title, only the first.
+ * What a new task gets from the preset's page: its own list or tag (unless deleted), or that of the
+ * preset a saved one was made from, first, then the list and tags filtered for. Of tags with the
+ * same title, only the first.
  */
 function presetDefaults(
   preset: PresetId,
   state: DeviceState,
   settings: Settings,
 ): { listId: Id | null; tagIds: Id[] } {
+  const base = baseOf(settings, preset);
+  if (base === null) return { listId: null, tagIds: [] };
   const view = presetView(settings, preset);
   const filtered =
     view.filterAdvanced === null
-      ? filterDefaults(activeFilters(preset, view, state), settings.tagOrder, state)
+      ? filterDefaults(activeFilters(base, view, state), settings.tagOrder, state)
       : groupDefaults(view.filterAdvanced, settings.tagOrder, state);
-  const tag = state.tags.get(tagIdOfPreset(preset) ?? '');
+  const tag = state.tags.get(tagIdOfPreset(base) ?? '');
   const tagIds =
     tag === undefined
       ? filtered.tagIds
@@ -100,7 +104,7 @@ function presetDefaults(
           tag.id,
           ...filtered.tagIds.filter((id) => !sameTitle(state.tags.get(id)?.title ?? '', tag.title)),
         ];
-  return { listId: listIdOfPreset(preset) ?? filtered.listId, tagIds };
+  return { listId: listIdOfPreset(base) ?? filtered.listId, tagIds };
 }
 
 /**
@@ -127,31 +131,24 @@ export function createDefaults(
 }
 
 /**
- * The list of the preset in a page's address (`presetId`), or null when it has none, as on a tag's
- * page: new tasks then go to the default list.
- */
-export function presetListIdOf(presetId: unknown): Id | null {
-  return typeof presetId === 'string' ? listIdOfPreset(presetId as PresetId) : null;
-}
-
-/** The tag of the preset in a page's address (`presetId`), or null when it has none. */
-export function presetTagIdOf(presetId: unknown): Id | null {
-  return typeof presetId === 'string' ? tagIdOfPreset(presetId as PresetId) : null;
-}
-
-/**
- * Whether + Add task is offered on a page: anywhere tasks go to the default list; on a list only
- * if the user may add to it (not, say, a list they only view); and on a tag only if it's on the
- * device (not one deleted, or not loaded yet).
+ * Whether + Add task is offered on a page, by the preset in its address (`presetId`): anywhere tasks
+ * go to the default list; on a list only if the user may add to it (not, say, a list they only
+ * view); on a tag only if it's on the device (not one deleted, or not loaded yet); and on a saved
+ * preset that is there, as on the one it was made from.
  */
 export function canAddHere(
   state: DeviceState,
   me: Me,
-  presetListId: Id | null,
-  presetTagId: Id | null,
+  settings: Settings,
+  presetId: unknown,
 ): boolean {
-  if (presetTagId !== null) return state.tags.has(presetTagId);
-  return presetListId === null || canAddTo(state, me, presetListId);
+  if (typeof presetId !== 'string') return true;
+  const base = baseOf(settings, presetId as PresetId);
+  if (base === null) return false;
+  const tagId = tagIdOfPreset(base);
+  if (tagId !== null) return state.tags.has(tagId);
+  const listId = listIdOfPreset(base);
+  return listId === null || canAddTo(state, me, listId);
 }
 
 /** The lists a new task can go to: those the user may add to, by title. */

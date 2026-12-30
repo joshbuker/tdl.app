@@ -1,4 +1,4 @@
-import { presetField, presetView, resolveSettings, type Id, type PresetId, type PresetView } from '@tdl/domain';
+import { presetField, presetView, resolveSettings, type Id, type BasePreset, type PresetView } from '@tdl/domain';
 import type { Replica } from '@tdl/sync';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ok, presetShown, settle, startServer, upcomingShown, type TestServer, type User } from './harness.ts';
@@ -18,7 +18,7 @@ describe('Filtering and sorting', () => {
   });
 
   /** The titles the preset shows on the user's device, from the preset's default view with `view` applied. */
-  function shown(replica: Replica, user: User, preset: Exclude<PresetId, 'upcoming'>, view: Partial<PresetView> = {}, at = NOW): string[] {
+  function shown(replica: Replica, user: User, preset: Exclude<BasePreset, 'upcoming'>, view: Partial<PresetView> = {}, at = NOW): string[] {
     return presetShown(replica, user, preset, at, view).tasks.map((t) => t.title);
   }
 

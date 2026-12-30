@@ -6,6 +6,7 @@ import {
   filterDefaults,
   listPresetId,
   presetView,
+  type BasePreset,
   type Id,
   type PresetId,
   type PresetView,
@@ -63,7 +64,7 @@ const state = device(
 );
 
 function settingsWith(
-  preset: PresetId,
+  preset: BasePreset,
   view: Partial<PresetView>,
   more: Partial<Settings> = {},
 ): Settings {
@@ -71,7 +72,7 @@ function settingsWith(
   return { ...DEFAULT_SETTINGS, ...more, presets };
 }
 
-const row = (view: Partial<PresetView>, preset: PresetId = 'all', more: Partial<Settings> = {}) =>
+const row = (view: Partial<PresetView>, preset: BasePreset = 'all', more: Partial<Settings> = {}) =>
   filterRowView(state, settingsWith(preset, view, more), preset);
 
 /** The label of a filter's chip on All tasks. */
@@ -319,5 +320,35 @@ describe('fitsFilterRows', () => {
   test('one typed that is as long as a choice is that choice', () => {
     expect(values('PT60M')).toHaveLength(6);
     expect(chosen('PT60M')).toEqual(['PT1H']);
+  });
+});
+
+describe('the row of a saved preset', () => {
+  const saved: PresetId = 'saved-mine';
+  const own = { filterLists: ['home', 'work'], filterMatch: 'any' as const };
+  const settings = (base: BasePreset, changes: Partial<PresetView> = {}): Settings => {
+    const view = { ...defaultPresetView(base), ...own };
+    return {
+      ...DEFAULT_SETTINGS,
+      saved: new Map([['mine', { id: 'mine', title: 'Mine', base, view }]]),
+      presets: { [saved]: { ...view, ...changes } },
+    };
+  };
+  const rowOf = (from: Settings) => filterRowView(state, from, saved);
+
+  test('has the filters saved in it, and is changed only once they differ', () => {
+    const view = rowOf(settings('all'));
+    expect(view.chips[0]).toMatchObject({ kind: 'list', on: true });
+    expect([view.match, view.changed]).toEqual(['any', false]);
+    expect(rowOf(settings('all', { filterLists: ['work', 'home'] })).changed).toBe(false);
+    expect(rowOf(settings('all', { filterLists: ['home'] })).changed).toBe(true);
+  });
+
+  test('offers the filters of what it was made from', () => {
+    expect(rowOf(settings('inbox')).chips.map((chip) => chip.kind)).toEqual(['deadline', 'nextUp']);
+  });
+
+  test("is empty for one that isn't there", () => {
+    expect(rowOf(DEFAULT_SETTINGS)).toEqual({ chips: [], more: [], match: null, changed: false });
   });
 });

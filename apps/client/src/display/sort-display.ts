@@ -1,4 +1,5 @@
 import {
+  baseOf,
   presetView,
   SORT_KEYS,
   type PresetId,
@@ -72,7 +73,9 @@ export function sortMenuView(settings: Settings, preset: PresetId): SortMenuView
       canMoveUp: index > 0,
       canMoveDown: index < sorts.length - 1,
     })),
-    emptyText: { key: preset === 'upcoming' ? 'sorts.byDayThenTime' : 'sorts.asAdded' },
+    emptyText: {
+      key: baseOf(settings, preset) === 'upcoming' ? 'sorts.byDayThenTime' : 'sorts.asAdded',
+    },
     unused: SORT_KEYS.filter((by) => !sorts.some((sort) => sort.by === by)).map((by) => ({
       by,
       label: nameOf(by),

@@ -2,7 +2,9 @@ import type { Me } from '@tdl/app-core';
 import {
   activeFilters,
   activeKinds,
+  baseOf,
   DEADLINE_FILTERS,
+  defaultViewOf,
   durationMs,
   isChanged,
   offeredFilters,
@@ -43,7 +45,7 @@ export interface FilterRowView {
   more: FilterKind[];
   /** How the filters combine, or null while it makes no difference (and is All). */
   match: 'all' | 'any' | null;
-  /** Whether the preset differs from its defaults. */
+  /** Whether the preset differs from its defaults, or a saved one from what was saved. */
   changed: boolean;
 }
 
@@ -150,10 +152,13 @@ export function filterRowView(
   settings: Settings,
   preset: PresetId,
 ): FilterRowView {
+  const base = baseOf(settings, preset);
+  // A saved preset that isn't there has nothing to filter.
+  if (base === null) return { chips: [], more: [], match: null, changed: false };
   const view = presetView(settings, preset);
   const records = { lists: state.lists, tags: state.tags };
-  const filters = activeFilters(preset, view, records);
-  const offered = offeredFilters(preset);
+  const filters = activeFilters(base, view, records);
+  const offered = offeredFilters(base);
   const kinds = ALL_KINDS.filter((kind) => offered.includes(kind));
   const chipOf = (kind: FilterKind): FilterChip => {
     const label = onText(state, settings, filters, kind);
@@ -174,7 +179,7 @@ export function filterRowView(
     chips: [...always, nextUp, ...others.filter((chip) => chip.on)],
     more: others.filter((chip) => !chip.on).map((chip) => chip.kind as FilterKind),
     match: matters ? filters.filterMatch : null,
-    changed: isChanged(preset, view, records),
+    changed: isChanged(base, view, defaultViewOf(settings, preset), records),
   };
 }
 

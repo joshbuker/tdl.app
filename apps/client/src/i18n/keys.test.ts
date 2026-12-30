@@ -12,7 +12,7 @@ import { ACTIVITY_KEYS } from '../display/activity/lines.ts';
 import { SECTION_KEYS } from '../display/activity/section.ts';
 import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { FILTER_KEYS } from '../display/filter-display.ts';
-import { EMPTY_MESSAGE_KEYS } from '../display/preset-display.ts';
+import { EMPTY_MESSAGE_KEYS, NOT_FOUND_KEYS } from '../display/preset-display.ts';
 import {
   SETTING_CHOICES,
   SETTINGS_CATEGORIES,
@@ -233,6 +233,8 @@ describe('translation keys', () => {
   test.each([
     unknownPresetKey('list-gone'),
     unknownPresetKey('tag-gone'),
+    unknownPresetKey('saved-gone'),
+    ...Object.values(NOT_FOUND_KEYS),
     // The key presetChoiceLabel gives a tag's name.
     'settings.navigation.tagName',
   ])('%s exists', (key) => {

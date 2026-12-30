@@ -2,7 +2,9 @@ import type { Me, TaskHit } from '@tdl/app-core';
 import {
   DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
+  savedPresetId,
   tagPresetId,
+  type BasePreset,
   type Id,
   type Person,
   type PresetId,
@@ -20,8 +22,6 @@ import {
   createListOptions,
   duplicateRows,
   linkCandidates,
-  presetListIdOf,
-  presetTagIdOf,
   subtaskPrefill,
 } from './create-display.ts';
 
@@ -415,29 +415,49 @@ describe('converting a subtask', () => {
   });
 });
 
-describe('presetListIdOf', () => {
-  test("a list's preset is its list; other presets and pages have none", () => {
-    expect(presetListIdOf('list-house')).toBe('house');
-    expect(presetListIdOf('inbox')).toBeNull();
-    expect(presetListIdOf('all')).toBeNull();
-    expect(presetListIdOf(undefined)).toBeNull();
-    expect(presetListIdOf(['list-house'])).toBeNull();
-  });
+/** Settings with a saved preset, "mine", made from `base`. */
+const savedFrom = (base: BasePreset, view: Partial<PresetView> = {}): Settings => ({
+  ...DEFAULT_SETTINGS,
+  saved: new Map([
+    ['mine', { id: 'mine', title: 'Mine', base, view: { ...DEFAULT_PRESET_VIEW, ...view } }],
+  ]),
 });
 
-describe('presetTagIdOf', () => {
-  test("a tag's preset is its tag; other presets and pages have none", () => {
-    expect(presetTagIdOf('tag-phone')).toBe('phone');
-    expect(presetTagIdOf('list-house')).toBeNull();
-    expect(presetTagIdOf('all')).toBeNull();
-    expect(presetTagIdOf(undefined)).toBeNull();
-    expect(presetTagIdOf(['tag-phone'])).toBeNull();
+describe("createDefaults on a saved preset's page", () => {
+  const defaults = (state: DeviceState, settings: Settings) =>
+    createDefaults({ kind: 'plain', presetId: savedPresetId('mine') }, state, me, settings);
+
+  test('starts in the list it was made from, or with its tag, and as its filters say', () => {
+    const state = syncedState();
+    addList(state, 'home', 'Home');
+    addTag(state, 'phone', 'Phone');
+    addTag(state, 'errands', 'Errands');
+    const tagged = { filterTags: { mode: 'any' as const, tagIds: ['errands'] } };
+    expect(defaults(state, savedFrom('list-home', tagged))).toEqual({
+      listId: 'home',
+      tagIds: ['errands'],
+    });
+    expect(defaults(state, savedFrom('tag-phone', { filterLists: ['home'] }))).toEqual({
+      listId: 'home',
+      tagIds: ['phone'],
+    });
+    // Inbox offers no list filter, so one stored for it doesn't count.
+    expect(defaults(state, savedFrom('inbox', { filterLists: ['home'] })).listId).toBe('inbox');
+  });
+
+  test("starts in the default list on one that isn't there", () => {
+    expect(defaults(syncedState(), DEFAULT_SETTINGS)).toEqual({ listId: 'inbox', tagIds: [] });
   });
 });
 
 describe('canAddHere', () => {
+  const offered = (state: DeviceState, presetId: unknown, settings = DEFAULT_SETTINGS) =>
+    canAddHere(state, me, settings, presetId);
+
   test('anywhere without a list of its own: tasks go to the default list', () => {
-    expect(canAddHere(syncedState(), me, null, null)).toBe(true);
+    for (const presetId of ['inbox', 'all', undefined, ['list-house']]) {
+      expect(offered(syncedState(), presetId)).toBe(true);
+    }
   });
 
   test('on a list the user can add to, but not one they only view', () => {
@@ -448,17 +468,31 @@ describe('canAddHere', () => {
     addList(state, 'work', 'Work', 'bob');
     shareList(state, 'work', 'editor');
 
-    expect(canAddHere(state, me, 'mine', null)).toBe(true);
-    expect(canAddHere(state, me, 'work', null)).toBe(true);
-    expect(canAddHere(state, me, 'house', null)).toBe(false);
+    expect(offered(state, 'list-mine')).toBe(true);
+    expect(offered(state, 'list-work')).toBe(true);
+    expect(offered(state, 'list-house')).toBe(false);
   });
 
   test('on a tag on the device, but not one deleted or not loaded yet', () => {
     const state = syncedState();
     addTag(state, 'phone', 'Phone');
 
-    expect(canAddHere(state, me, null, 'phone')).toBe(true);
-    expect(canAddHere(state, me, null, 'gone')).toBe(false);
+    expect(offered(state, 'tag-phone')).toBe(true);
+    expect(offered(state, 'tag-gone')).toBe(false);
+  });
+
+  test("on a saved preset as on what it was made from, but not on one that isn't there", () => {
+    const state = syncedState();
+    addTag(state, 'phone', 'Phone');
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'viewer');
+
+    const on = (base: BasePreset) => offered(state, 'saved-mine', savedFrom(base));
+    expect(on('all')).toBe(true);
+    expect(on('tag-phone')).toBe(true);
+    expect(on('list-house')).toBe(false);
+    expect(on('tag-gone')).toBe(false);
+    expect(offered(state, 'saved-mine')).toBe(false);
   });
 });
 

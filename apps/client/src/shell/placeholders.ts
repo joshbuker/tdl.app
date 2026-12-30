@@ -1,4 +1,4 @@
-import { listIdOfPreset, tagIdOfPreset, type PresetId } from '@tdl/domain';
+import { baseOf, listIdOfPreset, tagIdOfPreset, type PresetId } from '@tdl/domain';
 import type { PresetNames } from './navigation.ts';
 
 // Every feature that has a place in the app but isn't built yet, in one list, so they can be
@@ -62,10 +62,15 @@ export function placeholderPath(key: PlaceholderKey): string {
   return `/placeholder/${key}`;
 }
 
-/** Whether the app can open on a preset: a list or tag must be on the device (not deleted or unshared). */
+/**
+ * Whether the app can open on a preset: a list or tag must be on the device (not deleted or
+ * unshared), and so must a saved preset, and the list or tag it was made from.
+ */
 export function isAvailablePreset(preset: PresetId, names: PresetNames): boolean {
-  const listId = listIdOfPreset(preset);
+  const base = baseOf(names, preset);
+  if (base === null) return false;
+  const listId = listIdOfPreset(base);
   if (listId !== null) return names.lists.has(listId);
-  const tagId = tagIdOfPreset(preset);
+  const tagId = tagIdOfPreset(base);
   return tagId === null || names.tags.has(tagId);
 }

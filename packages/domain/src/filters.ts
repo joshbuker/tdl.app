@@ -1,13 +1,12 @@
 // A preset's quick filters (Filtering and sorting): which it offers, which count, which tasks pass
 // them, and what a new task takes from them. The one place that decides it, for every page.
 import { dayNumber, dayOf, durationMs, parseDuration } from './dates.ts';
-import type { FilterGroup } from './filter-group.ts';
 import { orderLists } from './lists.ts';
 import type { Id, Tag, Tagging, Task } from './model.ts';
 import { LIST_PREFIX } from './preset-prefixes.ts';
 import { once } from './once.ts';
 import type { TaskDates } from './scheduling.ts';
-import { defaultPresetView, offersShowLater, type DeadlineFilter, type PresetFilters, type PresetId, type PresetView, type Sort, type TagFilter } from './settings.ts';
+import { DEFAULT_PRESET_VIEW, offersShowLater, type BasePreset, type DeadlineFilter, type PresetFilters, type PresetView, type TagFilter } from './settings.ts';
 import { titleKey } from './tags.ts';
 
 /** What a preset can filter by: no `list` on Inbox, a list's preset or Shared with me. */
@@ -17,7 +16,7 @@ export type FilterKind = 'list' | 'tags' | 'deadline' | 'fits';
 const WEEK_DAYS = 7;
 
 /** The filters a preset offers. A stored value for any other is ignored. */
-export function offeredFilters(preset: PresetId): FilterKind[] {
+export function offeredFilters(preset: BasePreset): FilterKind[] {
   const oneList = preset === 'inbox' || preset.startsWith(LIST_PREFIX);
   // Shared with me shows tasks whose lists the user can't see.
   return oneList || preset === 'shared' ? ['tags', 'deadline', 'fits'] : ['list', 'tags', 'deadline', 'fits'];
@@ -36,7 +35,7 @@ function activeTags(filter: TagFilter | null, tags: FilterRecords['tags']): TagF
 }
 
 /** The filters that count: offered, and without lists and tags that are gone. None while the advanced filter is on, which takes over from them. */
-export function activeFilters(preset: PresetId, view: PresetView, records: FilterRecords): PresetFilters {
+export function activeFilters(preset: BasePreset, view: PresetView, records: FilterRecords): PresetFilters {
   if (view.filterAdvanced !== null) return { filterLists: [], filterTags: null, filterDeadline: null, filterFits: null, filterMatch: 'all' };
   return {
     filterLists: offeredFilters(preset).includes('list') ? view.filterLists.filter((id) => records.lists.has(id)) : [],
@@ -57,25 +56,29 @@ export function activeKinds(filters: PresetFilters): FilterKind[] {
   return kinds;
 }
 
-const sameSorts = (a: readonly Sort[], b: readonly Sort[]): boolean =>
-  a.length === b.length && a.every((sort, i) => sort.by === b[i]?.by && sort.direction === b[i].direction);
+/** The properties that are lists of IDs, in a view and in the filters it holds. */
+const ID_LISTS: readonly string[] = ['filterLists', 'tagIds', 'listIds'];
 
-/** Whether two advanced filters are the same. Both are as `parseFilterGroup` gives them, with their properties in one order. */
-const sameGroup = (a: FilterGroup | null, b: FilterGroup | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** A value as text, with the IDs in one order, since ticking the same lists or tags in another is no change. */
+const comparable = (property: string, value: unknown): string =>
+  JSON.stringify({ [property]: value }, (key, inner: unknown) => (ID_LISTS.includes(key) ? [...(inner as Id[])].sort() : inner));
 
-/** Whether the page, a toggle it offers, an active filter, the advanced filter, All or Any, or the sorts differ from the preset's default. */
-export function isChanged(preset: PresetId, view: PresetView, records: FilterRecords): boolean {
-  const original = defaultPresetView(preset);
-  return (
-    view.page !== original.page ||
-    view.showCompleted !== original.showCompleted ||
-    view.showBlocked !== original.showBlocked ||
-    (offersShowLater(preset) && view.showLater !== original.showLater) ||
-    view.filterMatch !== original.filterMatch ||
-    !sameSorts(view.sorts, original.sorts) ||
-    !sameGroup(view.filterAdvanced, original.filterAdvanced) ||
-    activeKinds(activeFilters(preset, view, records)).length > 0
-  );
+/** Whether two views' property has the same value; list and tag IDs compare as sets. Both are as the settings give them, with their properties in one order. */
+export function sameViewValue(property: keyof PresetView, a: PresetView, b: PresetView): boolean {
+  return comparable(property, a[property]) === comparable(property, b[property]);
+}
+
+/** Whether what the preset shows differs from `original`, its default (`defaultViewOf`): the page, a toggle it offers, the filters that count, or the sorts. */
+export function isChanged(preset: BasePreset, view: PresetView, original: PresetView, records: FilterRecords): boolean {
+  /** Without what is ignored: filters that don't count, and a toggle that isn't offered. */
+  const counted = (from: PresetView): PresetView => ({
+    ...from,
+    ...activeFilters(preset, from, records),
+    showBlocked: from.filterAdvanced !== null || from.showBlocked,
+    showLater: !offersShowLater(preset) || from.showLater,
+  });
+  const [now, before] = [counted(view), counted(original)];
+  return (Object.keys(DEFAULT_PRESET_VIEW) as (keyof PresetView)[]).some((property) => !sameViewValue(property, now, before));
 }
 
 /** What the filters read of tasks beside the tasks themselves. */

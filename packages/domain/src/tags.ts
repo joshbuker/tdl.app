@@ -2,7 +2,7 @@ import type { Graph } from './graph/graph.ts';
 import type { Id, Tag, Tagging } from './model.ts';
 import { nextUpTaskIds } from './next-up.ts';
 import { TAG_PREFIX } from './preset-prefixes.ts';
-import type { PresetId } from './settings.ts';
+import type { BasePreset } from './settings.ts';
 
 /** The icon of a tag that has none chosen: one of LIST_ICONS, which tags share with lists. */
 export const DEFAULT_TAG_ICON = 'tag';
@@ -16,12 +16,12 @@ export function sameTitle(a: string, b: string): boolean {
 }
 
 /** The preset that shows one tag's tasks. */
-export function tagPresetId(tagId: Id): PresetId {
+export function tagPresetId(tagId: Id): BasePreset {
   return `${TAG_PREFIX}${tagId}`;
 }
 
 /** The tag a preset shows, or null for any other preset. */
-export function tagIdOfPreset(preset: PresetId): Id | null {
+export function tagIdOfPreset(preset: BasePreset): Id | null {
   return preset.startsWith(TAG_PREFIX) ? preset.slice(TAG_PREFIX.length) : null;
 }
 

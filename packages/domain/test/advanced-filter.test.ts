@@ -22,7 +22,7 @@ import {
   presetView,
   resolveSettings,
   validateSetting,
-  type PresetId,
+  type BasePreset,
   type PresetView,
   type TagFilter,
 } from '../src/settings.ts';
@@ -71,7 +71,7 @@ const input = (tasks: CreatedTask[], opts: Partial<PresetInput> = {}): PresetInp
 
 const view = (opts: Partial<PresetView> = {}): PresetView => ({ ...DEFAULT_PRESET_VIEW, showCompleted: true, ...opts });
 /** The IDs of the tasks a preset shows, sorted. */
-const shown = (from: PresetInput, opts: Partial<PresetView>, preset: Exclude<PresetId, 'upcoming'> = 'all'): string[] =>
+const shown = (from: PresetInput, opts: Partial<PresetView>, preset: Exclude<BasePreset, 'upcoming'> = 'all'): string[] =>
   presetTasks(from, preset, view(opts))
     .tasks.map((task) => task.id)
     .sort();
@@ -596,14 +596,14 @@ describe('while it is on', () => {
     for (const filterAdvanced of [all(), all(inList('gone'))]) {
       expect(shown(tasks, { ...quick, filterAdvanced })).toEqual(['blocked', 'done', 'home', 'work']);
       expect(upcoming({ ...quick, filterAdvanced })).toEqual(['blocked', 'done', 'home', 'work']);
-      expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, filterAdvanced }, records)).toBe(true);
+      expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, filterAdvanced }, defaultPresetView('all'), records)).toBe(true);
     }
   });
 
   test('the preset is changed', () => {
-    expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, filterAdvanced: all(nextUp) }, records)).toBe(true);
-    expect(isChanged('today', { ...defaultPresetView('today'), filterAdvanced: all(nextUp) }, records)).toBe(true);
-    expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, filterAdvanced: null }, records)).toBe(false);
+    expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, filterAdvanced: all(nextUp) }, defaultPresetView('all'), records)).toBe(true);
+    expect(isChanged('today', { ...defaultPresetView('today'), filterAdvanced: all(nextUp) }, defaultPresetView('today'), records)).toBe(true);
+    expect(isChanged('all', { ...DEFAULT_PRESET_VIEW, filterAdvanced: null }, defaultPresetView('all'), records)).toBe(false);
   });
 });
 

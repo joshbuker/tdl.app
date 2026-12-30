@@ -5,6 +5,11 @@ import { isAvailablePreset, PLACEHOLDERS } from './placeholders.ts';
 const names = {
   lists: new Map([['house-id', { title: 'House', icon: '' }]]),
   tags: new Map([['phone-id', { title: 'Phone', icon: '' }]]),
+  saved: new Map([
+    ['calls-id', { title: 'Quick calls', base: 'all' as const }],
+    ['house-calls-id', { title: 'House calls', base: 'list-house-id' as const }],
+    ['gone-calls-id', { title: 'Old calls', base: 'tag-gone-id' as const }],
+  ]),
 };
 
 /** Looks up a dotted i18n key in the English messages. */
@@ -71,5 +76,12 @@ describe('isAvailablePreset', () => {
     expect(isAvailablePreset('tag-phone-id', names)).toBe(true);
     expect(isAvailablePreset('tag-gone-id', names)).toBe(false);
     expect(isAvailablePreset('tag-house-id', names)).toBe(false);
+  });
+
+  test('a saved preset is available while it is there, and so is what it was made from', () => {
+    expect(isAvailablePreset('saved-calls-id', names)).toBe(true);
+    expect(isAvailablePreset('saved-house-calls-id', names)).toBe(true);
+    expect(isAvailablePreset('saved-gone-calls-id', names)).toBe(false);
+    expect(isAvailablePreset('saved-gone-id', names)).toBe(false);
   });
 });

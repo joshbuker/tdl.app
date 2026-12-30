@@ -3,11 +3,16 @@ import {
   contrastText,
   DEFAULT_LIST_ICON,
   DEFAULT_PRESET_VIEW,
+  DEFAULT_SETTINGS,
+  savedPresetId,
   listColor,
   listPresetId,
   tagPresetId,
   type Id,
+  type BasePreset,
   type PresetId,
+  type PresetView,
+  type Settings,
 } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
@@ -100,13 +105,43 @@ function syncedState(): DeviceState {
   return state;
 }
 
+const withView = (preset: PresetId, view: PresetView): Settings => ({
+  ...DEFAULT_SETTINGS,
+  presets: { [preset]: view },
+});
+
+/** A preset's page as `view` has it. */
+const pageView = (
+  state: DeviceState,
+  user: Me,
+  preset: PresetId,
+  view: PresetView,
+  context: typeof ctx,
+) => presetPageView(state, user, withView(preset, view), preset, context);
+
+/** Settings with a saved preset, "Mine", made from `base`. */
+const savedFrom = (base: BasePreset, view: Partial<PresetView> = {}): Settings => ({
+  ...DEFAULT_SETTINGS,
+  saved: new Map([
+    ['mine', { id: 'mine', title: 'Mine', base, view: { ...DEFAULT_PRESET_VIEW, ...view } }],
+  ]),
+});
+const mine = savedPresetId('mine');
+
 describe('hiddenOnPreset', () => {
   test("a task the preset has but its filters or toggles hide, by the lists the page's filters count", () => {
     const state = syncedState();
     addList(state, 'home', 'Home');
     addTask(state, 'milk', 'Buy milk', 'inbox');
     const hidden = (preset: PresetId, view: Partial<typeof DEFAULT_PRESET_VIEW>): boolean =>
-      hiddenOnPreset(state, me, preset, { ...DEFAULT_PRESET_VIEW, ...view }, ctx, 'milk');
+      hiddenOnPreset(
+        state,
+        me,
+        withView(preset, { ...DEFAULT_PRESET_VIEW, ...view }),
+        preset,
+        ctx,
+        'milk',
+      );
 
     expect(hidden('all', {})).toBe(false);
     expect(hidden('all', { filterLists: ['home'] })).toBe(true);
@@ -123,25 +158,17 @@ describe('hiddenOnPreset', () => {
 describe('presetPageView', () => {
   test('a list not on the device is loading before the first sync, and not found after it', () => {
     const preset = listPreset('house');
-    expect(presetPageView(emptyState(), me, preset, DEFAULT_PRESET_VIEW, ctx).content).toBe(
-      'loading',
-    );
-    expect(presetPageView(syncedState(), me, preset, DEFAULT_PRESET_VIEW, ctx).content).toBe(
-      'not-found',
-    );
+    expect(pageView(emptyState(), me, preset, DEFAULT_PRESET_VIEW, ctx).content).toBe('loading');
+    expect(pageView(syncedState(), me, preset, DEFAULT_PRESET_VIEW, ctx).content).toBe('not-found');
   });
 
   test('built-in presets are loading until the first sync', () => {
-    expect(presetPageView(emptyState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).content).toBe(
-      'loading',
-    );
-    expect(presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).content).toBe(
-      'found',
-    );
+    expect(pageView(emptyState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).content).toBe('loading');
+    expect(pageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).content).toBe('found');
   });
 
   test('Inbox is named by its key, and new tasks go to the default list', () => {
-    const view = presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
     expect(view.titleKey).toBe('presets.inbox');
     expect(view.title).toBeNull();
     expect(view.addToListId).toBe(me.defaultListId);
@@ -150,7 +177,7 @@ describe('presetPageView', () => {
   test("a list preset is named by the list's title, and new tasks go to the list", () => {
     const state = syncedState();
     addList(state, 'house', 'House');
-    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx);
     expect(view.titleKey).toBeNull();
     expect(view.title).toBe('House');
     expect(view.addToListId).toBe('house');
@@ -158,12 +185,8 @@ describe('presetPageView', () => {
   });
 
   test("All tasks and Shared with me don't take new tasks", () => {
-    expect(
-      presetPageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).addToListId,
-    ).toBeNull();
-    expect(
-      presetPageView(syncedState(), me, 'shared', DEFAULT_PRESET_VIEW, ctx).addToListId,
-    ).toBeNull();
+    expect(pageView(syncedState(), me, 'all', DEFAULT_PRESET_VIEW, ctx).addToListId).toBeNull();
+    expect(pageView(syncedState(), me, 'shared', DEFAULT_PRESET_VIEW, ctx).addToListId).toBeNull();
   });
 
   test("a viewer's list doesn't take new tasks, and says who shares it", () => {
@@ -175,7 +198,7 @@ describe('presetPageView', () => {
       target: { kind: 'list', id: 'house' },
       role: 'viewer',
     });
-    const view = presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx);
     expect(view.addToListId).toBeNull();
     expect(view.sharedBy).toBe('bob');
   });
@@ -188,7 +211,7 @@ describe('presetPageView', () => {
     if (house !== undefined) state.lists.set('house', { ...house, color: '#ffee58', icon: 'home' });
     addTask(state, 'milk', 'Buy milk', 'groceries');
     addTask(state, 'fence', 'Paint fence', 'house');
-    expect(presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW, ctx).rows).toEqual([
+    expect(pageView(state, me, 'all', DEFAULT_PRESET_VIEW, ctx).rows).toEqual([
       {
         id: 'milk',
         title: 'Buy milk',
@@ -252,7 +275,7 @@ describe('presetPageView', () => {
         createdAt: at(0),
       });
     }
-    const rows = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx).rows;
+    const rows = pageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx).rows;
     expect(rows.map(({ id, subtasks }) => ({ id, subtasks }))).toEqual([
       { id: 'trip', subtasks: { done: 1, total: 3 } },
       { id: 'milk', subtasks: null },
@@ -272,7 +295,7 @@ describe('presetPageView', () => {
       const task = state.tasks.get(id);
       if (task !== undefined) state.tasks.set(id, { ...task, ...extra });
     }
-    const rows = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx).rows;
+    const rows = pageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx).rows;
     expect(Object.fromEntries(rows.map((row) => [row.id, row.repeats]))).toEqual({
       water: true,
       milk: false,
@@ -298,7 +321,7 @@ describe('presetPageView', () => {
       });
     }
 
-    const { rows } = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
+    const { rows } = pageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
 
     expect(rows).toMatchObject([
       { id: 'fence', nextUp: true, idealAfter: { title: 'Borrow ladder', more: 1 } },
@@ -311,7 +334,7 @@ describe('presetPageView', () => {
     addList(state, 'house', 'House');
     addTask(state, 'paint', 'Buy paint', 'house');
     addTask(state, 'fence', 'Paint fence', 'house');
-    const rows = presetPageView(state, me, 'all', DEFAULT_PRESET_VIEW, ctx).rows;
+    const rows = pageView(state, me, 'all', DEFAULT_PRESET_VIEW, ctx).rows;
     expect(rows.map((row) => row.list)).toEqual([null, null]);
   });
 
@@ -329,7 +352,7 @@ describe('presetPageView', () => {
       createdAt: at(0),
     });
     const shown = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
-    const rows = presetPageView(state, me, 'inbox', shown, ctx).rows;
+    const rows = pageView(state, me, 'inbox', shown, ctx).rows;
     expect(
       rows.map(({ id, completed, completedAt, nextUp }) => ({
         id,
@@ -345,13 +368,13 @@ describe('presetPageView', () => {
   });
 
   test('with no tasks, the empty state says what belongs here', () => {
-    expect(presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
+    expect(pageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
       kind: 'nothing',
       messageKey: 'empty.inbox',
     });
     const state = syncedState();
     addList(state, 'house', 'House');
-    expect(presetPageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
+    expect(pageView(state, me, listPreset('house'), DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
       kind: 'nothing',
       messageKey: 'empty.list',
     });
@@ -361,11 +384,11 @@ describe('presetPageView', () => {
     const state = syncedState();
     addTask(state, 'done', 'Done', 'inbox', true);
     // Completed tasks are hidden by default.
-    const view = presetPageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
     expect(view.rows).toEqual([]);
     expect(view.empty).toEqual({ kind: 'filtered', hiddenCount: 1 });
     const shown = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
-    expect(presetPageView(state, me, 'inbox', shown, ctx).empty).toBeNull();
+    expect(pageView(state, me, 'inbox', shown, ctx).empty).toBeNull();
   });
 });
 
@@ -386,31 +409,31 @@ function dated(
 }
 
 const today = (state: DeviceState, view = DEFAULT_PRESET_VIEW) =>
-  presetPageView(state, me, 'today', view, ctx);
+  pageView(state, me, 'today', view, ctx);
 
 describe("a tag's page", () => {
   const phone = tagPresetId('phone');
 
   test('is loading before the first sync, and not found after it once the tag is gone', () => {
     const contentOf = (state: DeviceState) =>
-      presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx).content;
+      pageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx).content;
     expect(contentOf(emptyState())).toBe('loading');
     expect(contentOf(syncedState())).toBe('not-found');
   });
 
   test("is named by the tag's title, never by a translation key, found or not", () => {
     const state = syncedState();
-    const gone = presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
+    const gone = pageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
     expect([gone.titleKey, gone.title]).toEqual([null, null]);
     addTag(state, 'phone', 'Phone');
-    const view = presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
     expect([view.titleKey, view.title, view.content]).toEqual([null, 'Phone', 'found']);
   });
 
   test('with no tasks, says so in its own words, and new tasks go to the default list', () => {
     const state = syncedState();
     addTag(state, 'phone', 'Phone');
-    const view = presetPageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(state, me, phone, DEFAULT_PRESET_VIEW, ctx);
     expect(view.empty).toEqual({ kind: 'nothing', messageKey: 'empty.tag' });
     expect(view.addToListId).toBe(me.defaultListId);
     expect(view.sharedBy).toBeNull();
@@ -428,7 +451,7 @@ describe("a tag's page", () => {
     tagTask(state, 'plumber', 'phone');
     tagTask(state, 'milk', 'errands');
     const titles = (preset: PresetId) =>
-      presetPageView(state, me, preset, DEFAULT_PRESET_VIEW, ctx).rows.map((row) => [
+      pageView(state, me, preset, DEFAULT_PRESET_VIEW, ctx).rows.map((row) => [
         row.title,
         row.list?.title ?? null,
       ]);
@@ -453,7 +476,7 @@ describe("a tag's page", () => {
     for (const tagId of ['phone', 'phone2', 'errands', 'weekend']) tagTask(state, 'plumber', tagId);
     const order = { ...ctx, tagOrder: ['weekend', 'phone2'] };
     const tagsOn = (preset: PresetId): Id[][] =>
-      presetPageView(state, me, preset, DEFAULT_PRESET_VIEW, order).rows.map((row) =>
+      pageView(state, me, preset, DEFAULT_PRESET_VIEW, order).rows.map((row) =>
         row.tags.map((tag) => tag.id),
       );
 
@@ -538,9 +561,9 @@ describe('rows with dates', () => {
     addTask(state, 'due', 'Due', 'inbox');
     dated(state, 'plan', { schedule: '2026-12-17' });
     dated(state, 'due', { deadline: '2026-12-16' });
-    const view = presetPageView(syncedState(), me, 'upcoming', DEFAULT_PRESET_VIEW, ctx);
+    const view = pageView(syncedState(), me, 'upcoming', DEFAULT_PRESET_VIEW, ctx);
     expect(view.days).toEqual([]);
-    const full = presetPageView(state, me, 'upcoming', DEFAULT_PRESET_VIEW, ctx);
+    const full = pageView(state, me, 'upcoming', DEFAULT_PRESET_VIEW, ctx);
     expect(full.rows).toEqual([]);
     expect(full.days?.map((d) => [d.date.toString(), d.rows.map((r) => r.id)])).toEqual([
       ['2026-12-16', ['due']],
@@ -552,12 +575,12 @@ describe('rows with dates', () => {
   });
 
   test('other presets have no days', () => {
-    expect(presetPageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx).days).toBeNull();
+    expect(pageView(syncedState(), me, 'inbox', DEFAULT_PRESET_VIEW, ctx).days).toBeNull();
   });
 
   test('Today and Upcoming have their own empty messages', () => {
     expect(today(syncedState()).empty).toEqual({ kind: 'nothing', messageKey: 'empty.today' });
-    expect(presetPageView(syncedState(), me, 'upcoming', DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
+    expect(pageView(syncedState(), me, 'upcoming', DEFAULT_PRESET_VIEW, ctx).empty).toEqual({
       kind: 'nothing',
       messageKey: 'empty.upcoming',
     });
@@ -597,5 +620,75 @@ describe('presetHeaderView', () => {
       shareListId: 'house',
       sharedBy: 'bob',
     });
+  });
+});
+
+describe("a saved preset's page", () => {
+  function withTasks(): DeviceState {
+    const state = syncedState();
+    addList(state, 'home', 'Home');
+    addTask(state, 'milk', 'Buy milk', 'home');
+    addTask(state, 'fence', 'Paint fence', 'home', true);
+    addTask(state, 'call', 'Call Anna', 'inbox');
+    return state;
+  }
+  const page = (state: DeviceState, settings: Settings) =>
+    presetPageView(state, me, settings, mine, ctx);
+
+  test("shows its base's tasks through its own view, under its own title", () => {
+    const view = page(withTasks(), savedFrom(listPresetId('home')));
+    expect([view.titleKey, view.title, view.content]).toEqual([null, 'Mine', 'found']);
+    expect(view.rows.map((row) => row.id)).toEqual(['milk']);
+    const all = page(withTasks(), savedFrom(listPresetId('home'), { showCompleted: true }));
+    expect(all.rows.map((row) => row.id)).toEqual(['milk', 'fence']);
+  });
+
+  test('made from Upcoming, it shows days; from Inbox, the default list', () => {
+    const state = withTasks();
+    state.tasks.get('call')!.schedule = '2026-12-17';
+    expect(page(state, savedFrom('upcoming')).days).toMatchObject([{ rows: [{ id: 'call' }] }]);
+    expect(page(state, savedFrom('inbox')).rows.map((row) => row.id)).toEqual(['call']);
+  });
+
+  test("adds to its base's list, but doesn't say who shares that list, or offer Share", () => {
+    const state = withTasks();
+    addList(state, 'house', 'House', 'bob');
+    state.grants.set('g', {
+      id: 'g',
+      userId: me.userId,
+      target: { kind: 'list', id: 'house' },
+      role: 'editor',
+    });
+    const view = page(state, savedFrom(listPresetId('house')));
+    expect(view.addToListId).toBe('house');
+    expect(view.sharedBy).toBeNull();
+    expect(view.empty).toEqual({ kind: 'nothing', messageKey: 'empty.list' });
+    expect(presetHeaderView(state, me, mine)).toEqual({ shareListId: null, sharedBy: null });
+    expect(presetTagIcon(state, mine)).toBeNull();
+  });
+
+  test('says when the list or tag it was made from is gone', () => {
+    const state = withTasks();
+    const gone = page(state, savedFrom(listPresetId('gone')));
+    expect([gone.content, gone.title]).toEqual(['not-found', 'Mine']);
+    expect(gone.notFoundKey).toBe('errors.saved-list-gone');
+    expect(page(state, savedFrom(tagPresetId('gone'))).notFoundKey).toBe('errors.saved-tag-gone');
+    // Not until the first sync has brought the user's lists.
+    expect(page(emptyState(), savedFrom(listPresetId('gone'))).content).toBe('loading');
+  });
+
+  test("one that isn't there is not found, once the first sync is done", () => {
+    const view = page(withTasks(), DEFAULT_SETTINGS);
+    expect([view.content, view.title]).toEqual(['not-found', null]);
+    expect(view.notFoundKey).toBe('errors.not-found');
+    expect(page(emptyState(), DEFAULT_SETTINGS).content).toBe('loading');
+  });
+
+  test("hides a task its base has by its own view, and not one that isn't its base's", () => {
+    const settings = savedFrom(listPresetId('home'), { filterDeadline: 'today' });
+    const hidden = (taskId: Id) => hiddenOnPreset(withTasks(), me, settings, mine, ctx, taskId);
+    expect(hidden('milk')).toBe(true);
+    expect(hidden('call')).toBe(false);
+    expect(hiddenOnPreset(withTasks(), me, DEFAULT_SETTINGS, mine, ctx, 'milk')).toBe(false);
   });
 });

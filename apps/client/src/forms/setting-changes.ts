@@ -4,9 +4,10 @@ import {
   DEFAULT_SETTINGS,
   MAX_FILTER_IDS,
   defaultDirection,
-  defaultPresetView,
+  defaultViewOf,
   presetField,
   presetView,
+  sameViewValue,
   type FilterKind,
   type Id,
   type PresetFilters,
@@ -265,17 +266,19 @@ function changesTo(
   target: Partial<PresetView>,
 ): SettingChange[] {
   const view = presetView(settings, preset);
+  const wanted = { ...view, ...target };
   return (Object.keys(target) as (keyof PresetView)[])
-    .filter((property) => JSON.stringify(view[property]) !== JSON.stringify(target[property]))
+    .filter((property) => !sameViewValue(property, view, wanted))
     .map((property) => ({ field: presetField(preset, property), value: target[property] }));
 }
 
 /**
- * "Reset" of a changed preset: every property that differs from its default, the page included.
- * Filters for lists and tags that are gone are put back too, so none comes back with them.
+ * "Reset" of a changed preset: every property that differs from its default (what was saved, for a
+ * saved one), the page included. Filters for lists and tags that are gone are put back too, so none
+ * comes back with them.
  */
 export function resetPresetChanges(settings: Settings, preset: PresetId): SettingChange[] {
-  return changesTo(settings, preset, defaultPresetView(preset));
+  return changesTo(settings, preset, defaultViewOf(settings, preset));
 }
 
 /**
@@ -286,13 +289,13 @@ export async function resetPreset(
   controller: QueueController,
   preset: PresetId,
 ): Promise<{ error: string | null; path: string | null }> {
-  const { page } = defaultPresetView(preset);
-  let moves = false;
+  let path: string | null = null;
   const error = await queueSettings(controller, (settings) => {
-    moves = presetView(settings, preset).page !== page;
+    const { page } = defaultViewOf(settings, preset);
+    if (presetView(settings, preset).page !== page) path = presetPath(preset, page);
     return resetPresetChanges(settings, preset);
   });
-  return { error, path: error === null && moves ? presetPath(preset, page) : null };
+  return { error, path: error === null ? path : null };
 }
 
 /**

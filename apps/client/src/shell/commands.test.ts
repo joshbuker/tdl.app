@@ -2,6 +2,7 @@ import {
   DEFAULT_PRESET_VIEW,
   DEFAULT_SETTINGS,
   defaultPresetView,
+  type BasePreset,
   type PresetId,
   type PresetView,
   type Settings,
@@ -30,7 +31,7 @@ const base: CommandContext = {
 };
 
 /** `settings` with one preset changed. */
-const withView = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+const withView = (preset: BasePreset, view: Partial<PresetView>): Settings => ({
   ...DEFAULT_SETTINGS,
   presets: { [preset]: { ...defaultPresetView(preset), ...view } },
 });
@@ -389,5 +390,35 @@ describe('commandsFor', () => {
     expect(commandRun('task:complete', base)).toBeNull();
     expect(commandRun('go:inbox', base)).toBeNull();
     expect(commandRun('nonsense', base)).toBeNull();
+  });
+});
+
+describe("a saved preset's page", () => {
+  const saved: PresetId = `saved-${HOUSE}`;
+  const on = (preset: BasePreset, view: Partial<PresetView> = {}): string[] => {
+    const own = { ...defaultPresetView(preset), filterDeadline: 'today' as const };
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      saved: new Map([[HOUSE, { id: HOUSE, title: 'Mine', base: preset, view: own }]]),
+      presets: { [saved]: { ...own, ...view } },
+    };
+    return ids(commandsFor({ ...base, presetId: saved, settings })).filter((id) =>
+      id.startsWith('page:'),
+    );
+  };
+
+  test('offers Reset once it differs from what was saved', () => {
+    expect(on('all')).not.toContain('page:reset');
+    expect(on('all', { filterDeadline: null })).toContain('page:reset');
+  });
+
+  test('offers "scheduled later" as what it was made from does', () => {
+    expect(on('all')).toContain('page:hideLater');
+    expect(on('today')).not.toContain('page:hideLater');
+  });
+
+  test("offers nothing for one that isn't there", () => {
+    const commands = commandsFor({ ...base, presetId: saved });
+    expect(ids(commands).filter((id) => id.startsWith('page:'))).toEqual([]);
   });
 });

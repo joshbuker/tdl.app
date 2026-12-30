@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   defaultPresetView,
   presetView,
+  type BasePreset,
   type PresetId,
   type PresetView,
   type Settings,
@@ -225,7 +226,7 @@ describe("a tap in a filter's menu", () => {
   });
 });
 
-const settingsWith = (preset: PresetId, view: Partial<PresetView>): Settings => ({
+const settingsWith = (preset: BasePreset, view: Partial<PresetView>): Settings => ({
   ...DEFAULT_SETTINGS,
   presets: { [preset]: { ...defaultPresetView(preset), ...view } },
 });
@@ -359,6 +360,47 @@ describe('resetPresetChanges', () => {
       { field: 'preset.inbox.filterLists', value: [] },
       { field: 'preset.inbox.filterTags', value: null },
     ]);
+  });
+});
+
+describe('Reset of a saved preset', () => {
+  const saved: PresetId = 'saved-mine';
+  const own: PresetView = {
+    ...defaultPresetView('all'),
+    page: 'tree',
+    filterLists: ['home', 'work'],
+    sorts: [{ by: 'title', direction: 'asc' }],
+  };
+  const settings = (changes: Partial<PresetView>): Settings => ({
+    ...DEFAULT_SETTINGS,
+    saved: new Map([['mine', { id: 'mine', title: 'Mine', base: 'all', view: own }]]),
+    presets: { [saved]: { ...own, ...changes } },
+  });
+
+  test('goes back to what was saved, not to the defaults of what it was made from', () => {
+    expect(resetPresetChanges(settings({}), saved)).toEqual([]);
+    expect(resetPresetChanges(settings({ sorts: [], filterLists: ['home'] }), saved)).toEqual([
+      { field: 'preset.saved-mine.filterLists', value: ['home', 'work'] },
+      { field: 'preset.saved-mine.sorts', value: own.sorts },
+    ]);
+  });
+
+  test('writes nothing for the same lists in another order', () => {
+    expect(resetPresetChanges(settings({ filterLists: ['work', 'home'] }), saved)).toEqual([]);
+  });
+
+  test('gives the page that was saved to go to, as saved when its turn comes', async () => {
+    let current = settings({ page: 'list' });
+    const c = { settings: () => current, changeSetting: vi.fn().mockResolvedValue(ok) };
+    const reset = resetPreset(c, saved);
+    current = {
+      ...current,
+      saved: new Map([
+        ['mine', { id: 'mine', title: 'Mine', base: 'all', view: { ...own, page: 'graph' } }],
+      ]),
+    };
+    expect(await reset).toEqual({ error: null, path: '/presets/saved-mine/graph' });
+    expect(c.changeSetting.mock.calls).toEqual([['preset.saved-mine.page', 'graph']]);
   });
 });
 

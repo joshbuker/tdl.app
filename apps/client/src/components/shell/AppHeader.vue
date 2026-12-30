@@ -252,6 +252,7 @@
 
 <script setup lang="ts">
 import {
+  baseOf,
   offersShowLater,
   presetView,
   shownPages,
@@ -384,12 +385,15 @@ type Toggle = 'showCompleted' | 'showLater';
 const toggles = computed(() => {
   if (current.value === null) return null;
   const { preset } = current.value;
+  const base = baseOf(settings.value, preset);
+  // A saved preset that isn't there.
+  if (base === null) return null;
   const view = presetView(settings.value, preset);
   const all: { property: Toggle; label: string; checked: boolean }[] = [
     { property: 'showCompleted', label: t('layout.showCompleted'), checked: view.showCompleted },
     { property: 'showLater', label: t('layout.showLater'), checked: view.showLater },
   ];
-  return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(preset));
+  return all.filter((toggle) => toggle.property !== 'showLater' || offersShowLater(base));
 });
 
 async function flipToggle(property: Toggle): Promise<void> {
