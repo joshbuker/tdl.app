@@ -259,8 +259,12 @@ test('after a chip with its ✕ is gone, focus is on the next chip', async ({ pa
   await openMenu(page, 'Fits in');
   await menu(page, 'Fits in').getByRole('button', { name: '15 min' }).click();
   await expect(chip(page, 'Fits in 15 min')).toBeFocused();
-  // With both on, + Filter has nothing left to offer.
-  await expect(chip(page, 'Add filter')).toHaveCount(0);
+  // With both on, + Filter still offers the advanced one.
+  await chip(page, 'Add filter').click();
+  await expect(page.getByRole('dialog', { name: 'Add filter' }).getByRole('button')).toHaveText([
+    'Advanced filter…',
+  ]);
+  await page.keyboard.press('Escape');
   await chip(page, 'Remove the tags filter').press('Enter');
   await expect(chip(page, 'Fits in 15 min')).toBeFocused();
 });

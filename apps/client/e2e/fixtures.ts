@@ -237,6 +237,25 @@ export function quickFilters(page: Page): Locator {
   return page.getByRole('banner').getByRole('group', { name: 'Quick filters' });
 }
 
+/** The advanced filter's builder: a popover on wide screens, a sheet on phones. */
+export function advancedFilter(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Advanced filter', exact: true });
+}
+
+/** Opens one of a condition's boxes in the builder, and chooses in it. */
+export async function chooseIn(
+  page: Page,
+  condition: string,
+  box: string,
+  choice: string,
+): Promise<void> {
+  await advancedFilter(page)
+    .getByRole('group', { name: condition, exact: true })
+    .getByRole('combobox', { name: box })
+    .click();
+  await page.getByRole('option', { name: choice, exact: true }).click();
+}
+
 /** Closes task detail, and waits for it to go. */
 export async function closeTask(page: Page): Promise<void> {
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();

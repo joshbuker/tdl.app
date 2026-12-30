@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import {
   addTask,
+  advancedFilter,
+  chooseIn,
   closeTask,
   createDialog,
   createList,
@@ -189,5 +191,125 @@ test.describe('Filtering and sorting', () => {
 
     // Then its notice says that a filter hides it
     await expect(undoNotice(page)).toContainText('A filter hides it here');
+  });
+
+  test('Quick filters become conditions', async ({ page, signUp, contentChanges }) => {
+    // 14:00 Wednesday in Paris
+    await page.clock.setFixedTime(new Date('2026-11-18T13:00:00Z'));
+    await signUp(page, 'advanced-from-quick');
+    await addTask(page, 'Buy milk');
+    await createList(page, 'Home');
+    const lawn = await openNewTask(page, 'Mow lawn');
+    await closeTask(page);
+    await untilOnServer(contentChanges, lawn);
+    await setTaskFields(page, lawn, { deadline: '2026-11-18' });
+    await addTask(page, 'Paint fence');
+    // Given the user has filtered All Tasks by the list "Home" and the deadline Today
+    await page.goto('/presets/all/list');
+    await filterBy(page, 'List', 'Home');
+    await filterBy(page, 'Deadline', 'Today');
+    const tasks = page.getByRole('main').locator('[data-task-id]').getByRole('link');
+    await expect(tasks).toHaveText(['Mow lawn']);
+
+    // When they open the advanced filter
+    await quickFilters(page).getByRole('button', { name: 'Add filter' }).click();
+    await page
+      .getByRole('dialog', { name: 'Add filter' })
+      .getByRole('button', { name: 'Advanced filter…' })
+      .click();
+
+    // Then it starts with those two as its conditions
+    const builder = advancedFilter(page);
+    const field = (name: string, box: string) =>
+      builder.getByRole('group', { name, exact: true }).getByRole('combobox', { name: box });
+    await expect(builder.getByRole('group', { name: /^Condition/ })).toHaveCount(2);
+    await expect(field('Condition 1 of 2', 'Field')).toHaveValue('List');
+    await expect(field('Condition 1 of 2', 'Comparison')).toHaveValue('is any of');
+    await expect(builder.getByRole('group', { name: 'Condition 1 of 2' })).toContainText('Home');
+    await expect(field('Condition 2 of 2', 'Field')).toHaveValue('Deadline or implied');
+    await expect(field('Condition 2 of 2', 'Comparison')).toHaveValue('is today or overdue');
+    // And the same tasks are shown
+    await expect(tasks).toHaveText(['Mow lawn']);
+  });
+
+  test('Removing the advanced filter', async ({ page, signUp }) => {
+    await signUp(page, 'advanced-removed');
+    await createList(page, 'Home');
+    // Given the user has turned the quick filters "Home" and Next up into an advanced filter
+    await page.goto('/presets/all/list');
+    await filterBy(page, 'List', 'Home');
+    const row = quickFilters(page);
+    await row.getByRole('button', { name: 'Next up', exact: true }).click();
+    await row.getByRole('button', { name: 'Add filter' }).click();
+    await page
+      .getByRole('dialog', { name: 'Add filter' })
+      .getByRole('button', { name: 'Advanced filter…' })
+      .click();
+    await advancedFilter(page).getByRole('radio', { name: 'Any of these' }).check();
+    await page.keyboard.press('Escape');
+    await expect(advancedFilter(page)).toBeHidden();
+    await expect(row.getByRole('button', { name: 'Filter: 2 conditions' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Next up' })).toHaveCount(0);
+
+    // When they remove it
+    await row.getByRole('button', { name: 'Remove the advanced filter' }).click();
+
+    // Then the quick filters are back, all of them off
+    await expect(row.getByRole('button', { name: 'List filter' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Deadline filter' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Next up', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(row.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+  });
+
+  test('A new task takes what every match must have', async ({ page, signUp }) => {
+    await signUp(page, 'advanced-new-task');
+    await createList(page, 'Home');
+    await createTag(page, 'Phone');
+    // Given the user has built an advanced filter: the list is "Home", and any of: due today, or
+    // tagged @Phone
+    await page.goto('/presets/all/list');
+    await quickFilters(page).getByRole('button', { name: 'Add filter' }).click();
+    await page
+      .getByRole('dialog', { name: 'Add filter' })
+      .getByRole('button', { name: 'Advanced filter…' })
+      .click();
+    const builder = advancedFilter(page);
+    await builder.getByRole('button', { name: 'Add condition' }).click();
+    await chooseIn(page, 'Condition 1 of 1', 'Value', 'Home');
+    await page.keyboard.press('Escape');
+    await builder.getByRole('button', { name: 'Add group' }).click();
+    await chooseIn(page, 'Condition 1 of 1, in group 1', 'Field', 'Deadline or implied');
+    await chooseIn(page, 'Condition 1 of 1, in group 1', 'Comparison', 'is today or overdue');
+    await builder
+      .getByRole('group', { name: 'Group 1', exact: true })
+      .getByRole('button', { name: 'Add condition' })
+      .click();
+    await chooseIn(page, 'Condition 2 of 2, in group 1', 'Field', 'Tags');
+    await chooseIn(page, 'Condition 2 of 2, in group 1', 'Value', 'Phone');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(builder).toBeHidden();
+    await expect(
+      quickFilters(page).getByRole('button', { name: 'Filter: 3 conditions' }),
+    ).toBeVisible();
+
+    // When they create "Buy paint"
+    await openCreateDialog(page);
+    const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
+    await name.fill('Buy paint');
+    await name.press('Enter');
+    await expect(name).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(createDialog(page)).toBeHidden();
+
+    // Then it is in "Home", with no tags
+    await quickFilters(page).getByRole('button', { name: 'Remove the advanced filter' }).click();
+    await openTask(page, 'Buy paint');
+    await expect(taskDialog(page).getByRole('button', { name: 'List: Home' })).toBeVisible();
+    await closeTask(page);
+    await expect(rowTags(page, 'Buy paint')).toHaveCount(0);
   });
 });

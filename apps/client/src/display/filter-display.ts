@@ -3,6 +3,7 @@ import {
   activeFilters,
   activeKinds,
   baseOf,
+  conditionCount,
   DEADLINE_FILTERS,
   defaultViewOf,
   durationMs,
@@ -22,6 +23,7 @@ import {
 } from '@tdl/domain';
 import type { DeviceState } from '@tdl/sync';
 import { durationText, type Text } from './date-text.ts';
+import { filterShown } from '../forms/filter-builder.ts';
 import { allTagChips, type TagChip } from './task-display.ts';
 import { listChip } from './preset-display.ts';
 
@@ -40,6 +42,11 @@ export interface FilterChip {
 }
 
 export interface FilterRowView {
+  /**
+   * The advanced filter's chip, in place of all the quick filters, or null while it is off. While
+   * its builder is open it is there before the filter is `on`, and has no ✕ yet.
+   */
+  advanced: { label: FilterText; on: boolean } | null;
   chips: FilterChip[];
   /** What "+ Filter" offers: filters that are off and have no chip. */
   more: FilterKind[];
@@ -63,6 +70,8 @@ const UNITS = ['minutes', 'hours', 'days'] as const;
 /** Every key this module names (checked by keys.test.ts). */
 export const FILTER_KEYS: readonly string[] = [
   'quickFilters.nextUp',
+  'quickFilters.advancedOn',
+  'quickFilters.advancedNone',
   'quickFilters.listOn',
   'quickFilters.listOnMore',
   ...ALL_KINDS.flatMap((kind) => [`quickFilters.${kind}`, `quickFilters.remove.${kind}`]),
@@ -147,16 +156,29 @@ const offChip = (kind: FilterKind): FilterChip => ({
   removeLabel: null,
 });
 
+/** `building`: the advanced filter's builder is open, with the quick filters that are on as its conditions. */
 export function filterRowView(
   state: DeviceState,
   settings: Settings,
   preset: PresetId,
+  building = false,
 ): FilterRowView {
   const base = baseOf(settings, preset);
   // A saved preset that isn't there has nothing to filter.
-  if (base === null) return { chips: [], more: [], match: null, changed: false };
+  if (base === null) return { advanced: null, chips: [], more: [], match: null, changed: false };
   const view = presetView(settings, preset);
   const records = { lists: state.lists, tags: state.tags };
+  const changed = isChanged(base, view, defaultViewOf(settings, preset), records);
+  const on = view.filterAdvanced !== null;
+  if (on || building) {
+    const shown = filterShown(settings, preset, records);
+    const count = shown === null ? 0 : conditionCount(shown);
+    const label =
+      count === 0
+        ? { key: 'quickFilters.advancedNone' }
+        : { key: 'quickFilters.advancedOn', count };
+    return { advanced: { label, on }, chips: [], more: [], match: null, changed };
+  }
   const filters = activeFilters(base, view, records);
   const offered = offeredFilters(base);
   const kinds = ALL_KINDS.filter((kind) => offered.includes(kind));
@@ -176,10 +198,11 @@ export function filterRowView(
   };
   const matters = activeKinds(filters).length > 1 || filters.filterMatch === 'any';
   return {
+    advanced: null,
     chips: [...always, nextUp, ...others.filter((chip) => chip.on)],
     more: others.filter((chip) => !chip.on).map((chip) => chip.kind as FilterKind),
     match: matters ? filters.filterMatch : null,
-    changed: isChanged(base, view, defaultViewOf(settings, preset), records),
+    changed,
   };
 }
 
@@ -187,8 +210,13 @@ export function filterRowView(
  * The row's chips while a filter's menu is open: with that filter's own chip even while it's off,
  * so the menu has a place to stand that stays as things are ticked and unticked.
  */
-export function chipsWithOpen(view: FilterRowView, open: FilterKind | 'more' | null): FilterChip[] {
-  if (open === null || open === 'more' || !view.more.includes(open)) return view.chips;
+export function chipsWithOpen(
+  view: FilterRowView,
+  open: FilterKind | 'more' | 'advanced' | null,
+): FilterChip[] {
+  if (open === null || open === 'more' || open === 'advanced' || !view.more.includes(open)) {
+    return view.chips;
+  }
   // Only Tags and Fits in come and go, in that order, after all the others.
   const at = view.chips.findIndex((chip) => open === 'tags' && chip.kind === 'fits');
   const place = at === -1 ? view.chips.length : at;
@@ -202,14 +230,13 @@ export function itemAfter<T>(before: readonly T[], now: readonly T[], held: T): 
   return following ?? now.at(-1) ?? null;
 }
 
-/** The List menu: every list the user sees, their own default list and shared ones included. */
-export function listFilterRows(
+/** Every list the user sees, their own default list and shared ones included, with those `stored` ticked. */
+export function listRows(
   state: DeviceState,
   settings: Settings,
   me: Me,
-  preset: PresetId,
+  stored: readonly Id[],
 ): { id: Id; title: string; icon: string; color: string; ticked: boolean }[] {
-  const stored = presetView(settings, preset).filterLists;
   const lists = orderLists([...state.lists.values()], settings.listOrder);
   // The default list first, as Inbox is in the sidebar.
   const inbox = lists.filter((list) => list.id === me.defaultListId);
@@ -219,14 +246,25 @@ export function listFilterRows(
   });
 }
 
-/** The Tags menu: a row for each title, in the user's order, standing for every tag with it. */
-export function tagFilterRows(
+/** The List menu. */
+export function listFilterRows(
   state: DeviceState,
   settings: Settings,
+  me: Me,
   preset: PresetId,
+): ReturnType<typeof listRows> {
+  return listRows(state, settings, me, presetView(settings, preset).filterLists);
+}
+
+/**
+ * A row for each title of a tag, in the user's order, standing for every tag with it, with those
+ * `stored` ticked.
+ */
+export function tagRows(
+  state: DeviceState,
+  settings: Settings,
+  stored: readonly Id[],
 ): { ids: Id[]; title: string; icon: string; color: string; ticked: boolean }[] {
-  const filter = presetView(settings, preset).filterTags;
-  const stored = filter === null || filter.mode === 'untagged' ? [] : filter.tagIds;
   return byTitle(allTagChips(state, settings.tagOrder)).flatMap((group) => {
     const [first] = group;
     if (first === undefined) return [];
@@ -234,6 +272,20 @@ export function tagFilterRows(
     const ids = group.map((tag) => tag.id);
     return [{ ids, title, icon, color, ticked: ids.some((id) => stored.includes(id)) }];
   });
+}
+
+/** The Tags menu. */
+export function tagFilterRows(
+  state: DeviceState,
+  settings: Settings,
+  preset: PresetId,
+): ReturnType<typeof tagRows> {
+  const filter = presetView(settings, preset).filterTags;
+  return tagRows(
+    state,
+    settings,
+    filter === null || filter.mode === 'untagged' ? [] : filter.tagIds,
+  );
 }
 
 /** The Deadline menu. */

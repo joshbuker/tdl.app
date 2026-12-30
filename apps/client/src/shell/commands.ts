@@ -72,6 +72,8 @@ export type CommandRun =
   | { kind: 'setting'; field: string; value: unknown }
   /** Puts the preset back to its defaults, and its page with it (see `resetPreset`). */
   | { kind: 'reset'; preset: PresetId }
+  /** Opens the advanced filter's builder on the page's preset. */
+  | { kind: 'advancedFilter' }
   | { kind: 'addTask'; presetId: PresetId | null }
   | { kind: 'newList' }
   | { kind: 'newTag' }
@@ -195,12 +197,19 @@ function currentPage(context: CommandContext): Entry[] {
       value: !shown,
     });
   };
-  const toggles = [toggle('showCompleted', 'Completed'), toggle('showBlocked', 'Blocked')];
+  const toggles = [toggle('showCompleted', 'Completed')];
+  // Next up is a quick filter, which the advanced filter takes over from.
+  if (view.filterAdvanced === null) toggles.push(toggle('showBlocked', 'Blocked'));
   // Today and Upcoming have nothing to defer.
   if (offersShowLater(base)) toggles.push(toggle('showLater', 'Later'));
+  const advanced = entry('page', 'page:advancedFilter', 'commands.advancedFilter', {
+    kind: 'advancedFilter',
+  });
+  // It stands at the page's own row, which an open task covers.
+  const filters = context.openTaskId === null ? [advanced] : [];
   const reset = entry('page', 'page:reset', 'commands.resetPage', { kind: 'reset', preset });
   const changed = isChanged(base, view, defaultViewOf(settings, preset), records);
-  return [...pages, ...toggles, ...(changed ? [reset] : [])];
+  return [...pages, ...toggles, ...filters, ...(changed ? [reset] : [])];
 }
 
 function openTask(context: CommandContext): Entry[] {

@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 
 import { ACTIVITY_KEYS } from '../display/activity/lines.ts';
 import { SECTION_KEYS } from '../display/activity/section.ts';
+import { ADVANCED_FILTER_KEYS } from '../display/advanced-filter-display.ts';
 import { CANT_LINK_KEYS } from '../display/create-display.ts';
 import { FILTER_KEYS } from '../display/filter-display.ts';
 import { EMPTY_MESSAGE_KEYS, NOT_FOUND_KEYS } from '../display/preset-display.ts';
@@ -179,6 +180,10 @@ describe('translation keys', () => {
   });
 
   test.each([...FILTER_KEYS, FILTER_FULL_KEY])('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(ADVANCED_FILTER_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 

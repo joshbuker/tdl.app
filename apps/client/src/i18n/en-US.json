@@ -221,7 +221,8 @@
       "notUnderstood": "Not understood",
       "placeholder": "Type a date, or “every monday”",
       "placeholderOneOff": "Type a date, like “monday 3pm”",
-      "repeat": "↻ {rule} · first {date}"
+      "repeat": "↻ {rule} · first {date}",
+      "placeholderDay": "Type a date, like “monday”"
     },
     "title": {
       "schedule": "Schedule",
@@ -499,6 +500,9 @@
   },
   "quickFilters": {
     "addFilter": "Add filter",
+    "advanced": "Advanced filter…",
+    "advancedNone": "Filter: no conditions yet",
+    "advancedOn": "Filter: {count} condition | Filter: {count} conditions",
     "changed": "Changed ·",
     "chipName": "{label} filter",
     "deadline": "Deadline",
@@ -536,6 +540,7 @@
     "noTags": "No tags",
     "otherLength": "Another length, e.g. 45m",
     "remove": {
+      "advanced": "Remove the advanced filter",
       "deadline": "Remove the deadline filter",
       "fits": "Remove the fits in filter",
       "list": "Remove the list filter",
@@ -556,6 +561,105 @@
     },
     "title": "Quick filters",
     "whichTags": "Which tags"
+  },
+  "advancedFilter": {
+    "title": "Advanced filter",
+    "showTasks": "Show tasks that match",
+    "match": "Match",
+    "matchAll": "All of these",
+    "matchAny": "Any of these",
+    "group": "Group {group}",
+    "condition": "Condition {place} of {of}",
+    "conditionInGroup": "Condition {place} of {of}, in group {group}",
+    "removeCondition": "Remove condition {place} of {of}",
+    "removeConditionInGroup": "Remove condition {place} of {of}, in group {group}",
+    "removeGroup": "Remove group {group} and what it holds",
+    "addCondition": "Condition",
+    "addConditionLabel": "Add condition",
+    "addGroup": "Group",
+    "addGroupLabel": "Add group",
+    "field": "Field",
+    "comparison": "Comparison",
+    "value": "Value",
+    "text": "Text",
+    "length": "Length",
+    "lengthHint": "e.g. 45m",
+    "day": "Day",
+    "daysCount": "Number of days",
+    "date": "Date: {date}",
+    "pickDate": "Pick a date",
+    "noTags": "You have no tags yet.",
+    "changedElsewhere": "The filter was changed on another device.",
+    "done": "Done",
+    "fields": {
+      "list": "List",
+      "tags": "Tags",
+      "title": "Title",
+      "notes": "Notes",
+      "effectiveDeadline": "Deadline or implied",
+      "deadline": "Own deadline",
+      "schedule": "Schedule",
+      "prioritizeDate": "Prioritize date",
+      "createdAt": "Date added",
+      "completedAt": "Date completed",
+      "duration": "Duration",
+      "nextUp": "Next up",
+      "highPriority": "High priority",
+      "repeats": "Repeats"
+    },
+    "ops": {
+      "list": {
+        "any": "is any of",
+        "none": "is none of"
+      },
+      "tags": {
+        "any": "any of",
+        "all": "all of",
+        "none": "none of",
+        "empty": "has no tags",
+        "notEmpty": "has tags"
+      },
+      "contains": "contains",
+      "notContains": "doesn't contain",
+      "is": "is",
+      "isNot": "is not",
+      "empty": "is empty",
+      "notEmpty": "is not empty",
+      "overdue": "is overdue",
+      "today": "is today or overdue",
+      "week": "is in the next 7 days or overdue",
+      "on": "is",
+      "notOn": "is not",
+      "before": "is before",
+      "after": "is after",
+      "onOrBefore": "is on or before",
+      "onOrAfter": "is on or after",
+      "atMost": "is at most",
+      "atLeast": "is at least",
+      "yes": "yes",
+      "no": "no"
+    },
+    "days": {
+      "today": "today",
+      "ahead": "days from today",
+      "ago": "days ago",
+      "date": "exact date"
+    },
+    "choose": {
+      "list": "Choose lists",
+      "tags": "Choose tags"
+    },
+    "gone": {
+      "list": "a list that's gone | {count} lists that are gone",
+      "tags": "a tag that's gone | {count} tags that are gone"
+    },
+    "notes": {
+      "empty": "Not used until it's filled in",
+      "days": "Not used: type a whole number of days, at most {max}.",
+      "full": "Not used: it can't name more than {max}.",
+      "goneLists": "Not used: it names no list that's still there",
+      "goneTags": "Not used: it names no tag that's still there"
+    }
   },
   "repeat": {
     "after": "{count} {unit} after completion",
@@ -1030,6 +1134,7 @@
     "hideBlocked": "Show only next-up tasks",
     "showLater": "Show tasks scheduled later",
     "hideLater": "Hide tasks scheduled later",
+    "advancedFilter": "Advanced filter…",
     "resetPage": "Reset this page",
     "task": {
       "complete": "Complete task",

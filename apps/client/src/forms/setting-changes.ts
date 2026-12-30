@@ -8,7 +8,9 @@ import {
   presetField,
   presetView,
   sameViewValue,
+  type FilterGroup,
   type FilterKind,
+  type FilterRecords,
   type Id,
   type PresetFilters,
   type PresetId,
@@ -23,6 +25,13 @@ import type { TagMode } from '../display/filter-display.ts';
 import type { SettingsMode } from '../display/settings-display.ts';
 import { presetPath } from '../shell/navigation.ts';
 import { errorKey } from './account-forms.ts';
+import {
+  draftConditions,
+  filterOf,
+  filterShown,
+  sameFilter,
+  type DraftGroup,
+} from './filter-builder.ts';
 
 // Writing settings, and turning a refusal or failure into the translation key of an error to show.
 // Changes made in Settings go where its mode says (saveSettings); changes made outside Settings (the
@@ -272,6 +281,46 @@ function changesTo(
     .map((property) => ({ field: presetField(preset, property), value: target[property] }));
 }
 
+/** Every quick filter off, Next up not among them. */
+function quickFiltersOff(): PresetFilters {
+  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch } = DEFAULT_PRESET_VIEW;
+  return { filterLists, filterTags, filterDeadline, filterFits, filterMatch };
+}
+
+/**
+ * Stores the builder's filter: the filter first, then every quick filter off, Next up included.
+ * In that order the page never shows more in between: while the filter is on, they are ignored.
+ */
+export function advancedFilterUpdate(preset: PresetId, filter: FilterGroup | null): SettingUpdate {
+  return (settings) => {
+    const same = sameFilter(presetView(settings, preset).filterAdvanced, filter);
+    return [
+      ...(same ? [] : [{ field: presetField(preset, 'filterAdvanced'), value: filter }]),
+      ...changesTo(settings, preset, { ...quickFiltersOff(), showBlocked: true }),
+    ];
+  };
+}
+
+/**
+ * A change in the open builder. Until the advanced filter is on, the quick filters the builder shows
+ * as conditions stay as they are, for as long as the finished conditions are the same ones, or there
+ * are none yet. With every condition removed, the quick filters they came from go too.
+ */
+export function builderUpdate(
+  preset: PresetId,
+  draft: DraftGroup,
+  records: FilterRecords,
+): SettingUpdate {
+  return (settings) => {
+    const filter = filterOf(draft);
+    if (presetView(settings, preset).filterAdvanced === null) {
+      const waiting = filter === null && draftConditions(draft) > 0;
+      if (waiting || sameFilter(filter, filterShown(settings, preset, records))) return [];
+    }
+    return advancedFilterUpdate(preset, filter)(settings);
+  };
+}
+
 /**
  * "Reset" of a changed preset: every property that differs from its default (what was saved, for a
  * saved one), the page included. Filters for lists and tags that are gone are put back too, so none
@@ -300,15 +349,12 @@ export async function resetPreset(
 
 /**
  * "Show them" on a page whose tasks are all hidden: the toggles on and the filters off, the
- * advanced one and the quick ones it takes over from. Not the
- * defaults, which hide completed tasks: it's there to show what is hidden.
+ * advanced one and the quick ones it takes over from. Not the defaults, which hide completed tasks:
+ * it's there to show what is hidden.
  */
 export function showHiddenChanges(settings: Settings, preset: PresetId): SettingChange[] {
-  const { filterLists, filterTags, filterDeadline, filterFits, filterMatch, filterAdvanced } =
-    DEFAULT_PRESET_VIEW;
   const shown = { showCompleted: true, showBlocked: true, showLater: true };
-  const off = { filterLists, filterTags, filterDeadline, filterFits, filterMatch, filterAdvanced };
-  return changesTo(settings, preset, { ...shown, ...off });
+  return changesTo(settings, preset, { ...shown, ...quickFiltersOff(), filterAdvanced: null });
 }
 
 /** "Reset navigation": the pages shown, what the app opens on and the phone's tabs, as by default. */

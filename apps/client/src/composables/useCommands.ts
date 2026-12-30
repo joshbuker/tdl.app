@@ -26,7 +26,7 @@ import { useCreateDialog } from './useCreateDialog.ts';
 import { useLogOut } from './useLogOut.ts';
 import { useNotices } from './useNotices.ts';
 import { useResetPreset } from './useResetPreset.ts';
-import { newEntryRequest, taskDetailRequest } from './useShellRequests.ts';
+import { advancedFilterRequest, newEntryRequest, taskDetailRequest } from './useShellRequests.ts';
 
 export interface Commands {
   /** The commands that apply where the user is, with their labels translated. */
@@ -123,6 +123,9 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
         return;
       case 'reset':
         showError(await resetPreset(effect.preset));
+        return;
+      case 'advancedFilter':
+        advancedFilterRequest.value = { at: Date.now() };
         return;
       case 'addTask':
         createDialog.open({ kind: 'plain', presetId: effect.presetId });

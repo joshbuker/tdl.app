@@ -4,14 +4,18 @@ import {
   defaultPresetView,
   presetView,
   type BasePreset,
+  type FilterGroup,
   type PresetId,
   type PresetView,
   type Settings,
   type Sort,
   type TagFilter,
 } from '@tdl/domain';
+import { addCondition, draftOf, removeItem } from './filter-builder.ts';
 import {
   addSort,
+  advancedFilterUpdate,
+  builderUpdate,
   changeSettings,
   clearFilter,
   FILTER_FULL_KEY,
@@ -292,6 +296,88 @@ describe('a tap in the Sort menu', () => {
     expect(by()).toEqual(['title', 'deadline', 'schedule']);
     await queue(moveSort('all', 'schedule', -1), moveSort('all', 'schedule', -1));
     expect(by()).toEqual(['schedule', 'title', 'deadline']);
+  });
+});
+
+describe('the advanced filter', () => {
+  const flagged: FilterGroup = { match: 'all', items: [{ field: 'highPriority', op: 'yes' }] };
+  const overdue: FilterGroup = {
+    match: 'all',
+    items: [{ field: 'effectiveDeadline', op: 'due', within: 'overdue' }],
+  };
+  const quick: Partial<PresetView> = {
+    filterLists: ['gone'],
+    filterDeadline: 'overdue',
+    filterMatch: 'any',
+    showBlocked: false,
+  };
+
+  describe('advancedFilterUpdate', () => {
+    const changes = (view: Partial<PresetView>, filter: FilterGroup | null) =>
+      advancedFilterUpdate('all', filter)(settingsWith('all', view));
+
+    test('stores the filter first, then turns off the quick filters that are on', () => {
+      expect(changes(quick, flagged)).toEqual([
+        { field: 'preset.all.filterAdvanced', value: flagged },
+        { field: 'preset.all.filterLists', value: [] },
+        { field: 'preset.all.filterDeadline', value: null },
+        { field: 'preset.all.filterMatch', value: 'all' },
+        { field: 'preset.all.showBlocked', value: true },
+      ]);
+      expect(changes({}, flagged)).toEqual([
+        { field: 'preset.all.filterAdvanced', value: flagged },
+      ]);
+    });
+
+    test('writes nothing when nothing differs', () => {
+      expect(changes({}, null)).toEqual([]);
+      expect(changes({ filterAdvanced: flagged }, structuredClone(flagged))).toEqual([]);
+    });
+
+    test('taking it off leaves every quick filter off, Next up on Today too', () => {
+      expect(changes({ filterAdvanced: flagged }, null)).toEqual([
+        { field: 'preset.all.filterAdvanced', value: null },
+      ]);
+      const today = settingsWith('today', { filterAdvanced: flagged });
+      expect(advancedFilterUpdate('today', null)(today)).toEqual([
+        { field: 'preset.today.filterAdvanced', value: null },
+        { field: 'preset.today.showBlocked', value: true },
+      ]);
+    });
+  });
+
+  describe('builderUpdate', () => {
+    const records = { lists: new Map(), tags: new Map() };
+    const changes = (view: Partial<PresetView>, draft: ReturnType<typeof draftOf>) =>
+      builderUpdate('all', draft, records)(settingsWith('all', view)).map(({ value }) => value);
+    const draft = draftOf(overdue);
+    const more = addCondition(draft, draft.key);
+
+    test('quick filters stay as they are until the conditions differ from them', () => {
+      expect(changes({ filterDeadline: 'overdue' }, draft)).toEqual([]);
+      // One that isn't finished is no difference yet.
+      expect(changes({ filterDeadline: 'overdue' }, more)).toEqual([]);
+      expect(changes({ filterDeadline: 'today' }, draft)).toEqual([overdue, null]);
+    });
+
+    test('nor when nothing finished is left', () => {
+      const unfinished = removeItem(more, draft.items[0]!.key);
+      expect(changes({ filterDeadline: 'overdue' }, unfinished)).toEqual([]);
+      // On already, the filter goes off meanwhile.
+      expect(changes({ filterAdvanced: overdue }, unfinished)).toEqual([null]);
+    });
+
+    test('with every condition removed, the quick filters they came from go too', () => {
+      const none = removeItem(draft, draft.items[0]!.key);
+      expect(changes({ filterDeadline: 'overdue' }, none)).toEqual([null]);
+      expect(changes({ filterAdvanced: overdue }, none)).toEqual([null]);
+      expect(changes({}, none)).toEqual([]);
+    });
+
+    test('goes by what is stored when its turn comes', () => {
+      // Back to what the quick filters were, once the change before has been stored.
+      expect(changes({ filterAdvanced: flagged }, draft)).toEqual([overdue]);
+    });
   });
 });
 

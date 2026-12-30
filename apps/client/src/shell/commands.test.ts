@@ -85,6 +85,7 @@ describe('commandsFor', () => {
       // Blocked tasks show by default.
       'page:hideBlocked',
       'page:hideLater',
+      'page:advancedFilter',
       // App.
       'app:search',
       'app:theme',
@@ -258,6 +259,21 @@ describe('commandsFor', () => {
     );
   });
 
+  test('while the advanced filter is on, the commands for blocked tasks are not offered', () => {
+    const settings = withView('inbox', { filterAdvanced: { match: 'all', items: [] } });
+    const offered = ids(commandsFor({ ...base, settings }));
+    expect(offered).not.toContain('page:hideBlocked');
+    expect(offered).not.toContain('page:showBlocked');
+    expect(offered).toContain('page:advancedFilter');
+  });
+
+  test('Advanced filter… opens its builder, not under an open task', () => {
+    const command = byId(commandsFor(base), 'page:advancedFilter');
+    expect(text(command?.labelKey ?? '')).toBe('Advanced filter…');
+    expect(commandRun('page:advancedFilter', base)).toEqual({ kind: 'advancedFilter' });
+    expect(commandRun('page:advancedFilter', { ...base, openTaskId: TASK })).toBeNull();
+  });
+
   test('Reset this page is offered only while the preset showing is changed', () => {
     expect(ids(commandsFor(base))).not.toContain('page:reset');
     expect(commandRun('page:reset', base)).toBeNull();
@@ -295,6 +311,7 @@ describe('commandsFor', () => {
       'page:showCompleted',
       'page:hideBlocked',
       'page:hideLater',
+      'page:advancedFilter',
     ]);
   });
 
