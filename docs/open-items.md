@@ -48,10 +48,6 @@ Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), 
 
 **README pictures:** retake them (`pnpm screenshots`, about half a minute) once the features that change the look and feel are built: the Tree, Graph and Calendar pages, which could each have a picture of their own. The README says those three pages aren't there yet; update that too.
 
-### Security update due: ws
-
-- **`pnpm check:audit` fails since 2026-12-30 on `ws` 8.23.1** (the server's WebSockets, through `@fastify/websocket`), on `main` too: two advisories let a client exhaust or crash the server (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr). Fixed in 8.23.2. Update it before the next merge; if it is under 7 days old, it needs a release-age exception.
-
 ### Release-age exceptions to remove
 
 - **On or after 2026-12-30, remove markdown-it from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 15.2.1 was let through the release-age gate by name for GHSA-fr4w-pm8g-6jv6; see [Markdown rendering](design-decisions/markdown-rendering.md).
