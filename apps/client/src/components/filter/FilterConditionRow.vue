@@ -1,13 +1,6 @@
 <template>
   <!-- The box takes focus when the item before it has gone: Enter does nothing there. -->
-  <div
-    class="condition"
-    role="group"
-    tabindex="-1"
-    :data-key="condition.key"
-    :aria-label="name"
-    :aria-describedby="note === null ? undefined : noteId"
-  >
+  <div class="condition" role="group" tabindex="-1" :data-key="condition.key" :aria-label="name">
     <div class="line row no-wrap items-center">
       <div class="parts col row items-center">
         <q-select
@@ -43,6 +36,8 @@
           :options="rows"
           :display-value="shownIds"
           :aria-label="$t('advancedFilter.value')"
+          :aria-describedby="describedBy"
+          :aria-invalid="invalid"
           @add="({ value: row }: { value: ValueRow }) => toggle(row)"
           @remove="({ value: row }: { value: ValueRow }) => toggle(row)"
         >
@@ -82,6 +77,8 @@
           :maxlength="MAX_TITLE_LENGTH"
           :model-value="value.text"
           :aria-label="$t('advancedFilter.text')"
+          :aria-describedby="describedBy"
+          :aria-invalid="invalid"
           @update:model-value="(typed) => setValue({ kind: 'text', text: String(typed ?? '') })"
         />
         <q-input
@@ -93,6 +90,8 @@
           :model-value="shownLength"
           :placeholder="$t('advancedFilter.lengthHint')"
           :aria-label="$t('advancedFilter.length')"
+          :aria-describedby="describedBy"
+          :aria-invalid="invalid"
           @update:model-value="(typed) => setValue(lengthValue(String(typed ?? '')))"
         />
         <template v-else-if="value.kind === 'day'">
@@ -113,6 +112,8 @@
             inputmode="numeric"
             :model-value="value.count"
             :aria-label="$t('advancedFilter.daysCount')"
+            :aria-describedby="describedBy"
+            :aria-invalid="invalid"
             @update:model-value="(typed) => setDay({ count: String(typed ?? '') })"
           />
           <template v-if="value.day === 'date'">
@@ -127,6 +128,7 @@
               :aria-label="
                 shownDate === null ? undefined : $t('advancedFilter.date', { date: shownDate })
               "
+              :aria-describedby="describedBy"
               @click="openPicker"
             />
             <DatePicker
@@ -152,7 +154,10 @@
         @click="emit('act', { kind: 'remove', key: condition.key })"
       />
     </div>
-    <div v-if="note !== null" :id="noteId" class="note text-changed">{{ text(note) }}</div>
+    <!-- Always there, so that what appears in it is read out. -->
+    <div :id="noteId" class="note text-changed" role="status">
+      <template v-if="note !== null">{{ text(note) }}</template>
+    </div>
   </div>
 </template>
 
@@ -180,6 +185,7 @@ import type { FilterText } from '@/display/filter-display.ts';
 import type { PickerResult } from '@/forms/date-picker.ts';
 import {
   lengthValue,
+  problemOf,
   toggleIds,
   type BuilderAction,
   type DraftCondition,
@@ -228,6 +234,13 @@ function setValue(next: DraftValue): void {
 const note = computed(() =>
   device.value === null ? null : conditionNote(props.condition, device.value),
 );
+
+/** Its box says why the condition isn't used, and that what is typed makes no sense. */
+const describedBy = computed(() => (note.value === null ? undefined : noteId));
+const invalid = computed(() => {
+  const problem = problemOf(props.condition);
+  return problem === null || problem === 'empty' ? undefined : 'true';
+});
 
 // Lists and tags.
 const idsField = computed(() => {
@@ -343,8 +356,11 @@ function onPick(result: PickerResult): void {
   overflow-wrap: anywhere;
 }
 
-.note {
+.note:not(:empty) {
   padding-top: 2px;
+}
+
+.note {
   font-size: 0.8125rem;
 }
 

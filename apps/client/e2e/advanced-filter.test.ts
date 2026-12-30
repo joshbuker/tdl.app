@@ -571,6 +571,97 @@ test("another device's change shows in the open builder, unless this one is in t
   await other.context().close();
 });
 
+test("text typed but not stored yet is kept over another device's change, and wins", async ({
+  page,
+  browser,
+  signUp,
+}) => {
+  await signUp(page, 'advanced-typing');
+  await page.goto('/presets/all/list');
+  await openBuilder(page);
+  await addTitle(page, 1, 'milk');
+  await expect(chip(page, 'Filter: 1 condition')).toBeVisible();
+  const other = await secondDevice(browser, 'advanced-typing');
+  await chip(other, 'Filter: 1 condition').click();
+  await chooseIn(other, 'Condition 1 of 1', 'Comparison', 'is');
+
+  // Typing goes on for as long as the other device's change takes to arrive.
+  const text = box(page, 'Condition 1 of 1').getByRole('textbox', { name: 'Text' });
+  await text.focus();
+  await page.keyboard.press('End');
+  let typed = 'milk';
+  await addTitle(other, 2, 'fence');
+  for (let i = 0; i < 25; i += 1) {
+    await page.keyboard.type('x');
+    typed += 'x';
+    await page.waitForTimeout(100);
+  }
+  await expect(text).toHaveValue(typed);
+  await expect(text).toBeFocused();
+  await expect(box(other, 'Condition 1 of 1').getByRole('textbox', { name: 'Text' })).toHaveValue(
+    typed,
+  );
+  await expect(text).toHaveValue(typed);
+  await other.context().close();
+});
+
+test('text not stored yet goes to the preset it was typed on, not the one gone to', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'advanced-switch');
+  await page.goto('/presets/all/list');
+  await expect(chip(page, 'Add filter')).toBeVisible();
+  await page.goto('/presets/inbox/list');
+  await openBuilder(page);
+  await addTitle(page, 1, 'milk');
+  // Before typing has paused.
+  await page.goBack();
+  await expect(page).toHaveURL('/presets/all/list');
+  await expect(advancedFilter(page)).toHaveCount(0);
+  await expect(chip(page, 'Add filter')).toBeVisible();
+  await page.goto('/presets/inbox/list');
+  await expect(chip(page, 'Filter: 1 condition')).toBeVisible();
+  await page.goto('/presets/all/list');
+  await expect(chip(page, 'Add filter')).toBeVisible();
+});
+
+test("why a condition isn't used is said, and belongs to its box", async ({ page, signUp }) => {
+  await signUp(page, 'advanced-notes');
+  await page.goto('/presets/all/list');
+  await openBuilder(page);
+  await outermost(page).getByRole('button', { name: 'Add condition' }).click();
+  const one = box(page, 'Condition 1 of 1');
+  await expect(one.getByRole('combobox', { name: 'Value' })).toHaveAccessibleDescription(
+    UNFINISHED,
+  );
+  await chooseIn(page, 'Condition 1 of 1', 'Field', 'Duration');
+  const length = one.getByRole('textbox', { name: 'Length' });
+  await expect(length).toHaveAccessibleDescription(UNFINISHED);
+  await expect(length).not.toHaveAttribute('aria-invalid', 'true');
+  await length.fill('soon');
+  await expect(length).toHaveAttribute('aria-invalid', 'true');
+  await expect(one.getByRole('status')).not.toBeEmpty();
+  await length.fill('45m');
+  await expect(length).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(one.getByRole('status')).toHaveText('');
+});
+
+test('opened again at once after closing, it stays open where it was', async ({ page, signUp }) => {
+  await signUp(page, 'advanced-reopen');
+  await page.goto('/presets/all/list');
+  await openBuilder(page);
+  await addTitle(page, 1, 'milk');
+  await expect(chip(page, 'Filter: 1 condition')).toBeVisible();
+  await box(page, 'Condition 1 of 1').getByRole('textbox', { name: 'Text' }).fill('paint');
+  await page.keyboard.press('Escape');
+  await chip(page, 'Filter: 1 condition').click();
+  await page.waitForTimeout(500);
+  await expect(advancedFilter(page)).toBeVisible();
+  await page.setViewportSize(PHONE);
+  await expect(advancedFilter(page)).toHaveCount(0);
+});
+
 test('the popover stays where it is as its first condition is finished, and unfinished again', async ({
   page,
   signUp,

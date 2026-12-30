@@ -52,14 +52,8 @@ import FilterBuilder from '@/components/filter/FilterBuilder.vue';
 import { useDevice, useSettings } from '@/composables/useApp.ts';
 import { useMenuChanges } from '@/composables/useMenuChanges.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
-import {
-  filterShown,
-  followFilter,
-  isTyping,
-  startDraft,
-  type DraftGroup,
-} from '@/forms/filter-builder.ts';
-import { createPendingSave } from '@/forms/pending-save.ts';
+import { createBuilderSession, type BuilderSession } from '@/forms/builder-session.ts';
+import { filterShown, startDraft, type DraftGroup } from '@/forms/filter-builder.ts';
 import { builderUpdate, type SettingUpdate } from '@/forms/setting-changes.ts';
 
 const props = defineProps<{
@@ -90,52 +84,42 @@ const { error, change, opened } = useMenuChanges(
   (key) => emit('error', key),
 );
 
-const draft = shallowRef<DraftGroup>(startDraft(null));
 /** The preset it was opened on, which its changes go to however late they are stored. */
 const preset = ref(props.preset);
 const records = (): FilterRecords => device.value ?? { lists: new Map(), tags: new Map() };
 const filter = computed(() => filterShown(settings.value, preset.value, records()));
 
-/** One for each opening, so that a change refused as it closed isn't tried again in the next. */
-function newSave() {
-  const at = preset.value;
-  return createPendingSave<DraftGroup>(async (now) => {
-    const stored = await change((current) => builderUpdate(at, now, records())(current));
-    // Once this no longer counts as waiting: another device may have changed the filter meanwhile.
-    setTimeout(follow);
-    if (!stored) throw new Error("the advanced filter couldn't be saved");
-  }, PAUSE_MS);
-}
-let save = newSave();
-
-/** Stores what is waiting. Why it couldn't is already said. */
-async function flush(): Promise<void> {
-  await save.flush().catch(() => undefined);
-}
-useSaveWhenHidden(() => save.flush());
-
-function onChange(now: DraftGroup): void {
-  const typing = isTyping(draft.value, now);
-  draft.value = now;
-  save.schedule(now);
-  // A choice is stored at once, with any typing before it.
-  if (!typing) void flush();
-}
-
-// Another device's change to the same filter shows here too, unless this one is in the middle of
-// something.
+const draft = shallowRef<DraftGroup>(startDraft(null));
+/** Said when another device's change to the same filter shows here. */
 const said = ref('');
-function follow(): void {
-  if (!shown.value) return;
-  const now = followFilter(draft.value, filter.value, save.busy());
-  if (now === draft.value) return;
-  draft.value = now;
-  said.value = '';
-  void nextTick(() => {
-    said.value = t('advancedFilter.changedElsewhere');
+
+/** What is being built, and when it is stored: one for each opening. */
+let session: BuilderSession | null = null;
+function newSession(): BuilderSession {
+  const at = preset.value;
+  return createBuilderSession({
+    filter: () => filterShown(settings.value, at, records()),
+    store: (now) => change((current) => builderUpdate(at, now, records())(current)),
+    onFollow: () => {
+      show();
+      said.value = '';
+      void nextTick(() => {
+        said.value = t('advancedFilter.changedElsewhere');
+      });
+    },
+    pauseMs: PAUSE_MS,
   });
 }
-watch(filter, follow);
+function show(): void {
+  if (session !== null) draft.value = session.draft();
+}
+useSaveWhenHidden(async () => session?.flush());
+
+function onChange(now: DraftGroup): void {
+  session?.change(now);
+  show();
+}
+watch(filter, () => session?.follow());
 
 /** Opens it at `anchor`, or closes it if it's open. */
 function open(anchor: HTMLElement): void {
@@ -145,8 +129,8 @@ function open(anchor: HTMLElement): void {
   }
   opened();
   preset.value = props.preset;
-  save = newSave();
-  draft.value = startDraft(filter.value);
+  session = newSession();
+  show();
   said.value = '';
   target.value = anchor;
   shown.value = true;
@@ -158,7 +142,7 @@ let finished = true;
 function finish(): void {
   if (finished) return;
   finished = true;
-  void flush();
+  void session?.end();
   emit('closing');
 }
 

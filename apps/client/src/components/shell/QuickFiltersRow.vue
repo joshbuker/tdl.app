@@ -146,7 +146,8 @@ import {
 
 // Quick filters, under the header of a preset's page at every width: List, Deadline, Next up, the
 // others that are on, "+ Filter", All or Any once two combine, and "Changed · Reset" while the preset
-// differs from its defaults. While the advanced filter is on, its one chip is there instead. What they say is in display/filter-display.ts.
+// differs from its defaults. While the advanced filter is on, its one chip is there instead. What
+// they say is in display/filter-display.ts.
 const props = defineProps<{ preset: PresetId }>();
 const emit = defineEmits<{
   /** Why a change couldn't be saved (a translation key), or null as the next one starts. */
@@ -248,6 +249,7 @@ function focusItem(item: string): void {
 }
 
 async function openMenu(kind: FilterKind | 'more'): Promise<void> {
+  openings += 1;
   open.value = kind;
   // A filter picked under + Filter gets its chip first, for its menu to stand at.
   await nextTick();
@@ -257,8 +259,12 @@ async function openMenu(kind: FilterKind | 'more'): Promise<void> {
   menu.value?.open(anchor, kind);
 }
 
+/** Counts the menus opened, to tell whether the one closing is still the last. */
+let openings = 0;
+
 /** Opens the advanced filter's builder at its chip, which takes the place of the others first. */
 async function openAdvanced(): Promise<void> {
+  openings += 1;
   menu.value?.close();
   open.value = 'advanced';
   await nextTick();
@@ -297,10 +303,11 @@ watch(
 
 /** The menu is closing: focus goes back to its chip, once what it changed is stored. */
 async function onClosing(kind: FilterKind | 'more' | 'advanced'): Promise<void> {
+  const closed = openings;
   await pending;
   await nextTick();
-  // Another was opened meanwhile.
-  if (open.value !== kind) return;
+  // Another was opened meanwhile, or the same one again.
+  if (open.value !== kind || openings !== closed) return;
   const focused = document.activeElement;
   // Not if a press elsewhere closed it, and took focus there.
   const takes =
