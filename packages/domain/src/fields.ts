@@ -4,7 +4,7 @@ import { LIST_ICONS } from './lists.ts';
 import type { LinkKind, Outcome } from './model.ts';
 import { WEEKDAYS, type MonthlyOn, type Recurrence, type Weekday } from './recurrence.ts';
 import { isPositionKey } from './subtasks.ts';
-import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, exceedsLength, normalizeTitle, type FieldError, type Validated } from './validation.ts';
+import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH, exceedsLength, normalizeTitle, storableText, type FieldError, type Validated } from './validation.ts';
 
 // At most nine digits of a second, as Temporal reads no more.
 const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?Z$/;
@@ -38,7 +38,8 @@ function title(field: string, value: unknown): Validated<unknown> {
 
 function text(field: string, value: unknown): Validated<unknown> {
   if (typeof value !== 'string') return fail(field, 'invalid');
-  return exceedsLength(value, MAX_TEXT_LENGTH) ? fail(field, 'too-long') : ok(value);
+  const storable = storableText(value);
+  return exceedsLength(storable, MAX_TEXT_LENGTH) ? fail(field, 'too-long') : ok(storable);
 }
 
 function dateField(field: string, value: unknown): Validated<unknown> {
