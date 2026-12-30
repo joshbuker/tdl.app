@@ -55,6 +55,7 @@ This is attempt #4 at building TDL App, built test-first from the outset:
 - [`docs/features/`](docs/features/): what the app does and why. This is the source of truth for behavior.
 - [`docs/design-decisions/`](docs/design-decisions/): what we chose, what we chose it over, and why. Start with [test-driven development](docs/design-decisions/test-driven-development.md).
 - [`docs/open-items.md`](docs/open-items.md): cross-cutting questions and next steps.
+- [`docs/developing.md`](docs/developing.md): setting up a computer to work on it.
 - [`docs/self-hosting.md`](docs/self-hosting.md): running your own server.
 - [`docs/lessons-from-previous-attempts.md`](docs/lessons-from-previous-attempts.md): pitfalls from earlier attempts to avoid.
 - [`historical-versions/`](historical-versions/): previous attempts, with full codebases.
