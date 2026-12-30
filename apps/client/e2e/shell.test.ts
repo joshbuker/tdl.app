@@ -155,7 +155,7 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
   page,
   signUp,
 }) => {
-  // Eleven widths, each loading several pages: long by design, and slower still in a full run.
+  // Twelve widths, each loading several pages: long by design, and slower still in a full run.
   test.slow();
   await signUp(page, 'shell-widths');
   await createList(page, 'A list with a name far too long to fit in the header');
@@ -191,11 +191,18 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     expect((sidebar?.x ?? 0) + (sidebar?.width ?? Infinity)).toBeLessThanOrEqual(width);
   }
 
-  for (const width of [600, 640, 700, 740, 760, 800, 820, 840, 1000, 1024, 1280]) {
+  for (const width of [600, 640, 700, 740, 760, 800, 820, 840, 1000, 1024, 1180, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await page.goto(house);
     await expect(page.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
     await expectFits(width);
+    // Nothing beside a short name cuts it, the page switcher's icons included.
+    const name = page.getByRole('heading', { name: 'House', level: 1 });
+    await expect
+      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
+        message: `how much of the name is cut at ${String(width)} px`,
+      })
+      .toBe(0);
     // The header stays on one line.
     const bar = await header.locator('.header').boundingBox();
     expect(bar?.height, `header at ${String(width)} px`).toBeLessThanOrEqual(56);

@@ -65,29 +65,22 @@
                 :to="presetPath(current.preset, page)"
                 @click="savePage(page)"
               >
+                <q-item-section side><q-icon :name="PAGE_ICONS[page]" /></q-item-section>
                 <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
               </q-item>
             </q-list>
           </q-menu>
         </q-btn>
         <!-- Wider: joined buttons right after the preset's name. -->
-        <nav v-else class="switcher q-mx-sm" :aria-label="$t('layout.page')">
-          <q-btn-group outline>
-            <q-btn
-              v-for="page in pages"
-              :key="page"
-              outline
-              dense
-              no-caps
-              padding="2px 10px"
-              :color="page === current.page ? 'primary' : undefined"
-              :aria-current="page === current.page ? 'page' : undefined"
-              :to="presetPath(current.preset, page)"
-              :label="$t(`pages.${page}`)"
-              @click="savePage(page)"
-            />
-          </q-btn-group>
-        </nav>
+        <PageSwitcher
+          v-else
+          class="switcher q-mx-sm"
+          :preset="current.preset"
+          :current="current.page"
+          :pages="pages"
+          :icons="pageIcons"
+          @switch="savePage"
+        />
       </template>
     </div>
     <div class="actions row no-wrap items-center q-ml-auto">
@@ -212,6 +205,7 @@
               :to="presetPath(current.preset, page)"
               @click="savePage(page)"
             >
+              <q-item-section side><q-icon :name="PAGE_ICONS[page]" /></q-item-section>
               <q-item-section>{{ $t(`pages.${page}`) }}</q-item-section>
               <q-item-section v-if="page === current.page" side>
                 <q-icon name="check" />
@@ -266,6 +260,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ShareDialog from '@/components/ShareDialog.vue';
 import SyncStatus from '@/components/SyncStatus.vue';
+import PageSwitcher from '@/components/shell/PageSwitcher.vue';
 import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
 import SortMenu from '@/components/shell/SortMenu.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
@@ -278,6 +273,7 @@ import { SHARE_PEOPLE_KEYS, peopleLabel } from '@/display/sharing-display.ts';
 import { sortSummary } from '@/display/sort-display.ts';
 import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-changes.ts';
 import {
+  PAGE_ICONS,
   pageChange,
   parsePresetRoute,
   presetLabel,
@@ -305,6 +301,8 @@ const person = usePeople();
 const phone = computed(() => $q.screen.lt.sm);
 // Below this, Sort says only "Sort", not what the page is sorted by. Larger text needs more room.
 const roomy = computed(() => $q.screen.width >= 1280 * settings.value.textScale);
+// Below this, the page switcher leaves out its icons, which would take the name's room.
+const pageIcons = computed(() => $q.screen.width >= 1180 * settings.value.textScale);
 // Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);

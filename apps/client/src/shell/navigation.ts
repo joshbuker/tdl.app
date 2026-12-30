@@ -138,6 +138,14 @@ const ICONS: Record<string, string> = {
   browse: 'menu',
 };
 
+/** The icon of each page, in the page switcher. */
+export const PAGE_ICONS: Record<Page, string> = {
+  list: 'format_list_bulleted',
+  calendar: 'calendar_month',
+  tree: 'account_tree',
+  graph: 'hub',
+};
+
 /** The icon of a built-in preset or other entry. */
 function iconOf(key: string): string {
   return ICONS[key] ?? 'tag';
