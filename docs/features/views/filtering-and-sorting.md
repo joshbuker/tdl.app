@@ -37,14 +37,15 @@ When tasks from several lists are shown together, each one shows its list, so th
   - In the advanced filter (decided 2026-12-29):
     - Groups go two levels deep inside the outermost one: a group can hold groups, and those hold only conditions. What is stored, and the code that reads it, works for any depth, as more levels are likely later.
     - Every field a task has can be a condition, with "is not", "is empty", and before or after a date, besides everything the quick filters offer.
+    - "Is not", "doesn't contain" and "none of" match tasks without the value too, as in Airtable; before, after, at most and at least don't (decided 2026-12-30).
     - Next up is a condition like the others, so it can sit in an "any" group.
     - While it is on, the row shows one chip for it, and no quick filters. They come back, empty, when it is removed: it never turns back into chips by itself.
     - A new task takes the list and tags every match must have, and nothing from an "any" group or an "is not" condition.
   - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
-  - A saved preset shows the tasks of the preset it was made from, narrowed by its filters. What was saved is its default: changing a filter or sort on it shows "Changed", Reset goes back to what was saved, and Save keeps the change.
-  - A new one can also be made from nothing: a name, the preset it takes its tasks from, and the advanced filter's builder. Nothing is stored until it is created.
-  - Saving one from a changed preset puts that preset back to its defaults.
+  - A saved preset shows the tasks of the preset it was made from, narrowed by its filters. What was saved is its default: changing a filter or sort on it shows "Changed", Reset goes back to what was saved, and Save keeps the change, at once, with Undo (decided 2026-12-30).
+  - A new one can also be made from nothing: a name, the preset it takes its tasks from, and the advanced filter's builder. Nothing is stored until it is created. The presets offered don't include saved ones: Save as new filter copies one of those (decided 2026-12-30).
+  - Saving one from a changed preset puts that preset back to its defaults, and one Undo takes back both (decided 2026-12-30).
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
 - The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
 - The List filter can hold several lists, and shows the tasks in any of them (decided 2026-12-29).
