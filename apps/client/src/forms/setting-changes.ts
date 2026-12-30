@@ -81,23 +81,32 @@ export async function changeSettings(
 /** What to write, worked out from the settings as they are when its turn comes. */
 export type SettingUpdate = (settings: Settings) => readonly SettingChange[];
 
-type QueueController = Pick<AppController, 'changeSetting' | 'settings'>;
+export type QueueController = Pick<AppController, 'changeSetting' | 'settings'>;
 
-/** The last update asked for, by controller. It never rejects. */
-const lastUpdates = new WeakMap<QueueController, Promise<string | null>>();
+/** The last turn asked for, by controller. It never rejects. */
+const lastTurns = new WeakMap<object, Promise<unknown>>();
+
+/** Runs changes to settings once those asked for before have settled. One that fails doesn't stop the next. */
+export function inTurn<T>(controller: QueueController, run: () => Promise<T>): Promise<T> {
+  const before = lastTurns.get(controller) ?? Promise.resolve();
+  const result = before.then(run);
+  lastTurns.set(
+    controller,
+    result.catch(() => undefined),
+  );
+  return result;
+}
 
 /**
  * `changeSettings`, one update at a time. The settings show a change only once it's stored, so an
  * update that goes by the value now (ticking one more list) reads it after the one before has
- * settled; read at the tap, quick taps would overwrite each other. One that fails doesn't stop
- * the next.
+ * settled; read at the tap, quick taps would overwrite each other.
  */
 export function queueSettings(
   controller: QueueController,
   update: SettingUpdate,
 ): Promise<string | null> {
-  const before = lastUpdates.get(controller) ?? Promise.resolve(null);
-  const result = before.then(async () => {
+  return inTurn(controller, async () => {
     try {
       return await changeSettings(controller, update(controller.settings()));
     } catch (error) {
@@ -105,8 +114,6 @@ export function queueSettings(
       return errorKey('unknown');
     }
   });
-  lastUpdates.set(controller, result);
-  return result;
 }
 
 /** Changes one property of a preset's view, going by the view as it is then. */

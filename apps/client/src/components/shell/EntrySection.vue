@@ -4,9 +4,10 @@
     :label="$t(kinds.headingKey)"
     :add-label="$t(kinds.newKey)"
     :expanded="adding"
+    :to="addTo"
     @add="adding = !adding"
   />
-  <NewEntryInput v-if="adding" :kind="kind" @done="adding = false" />
+  <NewEntryInput v-if="adding && kind !== 'saved'" :kind="kind" @done="adding = false" />
   <!-- Each can be dragged to a new place; Move up and Move down in its ⋮ do the same. -->
   <div
     v-for="(entry, index) in entries"
@@ -33,8 +34,8 @@
       <NavigationEntry
         class="col"
         :entry="entry"
-        :color="entry.color"
-        :count="entry.count"
+        :color="'color' in entry ? entry.color : undefined"
+        :count="'count' in entry ? entry.count : 0"
         next-up
       />
       <EntryMenu
@@ -49,7 +50,12 @@
       />
     </template>
   </div>
-  <EntryStyleDialog v-if="styleId !== null" v-model="styling" :kind="kind" :entry-id="styleId" />
+  <EntryStyleDialog
+    v-if="styleId !== null && kind !== 'saved'"
+    v-model="styling"
+    :kind="kind"
+    :entry-id="styleId"
+  />
 </template>
 
 <script setup lang="ts">
@@ -66,12 +72,17 @@ import { useNotices } from '@/composables/useNotices.ts';
 import { newEntryRequest } from '@/composables/useShellRequests.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
-import { entryId, movedListOrder, type ListEntry, type TagEntry } from '@/shell/navigation.ts';
+import { entryId, movedListOrder, type OwnEntry } from '@/shell/navigation.ts';
 
-// The user's lists or tags in the sidebar and Browse: a heading with + to add one in place, then
-// each with its count and a ⋮ menu. They can be reordered, renamed in place, and given a colour and
-// icon here; sharing and deleting are the parent's, as they differ between the two.
-const props = defineProps<{ kind: EntryKindName; entries: (ListEntry | TagEntry)[] }>();
+// The user's lists, tags or saved presets in the sidebar and Browse: a heading with + to add one,
+// then each with its count and a ⋮ menu. They can be reordered, renamed in place, and given a colour
+// and icon here; sharing and deleting are the parent's, as they differ between them.
+const props = defineProps<{
+  kind: EntryKindName;
+  entries: OwnEntry[];
+  /** Where + goes, when it doesn't add one in place. */
+  addTo?: string | undefined;
+}>();
 const emit = defineEmits<{ share: [id: Id]; delete: [id: Id] }>();
 const { state, controller } = useApp();
 const showNotice = useNotices();
@@ -92,7 +103,7 @@ watch(
 
 // Order: Move up, Move down and dragging each save the user's order, held with an Undo notice.
 
-async function saveOrder(entry: ListEntry | TagEntry, order: Id[] | null): Promise<void> {
+async function saveOrder(entry: OwnEntry, order: Id[] | null): Promise<void> {
   const current = state.value;
   if (current.kind !== 'ready' || order === null) return;
   const { notices, orderField } = kinds.value;
@@ -104,7 +115,7 @@ async function saveOrder(entry: ListEntry | TagEntry, order: Id[] | null): Promi
 
 const savedOrder = (): Id[] => controller.settings()[kinds.value.orderField];
 
-function move(entry: ListEntry | TagEntry, by: -1 | 1): Promise<void> {
+function move(entry: OwnEntry, by: -1 | 1): Promise<void> {
   const shown = props.entries.map((other) => ({ id: entryId(other) }));
   return saveOrder(entry, movedListOrder(savedOrder(), shown, entryId(entry), by));
 }

@@ -138,17 +138,18 @@ describe('shownFixedPage', () => {
 });
 
 describe('presetOptions', () => {
-  test('the built-in presets, then the lists and the tags in the order given', () => {
+  test('the built-in presets, then the saved ones, the lists and the tags in the order given', () => {
     const lists = [
       { id: HOME, title: 'Home' },
       { id: WORK, title: 'Work' },
     ];
-    expect(presetOptions(lists, [{ id: PHONE }])).toEqual([
+    expect(presetOptions([{ id: GONE }], lists, [{ id: PHONE }])).toEqual([
       'inbox',
       'today',
       'upcoming',
       'shared',
       'all',
+      `saved-${GONE}`,
       `list-${HOME}`,
       `list-${WORK}`,
       `tag-${PHONE}`,
@@ -167,7 +168,7 @@ describe('presetOptions with presets in use', () => {
       ],
     });
     expect(used).toEqual([`list-${GONE}`, `list-${GONE}`, 'inbox']);
-    expect(presetOptions([{ id: HOME }], [], used)).toEqual([
+    expect(presetOptions([], [{ id: HOME }], [], used)).toEqual([
       'inbox',
       'today',
       'upcoming',
@@ -194,8 +195,11 @@ describe('presetChoiceLabel', () => {
     });
   });
 
-  test('a saved preset by its title', () => {
-    expect(presetChoiceLabel(`saved-${WORK}`, names)).toEqual({ text: 'Quick calls' });
+  test('a saved preset as a saved filter, so it too is told apart', () => {
+    expect(presetChoiceLabel(`saved-${WORK}`, names)).toEqual({
+      key: 'settings.navigation.savedName',
+      params: { name: 'Quick calls' },
+    });
     expect(presetChoiceLabel(`saved-${GONE}`, names)).toEqual({
       key: 'settings.navigation.unknownSaved',
       params: {},

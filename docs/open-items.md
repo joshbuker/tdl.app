@@ -46,6 +46,8 @@ Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), 
    - **Desktop origin:** the window loads the app from a private `tdl://app` scheme, so it has a real origin instead of `null`.
    - **Session tokens:** OS-protected storage: the Android Keystore through `@aparajita/capacitor-secure-storage` (MIT, about 559,000 downloads a week, AES-GCM with a Keystore key; chosen over `capacitor-secure-storage-plugin`, which is as popular but encrypts with RSA and PKCS#1 v1.5 padding and is still 0.x), and Electron's `safeStorage` on desktop.
 
+**README pictures:** retake them (`pnpm screenshots`, about half a minute) once the features that change the look and feel are built: saved filters, and the Tree, Graph and Calendar pages, which could each have a picture of their own. The README says those three pages aren't there yet; update that too.
+
 ### Release-age exceptions to remove
 
 - **On or after 2026-12-30, remove markdown-it from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 15.2.1 was let through the release-age gate by name for GHSA-fr4w-pm8g-6jv6; see [Markdown rendering](design-decisions/markdown-rendering.md).

@@ -6,6 +6,7 @@ import {
   offersShowLater,
   presetField,
   presetView,
+  savedPresetId,
   shownPages,
   tagPresetId,
   type FilterRecords,
@@ -19,6 +20,7 @@ import {
   pageChange,
   presetPath,
   rememberedPath,
+  savedPresetsInOrder,
   type ListName,
   type TagName,
 } from './navigation.ts';
@@ -118,6 +120,9 @@ function goTo(context: CommandContext): Entry[] {
   const entries = [
     ...BUILT_IN.map((preset) =>
       entry('go', `go:${preset}`, `commands.go.${preset}`, go(rememberedPath(preset, settings))),
+    ),
+    ...savedPresetsInOrder(settings).map((saved) =>
+      goToNamed(savedPresetId(saved.id), 'commands.goToSaved', saved),
     ),
     ...context.lists.map((list) => goToNamed(listPresetId(list.id), 'commands.goToList', list)),
     ...context.tags.map((tag) => goToNamed(tagPresetId(tag.id), 'commands.goToTag', tag)),

@@ -4,6 +4,7 @@ import {
   defaultViewOf,
   isChanged,
   isPresetId,
+  isSavedPreset,
   listIdOfPreset,
   listColor,
   listPresetId,
@@ -14,9 +15,9 @@ import {
   presetField,
   presetView,
   savedIdOfPreset,
+  savedPresetId,
   tagIdOfPreset,
   tagPresetId,
-  type BasePreset,
   type BuiltInPreset,
   type FilterRecords,
   type Id,
@@ -61,9 +62,16 @@ export type ListEntry = SidebarEntry & { listId: Id; color: string; count: numbe
 /** A tag's entry, as a list's. */
 export type TagEntry = SidebarEntry & { tagId: Id; color: string; count: number };
 
-/** The list or tag an entry stands for. */
-export function entryId(entry: ListEntry | TagEntry): Id {
-  return 'listId' in entry ? entry.listId : entry.tagId;
+/** A saved preset's entry: no colour or count, as the built-in presets have none. */
+export type SavedEntry = SidebarEntry & { savedId: Id };
+
+/** An entry the user made: it can be renamed, moved and deleted. */
+export type OwnEntry = ListEntry | TagEntry | SavedEntry;
+
+/** The list, tag or saved preset an entry stands for. */
+export function entryId(entry: OwnEntry): Id {
+  if ('listId' in entry) return entry.listId;
+  return 'tagId' in entry ? entry.tagId : entry.savedId;
 }
 
 /** An entry whose label is always translated, like the + on a section's heading. */
@@ -71,7 +79,7 @@ export type AddEntry = SidebarEntry & { labelKey: string };
 
 export interface SidebarSections {
   presets: SidebarEntry[];
-  savedFilters: SidebarEntry[];
+  savedFilters: SavedEntry[];
   lists: ListEntry[];
   tags: TagEntry[];
   bottom: SidebarEntry[];
@@ -84,6 +92,17 @@ export type ListName = Pick<NavigationList, 'id' | 'title' | 'icon' | 'color'>;
 
 /** A tag as search and the command palette name it. */
 export type TagName = Pick<NavigationTag, 'id' | 'title' | 'icon' | 'color'>;
+
+/** A saved preset as search and the command palette name it. */
+export type SavedName = { id: Id; title: string; icon: string };
+
+export function savedNames(settings: Settings): SavedName[] {
+  return savedPresetsInOrder(settings).map(({ id, title }) => ({
+    id,
+    title,
+    icon: iconOf('saved'),
+  }));
+}
 
 /** A list as the sidebar and Browse show it. */
 export interface NavigationList {
@@ -153,11 +172,10 @@ function iconOf(key: string): string {
 
 /** A preset's icon: a list's or tag's own, else its kind's default. */
 function presetIcon(preset: PresetId, names: PresetNames): string {
-  if (savedIdOfPreset(preset) !== null) return iconOf('saved');
-  const base = preset as BasePreset;
-  const listId = listIdOfPreset(base);
+  if (isSavedPreset(preset)) return iconOf('saved');
+  const listId = listIdOfPreset(preset);
   if (listId !== null) return listIcon(names.lists.get(listId)?.icon ?? '');
-  const tagId = tagIdOfPreset(base);
+  const tagId = tagIdOfPreset(preset);
   if (tagId !== null) return tagIcon(names.tags.get(tagId)?.icon ?? '');
   return iconOf(preset);
 }
@@ -253,12 +271,13 @@ export function presetLabel(
   preset: PresetId,
   names: PresetNames,
 ): { labelKey: string | null; label: string | null } {
-  const savedId = savedIdOfPreset(preset);
-  if (savedId !== null) return { labelKey: null, label: names.saved.get(savedId)?.title ?? null };
-  const base = preset as BasePreset;
-  const listId = listIdOfPreset(base);
+  if (isSavedPreset(preset)) {
+    const saved = names.saved.get(savedIdOfPreset(preset) ?? '');
+    return { labelKey: null, label: saved?.title ?? null };
+  }
+  const listId = listIdOfPreset(preset);
   if (listId !== null) return { labelKey: null, label: names.lists.get(listId)?.title ?? null };
-  const tagId = tagIdOfPreset(base);
+  const tagId = tagIdOfPreset(preset);
   if (tagId !== null) return { labelKey: null, label: names.tags.get(tagId)?.title ?? null };
   return { labelKey: `presets.${preset}`, label: null };
 }
@@ -306,8 +325,16 @@ export function navigationTags(
   return orderLists(shown, order);
 }
 
+/** The saved presets, in the user's order (the rest by title). */
+export function savedPresetsInOrder({
+  saved,
+  savedOrder,
+}: Pick<Settings, 'saved' | 'savedOrder'>): SavedPreset[] {
+  return orderLists([...saved.values()], savedOrder);
+}
+
 /**
- * The list or tag order to save after Move up (-1) or Move down (1) among those as `shown`, or
+ * The order to save after Move up (-1) or Move down (1) among those as `shown`, or
  * null when it is already first or last.
  */
 export function movedListOrder(
@@ -397,8 +424,19 @@ export function sidebarSections(
 ): SidebarSections {
   return {
     presets: BUILT_IN_PRESETS.map((preset) => builtInEntry(preset, settings, records)),
-    // None until plan 10 builds saved filters.
-    savedFilters: [],
+    savedFilters: savedPresetsInOrder(settings).map((saved) => {
+      const preset = savedPresetId(saved.id);
+      return {
+        key: preset,
+        labelKey: null,
+        label: saved.title,
+        path: rememberedPath(preset, settings),
+        placeholder: false,
+        icon: iconOf('saved'),
+        changed: presetChanged(preset, settings, records),
+        savedId: saved.id,
+      };
+    }),
     lists: [...lists].map((list) => ({
       ...recordEntry(listPresetId(list.id), list, settings, records),
       listId: list.id,

@@ -6,6 +6,7 @@ import {
   DEFAULT_TAG_ICON,
   defaultPresetView,
   listColor,
+  PAGES,
   type BasePreset,
   type PresetId,
   type PresetView,
@@ -19,7 +20,10 @@ import {
   browseEntries,
   homePath,
   entryAfterDeleting,
+  entryId,
   movedListOrder,
+  PAGE_ICONS,
+  savedNames,
   navigationLists,
   navigationTags,
   parsePresetRoute,
@@ -443,19 +447,35 @@ describe('sidebarSections', () => {
     });
   });
 
-  test("saved filters have none yet; their heading's + is a placeholder", () => {
-    expect(sections.savedFilters).toEqual([]);
-    expect(sections.add).toEqual({
-      savedFilters: {
-        key: 'savedFilters',
-        labelKey: 'nav.newSavedFilter',
-        label: null,
-        path: '/placeholder/savedFilters',
-        placeholder: true,
-        icon: 'add',
-        changed: false,
-      },
+  test('saved presets in their order, each on its remembered page, marked once it is changed', () => {
+    const other = '0190a1b2-c3d4-7e5f-8a6b-000000000007';
+    const view = defaultPresetView('all');
+    const settings = settingsWith({
+      saved: new Map([
+        [CALLS, { id: CALLS, title: 'Quick calls', base: 'all', view }],
+        [other, { id: other, title: 'Errands', base: 'today', view }],
+      ]),
+      savedOrder: [CALLS, other],
+      presets: { [saved]: { ...view, page: 'tree', showCompleted: true } },
     });
+    const { savedFilters } = sidebarSections(settings, [], [], records);
+    expect(savedFilters.map(entryId)).toEqual([CALLS, other]);
+    expect(savedFilters[0]).toEqual({
+      key: saved,
+      labelKey: null,
+      label: 'Quick calls',
+      path: `/presets/${saved}/tree`,
+      placeholder: false,
+      icon: 'filter_alt',
+      changed: true,
+      savedId: CALLS,
+    });
+    expect(savedFilters[1]?.changed).toBe(false);
+    expect(savedNames(settings).map((name) => name.title)).toEqual(['Quick calls', 'Errands']);
+  });
+
+  test('every page has an icon', () => {
+    expect(new Set(PAGES.map((page) => PAGE_ICONS[page])).size).toBe(PAGES.length);
   });
 
   test('tags in the order given, each with its icon, colour and count, on its remembered page', () => {

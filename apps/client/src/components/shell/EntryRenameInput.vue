@@ -22,16 +22,16 @@ import { useSaveBeforeLogOut } from '@/composables/useSaveWhenHidden.ts';
 import { TitleEdit } from '@/forms/title-edit.ts';
 import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
 
-// A list's or tag's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's
+// A list's, tag's or saved preset's title, renamed in place of its entry in the sidebar or Browse (its ⋮ menu's
 // Rename): Enter or leaving the field saves it, held with an Undo notice; Escape leaves it as it was.
 const props = defineProps<{ kind: EntryKindName; entryId: Id; title: string }>();
 const emit = defineEmits<{ done: [] }>();
-const { state } = useApp();
+const { state, controller } = useApp();
 
 // It never follows changes made elsewhere, so it always starts from the title it opened with.
 const opened =
   state.value.kind === 'ready'
-    ? state.value.replica.writer({ type: props.kind, id: props.entryId }, 'title')
+    ? ENTRY_KINDS[props.kind].titleWriter(state.value.replica, state.value.me, props.entryId)
     : null;
 const edit = reactive(new TitleEdit(props.title, () => opened));
 let closed = false;
@@ -41,10 +41,7 @@ async function save(title: string, basedOn: Id | null): Promise<Validated<unknow
   if (current.kind !== 'ready') return { ok: false, errors: [] };
   const kind = ENTRY_KINDS[props.kind];
   return current.undo.edit(kind.notices.renamed(title.trim()), (options) =>
-    kind.setField(current.replica, props.entryId, 'title', title, {
-      ...options,
-      basedOn: { title: basedOn },
-    }),
+    kind.rename({ controller, replica: current.replica }, props.entryId, title, basedOn, options),
   );
 }
 

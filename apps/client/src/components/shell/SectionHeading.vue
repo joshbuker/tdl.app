@@ -19,7 +19,12 @@
 
 <script setup lang="ts">
 // A sidebar section's heading, with + to add one: a link (`to`), or a button that emits `add`.
-const props = defineProps<{ label: string; addLabel: string; to?: string; expanded?: boolean }>();
+const props = defineProps<{
+  label: string;
+  addLabel: string;
+  to?: string | undefined;
+  expanded?: boolean;
+}>();
 const emit = defineEmits<{ add: [] }>();
 
 function add(): void {

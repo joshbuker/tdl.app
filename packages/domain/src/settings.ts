@@ -147,15 +147,20 @@ export function defaultPresetView(preset: BasePreset): PresetView {
   return preset === 'today' ? TODAY_VIEW : DEFAULT_PRESET_VIEW;
 }
 
+/** Whether a preset is a saved one; any other is what a saved one can be made from. */
+export function isSavedPreset(preset: PresetId): preset is `saved-${Id}` {
+  return preset.startsWith(SAVED_PREFIX);
+}
+
 /** The ID of a saved preset, or null for any other preset. */
 export function savedIdOfPreset(preset: PresetId): Id | null {
-  return preset.startsWith(SAVED_PREFIX) ? preset.slice(SAVED_PREFIX.length) : null;
+  return isSavedPreset(preset) ? preset.slice(SAVED_PREFIX.length) : null;
 }
 
 /** A preset's view before the user changes it; a saved one's is what was saved. */
 export function defaultViewOf({ saved }: Pick<Settings, 'saved'>, preset: PresetId): PresetView {
-  const id = savedIdOfPreset(preset);
-  return id === null ? defaultPresetView(preset as BasePreset) : (saved.get(id)?.view ?? DEFAULT_PRESET_VIEW);
+  if (!isSavedPreset(preset)) return defaultPresetView(preset);
+  return saved.get(savedIdOfPreset(preset) ?? '')?.view ?? DEFAULT_PRESET_VIEW;
 }
 
 const DESCENDING_FIRST: readonly SortKey[] = ['highPriority', 'blocksDirectly', 'blocksTotal', 'completedAt'];

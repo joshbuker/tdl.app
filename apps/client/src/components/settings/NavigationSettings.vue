@@ -113,6 +113,7 @@ import {
   type SettingsMode,
 } from '@/display/settings-display.ts';
 import { resetNavigationChanges, saveSettings } from '@/forms/setting-changes.ts';
+import { savedPresetsInOrder } from '@/shell/navigation.ts';
 
 // Navigation settings: the pages shown, what the app opens on, the phone's tabs, and Reset.
 const props = defineProps<{ mode: SettingsMode }>();
@@ -135,7 +136,12 @@ function presetName(preset: PresetId): string {
 }
 
 const presetItems = computed(() =>
-  presetOptions(lists.value, tags.value, usedPresets(modeSettings.value)).map((preset) => ({
+  presetOptions(
+    savedPresetsInOrder(modeSettings.value),
+    lists.value,
+    tags.value,
+    usedPresets(modeSettings.value),
+  ).map((preset) => ({
     value: preset,
     label: presetName(preset),
   })),

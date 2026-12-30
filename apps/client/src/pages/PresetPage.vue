@@ -1,5 +1,9 @@
 <template>
-  <PlaceholderPage v-if="shown.kind === 'placeholder'" v-bind="shown.placeholder" in-preset />
+  <PlaceholderPage
+    v-if="shown.kind === 'placeholder' && view?.content !== 'not-found'"
+    v-bind="shown.placeholder"
+    in-preset
+  />
   <q-page v-else-if="shown.kind === 'not-found' || view?.content === 'not-found'" padding>
     <div role="alert">{{ $t(view?.notFoundKey ?? 'errors.not-found') }}</div>
   </q-page>
@@ -32,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { isSavedPreset } from '@tdl/domain';
 import type { QPage } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -47,7 +52,7 @@ import { presetPageView } from '@/display/preset-display.ts';
 import { queueSettings, showHiddenChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { dialogOf } from '@/shell/dialogs.ts';
-import { presetContent } from '@/shell/navigation.ts';
+import { parsePresetRoute, presetContent } from '@/shell/navigation.ts';
 
 // A preset on a page: its tasks on List (Upcoming by day), and a placeholder on the pages not
 // built yet.
@@ -60,10 +65,17 @@ const { locale, t } = useI18n();
 
 const shown = computed(() => presetContent(props.presetId, props.page));
 
+/** The preset shown. On a page not built yet, only a saved one, to say so if it's gone. */
+const preset = computed(() => {
+  if (shown.value.kind === 'preset') return shown.value.preset;
+  const id = parsePresetRoute(props.presetId, props.page)?.preset;
+  return id !== undefined && isSavedPreset(id) ? id : null;
+});
+
 const view = computed(() => {
-  if (shown.value.kind !== 'preset') return null;
+  if (preset.value === null) return null;
   if (state.value.kind !== 'ready' || device.value === null) return null;
-  return presetPageView(device.value, state.value.me, settings.value, shown.value.preset, {
+  return presetPageView(device.value, state.value.me, settings.value, preset.value, {
     timeZone: timeZone.value,
     now: now.value,
     tagOrder: settings.value.tagOrder,
@@ -136,10 +148,8 @@ watch(
 /** Shows what is hidden here. The button goes, so focus moves to the first task. */
 async function showHidden(): Promise<void> {
   if (shown.value.kind !== 'preset') return;
-  const { preset } = shown.value;
-  settingError.value = await queueSettings(controller, (stored) =>
-    showHiddenChanges(stored, preset),
-  );
+  const { preset: here } = shown.value;
+  settingError.value = await queueSettings(controller, (stored) => showHiddenChanges(stored, here));
   await nextTick();
   if (document.activeElement === null || document.activeElement === document.body) {
     (content.value?.$el as HTMLElement | undefined)

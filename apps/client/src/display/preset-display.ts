@@ -12,6 +12,7 @@ import {
   presetTasks,
   presetView,
   sameTitle,
+  isSavedPreset,
   savedIdOfPreset,
   spansLists,
   tagIdOfPreset,
@@ -89,8 +90,7 @@ function ownerIfNotMe(state: DeviceState, me: Me, listId: Id | null): Id | null 
  * Nothing for a saved preset, also when it was made on a list: it isn't the list.
  */
 export function presetHeaderView(state: DeviceState, me: Me, preset: PresetId): PresetHeaderView {
-  const saved = savedIdOfPreset(preset) !== null;
-  const listId = saved ? null : presetListId(me, preset as BasePreset);
+  const listId = isSavedPreset(preset) ? null : presetListId(me, preset);
   const share = listId !== null && listControls(state, me.userId, listId).share;
   return { shareListId: share ? listId : null, sharedBy: ownerIfNotMe(state, me, listId) };
 }
@@ -100,8 +100,8 @@ export function presetTagIcon(
   state: DeviceState,
   preset: PresetId,
 ): { icon: string; color: string } | null {
-  if (savedIdOfPreset(preset) !== null) return null;
-  const tag = state.tags.get(tagIdOfPreset(preset as BasePreset) ?? '');
+  if (isSavedPreset(preset)) return null;
+  const tag = state.tags.get(tagIdOfPreset(preset) ?? '');
   return tag === undefined ? null : { icon: tagIcon(tag.icon), color: listColor(tag) };
 }
 

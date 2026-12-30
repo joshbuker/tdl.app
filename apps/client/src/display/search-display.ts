@@ -1,10 +1,10 @@
 import { matchCommands, type TaskHit } from '@tdl/app-core';
-import { listPresetId, tagPresetId, type Id, type PresetId } from '@tdl/domain';
+import { listPresetId, savedPresetId, tagPresetId, type Id, type PresetId } from '@tdl/domain';
 import type { Command } from '../shell/commands.ts';
-import type { ListName, TagName } from '../shell/navigation.ts';
+import type { ListName, SavedName, TagName } from '../shell/navigation.ts';
 
 // What search and the command palette, one box, show (Search tasks and Keyboard shortcuts specs):
-// tasks, then lists, then tags, then commands, then "Add task ‹text›" last; opened empty, recent
+// tasks, then lists, tags and saved presets, then commands, then "Add task ‹text›" last; opened empty, recent
 // tasks and, on desktop, recent commands. On phones, commands show only when they match, without shortcuts.
 
 /** A command with its label translated, so it can be matched against what's typed. */
@@ -21,15 +21,18 @@ export interface SearchTaskInfo {
 /** Parts of a text to mark, as [from, to) offsets. */
 export type Ranges = [number, number][];
 
-/** A list's or tag's row. */
-interface NamedRow<Kind extends 'list' | 'tag'> {
+type NamedKind = 'list' | 'tag' | 'saved';
+
+/** A list's, tag's or saved preset's row. */
+interface NamedRow<Kind extends NamedKind> {
   kind: Kind;
   key: string;
   presetId: PresetId;
   title: string;
   titleRanges: Ranges;
   icon: string;
-  color: string;
+  /** Null for a saved preset, which has none. */
+  color: string | null;
 }
 
 export type SearchRow =
@@ -45,6 +48,7 @@ export type SearchRow =
     }
   | NamedRow<'list'>
   | NamedRow<'tag'>
+  | NamedRow<'saved'>
   | {
       kind: 'command';
       key: string;
@@ -57,7 +61,8 @@ export type SearchRow =
   | { kind: 'addTask'; key: string; text: string; shortcut: string | null };
 
 export interface SearchGroup {
-  key: 'recent' | 'recentTasks' | 'recentCommands' | 'tasks' | 'lists' | 'tags' | 'commands';
+  key:
+    'recent' | 'recentTasks' | 'recentCommands' | 'tasks' | 'lists' | 'tags' | 'saved' | 'commands';
   labelKey: string;
   labelParams?: Record<string, string>;
   rows: SearchRow[];
@@ -193,7 +198,7 @@ function recentGroups(
 }
 
 /**
- * The box's groups for `text`: `hits` from TaskSearch, `lists`, `tags` and `commands` matched here,
+ * The box's groups for `text`: `hits` from TaskSearch, `lists`, `tags`, `saved` presets and `commands` matched here,
  * and `recent` (newest first) when it's empty. `task` looks up what a row shows of a task.
  */
 export function searchView(
@@ -201,6 +206,7 @@ export function searchView(
   hits: readonly TaskHit[],
   lists: readonly ListName[],
   tags: readonly TagName[],
+  saved: readonly SavedName[],
   commands: readonly LabelledCommand[],
   recent: { taskIds: readonly Id[]; commandIds: readonly string[] },
   phone: boolean,
@@ -209,15 +215,17 @@ export function searchView(
   const groups =
     words(text).length === 0
       ? recentGroups(recent, commands, phone, task)
-      : typedGroups(text, hits, lists, tags, commands, phone, task);
+      : typedGroups(text, hits, lists, tags, saved, commands, phone, task);
   return { groups, rows: groups.flatMap((group) => group.rows) };
 }
 
-/** The lists or tags whose titles match, best first. */
-function namedRows<Kind extends 'list' | 'tag'>(
+const PRESET_IDS = { list: listPresetId, tag: tagPresetId, saved: savedPresetId };
+
+/** The lists, tags or saved presets whose titles match, best first. */
+function namedRows<Kind extends NamedKind>(
   kind: Kind,
   text: string,
-  records: readonly (ListName | TagName)[],
+  records: readonly (SavedName & { color?: string })[],
 ): NamedRow<Kind>[] {
   const byId = new Map(records.map((record) => [record.id, record]));
   return matchCommands(
@@ -230,11 +238,11 @@ function namedRows<Kind extends 'list' | 'tag'>(
       {
         kind,
         key: `${kind}:${id}`,
-        presetId: kind === 'list' ? listPresetId(id) : tagPresetId(id),
+        presetId: PRESET_IDS[kind](id),
         title: record.title,
         titleRanges: matchedRanges(record.title, text),
         icon: record.icon,
-        color: record.color,
+        color: record.color ?? null,
       },
     ];
   });
@@ -245,6 +253,7 @@ function typedGroups(
   hits: readonly TaskHit[],
   lists: readonly ListName[],
   tags: readonly TagName[],
+  saved: readonly SavedName[],
   commands: readonly LabelledCommand[],
   phone: boolean,
   task: (id: Id) => SearchTaskInfo | null,
@@ -273,15 +282,20 @@ function typedGroups(
   if (matchedTags.length > 0) {
     groups.push({ key: 'tags', labelKey: 'search.tags', rows: matchedTags, emptyKey: null });
   }
+  const matchedSaved = namedRows('saved', text, saved);
+  if (matchedSaved.length > 0) {
+    groups.push({ key: 'saved', labelKey: 'search.saved', rows: matchedSaved, emptyKey: null });
+  }
 
-  const shown = new Set([...matchedLists, ...matchedTags].map((row) => `go:${row.presetId}`));
+  const named = [...matchedLists, ...matchedTags, ...matchedSaved];
+  const shown = new Set(named.map((row) => `go:${row.presetId}`));
   const addTask = commands.find((command) => command.id === 'create:task');
   groups.push({
     key: 'commands',
     labelKey: 'search.commands',
     rows: [
       ...matchCommands(text, commands)
-        // A list or tag shown above needn't be repeated as its Go to command.
+        // One shown above needn't be repeated as its Go to command.
         .filter((command) => !shown.has(command.id))
         .map((command) => commandRow(command, text, phone)),
       {

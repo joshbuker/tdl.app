@@ -490,7 +490,7 @@ export class Replica {
     return done;
   }
 
-  /** Only the list order is ever held; other settings have no Undo, so callers pass no action. */
+  /** Only the user's orders and their saved presets are ever held; other settings have no Undo, so callers pass no action. */
   async setSetting(field: string, value: unknown, options?: EditOptions): Promise<Validated<void>> {
     const valid = validateSetting(field, value);
     if (!valid.ok) return valid;

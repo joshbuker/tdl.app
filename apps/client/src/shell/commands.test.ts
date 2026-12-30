@@ -424,6 +424,23 @@ describe("a saved preset's page", () => {
     );
   };
 
+  test('is offered to go to, by its name as a saved filter', () => {
+    const own = defaultPresetView('all');
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      saved: new Map([[HOUSE, { id: HOUSE, title: 'Mine', base: 'all', view: own }]]),
+    };
+    const command = byId(commandsFor({ ...base, settings }), `go:${saved}`);
+    expect(command).toMatchObject({
+      labelKey: 'commands.goToSaved',
+      labelParams: { name: 'Mine' },
+    });
+    expect(commandRun(`go:${saved}`, { ...base, settings })).toEqual({
+      kind: 'navigate',
+      path: `/presets/${saved}/list`,
+    });
+  });
+
   test('offers Reset once it differs from what was saved', () => {
     expect(on('all')).not.toContain('page:reset');
     expect(on('all', { filterDeadline: null })).toContain('page:reset');

@@ -89,7 +89,7 @@ export default defineConfigWithVueTs(
       // pages.<page>, empty.<preset> named by preset-display.ts, and couldntSync.setting, named by
       // sync-display.ts as SETTING_TITLE_KEY) are checked by
       // src/i18n/keys.test.ts; the nav.*, layout.lists, layout.newList and placeholders.* keys named only in src/shell/*.ts by its tests;
-      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), and settings.navigation.unknown* and tagName, named by
+      // settings.categories.*, settings.device.* and the choices' names (SETTING_CHOICES), and settings.navigation.unknown*, tagName and savedName, named by
       // settings-display.ts, by keys.test.ts; share.you, share.someone, history.byYou and
       // history.byOther, named by sharing-display.ts, by keys.test.ts; activity.* and the other history.*
       // keys, named by display/activity/ (ACTIVITY_KEYS, SECTION_KEYS), by keys.test.ts; the rule texts'
@@ -133,7 +133,7 @@ export default defineConfigWithVueTs(
             '/^empty\\.(inbox|today|upcoming|shared|all|list|tag)$/',
             '/^layout\\.(lists|newList)$/',
             '/^list\\.(deadline|deadlineImplied|overdue|overdueImplied)$/',
-            '/^nav\\.(newSavedFilter|tags|newTag|invitations|trash|settings|editTabs|browse)$/',
+            '/^nav\\.(savedFilters|newSavedFilter|tags|newTag|invitations|trash|settings|editTabs|browse)$/',
             '/^placeholders\\.(showInGraph|comments|settings\\..+)$/',
             '/^listStyle\\.colorInvalid$/',
             '/^create\\.cantLink\\./',
@@ -141,13 +141,13 @@ export default defineConfigWithVueTs(
             '/^sorts\\./',
             '/^advancedFilter\\./',
             '/^settings\\.(categories|device)\\./',
-            '/^settings\\.navigation\\.(tagName|unknownList|unknownTag|unknownSaved)$/',
+            '/^settings\\.navigation\\.(savedName|tagName|unknownList|unknownTag|unknownSaved)$/',
             '/^undo\\./',
             '/^history\\.subtask/',
             '/^history\\.(createTask|notes|completed|uncompleted|completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped|linkChanged|other)$/',
             '/^repeat\\.(every|everyInline|count|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
             '/^commands\\./',
-            '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|tags|commands|noTasks)$/',
+            '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|tags|saved|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|linkKept|notCopied|restored|restoredCount|restoredWithList|tagsNotSaved)$/',
             '/^trash\\.(you|someone|cantRestoreList|cantRestoreTask|groups\\..+)$/',
             '/^task\\.notSavedInTrash$/',

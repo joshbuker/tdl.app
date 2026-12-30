@@ -100,12 +100,12 @@ import {
   saveStyle,
   styleChanges,
 } from '@/forms/list-style.ts';
-import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
+import { ENTRY_KINDS, type RecordKindName } from '@/shell/entry-kinds.ts';
 import { iconLabel, listIcon } from '@/shell/list-icons.ts';
 
 // A list's or tag's colour and icon (from its ⋮ menu): a palette or a hex code, and an icon from
 // the set. Save changes both as one change, held with an Undo notice.
-const props = defineProps<{ modelValue: boolean; kind: EntryKindName; entryId: Id }>();
+const props = defineProps<{ modelValue: boolean; kind: RecordKindName; entryId: Id }>();
 const emit = defineEmits<{ 'update:modelValue': [open: boolean] }>();
 const { state } = useApp();
 const device = useDevice();

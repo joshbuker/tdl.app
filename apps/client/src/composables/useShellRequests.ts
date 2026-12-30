@@ -1,18 +1,18 @@
 import type { Id } from '@tdl/domain';
 import { shallowRef } from 'vue';
 import type { TaskAction } from '../shell/commands.ts';
-import type { EntryKindName } from '../shell/entry-kinds.ts';
+import type { RecordKindName } from '../shell/entry-kinds.ts';
 
 // Requests from the command palette to parts of the shell that own the state they act on: task
 // detail (its Complete, list picker, + Add prerequisite and Copy link), the Lists and Tags
-// headings' "New list" and "New tag" fields, and the advanced filter's builder on the page's row. Each request is a new object, so asking twice in a
-// row is seen twice.
+// headings' "New list" and "New tag" fields, and the advanced filter's builder on the page's row.
+// Each request is a new object, so asking twice in a row is seen twice.
 
 /** What the palette asked task detail to do, for the task it shows. */
 export const taskDetailRequest = shallowRef<{ action: TaskAction; taskId: Id } | null>(null);
 
 /** Asked for the new-list or new-tag field (the sidebar's, or Browse's on phones). */
-export const newEntryRequest = shallowRef<{ kind: EntryKindName; at: number } | null>(null);
+export const newEntryRequest = shallowRef<{ kind: RecordKindName; at: number } | null>(null);
 
 /** Asked for the advanced filter's builder. */
 export const advancedFilterRequest = shallowRef<{ at: number } | null>(null);

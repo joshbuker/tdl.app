@@ -2,7 +2,7 @@ import { materialize, type Replica } from '@tdl/sync';
 import { DEFAULT_LIST_ICON, DEFAULT_TAG_ICON } from '@tdl/domain';
 import { describe, expect, test, vi } from 'vitest';
 import enUS from '../i18n/en-US.json';
-import { ENTRY_KINDS } from './entry-kinds.ts';
+import { ENTRY_KINDS, type EntryWriter } from './entry-kinds.ts';
 
 const done = { ok: true, value: undefined };
 
@@ -69,5 +69,41 @@ describe('ENTRY_KINDS', () => {
       expect(at(headingKey)).toBeTypeOf('string');
       expect(at(newKey)).toBeTypeOf('string');
     }
+  });
+});
+
+describe('the saved presets kind', () => {
+  const ID = '0190a1b2-c3d4-7e5f-8a6b-000000000006';
+  const title = `saved.${ID}.title`;
+
+  test('opens its own preset and keeps its own order', () => {
+    expect(ENTRY_KINDS.saved.presetId(ID)).toBe(`saved-${ID}`);
+    expect(ENTRY_KINDS.saved.orderField).toBe('savedOrder');
+  });
+
+  test('is renamed as the setting it is, replacing the change the typing started from', async () => {
+    const writer = vi.fn().mockReturnValue('op-1');
+    const replica = { writer } as unknown as Replica;
+    expect(ENTRY_KINDS.saved.titleWriter(replica, { userId: 'u' }, ID)).toBe('op-1');
+    expect(writer).toHaveBeenCalledWith({ type: 'settings', id: 'u' }, title);
+
+    const setAccountSetting = vi.fn().mockResolvedValue(done);
+    const controller = { setAccountSetting } as unknown as EntryWriter['controller'];
+    const options = { action: 'act' };
+    await ENTRY_KINDS.saved.rename({ controller, replica }, ID, ' Calls ', 'op-1', options);
+    expect(setAccountSetting).toHaveBeenCalledWith(title, 'Calls', {
+      action: 'act',
+      basedOn: { [title]: 'op-1' },
+    });
+  });
+
+  test('a list and a tag are renamed as records are', async () => {
+    const { calls, replica } = fakeReplica();
+    const controller = {} as EntryWriter['controller'];
+    await ENTRY_KINDS.tag.rename({ controller, replica }, 'a', 'Calls', null, { action: 'act' });
+    expect(calls.setTagField).toHaveBeenCalledWith('a', 'title', 'Calls', {
+      action: 'act',
+      basedOn: { title: null },
+    });
   });
 });

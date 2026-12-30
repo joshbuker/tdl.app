@@ -131,7 +131,7 @@ import {
   type SearchRow,
   type SearchTaskInfo,
 } from '@/display/search-display.ts';
-import { rememberedPath } from '@/shell/navigation.ts';
+import { rememberedPath, savedNames } from '@/shell/navigation.ts';
 
 // Mounted once in the layout. What it shows comes from display/search-display.ts; the commands
 // from composables/useCommands.ts; its place in the history from composables/useSearchDialog.ts.
@@ -217,6 +217,7 @@ const view = computed(() =>
     hits.value,
     lists.value,
     tags.value,
+    savedNames(settings.value),
     commands.value,
     recent.value,
     phone.value,
@@ -289,6 +290,7 @@ async function choose(row: SearchRow): Promise<void> {
       return;
     case 'list':
     case 'tag':
+    case 'saved':
       await close();
       await router.push(rememberedPath(row.presetId, settings.value));
       return;

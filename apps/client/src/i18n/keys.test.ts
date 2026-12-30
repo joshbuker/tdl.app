@@ -45,6 +45,7 @@ const fieldErrorCodes = Object.keys({
   taken: true,
   'already-shared': true,
   forbidden: true,
+  'not-found': true,
   linked: true,
   recurring: true,
   'recurrence-not-allowed': true,
@@ -241,6 +242,7 @@ describe('translation keys', () => {
     unknownPresetKey('saved-gone'),
     ...Object.values(NOT_FOUND_KEYS),
     // The key presetChoiceLabel gives a tag's name.
+    'settings.navigation.savedName',
     'settings.navigation.tagName',
   ])('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');

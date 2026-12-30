@@ -312,4 +312,43 @@ test.describe('Filtering and sorting', () => {
     await closeTask(page);
     await expect(rowTags(page, 'Buy paint')).toHaveCount(0);
   });
+
+  test('Rename and reorder saved presets', async ({ page, signUp, insertSaved }) => {
+    // Given the user saved "Errands by deadline", then "Quick calls"
+    await signUp(page, 'saved-reorder');
+    await insertSaved('saved-reorder', 'Errands by deadline');
+    await insertSaved('saved-reorder', 'Quick calls');
+    await page.goto('/presets/all/list');
+    const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+    const saved = sidebar.locator('[data-saved-id] .q-item__section--main');
+    await expect(saved).toHaveText(['Errands by deadline', 'Quick calls']);
+
+    // When they rename "Quick calls" to "Calls" and move it up
+    await sidebar.getByRole('button', { name: 'More for Quick calls' }).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await page.getByRole('textbox', { name: 'Rename Quick calls' }).fill('Calls');
+    await page.keyboard.press('Enter');
+    await expect(saved).toHaveText(['Errands by deadline', 'Calls']);
+    await sidebar.getByRole('button', { name: 'More for Calls' }).click();
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+
+    // Then their presets are "Calls", then "Errands by deadline"
+    await expect(saved).toHaveText(['Calls', 'Errands by deadline']);
+  });
+
+  test('Delete a saved preset', async ({ page, signUp, insertSaved }) => {
+    // Given the user saved a preset "Errands by deadline"
+    await signUp(page, 'saved-delete');
+    await insertSaved('saved-delete', 'Errands by deadline');
+    await page.goto('/presets/all/list');
+    const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+    await expect(sidebar.getByRole('link', { name: 'Errands by deadline' })).toBeVisible();
+
+    // When they delete it
+    await sidebar.getByRole('button', { name: 'More for Errands by deadline' }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+
+    // Then it no longer appears among their presets
+    await expect(sidebar.getByRole('link', { name: 'Errands by deadline' })).toHaveCount(0);
+  });
 });
