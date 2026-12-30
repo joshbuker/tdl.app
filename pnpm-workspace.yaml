@@ -11,12 +11,6 @@ pmOnFail: error
 # within days (see docs/design-decisions/dependency-safety.md). An urgent fix can be let through by
 # name with minimumReleaseAgeExclude.
 minimumReleaseAge: 10080
-# Urgent security fix: 15.2.1 fixes GHSA-fr4w-pm8g-6jv6 (nested images take seconds to parse).
-# Remove once markdown-it 15.2.1 is 7 days old (on or after 2026-12-30), and
-# minisearch 7.3.0 (on or after 2026-12-29); see PINS.md.
-minimumReleaseAgeExclude:
-  - 'markdown-it@15.2.1'
-  - 'minisearch@7.3.0'
 allowBuilds:
   '@parcel/watcher': true
   core-js: true

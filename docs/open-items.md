@@ -48,11 +48,6 @@ Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), 
 
 **README pictures:** retake them (`pnpm screenshots`, about half a minute) once the features that change the look and feel are built: the Tree, Graph and Calendar pages, which could each have a picture of their own. The README says those three pages aren't there yet; update that too.
 
-### Release-age exceptions to remove
-
-- **On or after 2026-12-30, remove markdown-it from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 15.2.1 was let through the release-age gate by name for GHSA-fr4w-pm8g-6jv6; see [Markdown rendering](design-decisions/markdown-rendering.md).
-- **On or after 2026-12-29, remove minisearch from `minimumReleaseAgeExclude` and use a caret range ([PINS.md](../PINS.md)).** 7.3.0 was let through the release-age gate by name for its fix to the index's clean-up after removals; see [Client search](design-decisions/client-search.md).
-
 ### Screen map and core flows: in progress
 
 Every screen is mapped for desktop and tablet **and** for phones, side by side, with the on-screen keyboard drawn wherever there's typing, so nothing is missed on mobile.

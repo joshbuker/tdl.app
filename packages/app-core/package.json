@@ -16,7 +16,7 @@
   "dependencies": {
     "@tdl/domain": "workspace:*",
     "@tdl/sync": "workspace:*",
-    "minisearch": "7.3.0",
+    "minisearch": "^7.3.0",
     "zod": "^4.6.6"
   }
 }
