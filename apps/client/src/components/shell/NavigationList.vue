@@ -7,12 +7,7 @@
       :data-entry="entry.key"
     />
 
-    <EntrySection
-      kind="saved"
-      :entries="sections.savedFilters"
-      :add-to="sections.add.savedFilters.path"
-      @delete="deleteSavedPreset"
-    />
+    <EntrySection kind="saved" :entries="sections.savedFilters" @delete="deleteSavedPreset" />
     <EntrySection kind="list" :entries="sections.lists" @share="openShare" @delete="deleteList" />
     <EntrySection kind="tag" :entries="sections.tags" @delete="deleteTag" />
 
@@ -103,8 +98,7 @@ function noteDeleting(kind: EntryKindName, id: Id): void {
   const next = entryAfterDeleting(entries.map(entryId), id);
   deleting = {
     entry: `[data-${kind}-id="${id}"]`,
-    next:
-      next === null ? `[data-section="${kind}"] :is(button, a)` : `[data-${kind}-id="${next}"] a`,
+    next: next === null ? `[data-section="${kind}"] button` : `[data-${kind}-id="${next}"] a`,
   };
 }
 

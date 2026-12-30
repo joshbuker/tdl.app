@@ -17,6 +17,9 @@ import {
   type Id,
   type PresetId,
   type Settings,
+  type BasePreset,
+  type PresetView,
+  defaultPresetView,
 } from '@tdl/domain';
 
 // The advanced filter's builder (Filtering and sorting): the filter as it is being built, with
@@ -459,8 +462,21 @@ export function filterShown(
   if (base === null) return null;
   const view = presetView(settings, preset);
   if (view.filterAdvanced !== null) return view.filterAdvanced;
+  return quickFiltersOf(base, view, records);
+}
+
+function quickFiltersOf(
+  base: BasePreset,
+  view: PresetView,
+  records: FilterRecords,
+): FilterGroup | null {
   const group = groupOfQuickFilters(activeFilters(base, view, records), !view.showBlocked);
   return group.items.length === 0 ? null : group;
+}
+
+/** What a preset is filtered by before the user changes it (Today: next up), which a new saved one starts from. Null for nothing. */
+export function defaultFilterOf(base: BasePreset, records: FilterRecords): FilterGroup | null {
+  return quickFiltersOf(base, defaultPresetView(base), records);
 }
 
 /** Whether the user is in the middle of something: a condition that isn't finished, or an empty group. */

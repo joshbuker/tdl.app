@@ -1,4 +1,4 @@
-import type { Id } from '@tdl/domain';
+import type { Id, PresetId } from '@tdl/domain';
 import { shallowRef } from 'vue';
 import type { TaskAction } from '../shell/commands.ts';
 import type { RecordKindName } from '../shell/entry-kinds.ts';
@@ -16,3 +16,9 @@ export const newEntryRequest = shallowRef<{ kind: RecordKindName; at: number } |
 
 /** Asked for the advanced filter's builder. */
 export const advancedFilterRequest = shallowRef<{ at: number } | null>(null);
+
+/** Asked for a name to keep a preset's filters and sorts under (its row's Save, ⋯, or the palette). */
+export const saveFilterRequest = shallowRef<{ preset: PresetId } | null>(null);
+
+/** Asked for the New filter dialog (Saved filters' +, or the palette). */
+export const newFilterRequest = shallowRef<{ at: number } | null>(null);

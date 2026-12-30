@@ -48,6 +48,8 @@
     <TaskDetailDialog v-if="ready !== null" />
     <CreateTaskDialog v-if="ready !== null" />
     <SearchDialog v-if="ready !== null" />
+    <SaveFilterDialog v-if="ready !== null" />
+    <NewFilterDialog v-if="ready !== null" />
     <NoticeHost :bottom="noticeBottom" />
     <SessionEndedDialog :model-value="showSessionEnded(state, warning)" @log-out="startLogOut" />
     <LogOutDialog :warning="warning" @close="warning = null" @discard="discard" />
@@ -63,6 +65,8 @@ import CreateTaskDialog from '@/components/CreateTaskDialog.vue';
 import LoggingOutDialog from '@/components/LoggingOutDialog.vue';
 import LogOutDialog from '@/components/LogOutDialog.vue';
 import NoticeHost from '@/components/NoticeHost.vue';
+import NewFilterDialog from '@/components/shell/NewFilterDialog.vue';
+import SaveFilterDialog from '@/components/shell/SaveFilterDialog.vue';
 import SearchDialog from '@/components/SearchDialog.vue';
 import SessionEndedDialog from '@/components/SessionEndedDialog.vue';
 import TaskDetailDialog from '@/components/TaskDetailDialog.vue';

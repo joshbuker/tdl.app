@@ -434,7 +434,7 @@
     "changed": "changed",
     "editTabs": "Edit tabs",
     "invitations": "Invitations",
-    "newSavedFilter": "New saved filter",
+    "newSavedFilter": "New filter",
     "newTag": "New tag",
     "nextUpCount": "{count} next up",
     "notifications": "Notifications",
@@ -551,6 +551,7 @@
       "list": "Remove the list filter",
       "tags": "Remove the tags filter"
     },
+    "save": "Save",
     "reset": "Reset",
     "tagModes": {
       "all": "All",
@@ -1102,7 +1103,23 @@
     "uncompleted": "Marked “{title}” incomplete",
     "unlinked": "Removed the link"
   },
+  "newFilter": {
+    "title": "New filter",
+    "name": "Name",
+    "base": "Tasks from",
+    "cancel": "Cancel",
+    "create": "Create"
+  },
+  "saveFilter": {
+    "title": "Save as new filter",
+    "menu": "Save as new filter…",
+    "name": "Name",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
   "commands": {
+    "saveAsNew": "Save as new filter…",
+    "saveChanges": "Save changes to this filter",
     "go": {
       "inbox": "Go to Inbox",
       "today": "Go to Today",
@@ -1133,7 +1150,7 @@
     "addTask": "Add task",
     "newList": "New list",
     "newTag": "New tag",
-    "newSavedFilter": "New saved filter",
+    "newSavedFilter": "New filter",
     "showAs": {
       "list": "Show as List",
       "calendar": "Show as Calendar",

@@ -86,6 +86,7 @@ describe('commandsFor', () => {
       'page:hideBlocked',
       'page:hideLater',
       'page:advancedFilter',
+      'page:saveAsNew',
       // App.
       'app:search',
       'app:theme',
@@ -178,18 +179,10 @@ describe('commandsFor', () => {
   test('placeholder commands are marked and open their placeholder', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
-    expect(placeholders).toEqual([
-      'create:savedFilter',
-      'page:calendar',
-      'page:tree',
-      'page:graph',
-    ]);
+    expect(placeholders).toEqual(['page:calendar', 'page:tree', 'page:graph']);
     expect(commandRun('go:today', base)).toEqual({ kind: 'navigate', path: '/presets/today/list' });
     expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/trash' });
-    expect(commandRun('create:savedFilter', base)).toEqual({
-      kind: 'navigate',
-      path: '/placeholder/savedFilters',
-    });
+    expect(commandRun('create:savedFilter', base)).toEqual({ kind: 'newFilter' });
     expect(commandRun('page:tree', base)).toEqual({
       kind: 'page',
       path: '/presets/inbox/tree',
@@ -312,6 +305,7 @@ describe('commandsFor', () => {
       'page:hideBlocked',
       'page:hideLater',
       'page:advancedFilter',
+      'page:saveAsNew',
     ]);
   });
 
@@ -444,6 +438,21 @@ describe("a saved preset's page", () => {
   test('offers Reset once it differs from what was saved', () => {
     expect(on('all')).not.toContain('page:reset');
     expect(on('all', { filterDeadline: null })).toContain('page:reset');
+  });
+
+  test('offers to save its changes, once there are some, and always to save it as a new one', () => {
+    expect(on('all')).not.toContain('page:saveChanges');
+    expect(on('all')).toContain('page:saveAsNew');
+    expect(on('all', { filterDeadline: null })).toContain('page:saveChanges');
+    expect(on('all', { filterDeadline: null })).toContain('page:saveAsNew');
+    // A preset that isn't a saved one has nothing to save them to.
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      presets: { all: { ...defaultPresetView('all'), filterDeadline: 'today' } },
+    };
+    const page = { ...base, presetId: 'all' as const, settings };
+    expect(commandRun('page:saveChanges', page)).toBeNull();
+    expect(commandRun('page:saveAsNew', page)).toEqual({ kind: 'saveAsNew', preset: 'all' });
   });
 
   test('offers "scheduled later" as what it was made from does', () => {

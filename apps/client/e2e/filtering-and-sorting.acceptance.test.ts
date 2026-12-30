@@ -20,6 +20,10 @@ import {
   test,
   undoNotice,
   untilOnServer,
+  openTagPicker,
+  tagOption,
+  tagPicker,
+  logIn,
 } from './fixtures.ts';
 
 /** Turns on one choice of a quick filter whose chip is always there, and closes its menu. */
@@ -350,5 +354,166 @@ test.describe('Filtering and sorting', () => {
 
     // Then it no longer appears among their presets
     await expect(sidebar.getByRole('link', { name: 'Errands by deadline' })).toHaveCount(0);
+  });
+
+  /** On All tasks, a preset "Errands by deadline": tagged @Errands, by deadline. */
+  async function errands(
+    page: Page,
+    contentChanges: (id: string) => Promise<unknown[]>,
+  ): Promise<void> {
+    await createTag(page, 'Errands');
+    await createList(page, 'Home');
+    for (const [title, day] of [
+      ['Buy paint', '2090-05-02'],
+      ['Post letter', '2090-05-01'],
+    ] as const) {
+      const id = await openNewTask(page, title);
+      await toggleTagsOfOpen(page, 'Errands');
+      await closeTask(page);
+      await untilOnServer(contentChanges, id);
+      await setTaskFields(page, id, { deadline: day });
+      if (title === 'Buy paint') await page.goto('/presets/inbox/list');
+    }
+    await addTask(page, 'Sweep floor');
+    await page.goto('/presets/all/list');
+    await quickFilters(page).getByRole('button', { name: 'Add filter' }).click();
+    await page
+      .getByRole('dialog', { name: 'Add filter' })
+      .getByRole('button', { name: 'Tags' })
+      .click();
+    await page
+      .getByRole('dialog', { name: 'Tags filter' })
+      .getByRole('checkbox', { name: 'Errands' })
+      .click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('banner').getByRole('button', { name: /^Sort/ }).click();
+    const sorts = page.getByRole('dialog', { name: 'Sort', exact: true });
+    await sorts.getByRole('button', { name: 'Own deadline', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expectShown(page, ['Post letter', 'Buy paint']);
+  }
+
+  async function toggleTagsOfOpen(page: Page, tag: string): Promise<void> {
+    await openTagPicker(page);
+    await tagOption(page, tag).click();
+    await page.keyboard.press('Escape');
+    await expect(tagPicker(page)).toBeHidden();
+  }
+
+  async function expectShown(page: Page, titles: string[]): Promise<void> {
+    await expect(page.getByRole('main').locator('[data-task-id]').getByRole('link')).toHaveText(
+      titles,
+    );
+  }
+
+  async function saveAs(page: Page, name: string): Promise<void> {
+    await quickFilters(page).getByRole('button', { name: 'Save' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save as new filter' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill(name);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  }
+
+  async function filterHome(page: Page): Promise<void> {
+    await quickFilters(page).getByRole('button', { name: 'List filter' }).click();
+    await page
+      .getByRole('dialog', { name: 'List filter' })
+      .getByRole('checkbox', { name: 'Home' })
+      .click();
+    await page.keyboard.press('Escape');
+    await expectShown(page, ['Buy paint']);
+  }
+
+  test('Save a preset', async ({ page, signUp, contentChanges }) => {
+    test.slow();
+    await signUp(page, 'saved-save');
+    // Given the user has filtered for the tag @Errands and sorted by deadline
+    await errands(page, contentChanges);
+    // When the user saves this as "Errands by deadline"
+    await saveAs(page, 'Errands by deadline');
+    // Then "Errands by deadline" appears among their presets and shows the same tasks in the same order
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Navigation' })
+        .getByRole('link', { name: 'Errands by deadline' }),
+    ).toBeVisible();
+    await expectShown(page, ['Post letter', 'Buy paint']);
+  });
+
+  test('Reset a saved preset to what was saved', async ({ page, signUp, contentChanges }) => {
+    test.slow();
+    await signUp(page, 'saved-reset');
+    // Given the user's preset "Errands by deadline" filters for the tag @Errands
+    await errands(page, contentChanges);
+    await saveAs(page, 'Errands by deadline');
+    // When they filter it for the list "Home" too, and reset it
+    await filterHome(page);
+    await quickFilters(page).getByRole('button', { name: 'Reset' }).click();
+    // Then it shows every task tagged @Errands again
+    await expectShown(page, ['Post letter', 'Buy paint']);
+  });
+
+  test('Save changes to a saved preset', async ({ page, browser, signUp, contentChanges }) => {
+    test.slow();
+    await signUp(page, 'saved-changes');
+    await errands(page, contentChanges);
+    await saveAs(page, 'Errands by deadline');
+    // Given the user has filtered their preset "Errands by deadline" for the list "Home" too
+    await filterHome(page);
+    await expect(quickFilters(page).getByText('Changed')).toBeVisible();
+    // When they save it
+    await quickFilters(page).getByRole('button', { name: 'Save' }).click();
+    // Then it no longer says "Changed", and shows the same tasks on their other devices
+    await expect(quickFilters(page).getByText('Changed')).toHaveCount(0);
+    await expectShown(page, ['Buy paint']);
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await logIn(other, 'saved-changes');
+    await other.goto(new URL(page.url()).pathname);
+    await expectShown(other, ['Buy paint']);
+    await context.close();
+  });
+
+  test('Build a preset with the advanced filter', async ({ page, signUp, contentChanges }) => {
+    test.slow();
+    await signUp(page, 'saved-build');
+    await createTag(page, 'Phone');
+    await createList(page, 'Home');
+    for (const [title, duration, tagged] of [
+      ['Call plumber', 'PT10M', true],
+      ['Call the bank', 'PT1H', true],
+      ['Paint fence', 'PT10M', false],
+    ] as const) {
+      const id = await openNewTask(page, title);
+      if (tagged) await toggleTagsOfOpen(page, 'Phone');
+      await closeTask(page);
+      await untilOnServer(contentChanges, id);
+      await setTaskFields(page, id, { duration });
+    }
+    // When the user makes a new preset "Quick calls" with the advanced filter: tagged @Phone, and
+    // fits in 15 minutes
+    const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+    await sidebar.getByRole('button', { name: 'New filter' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New filter' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Quick calls');
+    const pick = async (condition: string, box: string, choice: string): Promise<void> => {
+      await dialog
+        .getByRole('group', { name: condition, exact: true })
+        .getByRole('combobox', { name: box })
+        .click();
+      await page.getByRole('option', { name: choice, exact: true }).click();
+    };
+    await dialog.getByRole('button', { name: 'Add condition' }).click();
+    await pick('Condition 1 of 1', 'Field', 'Tags');
+    await pick('Condition 1 of 1', 'Value', 'Phone');
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Add condition' }).click();
+    await pick('Condition 2 of 2', 'Field', 'Duration');
+    await dialog.getByRole('textbox', { name: 'Length' }).fill('15m');
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    // Then "Quick calls" appears among their presets, and shows only the tasks that match
+    await expect(sidebar.getByRole('link', { name: 'Quick calls' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Quick calls', level: 1 })).toBeVisible();
+    await expectShown(page, ['Call plumber']);
   });
 });

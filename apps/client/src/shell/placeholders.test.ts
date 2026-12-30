@@ -33,7 +33,6 @@ describe('PLACEHOLDERS', () => {
         "calendar",
         "tree",
         "graph",
-        "savedFilters",
         "showInGraph",
         "comments",
         "notifications",

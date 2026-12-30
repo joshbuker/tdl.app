@@ -2,6 +2,7 @@ import {
   baseOf,
   defaultViewOf,
   isChanged,
+  isSavedPreset,
   listPresetId,
   offersShowLater,
   presetField,
@@ -24,7 +25,6 @@ import {
   type ListName,
   type TagName,
 } from './navigation.ts';
-import { placeholderPath } from './placeholders.ts';
 
 // The command palette's commands (Keyboard shortcuts spec; the set agreed for plan 1b in the
 // plan's design): which apply where the user is, and what each does. Search and the palette are
@@ -76,6 +76,11 @@ export type CommandRun =
   | { kind: 'reset'; preset: PresetId }
   /** Opens the advanced filter's builder on the page's preset. */
   | { kind: 'advancedFilter' }
+  /** Asks for a name, to keep the page's filters and sorts under. */
+  | { kind: 'saveAsNew'; preset: PresetId }
+  /** Makes a saved preset's changes what is saved. */
+  | { kind: 'saveChanges'; preset: PresetId }
+  | { kind: 'newFilter' }
   | { kind: 'addTask'; presetId: PresetId | null }
   | { kind: 'newList' }
   | { kind: 'newTag' }
@@ -157,15 +162,7 @@ function create(context: CommandContext): Entry[] {
     ),
     entry('create', 'create:list', 'commands.newList', { kind: 'newList' }),
     entry('create', 'create:tag', 'commands.newTag', { kind: 'newTag' }),
-    entry(
-      'create',
-      'create:savedFilter',
-      'commands.newSavedFilter',
-      go(placeholderPath('savedFilters')),
-      {
-        placeholder: true,
-      },
-    ),
+    entry('create', 'create:savedFilter', 'commands.newSavedFilter', { kind: 'newFilter' }),
   ];
 }
 
@@ -214,7 +211,16 @@ function currentPage(context: CommandContext): Entry[] {
   const filters = context.openTaskId === null ? [advanced] : [];
   const reset = entry('page', 'page:reset', 'commands.resetPage', { kind: 'reset', preset });
   const changed = isChanged(base, view, defaultViewOf(settings, preset), records);
-  return [...pages, ...toggles, ...filters, ...(changed ? [reset] : [])];
+  const saveAsNew = entry('page', 'page:saveAsNew', 'commands.saveAsNew', {
+    kind: 'saveAsNew',
+    preset,
+  });
+  const saveChanges = entry('page', 'page:saveChanges', 'commands.saveChanges', {
+    kind: 'saveChanges',
+    preset,
+  });
+  const saves = changed && isSavedPreset(preset) ? [saveChanges, saveAsNew] : [saveAsNew];
+  return [...pages, ...toggles, ...filters, ...saves, ...(changed ? [reset] : [])];
 }
 
 function openTask(context: CommandContext): Entry[] {

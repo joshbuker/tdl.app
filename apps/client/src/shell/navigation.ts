@@ -29,13 +29,7 @@ import {
   type Tab,
   type Tag,
 } from '@tdl/domain';
-import {
-  isAvailablePreset,
-  placeholderPath,
-  PLACEHOLDERS,
-  type Placeholder,
-  type PlaceholderKey,
-} from './placeholders.ts';
+import { isAvailablePreset, PLACEHOLDERS, type Placeholder } from './placeholders.ts';
 import { listIcon, tagIcon } from './list-icons.ts';
 
 // Where the sidebar, the phone's tabs, Browse and the home page go. The routes are
@@ -74,17 +68,12 @@ export function entryId(entry: OwnEntry): Id {
   return 'tagId' in entry ? entry.tagId : entry.savedId;
 }
 
-/** An entry whose label is always translated, like the + on a section's heading. */
-export type AddEntry = SidebarEntry & { labelKey: string };
-
 export interface SidebarSections {
   presets: SidebarEntry[];
   savedFilters: SavedEntry[];
   lists: ListEntry[];
   tags: TagEntry[];
   bottom: SidebarEntry[];
-  /** The + on the Saved filters heading (the Lists and Tags headings' + add one in place). */
-  add: { savedFilters: AddEntry };
 }
 
 /** A list as search and the command palette name it (a `NavigationList` will do). */
@@ -148,7 +137,6 @@ const ICONS: Record<string, string> = {
   shared: 'group',
   all: 'list',
   search: 'search',
-  savedFilters: 'add',
   saved: 'filter_alt',
   invitations: 'mail',
   trash: 'delete',
@@ -356,18 +344,6 @@ export function entryAfterDeleting(ids: readonly Id[], id: Id): Id | null {
   return ids[index + 1] ?? ids[index - 1] ?? null;
 }
 
-function placeholderEntry(key: PlaceholderKey, labelKey: string): AddEntry {
-  return {
-    key,
-    labelKey,
-    label: null,
-    path: placeholderPath(key),
-    placeholder: true,
-    icon: iconOf(key),
-    changed: false,
-  };
-}
-
 /** Whether a preset differs from its defaults, or a saved one from what was saved. */
 function presetChanged(preset: PresetId, settings: Settings, records: FilterRecords): boolean {
   const base = baseOf(settings, preset);
@@ -474,9 +450,6 @@ export function sidebarSections(
         changed: false,
       },
     ],
-    add: {
-      savedFilters: placeholderEntry('savedFilters', 'nav.newSavedFilter'),
-    },
   };
 }
 

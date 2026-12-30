@@ -12,6 +12,7 @@ import {
   type BasePreset,
   type FieldError,
   type FilterGroup,
+  type FilterRecords,
   type Id,
   type PresetId,
   type PresetView,
@@ -19,6 +20,7 @@ import {
 } from '@tdl/domain';
 import type { EditOptions } from '@tdl/sync';
 import { savedPresetsInOrder } from '../shell/navigation.ts';
+import { defaultFilterOf, sameFilter } from './filter-builder.ts';
 import { inTurn, resetPresetChanges, type QueueController } from './setting-changes.ts';
 
 // Making, changing and deleting saved presets (Filtering and sorting). Each takes its turn with the
@@ -45,11 +47,16 @@ const refused = (field: string, code: FieldError['code']): { ok: false; errors: 
 });
 const gone = refused('preset', 'not-found');
 
-/** A new saved preset's view, built with the advanced filter: `filter` in place of its base's quick filters. */
-export function newSavedView(base: BasePreset, filter: FilterGroup | null): PresetView {
+/** The view of a new saved preset whose builder says `filter`: the base's own, or `filter` in place of its quick filters. */
+export function newSavedView(
+  base: BasePreset,
+  filter: FilterGroup | null,
+  records: FilterRecords,
+): PresetView {
   const view = defaultPresetView(base);
+  if (sameFilter(filter, defaultFilterOf(base, records))) return view;
   // Next up is a quick filter too, which the advanced filter takes over from.
-  return filter === null ? view : { ...view, showBlocked: true, filterAdvanced: filter };
+  return { ...view, showBlocked: true, filterAdvanced: filter };
 }
 
 /** Its title comes last: without one it isn't there, so it never shows half made. */

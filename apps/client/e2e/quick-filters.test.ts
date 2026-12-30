@@ -509,7 +509,7 @@ for (const [device, viewport] of [
 
     // First in the row on phones, in sight; last on wide screens.
     const buttons = quickFilters(page).getByRole('button');
-    await expect(viewport === PHONE ? buttons.first() : buttons.last()).toHaveAccessibleName(
+    await expect(viewport === PHONE ? buttons.first() : buttons.nth(-2)).toHaveAccessibleName(
       'Reset',
     );
     const box = await resetButton(page).boundingBox();

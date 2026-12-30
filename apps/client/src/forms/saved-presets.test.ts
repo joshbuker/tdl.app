@@ -13,6 +13,7 @@ import {
 } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, type EditOptions, type Transport } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
+import { defaultFilterOf } from './filter-builder.ts';
 import {
   createSaved,
   deleteSaved,
@@ -123,21 +124,35 @@ describe('createSaved', () => {
 });
 
 describe('newSavedView', () => {
+  const NO_RECORDS = { lists: new Map(), tags: new Map() };
   const filter = {
     match: 'all' as const,
     items: [{ field: 'title' as const, op: 'contains' as const, text: 'call' }],
   };
 
   test("has the filter built, in place of the base's own quick filters", () => {
-    expect(newSavedView('today', filter)).toEqual({
+    expect(newSavedView('today', filter, NO_RECORDS)).toEqual({
       ...defaultPresetView('today'),
       showBlocked: true,
       filterAdvanced: filter,
     });
   });
 
+  test("left as the builder starts, keeps the base's own quick filters", () => {
+    const start = defaultFilterOf('today', NO_RECORDS);
+    expect(start?.items).toHaveLength(1);
+    expect(newSavedView('today', start, NO_RECORDS)).toEqual(defaultPresetView('today'));
+  });
+
+  test("with the base's own conditions removed, shows what they left out", () => {
+    expect(newSavedView('today', null, NO_RECORDS)).toEqual({
+      ...defaultPresetView('today'),
+      showBlocked: true,
+    });
+  });
+
   test('with no filter, is as the preset it is made from starts', () => {
-    expect(newSavedView('all', null)).toEqual(defaultPresetView('all'));
+    expect(newSavedView('all', null, NO_RECORDS)).toEqual(defaultPresetView('all'));
   });
 });
 

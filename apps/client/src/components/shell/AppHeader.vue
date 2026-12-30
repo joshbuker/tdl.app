@@ -165,6 +165,16 @@
                   <q-icon :name="toggle.checked ? 'check_box' : 'check_box_outline_blank'" />
                 </q-item-section>
               </q-item>
+              <q-item
+                v-if="current !== null"
+                v-close-popup
+                clickable
+                role="menuitem"
+                aria-haspopup="dialog"
+                @click="saveAsNew(current.preset)"
+              >
+                <q-item-section>{{ $t('saveFilter.menu') }}</q-item-section>
+              </q-item>
               <q-separator />
             </template>
             <q-item v-close-popup clickable role="menuitem" to="/settings/account">
@@ -252,6 +262,7 @@ import {
   shownPages,
   type Id,
   type Page,
+  type PresetId,
   type ShareTarget,
 } from '@tdl/domain';
 import { useQuasar, type QBtn } from 'quasar';
@@ -264,6 +275,7 @@ import PageSwitcher from '@/components/shell/PageSwitcher.vue';
 import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
 import SortMenu from '@/components/shell/SortMenu.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
+import { saveFilterRequest } from '@/composables/useShellRequests.ts';
 import {
   presetHeaderView,
   presetTagIcon,
@@ -375,6 +387,10 @@ async function savePage(page: Page): Promise<void> {
     const changed = pageChange(stored, preset, page);
     return changed === null ? [] : [changed];
   });
+}
+
+function saveAsNew(preset: PresetId): void {
+  saveFilterRequest.value = { preset };
 }
 
 type Toggle = 'showCompleted' | 'showLater';

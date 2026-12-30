@@ -686,19 +686,16 @@ describe('changed presets', () => {
   });
 
   function sidebarOf(settings: Settings) {
-    const { add, ...sections } = sidebarSections(settings, [house], [phone], records);
-    void add;
-    return sections;
+    return sidebarSections(settings, [house], [phone], records);
   }
 });
 
 describe('labels', () => {
   test('every translated label exists', () => {
     const settings = settingsWith({ tabs: [...DEFAULT_SETTINGS.tabs] });
-    const { add, ...sections } = sidebarSections(settings, [house], [phone], records);
+    const sections = sidebarSections(settings, [house], [phone], records);
     const entries = [
       ...Object.values(sections).flat(),
-      ...Object.values(add),
       ...browseEntries(settingsWith({ tabs: [] }), [house], [phone], records),
       ...tabEntries(settings, names),
     ];

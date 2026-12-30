@@ -3,9 +3,8 @@
     :data-section="kind"
     :label="$t(kinds.headingKey)"
     :add-label="$t(kinds.newKey)"
-    :expanded="adding"
-    :to="addTo"
-    @add="adding = !adding"
+    :expanded="kind === 'saved' ? undefined : adding"
+    @add="add"
   />
   <NewEntryInput v-if="adding && kind !== 'saved'" :kind="kind" @done="adding = false" />
   <!-- Each can be dragged to a new place; Move up and Move down in its ⋮ do the same. -->
@@ -69,7 +68,7 @@ import NewEntryInput from '@/components/shell/NewEntryInput.vue';
 import SectionHeading from '@/components/shell/SectionHeading.vue';
 import { useApp } from '@/composables/useApp.ts';
 import { useNotices } from '@/composables/useNotices.ts';
-import { newEntryRequest } from '@/composables/useShellRequests.ts';
+import { newEntryRequest, newFilterRequest } from '@/composables/useShellRequests.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import { ENTRY_KINDS, type EntryKindName } from '@/shell/entry-kinds.ts';
 import { entryId, movedListOrder, type OwnEntry } from '@/shell/navigation.ts';
@@ -77,12 +76,7 @@ import { entryId, movedListOrder, type OwnEntry } from '@/shell/navigation.ts';
 // The user's lists, tags or saved presets in the sidebar and Browse: a heading with + to add one,
 // then each with its count and a ⋮ menu. They can be reordered, renamed in place, and given a colour
 // and icon here; sharing and deleting are the parent's, as they differ between them.
-const props = defineProps<{
-  kind: EntryKindName;
-  entries: OwnEntry[];
-  /** Where + goes, when it doesn't add one in place. */
-  addTo?: string | undefined;
-}>();
+const props = defineProps<{ kind: EntryKindName; entries: OwnEntry[] }>();
 const emit = defineEmits<{ share: [id: Id]; delete: [id: Id] }>();
 const { state, controller } = useApp();
 const showNotice = useNotices();
@@ -91,6 +85,13 @@ const kinds = computed(() => ENTRY_KINDS[props.kind]);
 
 /** Whether the field for a new one shows, under the heading. */
 const adding = ref(false);
+
+/** A list or a tag needs only a name; a saved preset, a dialog. */
+function add(): void {
+  if (props.kind === 'saved') newFilterRequest.value = { at: Date.now() };
+  else adding.value = !adding.value;
+}
+
 // The palette's New list or New tag: the field opens, here or, on phones, in Browse as it shows
 // (just after).
 watch(

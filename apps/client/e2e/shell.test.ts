@@ -28,7 +28,6 @@ test('on desktop the sidebar shows every entry in order', async ({ page, signUp 
     'Upcoming',
     'Shared with me',
     'All tasks',
-    'New saved filter',
     'House',
     'Invitations',
     'Trash',
@@ -36,11 +35,8 @@ test('on desktop the sidebar shows every entry in order', async ({ page, signUp 
   ]);
   await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeHidden();
 
-  await sidebar.getByRole('link', { name: 'New saved filter' }).click();
-  await expect(page).toHaveURL('/placeholder/savedFilters');
-  await expect(page.getByText("Saved filters isn't built yet. Plan 10 builds it.")).toBeVisible();
-  await page.getByRole('button', { name: 'Go back' }).click();
-  await expect(page.getByRole('heading', { name: 'House' })).toBeVisible();
+  // + beside Saved filters opens a dialog too.
+  await expect(sidebar.getByRole('button', { name: 'New filter' })).toBeVisible();
 
   // The Trash entry opens the Trash page.
   await sidebar.getByRole('link', { name: 'Trash' }).click();
