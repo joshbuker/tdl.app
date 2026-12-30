@@ -142,6 +142,8 @@ test('by keyboard, focus moves on as each is deleted', async ({ page, signUp, in
   await signUp(page, 'saved-focus');
   for (const title of ['Calls', 'Errands', 'Later']) await insertSaved('saved-focus', title);
   await page.goto('/presets/inbox/list');
+  // They can arrive in more than one sync, and where focus goes depends on what is there.
+  await expect(titles(page)).toHaveText(['Calls', 'Errands', 'Later']);
   await deleteByKeyboard(page, 'Errands');
   await expect(entries(page).filter({ hasText: 'Later' })).toBeFocused();
   await deleteByKeyboard(page, 'Later');
@@ -482,4 +484,60 @@ test('at 320 px with large text, both dialogs fit', async ({ page, signUp, inser
   await row(page, 'Save').click();
   await expect(saveDialog(page).getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
   expect(await wide()).toBe(false);
+});
+
+test('in New filter, Enter in a condition creates nothing, and a missing name is shown', async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'saved-enter');
+  await page.setViewportSize({ width: 390, height: 560 });
+  await page.goto('/browse');
+  await navigation(page).getByRole('button', { name: 'New filter' }).click();
+  const dialog = newDialog(page);
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  for (let i = 0; i < 5; i++) await dialog.getByRole('button', { name: 'Add condition' }).click();
+  const last = dialog.getByRole('group', { name: 'Condition 5 of 5', exact: true });
+  await last.getByRole('combobox', { name: 'Field' }).click();
+  await page.getByRole('option', { name: 'Title', exact: true }).click();
+  const text = last.getByRole('textbox', { name: 'Text' });
+  await text.fill('call');
+  await expect(name).not.toBeInViewport();
+  await text.press('Enter');
+  await expect(text).toBeFocused();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(name).toBeFocused();
+  await expect(dialog.getByRole('alert')).toBeInViewport();
+  await name.fill('Calls');
+  await text.press('Enter');
+  await expect(dialog).toBeVisible();
+  await name.press('Enter');
+  await expect(heading(page, 'Calls')).toBeVisible();
+});
+
+test('one made here, then deleted on another device, says it is gone', async ({
+  page,
+  browser,
+  signUp,
+}) => {
+  await signUp(page, 'saved-made-gone');
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const other = await context.newPage();
+  await logIn(other, 'saved-made-gone');
+  await page.goto('/presets/all/list');
+  await hideBlocked(page);
+  await row(page, 'Save').click();
+  await saveDialog(page).getByRole('textbox', { name: 'Name' }).fill('Ready');
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Ready')).toBeVisible();
+  const made = new URL(page.url()).pathname;
+  // Its notice ends, and it reaches the other device.
+  await expect(entries(other)).toHaveCount(1, { timeout: 15_000 });
+  await choose(other, 'Ready', 'Delete');
+  await expect(entries(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+  await expect(page).toHaveURL(made);
+  await context.close();
 });

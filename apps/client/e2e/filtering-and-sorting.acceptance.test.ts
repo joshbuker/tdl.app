@@ -471,6 +471,9 @@ test.describe('Filtering and sorting', () => {
     await logIn(other, 'saved-changes');
     await other.goto(new URL(page.url()).pathname);
     await expectShown(other, ['Buy paint']);
+    // It is what was saved there too, not only a change that synced.
+    await expect(quickFilters(other).getByRole('button', { name: /^List/ })).toBeVisible();
+    await expect(quickFilters(other).getByText('Changed')).toHaveCount(0);
     await context.close();
   });
 

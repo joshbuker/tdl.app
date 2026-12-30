@@ -1,4 +1,5 @@
 import {
+  savedField,
   savedIdOfPreset,
   savedPresetId,
   type Id,
@@ -35,6 +36,8 @@ export function useMakeSaved() {
       if (made === null || saved.has(made.id)) return;
       const { id, from } = made;
       made = null;
+      // Deleted, here or on another device, rather than undone: its page says so.
+      if (controller.accountSetting(savedField(id, 'deleted')) === true) return;
       if (presetOfRoute(route.params) === savedPresetId(id)) await router.replace(from);
     },
   );

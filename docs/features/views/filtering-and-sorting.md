@@ -43,6 +43,7 @@ When tasks from several lists are shown together, each one shows its list, so th
   - The switch between All and Any stays on the row of quick filters, for combining them without the advanced filter.
 - The user can save any combination of filters and sorts as a named preset of their own, shown alongside the built-in ones. Saved presets can be renamed, reordered and deleted. Deleting one removes it for good, with no history.
   - A saved preset shows the tasks of the preset it was made from, narrowed by its filters. What was saved is its default: changing a filter or sort on it shows "Changed", Reset goes back to what was saved, and Save keeps the change.
+  - A new one can also be made from nothing: a name, the preset it takes its tasks from, and the advanced filter's builder. Nothing is stored until it is created.
   - Saving one from a changed preset puts that preset back to its defaults.
 - Filters combine (e.g. a list and a tag at the same time). A switch on the row of quick filters says how: **All** (and, the default), so a task must match every filter, or **Any** (or), so matching one is enough (decided 2026-12-29, as in Airtable). Either way they only narrow the preset, and Next up and the toggles for completed and later tasks always apply: they aren't among the filters the switch combines.
 - The Tags filter has a switch of its own: Any, All or None of the ticked tags, or "No tags" (see [Tags](../organization/tags.md); #1 had all or any, and "No Tags").
@@ -67,7 +68,7 @@ When tasks from several lists are shown together, each one shows its list, so th
 - A task created while quick filters are on starts with the list and tags they ask for, where that is clear: a single list, or tags that must all match. They show in the create dialog and can be removed there. If the new task still doesn't match, its notice says that a filter hides it (decided 2026-12-29).
 - Tasks scheduled after today can be shown or hidden, so a future schedule doubles as deferring a task: with them hidden, a task stays out of a list until its scheduled day, then appears there and in Today. They are shown by default, and each preset remembers the choice. Today doesn't offer this toggle, since everything it shows is scheduled or due by today; Upcoming covers what comes later.
 
-Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters, and plan 9 the sorts. Still to come, so this spec stays Specified until then: the advanced filter and saved presets (plan 10), and the assignee and participant filters (plan 18).
+Plan 8 of the [v1 build order](../../superpowers/specs/2026-12-15-v1-build-order-design.md) built the quick filters, plan 9 the sorts, and plan 10 the advanced filter and saved presets. Still to come, so this spec stays Specified until then: the assignee and participant filters (plan 18).
 
 ## Scenarios
 

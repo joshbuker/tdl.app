@@ -195,12 +195,22 @@ const rows = (page: Page) => page.getByRole('main').locator('[data-task-id]');
 test.use({ deviceScaleFactor: 2, viewport: DESKTOP });
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`${theme} pictures`, async ({ page, signUp }) => {
+  test(`${theme} pictures`, async ({ page, signUp, insertSaved }) => {
     await page.emulateMedia({ colorScheme: theme });
     await signUp(page, `demo-${theme}`, { givenName: 'Robin', familyName: 'Ellis' });
     const tasks = await fill(page);
+    await insertSaved(`demo-${theme}`, 'Quick wins', {
+      view: {
+        filterAdvanced: {
+          match: 'all',
+          items: [{ field: 'duration', op: 'atMost', duration: 'PT15M' }],
+        },
+      },
+    });
+    await insertSaved(`demo-${theme}`, 'Ready to start', { view: { showBlocked: false } });
     await page.goto('/presets/today/list');
     await expect(rows(page).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ready to start' })).toBeVisible();
     await shoot(page, `today-${theme}`);
     if (theme === 'light') return;
 

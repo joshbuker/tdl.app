@@ -16,6 +16,7 @@
         </q-card-section>
         <div class="body q-pa-md">
           <q-input
+            ref="nameField"
             v-model="title"
             autofocus
             outlined
@@ -38,7 +39,10 @@
             :label="$t('newFilter.base')"
             @update:model-value="chooseBase"
           />
-          <FilterBuilder :model-value="draft" @update:model-value="onBuild" />
+          <!-- Enter in a condition's box would create it, before the rest is built. -->
+          <div @keydown.enter="keepEnter">
+            <FilterBuilder :model-value="draft" @update:model-value="onBuild" />
+          </div>
         </div>
         <q-card-actions align="right">
           <q-btn v-close-popup flat no-caps :label="$t('newFilter.cancel')" />
@@ -58,8 +62,8 @@
 
 <script setup lang="ts">
 import { isSavedPreset, type BasePreset, type FilterRecords } from '@tdl/domain';
-import { useQuasar } from 'quasar';
-import { computed, ref, shallowRef, watch } from 'vue';
+import { useQuasar, type QInput } from 'quasar';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import FilterBuilder from '@/components/filter/FilterBuilder.vue';
 import {
@@ -89,6 +93,7 @@ const { t } = useI18n();
 const phone = computed(() => $q.screen.lt.sm);
 
 const shown = ref(false);
+const nameField = ref<QInput | null>(null);
 const title = ref('');
 const base = ref<BasePreset>('all');
 const draft = shallowRef<DraftGroup>(startDraft(null));
@@ -128,6 +133,10 @@ function onBuild(now: DraftGroup): void {
   built.value = true;
 }
 
+function keepEnter(event: KeyboardEvent): void {
+  if (event.target instanceof HTMLInputElement) event.preventDefault();
+}
+
 async function create(): Promise<void> {
   if (creating.value) return;
   const typed = title.value;
@@ -137,7 +146,14 @@ async function create(): Promise<void> {
     createSaved(controller, { title: typed, base: base.value, view }, options),
   );
   creating.value = false;
-  if (error.value === null) shown.value = false;
+  if (error.value === null) {
+    shown.value = false;
+    return;
+  }
+  // Its message is under the name, which may be scrolled away; focus() doesn't scroll to it.
+  await nextTick();
+  nameField.value?.focus();
+  (nameField.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
 }
 </script>
 
