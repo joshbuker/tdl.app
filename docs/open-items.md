@@ -230,6 +230,9 @@ Deferred review findings:
 - **Typing on while an edit's title is being saved:** " tomorrow", Enter, " friday" and Enter within about 50 ms keeps the word being saved as text in the title.
 - **At a 200% font size on Android,** task detail's section headings run into their "+ Add" buttons, and the tab bar's labels overlap.
 - **Pressing with a pen** (stylus) on Android isn't checked. A finger's press is held until its click, which can come late; a pen's still ends as a mouse's does (`shell/press.ts`).
+- **Buttons in task detail wait for the title being saved,** up to 2 seconds. On a device slow enough for the dialog to show another task by then:
+  - The first task's error, or its warning about open prerequisites, shows over the second. It names the right task.
+  - Completing two blocked tasks in a row shows only the second's warning, and the first stays open without a word.
 - **The Gradle wrapper pins no checksum.** Set `distributionSha256Sum` in `apps/client/src-capacitor/android/gradle/wrapper/gradle-wrapper.properties` to the one published for `gradle-8.14.3-all`; the download matched it on 2026-12-31.
 - **A task moved elsewhere to a list it can't leave** still offers its earlier lists in the title's menu until the typing is saved or dropped. Picking one is refused, with a reason.
 - **A list whose own title has " #" in it:** after typing "#Fix #Home" for the list "Fix #Home", the menu goes by the second "#", so picking a row there replaces only "#Home". Typed in full without picking, the list is recognized.
@@ -243,6 +246,7 @@ Tests:
 
 - **"next month" in "next friday, in 1 week and next month are the same for a deadline"** (`typed-dates.test.ts`) checks nothing, as no field understands it.
 - **Titles were only tried in Chromium,** not in Safari or Firefox.
+- **"a list picked moves the first task"** (`title-details.test.ts`) presses Tags and Schedule during one wait, and the second press is dropped as a repeat. So it doesn't check that the date picker stays closed over another task.
 
 ## Follow-ups from plan 10 (Advanced filter and saved presets)
 
