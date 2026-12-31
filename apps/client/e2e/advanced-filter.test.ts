@@ -459,6 +459,8 @@ test('two quick changes both count', async ({ page, signUp }) => {
   });
   await expect(conditions(page)).toHaveCount(1);
   await expect(outermost(page).getByRole('radio', { name: 'Any of these' })).toBeChecked();
+  // The builder shows a change before it is stored; the chip, once it is.
+  await expect(chip(page, 'Filter: 1 condition')).toBeVisible();
   await page.reload();
   await chip(page, 'Filter: 1 condition').click();
   await expect(outermost(page).getByRole('radio', { name: 'Any of these' })).toBeChecked();
