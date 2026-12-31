@@ -76,12 +76,14 @@
           />
         </div>
 
-        <!-- The chips: the list, the date, the tags and the deadline (and the prioritize date once
-        set), with ⋯ for the rest. One whose value was typed in the title has a ✕, which leaves the
-        words there. Phones: ⋯ on the left and ↑ on the right. -->
+        <!-- The chips: the list, the date, the tags, the prioritize date once set and the
+        deadline, with ⋯ for the rest. One whose value was typed in the title has a ✕, which leaves the
+        words there. Phones: one line that scrolls, with ⋯ on the left and ↑ on the right. Wide
+        screens: as many lines as they need. -->
         <div
           v-if="phone || details.text.value !== ''"
-          class="row items-center no-wrap q-gutter-x-xs"
+          class="chip-bar row no-wrap"
+          :class="phone ? 'items-center' : 'items-start'"
         >
           <q-btn
             v-if="phone"
@@ -127,7 +129,12 @@
           </q-btn>
           <div
             ref="chipRow"
-            class="col row no-wrap q-gutter-x-xs scroll-x"
+            data-chips
+            class="chips col row"
+            :class="
+              phone ? ['no-wrap scroll-x', { 'fade-start': moreBefore, 'fade-end': moreAfter }] : ''
+            "
+            @wheel="scrollByWheel"
             @pointerdown="pressed = true"
             @focusin="showFocused"
           >
@@ -346,6 +353,7 @@ import TypedChip from '@/components/TypedChip.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
+import { useFadingEdges } from '@/composables/useFadingEdges.ts';
 import { useTitleDetails } from '@/composables/useTitleDetails.ts';
 import {
   createDefaults,
@@ -558,6 +566,18 @@ const tagChipList = computed(() =>
 );
 
 const chipRow = ref<HTMLElement | null>(null);
+const { start: moreBefore, end: moreAfter } = useFadingEdges(
+  computed(() => (phone.value ? chipRow.value : null)),
+);
+
+/** A mouse's wheel scrolls the line of chips, as it has no scrollbar to drag. */
+function scrollByWheel(event: WheelEvent): void {
+  const row = chipRow.value;
+  if (row === null || row.scrollWidth <= row.clientWidth) return;
+  if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return; // it scrolls sideways already
+  event.preventDefault();
+  row.scrollLeft += event.deltaY;
+}
 
 /** Scrolls the whole chip that `element` is in, or is, into view. */
 function showChip(element: Element): void {
@@ -870,14 +890,50 @@ async function choose(taskId: Id): Promise<void> {
   max-width: 100vw;
 }
 
-.scroll-x {
-  overflow-x: auto;
+.chip-bar {
+  gap: 4px;
 }
 
-/* The chips keep their size, and scroll sideways when they don't fit. */
-.scroll-x > * {
+.chips {
+  gap: 8px;
+  padding: 10px 0;
+}
+
+/* The chips keep their size. */
+.chips > * {
   flex: none;
-  max-width: 14rem;
+  max-width: min(14rem, 100%);
+}
+
+/* Beside the first line of chips, however many there are. */
+.chip-bar.items-start > .q-btn {
+  margin-top: 8px;
+}
+
+/* On phones: one line, which fades out where there are more chips instead of having a scrollbar. */
+.scroll-x {
+  --fade: 36px;
+  --fade-start: 0px;
+  --fade-end: 0px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* A chip scrolled to clears the fade. */
+  scroll-padding-inline: var(--fade);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+
+.fade-start {
+  --fade-start: var(--fade);
+}
+
+.fade-end {
+  --fade-end: var(--fade);
 }
 
 /* As the outlined chips beside it, with room for its ✕. */

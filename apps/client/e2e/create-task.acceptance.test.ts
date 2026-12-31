@@ -1,9 +1,11 @@
+import type { Locator, Page } from '@playwright/test';
 import {
   addLink,
   addTask,
   closeTask,
   createDialog,
   createList,
+  createTag,
   expect,
   expectTitle,
   linkCandidates,
@@ -15,6 +17,29 @@ import {
   test,
   undoNotice,
 } from './fixtures.ts';
+
+/** Types a title with a list, a date, a time and a tag. Gives the line of chips. */
+async function typeManyDetails(page: Page): Promise<Locator> {
+  await createList(page, 'Groceries');
+  await createTag(page, 'Errands');
+  await page.goto('/presets/inbox/list');
+  await openCreateDialog(page);
+  await page.keyboard.type('Pick up milk #Groceries tomorrow at noon @Errands ');
+  const dialog = createDialog(page);
+  await expect(dialog.locator('[data-chosen-tag]')).toContainText('Errands');
+  return dialog.locator('[data-chips]');
+}
+
+/** The tops of the chips, each once: one for every line they take. */
+function linesOf(chips: Locator): Promise<number> {
+  return chips.evaluate((row) => {
+    const middles = [...row.children].map((chip) => {
+      const box = chip.getBoundingClientRect();
+      return Math.round((box.top + box.height / 2) / 4);
+    });
+    return new Set(middles).size;
+  });
+}
 
 test.describe('Create a task', () => {
   test('Create a task in the selected list', async ({ page, signUp }) => {
@@ -38,6 +63,53 @@ test.describe('Create a task', () => {
     await page.goto('/presets/inbox/list');
     await expect(page.getByText('Your Inbox is empty.', { exact: false })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);
+  });
+
+  test('Chips wrap on wide screens', async ({ page, signUp }) => {
+    // Given "alice" is on a wide screen
+    await signUp(page, 'create-chips-wide');
+
+    // When she types a title with more details than fit on one line of chips
+    const chips = await typeManyDetails(page);
+
+    // Then every chip is in sight, on more than one line
+    await expect.poll(() => linesOf(chips)).toBeGreaterThan(1);
+    const outside = await chips.evaluate((row) => {
+      const whole = row.getBoundingClientRect();
+      return [...row.children].filter((chip) => {
+        const box = chip.getBoundingClientRect();
+        return box.left < whole.left || box.right > whole.right + 0.5;
+      }).length;
+    });
+    expect(outside).toBe(0);
+    for (const chip of await chips.locator('> *').all()) {
+      await expect(chip).toBeInViewport({ ratio: 0.99 });
+    }
+  });
+
+  test('Chips fade out on phones', async ({ page, signUp }) => {
+    // Given "alice" is on a phone
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signUp(page, 'create-chips-phone');
+
+    // When she types a title with more details than fit on one line of chips
+    const chips = await typeManyDetails(page);
+
+    // Then the chips stay on one line without a scrollbar, fading out at the right edge
+    expect(await linesOf(chips)).toBe(1);
+    await expect(chips).toHaveCSS('scrollbar-width', 'none');
+    await expect(chips).toHaveClass(/\bfade-end\b/);
+    await expect(chips).not.toHaveClass(/\bfade-start\b/);
+    await expect(chips).toHaveCSS('mask-image', /linear-gradient/);
+
+    // And scrolled to its end, the line fades out at the left edge instead: here with a wheel
+    await chips.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(chips).toHaveClass(/\bfade-start\b/);
+    await expect(chips).not.toHaveClass(/\bfade-end\b/);
+    await expect(createDialog(page).getByRole('button', { name: /^Deadline/ })).toBeInViewport({
+      ratio: 0.99,
+    });
   });
 
   test('Open a possible duplicate instead', async ({ page, signUp }) => {

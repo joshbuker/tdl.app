@@ -473,8 +473,8 @@ export interface DateChip {
 export type Translate = (key: string, params?: Record<string, string>) => string;
 
 /**
- * The create dialog's date chips: Date and Deadline always, Prioritize once it is set. A set chip
- * says what its date is for, except the date itself; the aria label always does. A repeat chosen
+ * The create dialog's date chips, in task detail's order: Date and Deadline always, and Prioritize
+ * between them once it is set. A set chip says what its date is for, except the date itself; the aria label always does. A repeat chosen
  * for the new task follows the date ("Tomorrow · Every Sat").
  */
 export function dateChips(
@@ -500,12 +500,12 @@ export function dateChips(
       ariaLabel: t('task.dateRow', { field: name, value: text ?? t('task.dateNotSet') }),
     };
   };
-  const chips = [
+  const prioritize = chip('prioritize', 'notification_important', t('task.prioritize'));
+  return [
     chip('schedule', 'event', t('create.date')),
+    ...(prioritize.text === null ? [] : [prioritize]),
     chip('deadline', 'flag', t('create.deadline')),
   ];
-  const prioritize = chip('prioritize', 'notification_important', t('task.prioritize'));
-  return prioritize.text === null ? chips : [...chips, prioritize];
 }
 
 /** Whether two picker values hold the same date, time and duration. */

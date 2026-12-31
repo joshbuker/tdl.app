@@ -636,11 +636,11 @@ describe('dateChips', () => {
     expect(dateChips(empty, o, t)[0]).toMatchObject({ repeats: false });
   });
 
-  test('a prioritize date adds its own chip', () => {
+  test('a prioritize date adds its own chip, before the deadline', () => {
     const chips = dateChips({ ...empty, prioritize: withDate(none, date('2026-11-16')) }, o, t);
 
-    expect(chips.map((c) => c.kind)).toEqual(['schedule', 'deadline', 'prioritize']);
-    expect(chips[2]?.label).toBe('create.chipSet(task.prioritize,dates.today)');
+    expect(chips.map((c) => c.kind)).toEqual(['schedule', 'prioritize', 'deadline']);
+    expect(chips[1]?.label).toBe('create.chipSet(task.prioritize,dates.today)');
   });
 });
 

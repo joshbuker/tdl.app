@@ -26,6 +26,8 @@ Titles don't have to be unique. #1 and #2 enforced unique titles, but legitimate
 - Once the user types, chips show the list, dates, tags and other details picked out of the title (see [Natural-language entry](natural-language-entry.md)), and can be set by tapping too. Matching existing tasks are listed below them.
 - The title takes a schedule or a recurrence, a deadline, a prioritize date, a list (`#List`) and tags (`@tag`). They leave the title when the task is added, and matching tasks are looked up by what is left. If nothing is left, the user is told a title is required.
 - A chip whose value was typed in the title has a ✕, which keeps those words in the title as text: the chip then shows what was picked before, if anything. The ✕ on a tag that was picked takes the tag off. After a ✕ that keeps words, the title has focus.
+- The chips are in this order: the list, the schedule, the tags, the prioritize date once it's set, and the deadline.
+- On wide screens, chips that don't fit wrap onto another line, so all of them can be seen and pressed before the task is added. On phones, where the keyboard leaves little height, they stay on one line that scrolls sideways, without a scrollbar, and fades out at an edge with more chips beyond it. A mouse wheel scrolls that line too.
 - While a list or tag is typed after `#` or `@`, a menu offers the matching ones, and last to create it. It shows in place of the matching tasks.
 - A list or tag created from the title is made together with the task, and one Undo takes back both.
 - If the task can't be added, the title comes back as it was typed, with what was recognized or kept as text in it.
@@ -85,6 +87,19 @@ Titles don't have to be unique. #1 and #2 enforced unique titles, but legitimate
 - Given the setting to keep the create dialog open is off
 - When the user creates "Buy milk"
 - Then the dialog closes
+
+### Chips wrap on wide screens
+
+- Given "alice" is on a wide screen
+- When she types a title with more details than fit on one line of chips
+- Then every chip is in sight, on more than one line
+
+### Chips fade out on phones
+
+- Given "alice" is on a phone
+- When she types a title with more details than fit on one line of chips
+- Then the chips stay on one line without a scrollbar, fading out at the right edge
+- And scrolled to its end, the line fades out at the left edge instead
 
 ### Completed tasks are suggested too
 
