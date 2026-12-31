@@ -15,6 +15,7 @@ From #2, where a task showed a "high priority" icon once its prioritize date pas
 ## Rules
 
 - Dates and times work as in [Schedule](schedule.md): a date alone is a calendar date, and a time records its time zone (see [Floating dates, zoned times](../../design-decisions/floating-dates-zoned-times.md)).
+- Its picker's quick choices are today, tomorrow, next week (its first day, by the week start setting) and none. A deadline's has the end of next week instead, its Friday: a prioritize date is when to start giving the task attention, not when it must be done (decided 2026-12-30).
 - A task's implied prioritize date is the earliest effective prioritize date among the incomplete tasks it blocks through hard links, directly or through other tasks, since those tasks can't move until it is done. It is computed from the graph, not stored.
 - A task's effective prioritize date is the earlier of its own prioritize date and its implied one.
 - An incomplete task whose effective prioritize date has passed is flagged as high priority. A prioritize date without a time passes at the start of that day in the viewer's time zone, so the task is flagged on the day itself; one with a time passes at that time.

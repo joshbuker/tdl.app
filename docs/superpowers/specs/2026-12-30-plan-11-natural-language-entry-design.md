@@ -54,7 +54,7 @@ One function takes the title, the lists and tags, what has been dismissed or pic
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.
 - **The 500-character limit** is checked on what is left.
 - **Fixes in the date parser,** for date fields too (builder's calls): "last monday" gives the coming Monday, and will give the one that has passed, as "yesterday" does; "on may 5" will be understood; "2 a" and "5 p" will no longer be times, so "Take 2 a day" stays whole; "every night at 9" will be 21:00, not 09:00.
-- **"Next week"** as a deadline is that week's Friday, in date fields too, not its first day (author, 2026-12-30).
+- **"Next week"** as a deadline is that week's Friday, in date fields too, not its first day. The prioritize picker's "End of next week" becomes "Next week", its first day, to match (author, 2026-12-30).
 
 ### What is new, when editing
 
