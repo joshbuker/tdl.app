@@ -10,7 +10,7 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
-**Now:** build [plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) from Task 1, on the local branch `plan-11-natural-language-entry`. Planning is finished and approved. Read "START HERE" in `.superpowers/sdd/2026-12-30-plan-11-natural-language-entry/progress.md` first (git-ignored; without it, start from the plan).
+**Now:** [plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles), on the local branch `plan-11-natural-language-entry`. Planning is finished; building hasn't started, and Task 1 is next. Notes for picking it up are under "START HERE" in `.superpowers/sdd/2026-12-30-plan-11-natural-language-entry/progress.md` (git-ignored; the plan has all that's essential).
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 

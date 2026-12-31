@@ -27,7 +27,7 @@ Docs and reference:
 
 ## Workflow
 
-When the user opens a session with "let's continue", do what the **Now** line at the top of `docs/open-items.md`, "Next steps", says, without asking what to work on. It's the go-ahead for that work. Keep that line current: update it whenever a piece of work is finished or paused.
+To see where work left off, for example when the user says "let's continue", look at the **Now** line at the top of `docs/open-items.md`, "Next steps". Keep that line current: update it whenever a piece of work is finished or paused.
 
 Follow `docs/design-decisions/test-driven-development.md`:
 
