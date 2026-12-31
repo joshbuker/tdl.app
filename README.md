@@ -44,12 +44,15 @@ The app is still being built: the Calendar, Tree and Graph pages aren't there ye
 
 ## Run it locally
 
-With Docker, create a file named `.env` in this folder:
+With Docker, create a file named `.env` in this folder, with a random password and secret:
 
 ```sh
-POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
-AUTH_SECRET=<output of: openssl rand -base64 32>
+random() { head -c 32 /dev/urandom | sha256sum | cut -c1-64; }
+cat > .env <<EOF
+POSTGRES_PASSWORD=$(random)
+AUTH_SECRET=$(random)
 ORIGIN=http://localhost:3000
+EOF
 ```
 
 Then start it, and open <http://localhost:3000>:
