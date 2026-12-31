@@ -115,6 +115,15 @@ test.describe('Natural-language entry', () => {
     });
   });
 
+  test('An approximate time after a day', async ({ page, signUp }) => {
+    await signUp(page, 'nle-around');
+    // When the user creates a task titled "Dinner friday around 7pm"
+    await typeTitle(page, 'Dinner friday around 7pm', ['friday around 7pm']);
+    // Then the task is titled "Dinner" and scheduled for Friday at 19:00
+    await addAndOpen(page, 'Dinner');
+    await expectDates(page, { Schedule: 'Tomorrow 7:00\u202fPM' });
+  });
+
   test('Recurring date in a date field', async ({ page, signUp }) => {
     await signUp(page, 'nle-repeat');
     // Given a task "Water plants"

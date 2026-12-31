@@ -175,10 +175,13 @@ Choices made while building, for the author to confirm or change:
 Phrases not understood, or only in part. Where a part still makes sense alone, that part counts:
 
 - **A time range before "next week":** "Meet friday 3pm to 5pm next week" is the first day of next week, titled "Meet friday 3pm to 5pm". "Next friday 3pm to 5pm" is right. Restructure the range code in `typed-dates.ts` before adding another special case.
-- **A range of days:** "Trip dec 28 to dec 30" is December 30, and "Trip dec 28 to 30 3pm" is today at 15:00.
+- **A range of days:** "Trip dec 28 to dec 30" is December 30, and "Trip dec 28 to 30 3pm" is December 28, titled "Trip to 30 3pm".
 - **A range that ends on a date with a year:** "Trip 3pm to 2027-01-02 5pm" is only January 2 at 17:00.
 - **A repeat with a comma or a part of the day before its time:** "Gym every monday, 5pm" repeats on Mondays without the time, titled "Gym, 5pm". "Gym every tuesday morning at 9" is titled "Gym morning at 9".
 - **A repeat with a time range:** "Standup every weekday 9:30 to 9:45" repeats at 9:30, titled "Standup to 9:45", as the repeat's rule holds no length. With "9:30-9:45" it has no time either.
+- **A deadline's time after a day:** "Leave friday by 5pm" is scheduled for Friday and due today at 17:00, as "by 5pm" is read alone.
+- **"Until" or a semicolon before a time:** "Lunch friday until 1pm" is Friday without a time, titled "Lunch until 1pm", and "Call mom today; 7pm" is today, titled "Call mom; 7pm".
+- **"Before" and "after" a time count only where chrono reads them:** "Leave friday before 5pm" and "next friday, before 5pm" are at 17:00, while "next friday before 5pm" and "every monday before 5pm" leave "before 5pm" in the title.
 - **"9 in the evening":** "Dinner tomorrow at 9 in the evening" is at 9:00 in the morning, titled "Dinner in the evening". "Tomorrow evening at 9" and "9 in the morning" are right.
 - **"This morning" and "this evening"** set nothing, in date fields either.
 - **A bracket between two dates:** "Pay (by friday) tomorrow" sets nothing, and "Pay (see friday) tomorrow" is tomorrow but titled "Pay (see", without its ")". chrono reads "friday) tomorrow" as one date.
@@ -194,8 +197,9 @@ Readings that may surprise:
 
 - **"Deadline" before a date is always the word for one:** "Check project deadline tomorrow" is titled "Check project", due tomorrow.
 - **A number after a day, or after "at", is a time:** "Tomorrow 10 eggs" is tomorrow at 10:00, titled "eggs", and "Look at 2 houses" is at 2:00, titled "Look houses". "Call at 5 p" is at 5:00, titled "Call p". A bare number before a day is the title's, so "Lunch around 12 tomorrow" has no time.
-- **Numbers that read as a range, a time or a date:** "Read chapters 10 to 12 tomorrow" is tomorrow from 10:00 to 12:00, "Pay 5.50 tomorrow" is at 5:50, and "Version 12 dec 25" is December 12, 2025.
-- **"Now" is a date:** "Buy now pay later" is scheduled for this minute, titled "Buy pay later".
+- **Numbers that read as a range, a time or a date:** "Read chapters 10 to 12 tomorrow" is tomorrow from 10:00 to 12:00, "Pay 5.50 tomorrow" is at 5:50, "Version 12 dec 25" is December 12, 2025, and "Call mom dec 28, 12 people" is December 28, 2012.
+- **"Now" is a date:** "Buy now pay later" is scheduled for this minute, titled "Buy pay later". So are "Yoga now 5pm" and "Call now 5pm", titled "Yoga 5pm" and "Call 5pm".
+- **"About" before a time is taken for "around":** "Ask Ann tomorrow about 3pm meeting" is tomorrow at 15:00, titled "Ask Ann meeting".
 - **Names and sayings with a day in them:** "Buy sun cream" is Sunday, titled "Buy cream", and "Last day of school" is yesterday, titled "of school". "Next day delivery" is tomorrow, titled "delivery".
 - **Words left behind, or taken along:** "Plan the weekend" leaves "Plan the", "Trip (from friday)" leaves "Trip (from)", "Movie night at 9" leaves "Movie", and "Call Bob, friday, about rent" leaves two commas. "Tomorrow morning, call Bob" is titled "morning, call Bob".
 - **"Movie night friday at 8" is Friday at 8:00 in the morning,** titled "Movie night". "Friday night at 8" is 20:00.

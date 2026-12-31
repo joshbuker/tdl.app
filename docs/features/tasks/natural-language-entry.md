@@ -26,9 +26,10 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
 - A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. "Within 2 weeks" and "after 2 weeks" stay whole too, though a date field takes them. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
 - A number of one or two digits directly before a day stays in the title, though a date field takes it for a time: "Finish chapter 12 tomorrow at 5pm" is titled "Finish chapter 12" and scheduled for tomorrow at 17:00. What shows that it is a time makes it one: "at 12 tomorrow", "12:00 tomorrow" and "3pm tomorrow", and so does a word like "by" or "due" before it ("by 12 tomorrow"). "12 May" and "12 days from now" are dates.
-- "Morning", "afternoon", "evening" and "night" set no time of their own, so they stay in the title: "Call mom tomorrow morning" is titled "Call mom morning" and scheduled for tomorrow. They go with the date when they say which time is meant ("tomorrow night at 9"). "Tonight" means today. Date fields accept all of these.
+- "Morning", "afternoon", "evening" and "night" set no time of their own, so they stay in the title: "Call mom tomorrow morning" is titled "Call mom morning" and scheduled for tomorrow. So do "tomorrow, morning" and "tomorrow - morning". They go with the date when they say which time is meant ("tomorrow night at 9"). "Tonight" means today. Date fields accept all of these.
 - "From" goes with a date that has a length: "Meeting from 3pm to 5pm" is titled "Meeting". Before any other date it stays: "Leave from 5pm" is titled "Leave from".
-- A time typed after a day or a repeat that can't take it stays in the title, and never moves the day. A repeat has no length, so "Standup every weekday 9:30-9:45" repeats every weekday, titled "Standup 9:30-9:45".
+- "Around" and "about" between a day or a repeat and a clear time go with the date, and the time counts: "Dinner friday around 7pm" is titled "Dinner" and scheduled for Friday at 19:00. Before a number alone they stay, as it may not be a time: "Ask Ann tomorrow about 5 people". Date fields accept them too.
+- A time that a day or a repeat can't take stays in the title, and the day stands, if the time comes right after it or if only marks, numbers, parts of the day and words like "to", "until", "and", "or", "before" and "after" are between them. A repeat has no length, so "Standup every weekday 9:30-9:45" repeats every weekday, titled "Standup 9:30-9:45". "Leave next friday before 5pm" is titled "Leave before 5pm". With other words between them, the time is a separate date, and the last one is used: "Read friday with Ann 5pm" is today at 17:00.
 - A date directly after an opening quote or bracket stays text, along with the word before it that says what it's for: "Pay (by friday)" sets nothing. One further inside counts: "Trip (see bob by friday)" has a deadline. `{date}` is still a deadline.
 - When a title has several separate dates, only the last one is used and highlighted: an earlier one loses its highlight as soon as a later one is typed, and stays in the title. Dismissing or deleting the last one gives the highlight back to the one before it, which can be dismissed too. Deadlines, prioritize dates and lists work the same way, each among themselves (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
@@ -71,6 +72,11 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 - When the user creates a task titled "Water plants every Monday at 9am"
 - Then the task is titled "Water plants" and recurs every Monday at 09:00
+
+### An approximate time after a day
+
+- When the user creates a task titled "Dinner friday around 7pm"
+- Then the task is titled "Dinner" and scheduled for Friday at 19:00
 
 ### Recurring date in a date field
 
