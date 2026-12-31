@@ -36,6 +36,8 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - Text that isn't recognized stays in the title.
 - A `#List` or `@tag` that doesn't exist is offered as a suggestion to create it. It is only created if the user chooses that; otherwise it stays in the title.
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
+- Typing in a dismissed word makes it count again: after dismissing "tomorrow", deleting the "w" and typing it back highlights it again. Only deleting from it, or typing elsewhere in the title, doesn't.
+- Undo and redo bring back dismissed and highlighted parts as they were.
 - Parsing supports English.
 - Parsing supports Japanese and other languages (v2).
 

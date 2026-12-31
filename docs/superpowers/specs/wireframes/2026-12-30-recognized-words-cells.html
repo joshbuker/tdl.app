@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Recognized words: roomier cells</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Recognized words: dismissing by letter</title>
 <style>
 body{background:#14161b;color:#e6e8ee;font:14px/1.4 system-ui;margin:24px;width:1010px}
 h2{margin:0 0 4px}h3{font-size:15px;margin:26px 0 8px}p{color:#aab;margin:4px 0;max-width:960px}
@@ -28,9 +28,8 @@ textarea{position:relative;display:block;background:none;color:#e6e8ee;caret-col
 .near mark{padding:4px var(--pad)}.near{--pad:4px;--space:7px}
 </style>
 <h2>Recognized words: roomier cells that are easy to press</h2>
-<p>The boxes are live: type, select all, copy, and click a cell to turn it back into text. (Undo works only in the second pair here.) This page only knows <b>today, tomorrow, monday to sunday</b>, times such as <b>at 3pm</b>, <b>#word</b> and <b>@word</b>.</p>
-<h3>1 · Chosen by the author (2026-12-30). Real spacing: 7 px inside each end, 7 px between, 31 px tall. Needs a text-editor library</h3><div class="g real"></div><div class="g light real" style="margin-top:14px"></div>
-<h3>2 · Fallback, only if typing on phones is worse with 1. Closest in an ordinary text box: 4 px inside, 4 px between, just as tall. All spaces get wider</h3><div class="g cell near try"></div><div class="g cell light near try" style="margin-top:14px"></div>
+<p>The boxes are live: type, select all, copy, and click a cell to turn it back into text. Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, dismissed cells included. Typing in a dismissed word makes it a cell again; only deleting from it does not. This page only knows <b>today, tomorrow, monday to sunday</b>, times such as <b>at 3pm</b>, <b>#word</b> and <b>@word</b>.</p>
+<h3>Chosen by the author (2026-12-30). Real spacing: 7 px inside each end, 7 px between, 31 px tall. Our own code, no library</h3><div class="g real"></div><div class="g light real" style="margin-top:14px"></div>
 <h3>Todoist, for comparison</h3><p>Pale filled cells, slightly rounded, with ordinary text and no border: see the recordings in <a style="color:#8fb0ff" href="https://www.todoist.com/help/articles/turn-smart-date-recognition-on-or-off-63WfIr">its help page</a>.</p>
 <script>
 const START = 'Call plumber tomorrow at 3pm #Home @phone';
@@ -60,19 +59,41 @@ for (const row of document.querySelectorAll('.real')) for (const size of ['desk'
   const w = document.createElement('div'); w.className = 'w ' + size;
   w.innerHTML = '<div class="box"><div class="edit" contenteditable="plaintext-only" role="textbox" aria-label="Title" spellcheck="false"></div></div>';
   row.append(w);
-  const box = w.querySelector('.edit'), kept = new Set();
+  const box = w.querySelector('.edit'), SKIP = 1; let kept = Array(START.length).fill(0); // for each letter: dismissed or not
   const caret = () => { const g = getSelection(); if (!g.rangeCount || !box.contains(g.focusNode)) return null; const r = document.createRange(); r.selectNodeContents(box); r.setEnd(g.focusNode, g.focusOffset); return r.toString().length; };
   const draw = (at) => {
     const text = box.textContent; let from = 0; const out = [];
-    for (const m of text.matchAll(WORDS)) { if (kept.has(m[0])) continue; out.push(text.slice(from, m.index)); const k = document.createElement('mark'); k.textContent = m[0]; out.push(k); from = m.index + m[0].length; }
+    for (const m of text.matchAll(WORDS)) { if (kept.slice(m.index, m.index + m[0].length).every((x) => x === SKIP)) continue; out.push(text.slice(from, m.index)); const k = document.createElement('mark'); k.textContent = m[0]; k.dataset.at = m.index; out.push(k); from = m.index + m[0].length; }
     out.push(text.slice(from)); box.replaceChildren(...out.filter((x) => x !== ''));
     if (at === null) return;
     const t = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); let left = at;
     while (t.nextNode()) { if (left <= t.currentNode.length) { getSelection().collapse(t.currentNode, left); return; } left -= t.currentNode.length; }
   };
-  box.addEventListener('input', (e) => { if (!e.isComposing) draw(caret()); });
-  box.addEventListener('compositionend', () => draw(caret()));
-  box.addEventListener('click', (e) => { const k = e.target.closest('mark'); if (k && getSelection().isCollapsed) { const at = caret(); kept.add(k.textContent); draw(at); } });
+  // Undo: our own list of earlier states, as redrawing the cells empties the browser's.
+  const past = [], future = []; let now = { text: START, at: START.length, kept: [...kept] }, last = { kind: '', time: 0 };
+  const step = (kind) => { // typing in one go undoes together: a new word, a pause or another kind of edit starts a new step
+    const text = box.textContent, at = caret() ?? text.length;
+    // What changed: the text between the parts both share. The cursor settles repeated letters.
+    const old = now.text; let end = 0; while (end < Math.min(text.length - at, old.length) && old[old.length - 1 - end] === text[text.length - 1 - end]) end++;
+    let head = 0; while (head < Math.min(old.length, text.length) - end && old[head] === text[head]) head++;
+    if (kind !== 'dismiss') kept = [...kept.slice(0, head), ...Array(text.length - end - head).fill(0), ...kept.slice(old.length - end)];
+    const same = kind === last.kind && kind !== 'other' && kind !== 'dismiss' && Date.now() - last.time < 1000 && !(kind === 'insert' && /\s$/.test(now.text.slice(0, now.at)) && !/\s$/.test(text.slice(0, at)));
+    if (!same) past.push(now); future.length = 0; now = { text, at, kept: [...kept] }; last = { kind, time: Date.now() };
+  };
+  const travel = (from, to) => { if (!from.length) return; to.push(now); now = from.pop(); last = { kind: '', time: 0 }; kept = [...now.kept]; box.textContent = now.text; draw(now.at); };
+  const undo = () => travel(past, future), redo = () => travel(future, past);
+  const kindOf = (e) => (/^insert(Text|CompositionText)$/.test(e.inputType) ? 'insert' : /^delete/.test(e.inputType) ? 'delete' : 'other');
+  box.addEventListener('beforeinput', (e) => {
+    if (e.inputType === 'historyUndo') { e.preventDefault(); undo(); } else if (e.inputType === 'historyRedo') { e.preventDefault(); redo(); }
+    else if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) e.preventDefault();
+  });
+  box.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (k === 'y') { e.preventDefault(); redo(); }
+  });
+  box.addEventListener('input', (e) => { if (e.isComposing) return; step(kindOf(e)); draw(caret()); });
+  box.addEventListener('compositionend', () => { if (box.textContent === now.text) return; step('insert'); draw(caret()); });
+  box.addEventListener('click', (e) => { const k = e.target.closest('mark'); if (k && getSelection().isCollapsed) { const at = caret(); kept.fill(SKIP, +k.dataset.at, +k.dataset.at + k.textContent.length); step('dismiss'); draw(at); } });
   box.textContent = START; draw(null);
 }
 </script>
