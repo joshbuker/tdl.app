@@ -147,6 +147,28 @@ describe('what counts', () => {
     expect(counted()).toEqual([]);
   });
 
+  test('a space that is left between old words makes nothing count', () => {
+    typedBefore('Lunch tomorrow 3pm #HomeGarage');
+    type('x ', 'Lunch tomorrow '.length);
+    erase('x');
+    expect(draft.text).toBe('Lunch tomorrow  3pm #HomeGarage');
+    expect(counted()).toEqual([]);
+    type(' ', 'Lunch tomorrow  3pm #Home'.length);
+    expect(counted([HOME, HOME_GARAGE])).toEqual([]);
+    expect(draft.nameAt(draft.text.length)).toBeNull();
+  });
+
+  test('names and dates typed with spaces count', () => {
+    type('Lunch tomorrow at 3pm #Home Garage');
+    expect(counted([HOME, HOME_GARAGE])).toEqual([
+      'schedule: tomorrow at 3pm',
+      'list: #Home Garage',
+    ]);
+    typedBefore('Lunch');
+    put(5, 5, ' next monday #Home Garage');
+    expect(counted([HOME, HOME_GARAGE])).toEqual(['schedule: next monday', 'list: #Home Garage']);
+  });
+
   test('pasting makes what was pasted count, and nothing else', () => {
     typedBefore('Meet tomorrow');
     put(4, 4, ' #Garage');
@@ -494,6 +516,32 @@ describe('the name being typed', () => {
     expect(draft.nameAt(11)).not.toBeNull();
   });
 
+  test('opened again on a name that waits for a choice only since its menu was closed', () => {
+    const lists = [HOME, BOBS_HOME, GARAGE];
+    type('Sweep #Home #Garage');
+    expect(read(lists).ambiguous).toEqual([]);
+    draft.closeMenu(11);
+    erase(' #Garage', 8);
+    const [waiting] = read(lists).ambiguous;
+    expect(waiting).toEqual({ start: 6, end: 11, kind: 'list' });
+    expect(draft.nameAt(11)).toBeNull();
+    draft.openMenu({ start: 6, end: 11 });
+    expect(draft.nameAt(11)).toMatchObject({ query: 'Home' });
+    // It's no undo step: the "#Garage" comes back at once.
+    draft.undo();
+    expect(draft.text).toBe('Sweep #Home #Garage');
+  });
+
+  test('opened again when another with the same name appears after it was closed', () => {
+    type('Sweep #Home');
+    draft.closeMenu(11);
+    expect(read([HOME]).ambiguous).toEqual([]);
+    expect(read([HOME, BOBS_HOME]).ambiguous).toHaveLength(1);
+    draft.openMenu({ start: 6, end: 11 });
+    expect(draft.nameAt(11)).toMatchObject({ query: 'Home' });
+    expect(read([HOME, BOBS_HOME]).ambiguous).toHaveLength(1);
+  });
+
   test('null in an old name, until it is typed in', () => {
     typedBefore('Sweep #Home');
     expect(draft.nameAt(11)).toBeNull();
@@ -683,6 +731,7 @@ describe('keeping it for later', () => {
   test('typing on leaves a snapshot as it was', () => {
     type('Call');
     const kept = draft.snapshot();
+    expect(Object.isFrozen(kept)).toBe(true);
     const copy = structuredClone(kept);
     type(' tomorrow');
     dismiss('tomorrow');

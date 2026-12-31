@@ -18,7 +18,7 @@ import {
   type DateTextOptions,
   type Text,
 } from '../display/date-text.ts';
-import { recurrenceText } from '../display/recurrence-text.ts';
+import { datedRepeatText, recurrenceText } from '../display/recurrence-text.ts';
 
 export type PickerKind = 'schedule' | 'deadline' | 'prioritize';
 
@@ -470,14 +470,11 @@ export function dateChips(
   t: Translate,
   repeat: Recurrence | null = null,
 ): DateChip[] {
-  const render = (text: Text | null): string | null => (text === null ? null : renderText(t, text));
   const chip = (kind: PickerKind, icon: string, name: string): DateChip => {
     const repeats = kind === 'schedule' && repeat !== null;
-    const parts = [
-      render(pickerText(values[kind], o)),
-      repeats ? render(recurrenceText(repeat, o)) : null,
-    ].filter((part) => part !== null);
-    const text = parts.length === 0 ? null : parts.join(' · ');
+    const date = pickerText(values[kind], o);
+    const shown = repeats ? datedRepeatText(date, repeat, o) : date;
+    const text = shown === null ? null : renderText(t, shown);
     return {
       repeats,
       kind,

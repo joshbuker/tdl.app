@@ -37,6 +37,7 @@ export const RECURRENCE_KEYS = [
   'repeat.yearly',
   'repeat.after',
   'repeat.atTime',
+  'repeat.dated',
 ] as const;
 
 function weekdayName(day: Weekday, o: DateTextOptions, width: 'short' | 'long'): string {
@@ -111,6 +112,12 @@ export function recurrenceText(
     key: 'repeat.atTime',
     params: { rule: body, time: timeText(Temporal.PlainTime.from(rule.time), o) },
   };
+}
+
+/** A date and the rule it repeats by ("Tomorrow · Every Sat"), as a chip shows them; the rule alone without one. */
+export function datedRepeatText(date: Text | null, rule: Recurrence, o: DateTextOptions): Text {
+  const repeat = recurrenceText(rule, o);
+  return date === null ? repeat : { key: 'repeat.dated', params: { date, rule: repeat } };
 }
 
 function ruleText(rule: Recurrence, every: Text, o: DateTextOptions): Text {

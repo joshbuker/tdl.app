@@ -1,6 +1,6 @@
 import { parseDateValue, parseDuration, type Named, type TitlePart } from '@tdl/domain';
 import { scheduleText, type DateTextOptions, type Text } from './date-text.ts';
-import { recurrenceText } from './recurrence-text.ts';
+import { datedRepeatText } from './recurrence-text.ts';
 
 // How the details recognized in a title show (Natural-language entry spec): highlighted in the
 // text, and as chips with a ✕. All words are i18n keys, or text that needs no translation.
@@ -30,8 +30,8 @@ export function titleRuns(
 }
 
 /**
- * What a part's chip says: "Tomorrow 15:00", "Every Mon", "Deadline Friday", or the title of the
- * list or tag. `text` is the whole title typed.
+ * What a part's chip says: "Tomorrow 15:00", "Friday · Every Fri", "Deadline Friday", or
+ * the title of the list or tag. `text` is the whole title typed.
  */
 export function partLabel(
   text: string,
@@ -43,7 +43,7 @@ export function partLabel(
     case 'schedule': {
       const { date } = part;
       return date.kind === 'recurrence'
-        ? recurrenceText(date.rule, o)
+        ? datedRepeatText(dateLabel(date.schedule, null, o), date.rule, o)
         : dateLabel(date.value, date.duration, o);
     }
     case 'deadline':

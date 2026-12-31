@@ -671,6 +671,7 @@
     "after": "{count} {unit} after completion",
     "atTime": "{rule} at {time}",
     "count": "{count} {units}",
+    "dated": "{date} · {rule}",
     "every": "Every",
     "everyInline": "every",
     "interval": "{every} {interval}",

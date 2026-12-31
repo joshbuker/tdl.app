@@ -146,7 +146,7 @@ export default defineConfigWithVueTs(
             '/^undo\\./',
             '/^history\\.subtask/',
             '/^history\\.(createTask|notes|completed|uncompleted|completedOccurrence|completedOccurrenceAt|completedForever|skipped|repeatSet|repeatStopped|linkChanged|other)$/',
-            '/^repeat\\.(every|everyInline|count|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
+            '/^repeat\\.(every|everyInline|count|dated|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|tags|saved|commands|noTasks)$/',
             '/^notices\\.(noAccount|defaultListNotDeleted|linkKept|notCopied|restored|restoredCount|restoredWithList|tagsNotSaved)$/',

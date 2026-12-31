@@ -599,7 +599,7 @@ describe('dateChips', () => {
     };
     const dated = dateChips({ ...empty, schedule: withDate(none, date('2026-11-17')) }, o, t, rule);
     expect(dated[0]).toMatchObject({
-      label: 'dates.tomorrow · repeat.weekly(repeat.every,Sat)',
+      label: 'repeat.dated(dates.tomorrow,repeat.weekly(repeat.every,Sat))',
       repeats: true,
     });
     expect(dateChips(empty, o, t, rule)[0]).toMatchObject({

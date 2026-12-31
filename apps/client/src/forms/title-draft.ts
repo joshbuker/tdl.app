@@ -17,7 +17,7 @@ export type TypingKind = 'insert' | 'delete' | 'compose' | 'other';
 
 export type TitleReadContext = Omit<TitleContext, 'picked' | 'fresh' | 'old'>;
 
-/** Each character's marks are bits of one number; a character that was just typed has none. */
+/** Each character's marks are bits of one number; a letter that was just typed has none. */
 const TEXT_FOR: Record<TitlePartKind, number> = {
   schedule: 1,
   deadline: 2,
@@ -25,8 +25,8 @@ const TEXT_FOR: Record<TitlePartKind, number> = {
   list: 8,
   tag: 16,
 };
-/** Dismissed: text for every kind. */
-const DISMISSED = 31;
+/** Text for every kind: dismissed, or a space, as typing one isn't typing a date or a name. */
+const TEXT = 31;
 /** It was there before this edit, which isn't the same as dismissed (see `TitleContext.old`). */
 const OLD = 32;
 /** The menu was closed on this name, which still counts. */
@@ -60,7 +60,7 @@ const AFTER_NAME = /^\p{P}*(?:\s|$)/u;
 
 export class TitleDraft {
   // Not #private: Vue's reactive objects are proxies, which can't reach those.
-  private now: Step = Object.freeze({ text: '', marks: [], picked: [], caret: 0 });
+  private current: Step = Object.freeze({ text: '', marks: [], picked: [], caret: 0 });
   private past: readonly Step[] = [];
   private future: readonly Step[] = [];
   /** The last typing, which more of its kind joins; null when the next typing is a new step. */
@@ -73,12 +73,12 @@ export class TitleDraft {
   }
 
   get text(): string {
-    return this.now.text;
+    return this.current.text;
   }
 
   /** Where the caret goes after `undo`, `redo`, `pick` and `dismiss`. */
   get caret(): number {
-    return this.now.caret;
+    return this.current.caret;
   }
 
   /** `old`: text from before (an existing title, a converted subtask's), where nothing counts. Empties the undo list. */
@@ -89,8 +89,8 @@ export class TitleDraft {
 
   /**
    * The box's new text, its line breaks made spaces. What changed is found by comparing both;
-   * `caret` settles a repeated letter. Typed characters become fresh, deleting makes nothing fresh,
-   * and picked names a change touches are dropped.
+   * `caret` settles a repeated letter. Typed characters become fresh, except spaces, deleting
+   * makes nothing fresh, and picked names a change touches are dropped.
    */
   type(text: string, caret: number | null, kind: TypingKind): void {
     const after = oneLine(text);
@@ -117,14 +117,13 @@ export class TitleDraft {
     const name = nameTypedAt(this.text, caret);
     if (name === null) return null;
     const { kind, start, query } = name;
-    if (this.now.picked.some((picked) => picked.start <= start && start < picked.end)) return null;
+    if (this.current.picked.some((picked) => picked.start <= start && start < picked.end))
+      return null;
     // Inside a word, the rest of it belongs to the name; the punctuation after it doesn't.
     const rest = /^\S*/.exec(this.text.slice(caret))?.[0].replace(/\p{P}+$/u, '') ?? '';
     const end = /\s$/.test(query) ? caret : caret + rest.length;
-    // A space typed after a name isn't typing in it.
-    const typed = this.text.slice(start, end).trimEnd().length;
     const text = TEXT_FOR[kind] | OLD | MENU_CLOSED;
-    const isTyped = this.now.marks.slice(start, start + typed).some((mark) => (mark & text) === 0);
+    const isTyped = this.current.marks.slice(start, end).some((mark) => (mark & text) === 0);
     return isTyped ? { kind, start, end, query } : null;
   }
 
@@ -134,11 +133,16 @@ export class TitleDraft {
    */
   closeMenu(caret: number): void {
     const name = this.nameAt(caret);
-    if (name !== null) this.now = marked(this.now, MENU_CLOSED, name);
+    if (name !== null) this.current = marked(this.current, MENU_CLOSED, name);
+  }
+
+  /** Opens it again on a name that waits for a choice, whatever closed it. Not an undo step. */
+  openMenu(at: { start: number; end: number }): void {
+    this.current = withMarks(this.current, at, (mark) => mark & ~MENU_CLOSED);
   }
 
   read(ctx: TitleReadContext): { parts: TitlePart[]; ambiguous: AmbiguousName[]; title: string } {
-    const { text, marks, picked } = this.now;
+    const { text, marks, picked } = this.current;
     const has = (index: number, mark: number): boolean => ((marks[index] ?? 0) & mark) !== 0;
     return readTitle(text, {
       ...ctx,
@@ -157,7 +161,7 @@ export class TitleDraft {
   dismiss(part: { start: number; end: number }, caret: number | null): void {
     // A picked name stays picked, so that a longer name around it isn't read instead.
     const at = caret ?? part.end;
-    this.step({ ...marked(this.now, DISMISSED, part), caret: at }, at);
+    this.step({ ...marked(this.current, TEXT, part), caret: at }, at);
   }
 
   /**
@@ -167,7 +171,7 @@ export class TitleDraft {
   overrule(kind: 'schedule' | 'deadline' | 'prioritize' | 'list'): void {
     const overruled = (step: Step): Step =>
       marked(step, TEXT_FOR[kind], { start: 0, end: step.text.length });
-    this.now = overruled(this.now);
+    this.current = overruled(this.current);
     this.past = this.past.map(overruled);
     this.future = this.future.map(overruled);
   }
@@ -200,8 +204,8 @@ export class TitleDraft {
     const step = this.past.at(-1);
     if (step === undefined) return false;
     this.past = this.past.slice(0, -1);
-    this.future = [...this.future, this.now];
-    this.now = step;
+    this.future = [...this.future, this.current];
+    this.current = step;
     this.last = null;
     return true;
   }
@@ -210,21 +214,21 @@ export class TitleDraft {
     const step = this.future.at(-1);
     if (step === undefined) return false;
     this.future = this.future.slice(0, -1);
-    this.past = [...this.past, this.now];
-    this.now = step;
+    this.past = [...this.past, this.current];
+    this.current = step;
     this.last = null;
     return true;
   }
 
   /** Text, marks and picked names, without the undo list. */
   snapshot(): TitleDraftState {
-    const { text, marks, picked } = this.now;
-    return { text, marks, picked };
+    const { text, marks, picked } = this.current;
+    return Object.freeze({ text, marks, picked });
   }
 
   /** As it was at a `snapshot`, with the caret at the end and nothing to undo. */
   restore({ text, marks, picked }: TitleDraftState): void {
-    this.now = Object.freeze({ text, marks, picked, caret: text.length });
+    this.current = Object.freeze({ text, marks, picked, caret: text.length });
     this.past = [];
     this.future = [];
     this.last = null;
@@ -233,10 +237,10 @@ export class TitleDraft {
   /** Goes on to `next`; undoing it puts the caret at `caretBefore`. */
   private step(next: Step, caretBefore: number, joinsLast = false): void {
     if (!joinsLast) {
-      this.past = [...this.past, Object.freeze({ ...this.now, caret: caretBefore })];
+      this.past = [...this.past, Object.freeze({ ...this.current, caret: caretBefore })];
     }
     this.future = [];
-    this.now = Object.freeze(next);
+    this.current = Object.freeze(next);
     this.last = null;
   }
 
@@ -245,7 +249,7 @@ export class TitleDraft {
     if (this.last?.kind !== kind || kind === 'other') return false;
     if (kind === 'compose') return true;
     if (this.clock() - this.last.time >= PAUSE_MS) return false;
-    const { text, caret } = this.now;
+    const { text, caret } = this.current;
     if (kind === 'delete') return start === caret || beforeEnd === caret;
     const startsWord = /\s\S/.test(text.slice(Math.max(0, start - 1), start) + typed);
     return start === caret && beforeEnd === start && !startsWord;
@@ -253,7 +257,7 @@ export class TitleDraft {
 
   /** The state with a part of its text replaced by fresh text. */
   private replaced({ start, beforeEnd, afterEnd }: Change, typed: string): TitleDraftState {
-    const { text, marks, picked } = this.now;
+    const { text, marks, picked } = this.current;
     const after = text.slice(0, start) + typed + text.slice(beforeEnd);
     const moved = picked.flatMap((name): PickedName[] => {
       if (name.end <= start) return [name];
@@ -272,12 +276,20 @@ export class TitleDraft {
 
 const oneLine = (text: string): string => text.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ');
 
+/** The marks of text that is new to the draft: `mark`, and for a space that it's text too. */
 const marksOf = (text: string, mark: number): number[] =>
-  Array.from({ length: text.length }, () => mark);
+  text.split('').map((character) => (/\s/.test(character) ? mark | TEXT : mark));
 
 /** The state with a mark added from `start` up to `end`. */
-function marked(state: Step, mark: number, { start, end }: { start: number; end: number }): Step {
-  const marks = state.marks.map((m, i) => (i >= start && i < end ? m | mark : m));
+const marked = (state: Step, mark: number, at: { start: number; end: number }): Step =>
+  withMarks(state, at, (before) => before | mark);
+
+function withMarks(
+  state: Step,
+  { start, end }: { start: number; end: number },
+  change: (mark: number) => number,
+): Step {
+  const marks = state.marks.map((mark, i) => (i >= start && i < end ? change(mark) : mark));
   return Object.freeze({ ...state, marks });
 }
 

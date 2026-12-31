@@ -69,10 +69,29 @@ describe('partLabel', () => {
     );
   });
 
-  test('a repeat reads as its rule', () => {
-    const rule = { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2026-11-16' };
-    const date = { kind: 'recurrence', rule, schedule: '2026-11-16' } as unknown;
-    expect(label({ start: 0, end: 3, kind: 'schedule', date } as TitlePart)).toBe('Every Mon');
+  test('a repeat reads as its first date and its rule, as on the chip of one picked', () => {
+    const repeat = (first: string, time?: string): TitlePart => ({
+      start: 0,
+      end: 3,
+      kind: 'schedule',
+      date: {
+        kind: 'recurrence',
+        rule: {
+          kind: 'fixed',
+          unit: 'week',
+          every: 1,
+          weekdays: ['mon'],
+          anchor: '2027-01-11',
+          ...(time === undefined ? {} : { time }),
+        },
+        schedule: first,
+      },
+    });
+    // "every monday starting jan 11"
+    expect(label(repeat('2027-01-11'))).toBe('Mon, 11 Jan 2027 · Every Mon');
+    expect(label(repeat('2026-11-23T09:00+00:00[Europe/London]', '09:00'))).toBe(
+      'Mon 23 Nov 09:00 · Every Mon at 09:00',
+    );
   });
 
   test('a deadline and a prioritize date are named', () => {

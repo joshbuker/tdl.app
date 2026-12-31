@@ -59,17 +59,24 @@ function countNamed(rows: readonly NameRow[], query: string): number {
   return rows.filter((row) => row.kind === 'existing' && sameTitle(row.title, name)).length;
 }
 
+/** Whether another list or tag has the first row's name, so that choosing the first would be a guess. */
+function isFirstShared([first, ...others]: readonly NameRow[]): boolean {
+  if (first?.kind !== 'existing') return false;
+  return others.some((row) => row.kind === 'existing' && sameTitle(row.title, first.title));
+}
+
 /**
- * The row chosen to start with, or null: none for a full unique name, for several with that name, or
- * when only "create" is left.
+ * The row chosen to start with, or null: none for a full unique name, when another row has the first
+ * row's name (also with only part of it typed), or when only "create" is left.
  */
 export function initialRow(rows: readonly NameRow[], query: string): number | null {
-  return rows[0]?.kind === 'existing' && countNamed(rows, query) === 0 ? 0 : null;
+  if (rows[0]?.kind !== 'existing' || countNamed(rows, query) > 0) return null;
+  return isFirstShared(rows) ? null : 0;
 }
 
 /**
  * What Enter does: picks the row, adds the task (a full unique name, or only "create" left), or waits
- * for a choice (several with that name).
+ * for a choice (several with the name typed, or with the first row's, and none chosen).
  */
 export function enterAction(
   rows: readonly NameRow[],
@@ -77,7 +84,9 @@ export function enterAction(
   row: number | null,
 ): 'pick' | 'submit' | 'wait' {
   if (row !== null) return 'pick';
-  return countNamed(rows, query) > 1 ? 'wait' : 'submit';
+  const named = countNamed(rows, query);
+  if (named === 1) return 'submit';
+  return named > 1 || isFirstShared(rows) ? 'wait' : 'submit';
 }
 
 /**

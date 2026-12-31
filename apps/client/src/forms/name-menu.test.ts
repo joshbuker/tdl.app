@@ -149,6 +149,40 @@ describe('what Enter does', () => {
   });
 });
 
+describe('two with the name of the first row', () => {
+  const twoHomes = [HOME, option('Homework'), BOBS_HOME];
+
+  const typed = ['Hom', 'H', '', 'Home', 'Home '];
+  const rowsFor = (query: string) => nameRows([...twoHomes, HOME_GARAGE], query);
+
+  test.each(typed)('“%s” chooses none', (query) => {
+    expect(initialRow(rowsFor(query), query)).toBeNull();
+  });
+
+  test.each(typed)('Enter after “%s” waits, until the user moves to one', (query) => {
+    expect(enterAction(rowsFor(query), query, null)).toBe('wait');
+    expect(enterAction(rowsFor(query), query, 0)).toBe('pick');
+  });
+
+  test('however the names are written', () => {
+    const rows = nameRows([option('CAFÉ'), option('cafe\u0301')], 'ca');
+    expect(initialRow(rows, 'ca')).toBeNull();
+    expect(enterAction(rows, 'ca', null)).toBe('wait');
+  });
+
+  test('two that share a name further down leave the first row chosen', () => {
+    const options = [HOME_GARAGE, HOME, BOBS_HOME];
+    for (const query of ['Ho', '']) {
+      expect(menu(options, query)).toEqual({ title: 'Home Garage', enter: 'pick' });
+    }
+  });
+
+  test('the full name of only one still adds the task', () => {
+    const options = [HOME_GARAGE, option('Home Garage', 'Bob'), HOME];
+    expect(menu(options, 'Home')).toEqual({ title: null, enter: 'submit' });
+  });
+});
+
 describe('moving through the rows', () => {
   const rows = nameRows(LISTS, 'Ho');
 
