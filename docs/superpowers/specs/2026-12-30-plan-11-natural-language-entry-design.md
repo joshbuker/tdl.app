@@ -28,9 +28,9 @@ Plan 11 of the [v1 build order](2026-12-15-v1-build-order-design.md). Typing "Ca
 
 **Highlighting inside the text box**
 
-1. **A copy of the text behind the box, drawn with the highlights** (chosen, builder's call): the box stays an ordinary text box, so phone keyboards, input methods, spell checking and its own undo keep working.
-2. An editable page element (`contenteditable`): highlights are part of the text, but the cursor, pasting and phone keyboards are known trouble.
-3. A text-editor library: a new dependency for one line of text.
+1. A copy of the text behind an ordinary text box, drawn with the highlights: phone keyboards and undo work by themselves, but the highlights can't have padding or a gap between them, as the letters can't move. This was the builder's first choice.
+2. **An editable page element of our own** (chosen, author, 2026-12-30): the box holds plain text only, and the recognized words are cells inside it, with real padding and a gap, easy to tell apart and to press. It needs its own undo, and care with the caret, pasting and phone keyboards. A prototype did all of that on desktop and with Google's keyboard in the Android emulator: autocorrect, suggestions, Backspace, holding it, tapping a cell, copy and paste.
+3. A text-editor library: does the same with a new dependency for one line of text. CodeMirror 6 is the fallback, then ProseMirror, if our own box fails on a real phone.
 
 **Finding a date in a title**
 
@@ -39,7 +39,7 @@ Plan 11 of the [v1 build order](2026-12-15-v1-build-order-design.md). Typing "Ca
 
 ## Design
 
-See [the wireframe](wireframes/2026-12-30-natural-language-entry.html).
+See [the wireframe](wireframes/2026-12-30-natural-language-entry.html) for the layout, and [recognized words as cells](wireframes/2026-12-30-recognized-words-cells.html), 1, for how they look and behave.
 
 ### Reading a title (`packages/domain`)
 
@@ -61,14 +61,16 @@ Each change to the box marks what was typed or pasted as new. A part counts when
 ### Dismissing
 
 - Clicking a highlighted part dismisses it. The date before it, if there is one, then counts again, and can be dismissed too (author, 2026-12-30).
+- The first Backspace or Delete on a part dismisses it, taking no letter (author, 2026-12-30).
 - Typing in a dismissed word makes it count again; deleting from it doesn't.
+- Undo and redo are the box's own, and bring parts back as they were. A value a chip replaced doesn't come back (builder's call).
 - **From the keyboard and for screen readers,** each value read from the title has a ✕ on its chip, "Keep "tomorrow" in the title" (builder's call).
 
 ### The menu
 
 - Opens after `#` or `@`, under the box; on phones above the sheet, in place of the matching tasks.
 - Lists the matching names with their icon, color and owner. The last row offers to create the name typed, unless there is one.
-- The arrow keys move through it, Enter or Tab picks, Escape closes only the menu.
+- The arrow keys move through it, Enter or Tab picks, Escape closes only the menu. With no row chosen, Tab moves on as usual.
 - **Enter adds the task instead** when the full name of one list or tag has been typed, or when only "Create" is offered: a new list or tag is never made by accident (builder's call).
 - For several with the same name, none is chosen until the user moves to one. Enter, Add and ↑ then add nothing and keep the menu open, until one is picked or Escape leaves the name as text (builder's call).
 - It closes once a name is complete and the text goes on, unless a longer name still fits. Android's Back closes it first.
@@ -100,7 +102,7 @@ Each change to the box marks what was typed or pasted as new. A part counts when
 - An acceptance test for each scenario in scope, named after it.
 - Unit tests of reading a title: each kind of part, their order, overlaps, names with spaces and same names, new and old characters, dismissals, and ordinary titles that must stay whole.
 - Two devices: a title edit that sets a date while another device changes the date.
-- Browser tests: highlights line up with the text over three wrapped lines and when scrolled; an input method; the menu by keyboard; desktop and phone sizes; dark and light.
+- Browser tests: copying gives the plain title, the caret stays put as cells come and go, over three wrapped lines and when scrolled; an input method; the menu by keyboard; desktop and phone sizes; dark and light.
 - A 500-character title: no visible delay while typing.
 
 ## Docs to update
