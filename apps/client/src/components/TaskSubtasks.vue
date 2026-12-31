@@ -90,7 +90,12 @@ import { notices } from '@/shell/notices.ts';
  * the subtasks in order, and the line for adding. Every change is one edit held with an Undo
  * notice. Not `editable`: shown, but nothing can be changed.
  */
-const props = defineProps<{ taskId: Id; editable: boolean }>();
+const props = defineProps<{
+  taskId: Id;
+  editable: boolean;
+  /** Opens a dialog that goes by the task once its title is saved. */
+  whenSaved: (open: () => void) => Promise<void>;
+}>();
 const { state } = useApp();
 const device = useDevice();
 const $q = useQuasar();
@@ -154,8 +159,10 @@ async function move(row: Row, toIndex: number): Promise<void> {
 }
 
 /** Opens the create dialog on the subtask; saving it there converts it (one Undo). */
-function convert(row: Row): void {
-  createDialog.open({ kind: 'fromSubtask', taskId: props.taskId, subtaskId: row.id });
+async function convert(row: Row): Promise<void> {
+  await props.whenSaved(() => {
+    createDialog.open({ kind: 'fromSubtask', taskId: props.taskId, subtaskId: row.id });
+  });
 }
 
 async function remove(row: Row): Promise<void> {

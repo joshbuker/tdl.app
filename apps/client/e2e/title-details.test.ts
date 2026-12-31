@@ -22,6 +22,7 @@ import {
   searchResults,
   setTaskFields,
   shareTask,
+  tagOption,
   taskDialog,
   test,
   trashRow,
@@ -1162,8 +1163,9 @@ const inList = (page: Page, name: string): Locator =>
 const scheduled = (page: Page, when: string): Locator =>
   taskDialog(page).getByRole('button', { name: `Schedule: ${when}` });
 
-/** Types at the end of the open task's title. */
+/** Types at the end of the open task's title, once the dialog has stopped moving. */
 async function typeOn(page: Page, text: string): Promise<void> {
+  await settled(page, taskDialog(page));
   await openTitle(page).focus();
   await page.keyboard.press('End');
   await page.keyboard.type(text);
@@ -1563,6 +1565,103 @@ test.describe('In task detail', () => {
     }
     await expect(scheduled(page, 'Tomorrow')).toBeVisible();
   });
+
+  for (const [how, isTap, press] of [
+    [
+      'a held mouse press',
+      false,
+      async (target: Locator) => {
+        await target.hover();
+        await target.page().mouse.down();
+        await target.page().waitForTimeout(120);
+        await target.page().mouse.up();
+      },
+    ],
+    ['a click', false, (target: Locator) => target.click()],
+    ['a tap', true, (target: Locator) => target.tap()],
+  ] as const) {
+    test.describe(`What is pressed right after typing in a title, with ${how}`, () => {
+      test.use({
+        viewport: isTap ? { width: 390, height: 844 } : { width: 1280, height: 720 },
+        hasTouch: isTap,
+      });
+      const slug = how.replaceAll(' ', '-');
+      const done = (page: Page) => taskDialog(page).getByRole('checkbox', { name: 'Completed' });
+      const undo = (page: Page) => undoNotice(page).getByRole('button', { name: 'Undo' });
+
+      test('completes the occurrence of a repeat just typed, with Undo', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `after-repeat-${slug}`);
+        await openQuietTask(page, 'Sweep floor');
+        await typeOn(page, ' every friday');
+        await expect(saving(page)).toBeVisible();
+        await press(done(page));
+        await expect(undoNotice(page)).toContainText('next is');
+        await expect(scheduled(page, 'Fri, Jan 1, 2027 · Every Fri')).toBeVisible();
+        await expect(done(page)).not.toBeChecked();
+        await undo(page).click();
+        await expect(scheduled(page, 'Tomorrow · Every Fri')).toBeVisible();
+        await expectOpenTitle(page, 'Sweep floor', []);
+      });
+
+      test('has the tag, the list and the date just typed', async ({ page, signUp }) => {
+        await signUp(page, `after-details-${slug}`);
+        await createTag(page, 'garden');
+        await createList(page, 'Garage');
+        await openInbox(page);
+        await openQuietTask(page, 'Sweep floor');
+
+        await typeOn(page, ' @garden ');
+        await expect(saving(page)).toBeVisible();
+        const tags = taskDialog(page).getByRole('button', { name: /^Tags(: |$)/ });
+        await press(tags.last());
+        await expect(tagOption(page, 'garden')).toBeChecked();
+        await tagOption(page, 'garden').click();
+        await page.keyboard.press('Escape');
+        // Focus goes back once a picker has faded, which would end typing begun before that.
+        await expect(tags.last()).toBeFocused();
+        await expect(taskDialog(page).getByRole('button', { name: 'Tags: garden' })).toHaveCount(0);
+        await undo(page).click();
+        await expect(taskDialog(page).getByRole('button', { name: 'Tags: garden' })).toBeVisible();
+
+        await typeOn(page, ' #Garage ');
+        await expect(saving(page)).toBeVisible();
+        await press(inList(page, 'Inbox'));
+        const lists = page.getByRole(isTap ? 'dialog' : 'list', { name: 'Move to a list' });
+        await expect(lists.getByText('Inbox', { exact: true })).toBeVisible();
+        await expect(lists.getByText('Garage')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(inList(page, 'Garage')).toBeFocused();
+
+        await typeOn(page, ' tomorrow');
+        await page.keyboard.press('Enter');
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+        await typeOn(page, ' next friday at 5pm');
+        await expect(saving(page)).toBeVisible();
+        await press(scheduled(page, 'Tomorrow'));
+        const picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
+        await expect(picker.getByRole('button', { name: /^Time: 5:00\sPM/ })).toBeVisible();
+      });
+
+      test('still happens when the title is refused, which says why', async ({ page, signUp }) => {
+        await signUp(page, `after-refused-${slug}`);
+        await openNewTask(page, 'Paint walls');
+        await closeTask(page);
+        await openQuietTask(page, 'Sweep floor');
+        await addLink(page, 'Paint walls', 'postrequisite');
+        await typeOn(page, ' every friday');
+        await expect(saving(page)).toBeVisible();
+        await press(done(page));
+        await expect(done(page)).toBeChecked();
+        await expect(taskDialog(page).getByRole('alert')).toContainText("so it can't repeat");
+        await expectOpenTitle(page, 'Sweep floor every friday', ['every friday']);
+        await undo(page).click();
+        await expect(done(page)).not.toBeChecked();
+      });
+    });
+  }
 
   test.describe('on a touch screen', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });

@@ -74,7 +74,7 @@
                   v-close-popup
                   clickable
                   role="menuitem"
-                  @click="skip(view.id)"
+                  @click="skipOccurrence"
                 >
                   <q-item-section side><q-icon name="skip_next" /></q-item-section>
                   <q-item-section>{{ $t('task.skipOccurrence') }}</q-item-section>
@@ -84,7 +84,7 @@
                   v-close-popup
                   clickable
                   role="menuitem"
-                  @click="completeForever(view.id)"
+                  @click="completeForGood"
                 >
                   <q-item-section side><q-icon name="done_all" /></q-item-section>
                   <q-item-section>{{ $t('task.completeForever') }}</q-item-section>
@@ -146,7 +146,7 @@
               :disable="!view.editable"
               :aria-label="$t('task.completed')"
               class="q-mt-sm"
-              @update:model-value="(done: boolean) => view !== null && setCompleted(view.id, done)"
+              @update:model-value="setDone"
             />
             <TitleField
               :key="view.id"
@@ -156,6 +156,7 @@
               :label="$t('task.title')"
               :readonly="!view.editable"
               :people="people"
+              :saves="titleSaves"
             />
           </div>
           <IdealAfterHint
@@ -199,6 +200,7 @@
               :editable="view.editable"
               phone
               :link-to="linkTo"
+              :when-saved="openOnTask"
               :writer="dateWriter"
               :save="changeDate"
             />
@@ -249,7 +251,12 @@
           <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
 
           <!-- The order of the wireframes: notes, subtasks, prerequisites, postrequisites. -->
-          <TaskSubtasks :key="view.id" :task-id="view.id" :editable="view.editable" />
+          <TaskSubtasks
+            :key="view.id"
+            :task-id="view.id"
+            :editable="view.editable"
+            :when-saved="openOnTask"
+          />
           <q-banner
             v-if="view.repeatsWithLinks && view.editable"
             dense
@@ -265,14 +272,9 @@
                 flat
                 no-caps
                 :label="$t('task.removeLinks')"
-                @click="removeAllLinks"
+                @click="titleSaves.whenSaved('removeLinks', removeAllLinks)"
               />
-              <q-btn
-                flat
-                no-caps
-                :label="$t('task.stopRepeating')"
-                @click="stopRepeating(view.title)"
-              />
+              <q-btn flat no-caps :label="$t('task.stopRepeating')" @click="stopRepeatingTask" />
             </template>
           </q-banner>
           <TaskLinks
@@ -281,7 +283,7 @@
             :links="view.prerequisites"
             :can-add="view.canAddLinks"
             :link-to="linkTo"
-            @add="openAddLink('prerequisite')"
+            @add="addLink('prerequisite')"
             @unlink="removeLink"
             @set-kind="setLinkKind"
             @edit-reason="openEditReason"
@@ -292,7 +294,7 @@
             :links="view.postrequisites"
             :can-add="view.canAddLinks"
             :link-to="linkTo"
-            @add="openAddLink('postrequisite')"
+            @add="addLink('postrequisite')"
             @unlink="removeLink"
             @set-kind="setLinkKind"
             @edit-reason="openEditReason"
@@ -351,6 +353,7 @@
               :editable="view.editable"
               :phone="false"
               :link-to="linkTo"
+              :when-saved="openOnTask"
               :writer="dateWriter"
               :save="changeDate"
             />
@@ -435,11 +438,13 @@ import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTagEditing } from '@/composables/useTagEditing.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
+import type { LinkSide } from '@/display/create-display.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { errorKey, failureKey } from '@/forms/account-forms.ts';
 import { EditBase } from '@/forms/edit-base.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
+import { TitleSaves } from '@/forms/title-saves.ts';
 import { dialogOf, taskLinkUrl, taskShownOf } from '@/shell/dialogs.ts';
 import { homePath } from '@/shell/navigation.ts';
 import { errorNoticeOf, notices } from '@/shell/notices.ts';
@@ -642,6 +647,9 @@ onBeforeUnmount(() => {
   });
 });
 
+/** What goes by the task as it is now waits here for its title, which may be changing it. */
+const titleSaves = new TitleSaves();
+
 const {
   setCompleted,
   skip,
@@ -652,6 +660,22 @@ const {
   choosing,
   choose,
 } = useCompleteTask(error);
+/** Runs `action` for the task shown when it was asked for, once its title is saved. */
+async function onTask(name: string, action: (taskId: Id) => void | Promise<void>): Promise<void> {
+  const taskId = view.value?.id;
+  if (taskId !== undefined) await titleSaves.whenSaved(name, () => action(taskId));
+}
+const isShown = (taskId: Id): boolean => open.value && view.value?.id === taskId;
+/**
+ * As `onTask`, for what opens over the dialog: not once it has closed or shows another task, and
+ * only the first of those asked for meanwhile.
+ */
+function openOnTask(show: () => void | Promise<void>): Promise<void> {
+  return onTask('open', (taskId) => (isShown(taskId) ? show() : undefined));
+}
+const setDone = (done: boolean) => onTask('complete', (taskId) => setCompleted(taskId, done));
+const skipOccurrence = () => onTask('skip', skip);
+const completeForGood = () => onTask('completeForever', completeForever);
 /** Skip this occurrence and Complete forever: for an editor of a task that repeats and isn't done. */
 const repeatingActions = computed(
   () => view.value !== null && view.value.recurring && view.value.editable && !view.value.done,
@@ -659,14 +683,16 @@ const repeatingActions = computed(
 
 /** Moves the task to another list, held with an Undo notice. */
 async function moveTo(list: DetailList): Promise<void> {
-  const current = ready.value;
-  const task = view.value;
-  if (current === null || task === null) return;
-  error.value = failureKey(
-    await current.undo.edit(notices.taskMoved(task.title, list.title), (options) =>
-      current.replica.moveTask(task.id, list.id, options),
-    ),
-  );
+  await onTask('move', async (taskId) => {
+    const current = ready.value;
+    if (current === null) return;
+    const title = device.value?.tasks.get(taskId)?.title ?? '';
+    error.value = failureKey(
+      await current.undo.edit(notices.taskMoved(title, list.title), (options) =>
+        current.replica.moveTask(taskId, list.id, options),
+      ),
+    );
+  });
 }
 
 /**
@@ -674,14 +700,16 @@ async function moveTo(list: DetailList): Promise<void> {
  * typed notes first). The dialog has closed, so a refusal shows as an error notice.
  */
 async function deleteTask(): Promise<void> {
-  const current = ready.value;
-  const task = view.value;
-  if (current === null || task === null) return;
-  await close();
-  const result = await current.undo.edit(notices.taskDeleted(task.title), (options) =>
-    current.replica.trashTask(task.id, options),
-  );
-  if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  await onTask('delete', async (taskId) => {
+    const current = ready.value;
+    if (current === null) return;
+    const title = device.value?.tasks.get(taskId)?.title ?? '';
+    if (isShown(taskId)) await close();
+    const result = await current.undo.edit(notices.taskDeleted(title), (options) =>
+      current.replica.trashTask(taskId, options),
+    );
+    if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+  });
 }
 
 const trashNotice = ref<InstanceType<typeof TrashNotice> | null>(null);
@@ -722,9 +750,11 @@ const { tagEdit } = useTagEditing(ready, view);
 const tagsSection = ref<InstanceType<typeof TaskTags> | null>(null);
 const tagPicker = ref<InstanceType<typeof TagPicker> | null>(null);
 
-function openTags(anchor: HTMLElement): void {
-  const edit = tagEdit();
-  if (edit !== null) tagPicker.value?.open(anchor, edit);
+async function openTags(anchor: HTMLElement): Promise<void> {
+  await openOnTask(() => {
+    const edit = tagEdit();
+    if (edit !== null) tagPicker.value?.open(anchor, edit);
+  });
 }
 
 const closeButton = ref<QBtn | null>(null);
@@ -753,6 +783,12 @@ const {
   openEditReason,
   saveReason,
 } = useLinkEditing(ready, shownTaskId, error);
+/** Not once the task repeats: it can't have links then. */
+const addLink = (side: LinkSide) =>
+  openOnTask(() => {
+    if (view.value?.canAddLinks === true) openAddLink(side);
+  });
+const stopRepeatingTask = () => openOnTask(() => stopRepeating(view.value?.title ?? ''));
 
 // Search shows recently opened tasks: each task opened here (one the user can see) is noted.
 watch(
@@ -777,7 +813,7 @@ watch(taskDetailRequest, (request) => {
   switch (request.action) {
     case 'complete':
     case 'incomplete':
-      void setCompleted(task.id, request.action === 'complete');
+      void setDone(request.action === 'complete');
       return;
     case 'moveTo':
       if (task.moveTo.length > 0) picking.value = true;
@@ -788,7 +824,7 @@ watch(taskDetailRequest, (request) => {
       return;
     case 'addPrerequisite':
     case 'addPostrequisite':
-      openAddLink(request.action === 'addPrerequisite' ? 'prerequisite' : 'postrequisite');
+      void addLink(request.action === 'addPrerequisite' ? 'prerequisite' : 'postrequisite');
       return;
     case 'copyLink':
       void copyLink();

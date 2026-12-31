@@ -56,6 +56,7 @@ import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTitleEditing } from '@/composables/useTitleEditing.ts';
 import { renderText } from '@/display/date-text.ts';
 import { partIcon } from '@/display/title-parts.ts';
+import type { TitleSaves } from '@/forms/title-saves.ts';
 import { errorNoticeOf, notices } from '@/shell/notices.ts';
 import { watchPresses, type PressWatch } from '@/shell/press.ts';
 
@@ -70,6 +71,8 @@ const props = defineProps<{
   readonly?: boolean;
   /** Who owns the shared lists the task can move to. */
   people: ReadonlyMap<Id, Person>;
+  /** Told of each save, for what goes by the task and is pressed meanwhile. */
+  saves: TitleSaves;
 }>();
 
 const showNotice = useNotices();
@@ -92,7 +95,7 @@ watch(
 /** Enter saves, unless several lists or tags have a name typed: then the menu opens there. */
 async function commit(): Promise<void> {
   if (details.askWhich()) return;
-  await edit.commit(save);
+  await props.saves.track(edit.commit(save));
 }
 
 /** Presses anywhere on the page. */
@@ -109,12 +112,13 @@ onMounted(() => {
 async function onFocusOut(event: FocusEvent): Promise<void> {
   const field = event.currentTarget as HTMLElement;
   if (event.relatedTarget instanceof Node && field.contains(event.relatedTarget)) return;
-  if (presses?.held() !== true) return edit.blur(save);
+  const leave = (): Promise<void> => props.saves.track(edit.blur(save));
+  if (presses?.held() !== true) return leave();
   return new Promise((resolve, reject) => {
     presses?.afterPress(() => {
       // The press may have put it back.
       if (field.contains(document.activeElement)) resolve();
-      else edit.blur(save).then(resolve, reject);
+      else leave().then(resolve, reject);
     });
   });
 }
@@ -136,7 +140,7 @@ function keepAsText(part: TitlePart): void {
 }
 
 // Read-only can't be typed in; typing from before it turned read-only still saves (TitleEdit).
-useSaveWhenHidden(() => edit.commitOrFail(save));
+useSaveWhenHidden(() => props.saves.track(edit.commitOrFail(save)));
 onBeforeUnmount(() => {
   presses?.stop();
   const { title } = props;
