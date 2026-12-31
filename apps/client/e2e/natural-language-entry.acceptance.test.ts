@@ -404,6 +404,46 @@ test.describe('Natural-language entry', () => {
     await expectDates(page, {});
   });
 
+  test('A number before a day stays in the title', async ({ page, signUp }) => {
+    await signUp(page, 'nle-number');
+    // When the user creates "Finish chapter 12 tomorrow at 5pm"
+    await typeTitle(page, 'Finish chapter 12 tomorrow at 5pm', ['tomorrow at 5pm']);
+
+    // Then the task is titled "Finish chapter 12" and scheduled for tomorrow at 17:00
+    await addAndOpen(page, 'Finish chapter 12');
+    await expectDates(page, { Schedule: 'Tomorrow 5:00\u202fPM' });
+  });
+
+  test('A part of the day stays in the title', async ({ page, signUp }) => {
+    await signUp(page, 'nle-morning');
+    // When the user creates "Call mom tomorrow morning"
+    await typeTitle(page, 'Call mom tomorrow morning', ['tomorrow']);
+
+    // Then the task is titled "Call mom morning" and scheduled for tomorrow
+    await addAndOpen(page, 'Call mom morning');
+    await expectDates(page, { Schedule: 'Tomorrow' });
+  });
+
+  test('From one time to another', async ({ page, signUp }) => {
+    await signUp(page, 'nle-from');
+    // When the user creates "Meeting from 3pm to 5pm"
+    await typeTitle(page, 'Meeting from 3pm to 5pm', ['from 3pm to 5pm']);
+
+    // Then the task is titled "Meeting" and scheduled for 15:00 for 2 hours
+    await addAndOpen(page, 'Meeting');
+    await expectDates(page, { Schedule: 'Today 3:00\u202fPM to 5:00\u202fPM' });
+  });
+
+  test("A time that a repeat can't take", async ({ page, signUp }) => {
+    await signUp(page, 'nle-repeat-range');
+    // When the user creates "Standup every weekday 9:30-9:45"
+    await typeTitle(page, 'Standup every weekday 9:30-9:45', ['every weekday']);
+
+    // Then the task is titled "Standup 9:30-9:45" and recurs every weekday
+    await addAndOpen(page, 'Standup 9:30-9:45');
+    await expectDates(page, { Schedule: 'Today · Every weekday' });
+  });
+
   test('Picking a date after typing one', async ({ page, signUp }) => {
     await page.clock.setFixedTime(MONDAY);
     await signUp(page, 'nle-pick-after');
