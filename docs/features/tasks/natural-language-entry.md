@@ -32,14 +32,16 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - "start" or "starting" means the schedule, said outright: "Paint fence start on thursday". It counts like any other schedule date, so the last one is used;
   - "by", "due" or "deadline" always means a deadline, never the schedule: "Finish report by friday";
   - "prioritize" (or "prioritise") always means the prioritize date.
-- When a title begins with "start" or "prioritize", that word is the task itself unless "on" follows it: "Start Monday report" keeps "Start" and is scheduled for Monday, and "Prioritize next week goals" keeps "Prioritize".
+- "Start" and "prioritize" can also be the task itself, and then stay in the title, with the date after them setting the schedule:
+  - as the first word, unless "on" follows: "Start Monday report" keeps "Start" and is scheduled for Monday;
+  - after "to", "and" or "or": "Decide what to prioritize next week" keeps "prioritize".
 - Of a value typed in the title and one picked with a chip or picker, the last one counts. Typing "tomorrow" after picking Friday changes the date to tomorrow; picking Friday after typing "tomorrow" uses Friday, and "tomorrow" loses its highlight and stays in the title. Tags add up instead (decided 2026-12-30).
 - When editing a title, what is recognized is saved together with the title, and one Undo takes back all of it. A `#List` moves the task just as picking the list by hand does, with the same checks, and the same message about who gains or loses access once [Sharing](../app/sharing.md) has it (decided 2026-12-30).
 - A setting turns off all recognition in titles, symbols included. It is on by default. Date fields accept typed dates either way (decided 2026-12-30; see [Personalization](../app/personalization.md)).
 - Recognized parts are highlighted while typing, before the task is saved.
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
 - "Next week" is when something starts, or when it must be done by: for the schedule and the prioritize date it's the first day of next week, by the week start setting, and for a deadline it's that week's Friday, as the picker's "End of next week" is. This holds in titles and in date fields, with a time too: "due next week at 5pm" is Friday at 17:00 (decided 2026-12-30).
-- Text that isn't recognized stays in the title.
+- Text that isn't recognized stays in the title. Small words that belong to a date go with it: "Dentist on the 5th of May" is titled "Dentist".
 - A `#List` or `@tag` that doesn't exist is offered as a suggestion to create it. It is only created if the user chooses that; otherwise it stays in the title.
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
 - Backspace in a highlighted part, or right after it, dismisses it first and deletes nothing; the next Backspace deletes a letter. Delete in one, or right before it, does the same. Deleting a selection or a whole word at once deletes straight away.
