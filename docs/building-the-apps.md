@@ -14,6 +14,8 @@ TDL_SERVER_URL=http://localhost:3000 pnpm --filter @tdl/client build
 
 Android work happens in `nix-shell --arg android true`. It adds JDK 21 and the Android SDK (platform 36, build tools 36.0.0 and 35.0.0, platform tools, the emulator and the `android-36` `google_apis` `x86_64` system image) to the usual tools, and sets `ANDROID_HOME`, `JAVA_HOME`, `ANDROID_AVD_HOME` (`.android/avd`, git-ignored) and the Gradle option that makes it use the SDK's own `aapt2` (the one Gradle downloads from Maven doesn't run on NixOS). The default shell stays small without it. The first start downloads several GB.
 
+Nix can hang on a dead connection during that download, despite its 5-minute limit for stalled downloads. If nothing happens for several minutes, stop it with Ctrl+C and run the same command again: parts that finished are kept.
+
 ### The emulator
 
 The emulator needs hardware virtualisation, so `/dev/kvm` must be readable and writable by you. On NixOS, add your user to the `kvm` group (`users.users.<name>.extraGroups = [ "kvm" ];`) and log in again.

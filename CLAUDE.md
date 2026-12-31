@@ -60,6 +60,10 @@ When planning and building a larger piece of work:
   - Ask first if the merge conflicts, if `git branch -d` refuses (never force it with `-D`), or if it's unclear whether a branch counts.
   - Don't push unless the user asks for that push.
 - **CI:** check it with `gh run list` at the start of a session and after each push, and report any failure.
+- **Long background jobs** (downloads, builds, the emulator): a "finished" notice never comes from a job that's stuck, so watch for silence too. An Android SDK download once sat dead for an hour and a half this way.
+  - Write the job's output to a log file as it runs, never through `tail` or another filter that hides it until the end.
+  - Start a second background command that exits when the job ends or its log has been quiet for 5 minutes, for example `while kill -0 $PID 2>/dev/null; do [ $(($(date +%s) - $(stat -c %Y "$LOG"))) -ge 300 ] && { echo STALLED; exit 1; }; sleep 15; done`.
+  - When it reports a stall, check whether the job is really stuck (some steps are just quiet). If it is, stop it, restart it and tell the user. If it isn't, start the watcher again.
 
 When designing or building screens:
 
