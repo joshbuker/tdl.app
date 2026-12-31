@@ -267,9 +267,10 @@ test.describe('Natural-language entry', () => {
     // When the user creates "Paint fence start on thursday"
     await typeTitle(page, 'Paint fence start on thursday', ['start on thursday']);
 
-    // Then the task is titled "Paint fence" and scheduled for the coming Thursday
+    // Then the task is titled "Paint fence" and scheduled for the coming Thursday, which on a
+    // Thursday is a week later
     await addAndOpen(page, 'Paint fence');
-    await expectDates(page, { Schedule: 'Today' });
+    await expectDates(page, { Schedule: 'Thu, Dec 31' });
   });
 
   test('Prioritize date in words', async ({ page, signUp }) => {
@@ -296,7 +297,7 @@ test.describe('Natural-language entry', () => {
     // deadline being the Friday of next week
     await addAndOpen(page, 'Paint fence');
     await expectDates(page, {
-      Schedule: 'Today',
+      Schedule: 'Thu, Dec 31',
       Deadline: 'Fri, Jan 1, 2027',
       Prioritize: 'Tomorrow',
     });

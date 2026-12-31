@@ -15,16 +15,20 @@ export default defineConfig({
           exclude: [...configDefaults.exclude, 'test/**/*.acceptance.test.ts'],
         },
       },
-      // Typed dates, and titles that hold them, again on a machine in another zone: chrono-node reads
-      // its reference with the system's own `Date` getters, and that zone must never leak into the result.
-      {
-        extends: true,
+      // Typed dates, and titles that hold them, again on machines behind and ahead of UTC: chrono-node
+      // reads its reference with the system's own `Date` getters, and that zone must never leak into
+      // the result.
+      ...[
+        { name: 'domain-new-york', zone: 'America/New_York' },
+        { name: 'domain-tokyo', zone: 'Asia/Tokyo' },
+      ].map(({ name, zone }) => ({
+        extends: true as const,
         test: {
-          name: 'domain-new-york',
+          name,
           include: ['test/typed-dates.test.ts', 'test/title-details.test.ts'],
-          env: { TZ: 'America/New_York' },
+          env: { TZ: zone },
         },
-      },
+      })),
     ],
   },
 });

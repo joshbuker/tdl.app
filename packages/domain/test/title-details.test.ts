@@ -3,7 +3,7 @@ import * as typedDates from '../src/typed-dates.ts';
 import { nameAt, readTitle, type Named, type PickedName, type TitleContext, type TitlePart, type TitlePartKind } from '../src/index.ts';
 import { ONE_OFFS, paris, REPEATS } from './typed-date-phrases.ts';
 
-// Also run under TZ=America/New_York, as the date parser's own tests are.
+// Also run under TZ=America/New_York and TZ=Asia/Tokyo, as the date parser's own tests are.
 vi.mock('../src/typed-dates.ts', { spy: true });
 afterEach(() => vi.mocked(typedDates.parseDateInput).mockClear());
 
@@ -293,6 +293,15 @@ describe('dates', () => {
     expect(read('Pay due on 1/2')).toEqual(['Pay', ['deadline', 'due on 1/2', '2027-01-02']]);
     for (const text of ['Pay deadline 1/2', 'Renew prioritize 1/2', 'Paint start 1/2', 'Simmer 1/2 for 30m']) expect(read(text)).toEqual([text]);
     expect(read('Pay 1/2/2027')).toEqual(['Pay', ['schedule', '1/2/2027', '2027-01-02']]);
+  });
+
+  test.each(['00:30', '08:00', '12:00', '12:01', '15:00', '23:30'])("today's weekday is a week later and today's date is today, at %s", (hour) => {
+    const local = `2026-12-24T${hour}`;
+    expect(read('Paint fence start on thursday', { local })).toEqual(['Paint fence', ['schedule', 'start on thursday', '2026-12-31']]);
+    expect(read('Paint fence by thursday', { local })).toEqual(['Paint fence', ['deadline', 'by thursday', '2026-12-31']]);
+    expect(read('Paint fence this thursday', { local })).toEqual(['Paint fence', ['schedule', 'this thursday', '2026-12-24']]);
+    expect(read('Wrap presents dec 24 at 9am', { local })).toEqual(['Wrap presents', ['schedule', 'dec 24 at 9am', paris('2026-12-24T09:00')]]);
+    expect(read('Leap day party feb 29', { local })).toEqual(['Leap day party', ['schedule', 'feb 29', '2028-02-29']]);
   });
 });
 

@@ -2,18 +2,19 @@ import { describe, expect, test } from 'vitest';
 import { parseDateInput, parseLength, type DateInputField, type ParsedDateInput, type Recurrence, type Weekday } from '../src/index.ts';
 import { date, ONE_OFFS, paris, REPEATS, repeats } from './typed-date-phrases.ts';
 
-// Also run under TZ=America/New_York (the `domain-new-york` project): the machine's zone must not leak in.
+// Also run under TZ=America/New_York and TZ=Asia/Tokyo (the `domain-new-york` and `domain-tokyo`
+// projects): the machine's zone must not leak in.
 
 const ZONE = 'Europe/Paris';
 
 /** Typed text at a wall-clock moment in Paris; Thursday 2026-12-24 15:00 unless given. */
 const parse = (
   text: string,
-  options: { field?: DateInputField; schedule?: string | null; local?: string; weekStart?: number } = {},
+  options: { field?: DateInputField; schedule?: string | null; local?: string; weekStart?: number; zone?: string } = {},
 ): ParsedDateInput =>
   parseDateInput(text, options.field ?? 'schedule', {
-    now: Temporal.ZonedDateTime.from(`${options.local ?? '2026-12-24T15:00'}[${ZONE}]`).toInstant(),
-    timeZone: ZONE,
+    now: Temporal.ZonedDateTime.from(`${options.local ?? '2026-12-24T15:00'}[${options.zone ?? ZONE}]`).toInstant(),
+    timeZone: options.zone ?? ZONE,
     weekStart: options.weekStart ?? 1,
     schedule: options.schedule ?? null,
   });
@@ -270,9 +271,166 @@ describe("parseDateInput, the machine's zone", () => {
     );
   });
 
-  test('the New York project really runs in New York', () => {
-    if (process.env.TZ !== 'America/New_York') return;
+  test.runIf(process.env.TZ === 'America/New_York')('the New York project really runs in New York', () => {
     expect(new Date(Date.UTC(2026, 11, 24)).getTimezoneOffset()).toBe(300);
+  });
+
+  test.runIf(process.env.TZ === 'Asia/Tokyo')('the Tokyo project really runs in Tokyo', () => {
+    expect(new Date(Date.UTC(2026, 11, 24)).getTimezoneOffset()).toBe(-540);
+  });
+});
+
+const HOURS = ['00:30', '08:00', '12:00', '12:01', '15:00', '23:30'];
+/** Every hour above, in account zones behind and ahead of any the tests' machine is in. */
+const MOMENTS = ['Europe/Paris', 'America/Los_Angeles', 'Pacific/Auckland'].flatMap((zone) =>
+  HOURS.map((hour) => [hour, zone] as const),
+);
+/** What was typed at an hour of a day: its date or wall-clock time, and its length if it has one. */
+const typed = (text: string, day: string, hour: string, zone: string, field?: DateInputField): string => {
+  const parsed = parse(text, { local: `${day}T${hour}`, zone, ...(field && { field }) });
+  if (parsed.kind !== 'date') return parsed.kind;
+  const value = parsed.value.includes('T')
+    ? Temporal.ZonedDateTime.from(parsed.value).toPlainDateTime().toString({ smallestUnit: 'minute' })
+    : parsed.value;
+  return parsed.duration === null ? value : `${value} ${parsed.duration}`;
+};
+
+describe('parseDateInput, a weekday or a date without a year, whatever the hour', () => {
+  describe.each(MOMENTS)('at %s in %s', (hour, zone) => {
+    // Typed, on which day, and what it means at any hour of it. 2026-12-24 is a Thursday.
+    test.each([
+      ['thursday', '2026-12-24', '2026-12-31'],
+      ['on thursday', '2026-12-24', '2026-12-31'],
+      ['thu', '2026-12-24', '2026-12-31'],
+      ['friday', '2026-12-24', '2026-12-25'],
+      ['wednesday', '2026-12-24', '2026-12-30'],
+      ['friday at 12:15am', '2026-12-24', '2026-12-25T00:15'],
+      ['wednesday 11:45pm', '2026-12-24', '2026-12-30T23:45'],
+      ['thursday morning', '2026-12-24', '2026-12-31'], // a part of the day isn't a time
+      ['thursday night', '2026-12-24', '2026-12-31'],
+      ['this thursday', '2026-12-24', '2026-12-24'],
+      ['this thursday at 9am', '2026-12-24', '2026-12-24T09:00'],
+      ['thursday this week', '2026-12-24', '2026-12-24'],
+      ['this friday', '2026-12-24', '2026-12-25'],
+      ['next thursday', '2026-12-24', '2026-12-31'],
+      ['last thursday', '2026-12-24', '2026-12-17'],
+      ['tomorrow', '2026-12-24', '2026-12-25'],
+      ['today', '2026-12-24', '2026-12-24'],
+      ['the day after tomorrow', '2026-12-24', '2026-12-26'],
+      ['the day before yesterday', '2026-12-24', '2026-12-22'],
+      ['3 days after dec 24', '2026-12-24', '2026-12-27'],
+      ['friday next week', '2026-12-24', '2027-01-01'],
+      ['thursday next week', '2026-12-24', '2026-12-31'],
+      ['monday next week at 12:15am', '2026-12-27', '2026-12-28T00:15'],
+      ['sunday next week', '2026-12-27', '2027-01-03'],
+      ['weekend', '2026-12-24', '2026-12-26'],
+      ['weekend', '2026-12-26', '2026-12-26'], // Saturday
+      ['this weekend', '2026-12-26', '2026-12-26'],
+      ['next weekend', '2026-12-26', '2027-01-02'],
+      ['weekend', '2026-12-27', '2027-01-02'],
+      ['sunday', '2026-12-27', '2027-01-03'],
+
+      ['dec 24', '2026-12-24', '2026-12-24'],
+      ['on dec 24', '2026-12-24', '2026-12-24'],
+      ['24 december', '2026-12-24', '2026-12-24'],
+      ['12/24', '2026-12-24', '2026-12-24'],
+      ['thursday, dec 24', '2026-12-24', '2026-12-24'],
+      ['dec 24 at 9am', '2026-12-24', '2026-12-24T09:00'],
+      ['dec 24 at 12:15am', '2026-12-24', '2026-12-24T00:15'],
+      ['dec 24 11:45pm', '2026-12-24', '2026-12-24T23:45'],
+      ['dec 23', '2026-12-24', '2027-12-23'],
+      ['dec 23 11:45pm', '2026-12-24', '2027-12-23T23:45'],
+      ['dec 20', '2026-12-24', '2027-12-20'],
+      ['dec 25', '2026-12-24', '2026-12-25'],
+      ['dec 25 at 12:15am', '2026-12-24', '2026-12-25T00:15'],
+      ['dec 24 2026', '2026-12-24', '2026-12-24'],
+      ['dec 20 2026', '2026-12-24', '2026-12-20'],
+      ['jan 5', '2026-12-24', '2027-01-05'],
+
+      ['jan 1', '2026-12-31', '2027-01-01'],
+      ['jan 1 at 12:15am', '2026-12-31', '2027-01-01T00:15'],
+      ['dec 31', '2026-12-31', '2026-12-31'],
+      ['dec 31 9am', '2026-12-31', '2026-12-31T09:00'],
+      ['end of december', '2026-12-31', '2026-12-31'],
+      ['dec 31', '2027-01-01', '2027-12-31'],
+      ['jan 1', '2027-01-01', '2027-01-01'],
+
+      ['feb 29', '2028-02-28', '2028-02-29'],
+      ['feb 29', '2028-02-29', '2028-02-29'],
+      ['feb 29 at 9am', '2028-02-29', '2028-02-29T09:00'],
+      ['feb 29', '2028-03-01', '2032-02-29'], // only a leap year has one
+      ['feb 29', '2026-12-24', '2028-02-29'],
+      ['29th of february', '2026-12-24', '2028-02-29'],
+      ['feb 29 9am', '2027-01-01', '2028-02-29T09:00'],
+      ['feb 29', '2097-01-01', '2104-02-29'], // 2100 isn't one
+      ['feb 30', '2027-01-01', 'none'],
+      ['feb 29 2027', '2027-01-01', 'none'],
+      ['feb 28', '2028-02-28', '2028-02-28'],
+      ['end of february', '2028-02-29', '2028-02-29'],
+      ['end of february', '2028-02-28', '2028-02-29'],
+      ['end of february', '2028-03-01', '2029-02-28'],
+      ['end of february', '2027-06-01', '2028-02-29'],
+      ['last day of february', '2026-12-24', '2027-02-28'],
+    ])('%s, on %s', (text, day, expected) => {
+      for (const field of ['schedule', 'deadline', 'prioritize'] as const) {
+        expect(typed(text, day, hour, zone, field)).toBe(expected);
+      }
+    });
+
+    // With a time, today's weekday is today only if that time is still to come.
+    test.each([
+      ['thursday 9am', '09:00', ''],
+      ['thursday at 12pm', '12:00', ''],
+      ['thursday noon', '12:00', ''],
+      ['3pm on thursday', '15:00', ''],
+      ['thursday at 5pm', '17:00', ''],
+      ['thursday 11:30pm', '23:30', ''],
+      ['thursday 3pm to 5pm', '15:00', ' PT2H'],
+      ['thursday 10pm to 1am', '22:00', ' PT3H'],
+      ['thursday 3pm to friday 5pm', '15:00', ' PT26H'],
+      ['thursday 5pm for 2 hours', '17:00', ' PT2H'],
+    ])('%s, on that day', (text, time, length) => {
+      const day = time > hour ? '2026-12-24' : '2026-12-31';
+      expect(typed(text, '2026-12-24', hour, zone)).toBe(`${day}T${time}${length}`);
+    });
+
+    test.each([
+      ['tomorrow 10pm to 1am', '2026-12-24', '2026-12-25T22:00 PT3H'],
+      ['tomorrow 10pm to 4pm', '2026-12-24', '2026-12-25T22:00 PT18H'],
+      ['friday 10pm to 1am', '2026-12-24', '2026-12-25T22:00 PT3H'],
+      ['dec 24 9am to 11am', '2026-12-24', '2026-12-24T09:00 PT2H'],
+      ['dec 24 10pm to 1am', '2026-12-24', '2026-12-24T22:00 PT3H'],
+      ['dec 20 10pm to 1am', '2026-12-24', '2027-12-20T22:00 PT3H'],
+      ['dec 31 10pm to 1am', '2026-12-31', '2026-12-31T22:00 PT3H'],
+      ['dec 24 3pm to dec 25 5pm', '2026-12-24', '2026-12-24T15:00 PT26H'],
+      ['feb 28 10pm to 1am', '2027-06-01', '2028-02-28T22:00 PT3H'],
+      ['feb 28 10pm to 1am', '2028-06-01', '2029-02-28T22:00 PT3H'],
+    ])('the range %s, on %s', (text, day, expected) => {
+      expect(typed(text, day, hour, zone)).toBe(expected);
+    });
+
+    // A time alone is today's until it has passed, and one that is now is still today's.
+    test.each([
+      ['9am', '09:00'],
+      ['noon', '12:00'],
+      ['at 3pm', '15:00'],
+      ['11:30pm', '23:30'],
+      ['5pm utc', '17:00'], // the zone isn't read
+    ])('%s', (text, time) => {
+      expect(typed(text, '2026-12-24', hour, zone)).toBe(`${time >= hour ? '2026-12-24' : '2026-12-25'}T${time}`);
+    });
+
+    test('the start of a repeat', () => {
+      const start = (text: string) => parse(text, { local: `2026-12-24T${hour}`, zone });
+      expect(start('every day starting thursday')).toMatchObject({ schedule: '2026-12-31' });
+      expect(start('every day starting this thursday')).toMatchObject({ schedule: '2026-12-24' });
+      expect(start('every day starting dec 24')).toMatchObject({ schedule: '2026-12-24' });
+      expect(start('every thursday')).toMatchObject({ schedule: '2026-12-24' });
+    });
+  });
+
+  test('a time a few seconds ago has passed', () => {
+    expect(parse('thursday 3pm', { local: '2026-12-24T15:00:20' })).toEqual(date(paris('2026-12-31T15:00')));
   });
 });
 
