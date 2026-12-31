@@ -61,6 +61,8 @@ export interface TitleContext {
   picked: readonly PickedName[];
   /** Whether the character at an index may count for a kind: false for old and dismissed text. */
   fresh: (kind: TitlePartKind, index: number) => boolean;
+  /** Whether the character at an index was in the title before this edit; dismissed text isn't old. */
+  old: (index: number) => boolean;
   /** Its `schedule` is the one "every week" takes its day and time from, as in the date field. */
   dates: DateInputContext;
   /** False where a repeat can't be set: a repeat phrase is then text, and none of its words is read as a one-off. */
@@ -82,7 +84,7 @@ export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; sta
 - A symbol followed by a space is text.
 - **After "by", "due" and the other words,** "start" included, an optional colon, then an optional "by" or "on", then an optional "the", are skipped before the date and leave the title with it: "by the end of the month", "deadline on the 5th of may", "due by friday", "Deadline: friday".
 - **"Deadline" and "prioritize" right before a repeat** are text, and the repeat counts: "Review deadline every friday" repeats. ("By" and "due" there keep all of it text.)
-- **"Start", "starting", "deadline" and "prioritize" in an old title** count as date words only if a character of the word itself is fresh; otherwise the date is read alone. So "tomorrow" added to the old title "Extend deadline" schedules it, and "deadline" stays.
+- **"Start", "starting", "deadline" and "prioritize" in an old title** count as date words only if a character of the word itself isn't `old`; otherwise the date is read alone. Dismissed text isn't old, so typing in a dismissed "deadline friday" gives the deadline back, not a schedule. So "tomorrow" added to the old title "Extend deadline" schedules it, and "deadline" stays.
 - **"Start" and "starting"** right before a one-off schedule date, with an optional "on", are part of it. Repeats are found first, so "every week starting jan 11" stays one phrase; before anything else ("start every monday") they are text.
 - **"Start" and "prioritize" can be the task itself** ("starting" can't). As the first word left once lists and tags are out, they need the "on". Right after "to", "and", "or" or "&" they are always text ("Remind Bob to start monday", "Decide what to prioritize next week"). The date after such a word is read as if the word weren't there: "Start Monday report" is "Start report" on Monday, and "Prioritize friday tasks" is "Prioritize tasks" on Friday.
 - **Dates:** runs of whole words, longest first, at most 12 words, trailing punctuation left out ("tomorrow." reads "tomorrow"). Runs that are a repeat are tried before one-offs, and a one-off right after "every" is text, so "Gym every monday for 1h" repeats. Skip runs whose first word can't start a date; "from", "for" and "about" can't.
@@ -94,6 +96,9 @@ export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; sta
 - **"Next week" depends on the field,** so `parseDateInput` passes it to the one-off parser: for a deadline it's the Friday of the week it gives for the others, for every week start, with or without a time, and the same day as the picker's `endOfNextWeek`. "Next friday", "in 1 week" and "next month" don't change. The advanced filter's date picker says `kind="deadline"` for every condition: it must say so only for a condition on the deadline, and `prioritize` for the others, so that "next week" there means what it does in the field compared. Its quick button follows in Task 3: "End of next week" for the deadline only.
 - **Text over 2,000 characters** isn't read at all, as a title takes 500.
 - **Spaces** are tidied only where a part was taken out: "Buy  milk" with nothing recognized keeps both.
+- **Punctuation left at the start:** with nothing left before a part, a comma, colon, semicolon or full stop right after it, followed by a space or the end, goes too: "Tomorrow, call Bob" leaves "call Bob".
+- **A length with a time of day after it** isn't a date either: in "Vitamins twice a day at 9" only "at 9" counts, while "in 2 weeks at 5pm" is one date.
+- **Repeats also take** a time without "at" at the end, if it can't be anything else ("every friday 5pm", "every weekday 9:30", "every day noon", not "every friday 5"), and "(on) the 1st of every month". "Every night at 12" is midnight, 00:00.
 
 - [ ] **Step 1: Failing unit tests:** every rule above and in the spec; Review Focus 1; each deadline, prioritize and start word with and without "on", with a time, as the first word, dismissed, with a colon, after "to" and "and", in an old title, before a repeat, and with no date after it ("Start the car", "Deadline list", "Kids start school monday"); "#Home Start monday report"; all three dates in one title; "next week" for each field, as a deadline by every deadline word and in `{}`, with weeks starting on Monday, Sunday and Saturday, from each day of the week, and with a time; in `advanced-filter.test.ts`, typing "next week" gives the first day in a condition on the schedule and Friday in one on the deadline; "Read Tomorrow and Tomorrow" old, partly new and dismissed; "Send Monday report tomorrow"; Review Focus 7, also with two deadlines and two lists; "tomorrow by friday" sets both; "by every friday" and `{every monday}` stay text; an unclosed `{`; "#Home Garage" with and without that list; "#Home" twice named; tabs, emoji and combining characters before a part (indexes still right); "last monday" on a Monday, and "past monday"; every phrase that `typed-dates.test.ts` accepts also counts in a title, except lengths and fractions; `ambiguous` for two called "Home", and not once picked or dismissed; repeats off; "2 weeks", "a week", "the week", "a few days", "couple of days" and "the day" stay text while "in 2 weeks" and "2 weeks from now" count; the title when everything is a part is `''`; `nameAt` inside, before and after a name, and after a dismissed one; a 500-character title of ordinary words calls the date parser at most 200 times (all 1,374 runs took 54 to 68 ms here), and finishes in a loose 500 ms; the setting's default and parsing.
 - [ ] **Step 2: Run them.** Expected: fail.
@@ -111,7 +116,7 @@ export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; sta
 // title-draft.ts: what the user has typed, which characters may count, and what undo goes back to. No Vue, no DOM.
 /** How the text changed: letters typed one after another, or deleted one after another, undo together. */
 export type TypingKind = 'insert' | 'delete' | 'compose' | 'other';
-export type TitleReadContext = Omit<TitleContext, 'picked' | 'fresh'>;
+export type TitleReadContext = Omit<TitleContext, 'picked' | 'fresh' | 'old'>;
 export class TitleDraft {
   readonly text: string;
   /** Where the caret goes after `undo`, `redo`, `pick` and `dismiss`. */
