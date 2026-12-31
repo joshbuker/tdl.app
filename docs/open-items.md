@@ -145,6 +145,13 @@ Findings from plan 2's final review, deferred.
   - **A unique constraint, and a re-check on accept.**
   - **No duplicate invitations:** refuse or reuse one at creation.
 
+## Browser tests that sometimes fail in CI
+
+Each failed once on `main` on 2026-12-30 and passed in the runs around it. Not looked into yet:
+
+- `advanced-filter.test.ts`, "on a phone, the page follows each condition of a nested filter at once": the Task dialog was still open after 5 seconds.
+- `saved-presets.test.ts`, "deleted on another device while it is open, a tab and the start, nothing breaks": the message that it is gone didn't show within 5 seconds.
+
 ## Follow-ups from plan 10 (Advanced filter and saved presets)
 
 Choices made while building, for the author to confirm or change:

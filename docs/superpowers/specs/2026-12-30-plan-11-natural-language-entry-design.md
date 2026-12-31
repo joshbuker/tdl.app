@@ -1,6 +1,6 @@
 # Plan 11: Natural-language entry in titles
 
-Date: 2026-12-30. The author answered eight questions on 2026-12-30; their answers are in [Natural-language entry](../../features/tasks/natural-language-entry.md). Calls the author didn't make are marked "builder's call".
+Date: 2026-12-30. The author answered nine questions on 2026-12-30 and approved this design; their answers are in [Natural-language entry](../../features/tasks/natural-language-entry.md). Calls the author didn't make are marked "builder's call".
 
 ## Intent
 
@@ -39,13 +39,15 @@ Plan 11 of the [v1 build order](2026-12-15-v1-build-order-design.md). Typing "Ca
 
 ## Design
 
+See [the wireframe](wireframes/2026-12-30-natural-language-entry.html).
+
 ### Reading a title (`packages/domain`)
 
 One function takes the title, the lists and tags, what has been dismissed or picked, and which characters are new. It returns the parts found (their place, kind and value) and the title without them.
 
 - **Order:** `{…}` first, then `#` and `@`, then "by" and "due", then dates in what is left. Parts never overlap.
 - **`#` and `@`** count at the start of the title or after a space, so "C#" and "a@b.com" don't.
-- **A date** is the longest run of whole words a date field accepts. Of several, the last counts, and likewise for deadlines and lists. All tags count.
+- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") and a bare fraction ("1/2") don't count outside `{}`, "by" and "due". Of several, the last counts, and likewise for deadlines and lists. All tags count.
 - **"by" and "due"** need a date right after them. `{…}` and these take one-off dates only: with a recurrence inside, the text stays in the title.
 - **A duration** counts with a date ("tomorrow for 30m"), not alone, as in the Schedule field.
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.

@@ -23,7 +23,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - reminders, written `!time`;
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
-- A date counts in a title when a date field would accept the same words, "sat" and "sun" included. A false match is dismissed with a click (decided 2026-12-30).
+- A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
 - When a title has several separate dates, the last one is used and the others stay in the title. Dismissing it doesn't put another in its place (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
 - `#`, `@` and `{}` are final, as in Todoist (decided 2026-12-30). `!` is a placeholder until [Reminders](../scheduling/reminders.md) is built.
@@ -99,6 +99,11 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - When the user corrects "Raed" to "Read"
 - Then the task is titled "Read Tomorrow and Tomorrow" with no schedule
 
+### Lengths and fractions stay in the title
+
+- When the user creates "Book 2 weeks holiday"
+- Then the task is titled "Book 2 weeks holiday" with no schedule
+
 ### Deadline in the title
 
 - When the user creates "File taxes {April 15}"
@@ -138,10 +143,3 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 - When the user creates "Call plumber p1"
 - Then the task is titled "Call plumber" with priority p1
-
-## Open questions
-
-- Ordinary phrases that count as dates. A date field accepts more than day names, so "Book 2 weeks holiday", "Vitamins twice a day" and "Add 1/2 cup" are read as dates in a title too, and need a click to dismiss. Options:
-  - Keep it as it is: a title accepts whatever a date field does (the current rule).
-  - Leave out only lengths of time ("2 weeks", "a day") and bare fractions ("1/2") in titles; "in 2 weeks" still counts.
-  - Count only clear dates in titles, which also leaves out "sat" and "sun" alone.
