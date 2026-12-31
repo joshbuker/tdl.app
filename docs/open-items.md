@@ -10,7 +10,7 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
-**Now:** nothing is being built. [Plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) was finished on 2026-12-31 and merged into local `main`, not pushed yet. Its choices to confirm, and the question whether "morning" and "evening" should set a time, are under "Follow-ups from plan 11". **Next:** the three things under "Found while using the app", then design plan 12, List and Tree.
+**Now:** nothing is being built. [Plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) was finished on 2026-12-31 and merged into `main`. Its choices to confirm, and the question whether "morning" and "evening" should set a time, are under "Follow-ups from plan 11". **Next:** design plan 12, List and Tree, starting from "Notes for plan 12" below.
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
@@ -70,18 +70,36 @@ Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document 
 - **Sharing** (started 2026-12-15): a Share button in the header of a list and of task detail, and Share in their ⋮ menus, opens a dialog (full screen on phones) with people and roles, invite by username, the invite link and Activity, like Google Drive. "Shared with me" is a built-in preset, always shown, as is Invitations. Agreed with its wireframe: [share dialog](superpowers/specs/wireframes/2026-12-15-share-dialog.html). Notifications live behind a bell in the header. Invitations show there as notifications, and opening one goes to it on the Invitations page, which the sidebar and Browse always list, beside Trash and Settings; recorded in [Navigation](design-decisions/navigation-tabs-and-sidebar.md). Server admin is an "Administration" group in Settings that only admins see (accounts, sign-up and invites, billing and trials, limits and push, admin log), for now.
 - **Trash** (2026-12-15): newest first, grouped Today, This week, Earlier; each row has the title, list, who trashed it, days left and Restore. A trashed list is one expandable row. Opening a trashed task shows it read-only with a Restore notice. Items can be selected for bulk Restore or Delete permanently, beside Empty Trash. Recorded in [Delete a task](features/tasks/delete-task.md). Wireframe: [Trash](superpowers/specs/wireframes/2026-12-15-trash.html).
 
-## Found while using the app
+## Notes for plan 12 (List and Tree)
 
-Reported by the author on 2026-12-31. Do these before plan 12 is built.
+Gathered on 2026-12-31 for whoever starts the plan. Remove this section once the design has taken it in.
 
-- **Completing a task makes no sound offline,** unless the sound has already played since the page loaded. Reproduced on 2026-12-31: `playCompletionSound` (`shell/sounds.ts`) downloads the sound only when it's first played, so offline that fails, and the error is dropped. Online it plays, and then offline too. Fix: load both sounds as the app starts, and keep them in memory. Sounds should work offline like the rest of the app (see [Personalization](features/app/personalization.md)), so add a scenario for it, with a browser test that goes offline before the first task is completed.
-- **The create dialog's row of chips looks crunched together.** On desktop, a task with a list, a date and a tag no longer fits on one line, so the row scrolls sideways: a thick, light scrollbar sits right under the chips, even in the dark theme, and the last chip is cut off ([the author's screenshot](<screenshots/hortizontal scroll looks bad (remove screenshot when fixed).png>), to delete once this is fixed). Being brainstormed; nothing is chosen. Options so far:
-  - **Wrap onto a second line on desktop.** Everything stays visible and there is no scrollbar, but the dialog grows by a line. Phones keep one line that scrolls, as [Create a task](features/tasks/create-task.md) says, since height is short above the keyboard.
-  - **Keep one line everywhere,** with the scrollbar hidden and the row fading out at the edge. The height never changes, but with a mouse it's harder to see and reach what is cut off.
-  - **Smaller chips:** the ones with nothing set (Tags, Deadline) show only their icon, so that one line is usually enough. It still needs one of the others for long names or many tags.
-- **The order of the dates:** task detail now has Schedule, Prioritize, Deadline (fixed on 2026-12-31). Two things are left:
-  - The create dialog still has the date, the tags, the deadline, and then the prioritize date once it's set. Decide whether it should follow the same order.
-  - The README's pictures of a task still show the old order. `pnpm screenshots` takes them again.
+Read first: [List view](features/views/list-view.md), [Tree view](features/views/tree-view.md), [Filtering and sorting](features/views/filtering-and-sorting.md), and "Plan" and "Empty states" in the [screen map](superpowers/specs/2026-12-15-screen-map-design.md). The wireframes are [the tree](superpowers/specs/wireframes/2026-12-14-tree-quasar.html) and [navigation](superpowers/specs/wireframes/2026-12-14-navigation-v2.html).
+
+What is built:
+
+- **List** (`TaskListView.vue`, `display/task-display.ts`) shows everything its spec asks for on a row, except **whether a task has notes** and **how many tasks it blocks in total**. The Blocks sorts already work that count out.
+- **Tree** is a placeholder page (`shell/placeholders.ts`, and `PLACEHOLDER_PAGES` in `shell/commands.ts`).
+- #3's tree is `historical-versions/web.tdl.app/src/pages/Tree.vue`. It used Quasar's tree with children loaded as they are opened, and two sets of expanded branches, one for each direction. Its code for expanding a task everywhere fought with the component: the comments say so.
+
+Waiting for this plan elsewhere in the docs:
+
+- **A menu on task rows,** which none have yet: Delete (under "Follow-ups from plan 4"), and Skip and Complete forever ([Recurring tasks](features/scheduling/recurring-tasks.md)).
+- **"A filter hides it here."** shows on Tree although it lists no tasks yet (under "Follow-ups from plan 8").
+- **The hint for a page with nothing to draw,** such as Tree with no linked tasks (screen map).
+- **The README** says the Tree page isn't there yet, and could have a picture of it.
+
+Not settled by any spec, so to ask the author, or to decide in the design:
+
+- What a tree row shows besides its title, count and badges: dates, tags and the list chip, as in List, or none.
+- Where the switch that reverses the tree goes, on desktop and on phones.
+- What order tasks have under the same parent, and among the roots: the preset's sort, or another.
+- Whether expanded branches are remembered on the device or for the account, for each preset or for all of them, and for each direction.
+- Whether preferred (soft) links are followed, and how they look if so.
+- What Upcoming looks like as a tree, as List groups it by day.
+- How a task with many parents says where else it is, on a narrow screen.
+- How large a tree has to stay fast. A task shows once for every path to it, so opening everything can take far more rows than there are tasks.
+- What Quasar's tree does for the keyboard and screen readers, against [Accessibility](design-decisions/accessibility-wcag-aa.md).
 
 ## Deferred past the thin slice
 
