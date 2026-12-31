@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-1. **Ordinary titles stay whole:** "Book 2 weeks holiday", "Vitamins twice a day", "Add 1/2 cup", "march on", "C# notes", "mail a@b.com", "Take 2 a day", "Buy 5 p stamps", "Plan the day", "Fix #Home's roof" (a list Home exists), "Lunch @ noon" (no tag; noon counts). And "Dentist on May 5" leaves "Dentist", not "Dentist on". Tests in Task 1.
+1. **Ordinary titles stay whole:** "Book 2 weeks holiday", "Vitamins twice a day", "Add 1/2 cup", "march on", "C# notes", "mail a@b.com", "Take 2 a day", "Buy 5 p stamps", "Plan the day", "Fix #Home's roof" (a list Home exists), "Lunch @ noon" (no tag; noon counts), "Book two weeks holiday", "Rent car for 3 days", "Stay about a week", "Delay launch by 2 weeks". "Gym every monday for 1h", "Gym every monday at 9am for 1h" and "Take pills every night at 9" repeat; "Trip monday for 2 weeks" is on Monday. And "Dentist on May 5" leaves "Dentist", not "Dentist on". Tests in Task 1.
 2. **An old title never changes a task,** whatever is typed elsewhere in it, pasted over it, or undone with Ctrl+Z. Tests in Task 2.
 3. **Highlights sit exactly on their words:** wrapped, scrolled, with an input method composing, at 1.5 times text. Test in Task 3.
 4. **Enter never makes a list or tag, or picks between two of the same name, by accident.** Tests in Tasks 2 and 3.
@@ -60,10 +60,15 @@ export interface TitleContext {
   picked: readonly PickedName[];
   /** Whether the character at an index may count for a kind: false for old and dismissed text. */
   fresh: (kind: TitlePartKind, index: number) => boolean;
+  /** Its `schedule` is the one "every week" takes its day and time from, as in the date field. */
   dates: DateInputContext;
+  /** False where a repeat can't be set: a repeat phrase is then text, and none of its words is read as a one-off. */
+  repeats: boolean;
 }
-/** The parts that count, in the order of the text, and the title without them, its spaces tidied. */
-export function readTitle(text: string, ctx: TitleContext): { parts: TitlePart[]; title: string };
+/** A name typed in full that several lists or tags share: fresh, and not picked. Saving waits for a choice. */
+export interface AmbiguousName { start: number; end: number; kind: 'list' | 'tag' }
+/** The parts that count, in the order of the text; the shared names still to choose between; and the title without the parts. */
+export function readTitle(text: string, ctx: TitleContext): { parts: TitlePart[]; ambiguous: AmbiguousName[]; title: string };
 /** The "#…" or "@…" being typed at the caret, for the menu; null when there is none. */
 export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; start: number; query: string } | null;
 
@@ -72,13 +77,17 @@ export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; sta
 
 - **Order of the steps:** find the candidates; drop those without a character that is fresh for their kind; then of schedules, deadlines and lists take the last. So in "friday Meet tomorrow", where only "friday" is new, "friday" counts. Every tag left counts.
 - **Order of the kinds:** picked names, `{…}`, `#` and `@`, "by" and "due", then dates; no overlaps. `{…}`, and "by" or "due" with a date or repeat, are never read as schedules, whether they count or not: with "by friday" dismissed in "Draft by monday, final by friday", "monday" isn't a schedule either.
-- Names compare by `titleKey` and take the longest that fits. They end at a space or the text's end, or at punctuation followed by one of those. Two with that title: no part.
+- Names compare by `titleKey` and take the longest that fits. They end at a space or the text's end, or at punctuation followed by one of those. Two with that title: no part, but an entry in `ambiguous`.
 - A symbol followed by a space is text.
-- Dates: runs of whole words, longest first, at most 12 words, trailing punctuation left out ("tomorrow." reads "tomorrow"). Skip runs whose first word can't start a date. A length alone and a bare `d/d` fraction don't count outside `{}`, "by" and "due". A length alone is its own test here, as `parseLength` knows no weeks and the duration field needs it as it is: a number, or a, an, the, one, few, a few, couple of, a couple (of), then a unit from minutes to years; nothing with "in", "from now", "later" or "ago".
+- **"By" and "due":** an optional "by", "on" or "the" after them is skipped before the date, and leaves the title with it: "by the end of the month", "by the 5th of may", "by the weekend", "due by friday".
+- **Dates:** runs of whole words, longest first, at most 12 words, trailing punctuation left out ("tomorrow." reads "tomorrow"). Runs that are a repeat are tried before one-offs, and a one-off right after "every" is text, so "Gym every monday for 1h" repeats. Skip runs whose first word can't start a date; "from", "for" and "about" can't.
+- **A bare `d/d` fraction** doesn't count outside `{}`, "by" and "due".
+- **A length alone** never counts, after "by" and "due" too ("Delay launch by 2 weeks" stays whole). It is its own test here, as `parseLength` knows no weeks and the duration field needs it as it is: an amount, then a unit from minutes to years. The amount is a number in digits or words, a, an, the, few, a few, several, half a, half an, couple of or a couple (of). "For", "about", "last", "past" or "next" before it changes nothing ("Rent car for 3 days", "Review the last 3 days"); "in", "from now", "later" or "ago" makes it a date.
 - A run with both a deadline and a length ("by friday for 2h") is a deadline up to the length, which stays text.
-- `typed-dates.ts`, so that titles and date fields agree: "last" or "past" with a weekday is the latest one before today, with an optional time, as `next` is handled; "on may 5" is accepted, as "on 5 may" is; a lone "a" or "p" after a number and a space ("2 a", "5 p") isn't a time.
+- `typed-dates.ts`, so that titles and date fields agree: "last" or "past" with a weekday is the latest one before today, with an optional time, as `next` is handled; "on may 5" is accepted, as "on 5 may" is; a lone "a" or "p" after a number and a space ("2 a", "5 p") isn't a time; after "night" or "evening" a bare hour is in the evening in repeats too ("every night at 9" is 21:00), as it is in one-offs.
+- **Spaces** are tidied only where a part was taken out: "Buy  milk" with nothing recognized keeps both.
 
-- [ ] **Step 1: Failing unit tests:** every rule above and in the spec; Review Focus 1; "Read Tomorrow and Tomorrow" old, partly new and dismissed; "Send Monday report tomorrow"; "tomorrow by friday" sets both; "by every friday" and `{every monday}` stay text; an unclosed `{`; "#Home Garage" with and without that list; "#Home" twice named; tabs, emoji and combining characters before a part (indexes still right); "last monday" on a Monday, and "past monday"; "2 weeks", "a week", "the week", "a few days", "couple of days" and "the day" stay text while "in 2 weeks" and "2 weeks from now" count; the title when everything is a part is `''`; `nameAt` inside, before and after a name, and after a dismissed one; a 500-character title of ordinary words calls the date parser at most 200 times (all 1,374 runs took 54 to 68 ms here), and finishes in a loose 500 ms; the setting's default and parsing.
+- [ ] **Step 1: Failing unit tests:** every rule above and in the spec; Review Focus 1; "Read Tomorrow and Tomorrow" old, partly new and dismissed; "Send Monday report tomorrow"; "tomorrow by friday" sets both; "by every friday" and `{every monday}` stay text; an unclosed `{`; "#Home Garage" with and without that list; "#Home" twice named; tabs, emoji and combining characters before a part (indexes still right); "last monday" on a Monday, and "past monday"; every phrase that `typed-dates.test.ts` accepts also counts in a title, except lengths and fractions; `ambiguous` for two called "Home", and not once picked or dismissed; repeats off; "2 weeks", "a week", "the week", "a few days", "couple of days" and "the day" stay text while "in 2 weeks" and "2 weeks from now" count; the title when everything is a part is `''`; `nameAt` inside, before and after a name, and after a dismissed one; a 500-character title of ordinary words calls the date parser at most 200 times (all 1,374 runs took 54 to 68 ms here), and finishes in a loose 500 ms; the setting's default and parsing.
 - [ ] **Step 2: Run them.** Expected: fail.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the domain tests (all three projects), typecheck and lint together. Expected: pass.

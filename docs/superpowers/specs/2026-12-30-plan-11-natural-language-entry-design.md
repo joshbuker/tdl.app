@@ -47,12 +47,12 @@ One function takes the title, the lists and tags, what has been dismissed or pic
 
 - **Order:** `{…}` first, then `#` and `@`, then "by" and "due", then dates in what is left. Parts never overlap.
 - **`#` and `@`** count at the start of the title or after a space, so "C#" and "a@b.com" don't.
-- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") and a bare fraction ("1/2") don't count outside `{}`, "by" and "due". Of several, the last counts, and likewise for deadlines and lists. All tags count.
+- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") never counts, and a bare fraction ("1/2") only inside `{}`, or after "by" or "due". Of several, the last counts, and likewise for deadlines and lists. All tags count.
 - **"by" and "due"** need a date right after them. `{…}` and these take one-off dates only: with a recurrence inside, the text stays in the title.
 - **A duration** counts with a date ("tomorrow for 30m"), not alone, as in the Schedule field.
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.
 - **The 500-character limit** is checked on what is left.
-- **Fixes in the date parser,** for date fields too (builder's calls): "last monday" gives the coming Monday, and will give the one that has passed, as "yesterday" does; "on may 5" will be understood; "2 a" and "5 p" will no longer be times, so "Take 2 a day" stays whole.
+- **Fixes in the date parser,** for date fields too (builder's calls): "last monday" gives the coming Monday, and will give the one that has passed, as "yesterday" does; "on may 5" will be understood; "2 a" and "5 p" will no longer be times, so "Take 2 a day" stays whole; "every night at 9" will be 21:00, not 09:00.
 
 ### What is new, when editing
 
