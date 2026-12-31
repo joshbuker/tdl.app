@@ -23,9 +23,11 @@ function checklist(page: Page): Locator {
   return taskDialog(page).getByRole('region', { name: 'Subtasks' });
 }
 
-/** The checklist's rows. */
+/** The checklist's subtasks: rows with a checkbox, so not the line for adding one. */
 function subtaskRows(page: Page): Locator {
-  return checklist(page).getByRole('listitem');
+  return checklist(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('checkbox') });
 }
 
 /** The row of the subtask called `title` (its checkbox is named by its title). */
