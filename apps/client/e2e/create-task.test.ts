@@ -4,6 +4,7 @@ import {
   createDialog,
   createList,
   expect,
+  expectTitle,
   linkCandidates,
   linkDialog,
   openCreateDialog,
@@ -73,14 +74,14 @@ test.describe('the create dialog', () => {
     await name.fill('Call plumber');
     await name.press('Shift+Enter');
     await expect(notes).toBeFocused();
-    await expect(name).toHaveValue('Call plumber');
+    await expectTitle(name, 'Call plumber');
     await name.focus();
     await name.press('Tab');
     await expect(notes).toBeFocused();
 
     await notes.fill('Ask about the leak\nunder the sink');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await expect(notes).toHaveValue('');
     await expect(name).toBeFocused();
     await page.keyboard.press('Escape');
@@ -98,14 +99,14 @@ test.describe('the create dialog', () => {
     await expect(name).toBeFocused();
     // Typed into the dialog, "q" is typing.
     await page.keyboard.type('Buy q-tips');
-    await expect(name).toHaveValue('Buy q-tips');
+    await expectTitle(name, 'Buy q-tips');
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     // Focus goes back where it was before the dialog opened.
     await expect(page.getByRole('main').getByRole('link')).toHaveCount(0);
     await page.keyboard.press('q');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
   });
 
   test('the list chip picks another list', async ({ page, signUp }) => {
@@ -173,7 +174,7 @@ test.describe('the create dialog', () => {
 
     await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy milk');
     await dialog.getByRole('button', { name: 'Save task', exact: true }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('');
+    await expectTitle(dialog.getByRole('textbox', { name: 'Task name' }), '');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
   });
@@ -205,7 +206,7 @@ test.describe('the create dialog', () => {
     const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
     await name.fill('Buy milk');
     await name.press('Enter');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     // The first task replaces the empty state, and its + Add task with it.
     await expect(emptyAdd).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -281,7 +282,7 @@ test.describe('the create dialog', () => {
     await linkCandidates(dialog).getByRole('button', { name: 'Buy paint', exact: true }).click();
     await expect(undoNotice(page)).toContainText('Linked the tasks');
     // Kept open for the next, where the task just linked is now already linked.
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await expect(name).toBeFocused();
     await name.fill('Buy');
     await expect(
@@ -401,11 +402,11 @@ test.describe('the create dialog', () => {
 
     await name.fill('Buy paint');
     await name.press('Enter');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await expect(preferred).toBeChecked();
     await name.fill('Borrow');
     await linkCandidates(dialog).getByRole('button', { name: 'Borrow ladder' }).click();
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await expect(preferred).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -435,7 +436,8 @@ test.describe('the create dialog', () => {
     await subtask.press('Enter');
     await taskDialog(page).getByRole('button', { name: 'More for Buy adapter' }).click();
     await page.getByRole('menuitem', { name: 'Convert to task' }).click();
-    await expect(createDialog(page).getByRole('textbox', { name: 'Task name' })).toHaveValue(
+    await expectTitle(
+      createDialog(page).getByRole('textbox', { name: 'Task name' }),
       'Buy adapter',
     );
     await expect(createDialog(page).getByRole('radio')).toHaveCount(0);
@@ -456,6 +458,10 @@ test.describe('the create dialog', () => {
     const dialog = linkDialog(page);
     const name = dialog.getByRole('textbox', { name: 'Task name' });
     await expect(name).toBeFocused();
+    // The title has focus as the sheet's opening ends, which may still be a frame away.
+    await dialog.evaluate((sheet) =>
+      Promise.all(sheet.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
     const preferred = dialog.getByRole('radio', { name: 'Preferred' });
     const box = await preferred.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(24);

@@ -138,8 +138,31 @@
     "Leave a shared list",
     "Hidden blocker",
     "Loop only another user can see",
-    "Remove a collaborator"
+    "Remove a collaborator",
+    "Pick between lists with the same title"
   ],
-  "tasks/natural-language-entry.md": ["Recurring date in a date field"],
+  "tasks/natural-language-entry.md": [
+    "Parse a new task's title",
+    "Recurrence in a new task's title",
+    "Recurring date in a date field",
+    "New list needs confirmation",
+    "Dismiss a recognized part",
+    "The last date in a title counts",
+    "Dismissing the last date brings back the earlier one",
+    "The longest matching name is used",
+    "Lists with the same title are picked from the menu",
+    "Deadline in the title",
+    "Deadline in words",
+    "Deadline with a time",
+    "Start date in words",
+    "Prioritize date in words",
+    "Three dates in one title",
+    "Next week starts on its first day, and is due on its Friday",
+    "A task that begins with \"Start\"",
+    "Lengths and fractions stay in the title",
+    "Picking a date after typing one",
+    "Typing a date after picking one",
+    "Recognition turned off"
+  ],
   "views/filtering-and-sorting.md": ["Due today includes overdue tasks", "Next 7 days includes overdue tasks", "Inbox shows the default list", "Shared with me", "Hide completed tasks", "Show only next-up tasks", "Combine a list and a tag", "Match any of the filters", "Nest conditions in the advanced filter", "Is not", "Quick filters become conditions", "Removing the advanced filter", "A new task takes what every match must have", "Filter by several lists", "Any never brings back blocked tasks", "Reset a changed preset", "A new task takes the list and tags filtered for", "A new task hidden by a filter says so", "Fits in the time available", "Filter by deadline counts implied deadlines", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later", "Today shows tasks completed today", "Today doesn't offer hiding tasks scheduled later", "Dependency order puts prerequisites first", "Most-blocking first", "Tiebreak sorting", "Tasks without a date come last", "Today starts with the most urgent", "Sorts order each day of Upcoming", "Each preset remembers its sorts", "Rename and reorder saved presets", "Delete a saved preset", "Build a preset with the advanced filter", "Save a preset", "Reset a saved preset to what was saved", "Save changes to a saved preset"]
 }

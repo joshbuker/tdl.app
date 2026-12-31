@@ -5,6 +5,7 @@ import {
   createList,
   createTag,
   expect,
+  expectTitle,
   openNewTask,
   openTagPicker,
   rowTags,
@@ -224,7 +225,7 @@ test.describe('Subtasks', () => {
     // When the user converts "Buy adapter" into a task
     await fromMenu(page, 'Buy adapter', 'Convert to task');
     const dialog = createDialog(page);
-    await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('Buy adapter');
+    await expectTitle(dialog.getByRole('textbox', { name: 'Task name' }), 'Buy adapter');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(dialog).toBeHidden();
 
@@ -267,7 +268,7 @@ test.describe('Subtasks', () => {
 
     // Then the new task's form shows the title, the list "Travel", the tag @Errands and the deadline,
     const dialog = createDialog(page);
-    await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('Buy adapter');
+    await expectTitle(dialog.getByRole('textbox', { name: 'Task name' }), 'Buy adapter');
     await expect(dialog.getByRole('button', { name: 'List: Travel' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Deadline: (?!not set)/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Remove the tag “Errands”' })).toBeVisible();

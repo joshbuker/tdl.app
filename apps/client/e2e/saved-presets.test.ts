@@ -5,6 +5,7 @@ import {
   createList,
   deleteByKeyboard,
   expect,
+  expectTitle,
   logIn,
   openCreateDialog,
   createDialog,
@@ -435,7 +436,7 @@ test('a new task on one made on a list goes to that list', async ({
   const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
   await name.fill('Paint fence');
   await name.press('Enter');
-  await expect(name).toHaveValue('');
+  await expectTitle(name, '');
   await page.keyboard.press('Escape');
   await openTask(page, 'Paint fence');
   await expect(taskDialog(page).getByRole('button', { name: 'List: House' })).toBeVisible();

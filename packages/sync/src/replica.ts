@@ -365,10 +365,10 @@ export class Replica {
     return this.newId();
   }
 
-  async createList(title: string, options?: EditOptions): Promise<Validated<Id>> {
+  async createList(title: string, options?: CreateOptions): Promise<Validated<Id>> {
     const input = validateListInput({ title });
     if (!input.ok) return input;
-    const id = this.newId();
+    const id = options?.id ?? this.newId();
     const record: RecordRef = { type: 'list', id };
     await this.emit([
       this.meta(record, { kind: 'createList' }),

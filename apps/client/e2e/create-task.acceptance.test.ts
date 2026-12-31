@@ -5,6 +5,7 @@ import {
   createDialog,
   createList,
   expect,
+  expectTitle,
   linkCandidates,
   linkDialog,
   openCreateDialog,
@@ -28,7 +29,7 @@ test.describe('Create a task', () => {
     await name.fill('Buy milk');
     await expect(dialog.getByRole('button', { name: 'List: Groceries' })).toBeVisible();
     await name.press('Enter');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
@@ -77,7 +78,7 @@ test.describe('Create a task', () => {
       await name.press('Enter');
 
       // Then the dialog stays open with an empty title, ready for the next task
-      await expect(name).toHaveValue('');
+      await expectTitle(name, '');
       await expect(name).toBeFocused();
     }
     await expect(dialog).toBeVisible();
@@ -148,7 +149,7 @@ test.describe('Link tasks', () => {
     await name.fill('Buy paint');
     await expect(linkCandidates(dialog)).toHaveCount(0);
     await name.press('Enter');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await expect(undoNotice(page)).toContainText('Added “Buy paint” as a prerequisite');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

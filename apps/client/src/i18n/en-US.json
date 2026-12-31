@@ -827,7 +827,9 @@
       "keepCreateOpen": "Keep the create dialog open",
       "keepCreateOpenNote": "After you add a task, the dialog stays open and empty, ready for the next one.",
       "on": "On",
-      "off": "Off"
+      "off": "Off",
+      "recognizeInTitles": "Recognize details in titles",
+      "recognizeInTitlesNote": "Dates, #lists, {'@'}tags and deadlines typed in a task's title are set on the task. Date fields read typed dates either way."
     }
   },
   "share": {
@@ -1014,7 +1016,13 @@
     "switch": "Switch"
   },
   "titleParts": {
-    "keep": "Keep “{text}” in the title"
+    "createList": "Create list “{title}”",
+    "createTag": "Create tag “{title}”",
+    "keep": "Keep “{text}” in the title",
+    "listMatches": "{count} list to choose from | {count} lists to choose from",
+    "lists": "Lists",
+    "tagMatches": "{count} tag to choose from | {count} tags to choose from",
+    "tags": "Tags"
   },
   "trash": {
     "cancel": "Cancel",

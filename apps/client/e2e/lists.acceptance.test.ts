@@ -1,7 +1,12 @@
 import {
+  acceptInvitation,
   addTask,
+  createDialog,
   createList,
   expect,
+  invite,
+  openCreateDialog,
+  openInbox,
   openTrash,
   test,
   trashRow,
@@ -64,5 +69,30 @@ test.describe('Lists', () => {
       page.getByRole('main').getByRole('link', { name: 'Buy milk', exact: true }),
     ).toBeVisible();
     await expect.poll(() => trashed('list', listId), { timeout: 10_000 }).toBe(false);
+  });
+
+  test('Pick between lists with the same title', async ({ page, browser, signUp }) => {
+    // Given "bob" has a list "Groceries", and "alice" shared her "Groceries" with him
+    const bob = await (await browser.newContext()).newPage();
+    await signUp(bob, 'lists-pick-bob');
+    await signUp(page, 'lists-pick-alice', { givenName: 'Alice', familyName: 'Tester' });
+    await createList(page, 'Groceries');
+    await invite(page, 'lists-pick-bob', 'Editor');
+    await acceptInvitation(bob, 'lists-pick-alice');
+    await openInbox(bob);
+    await createList(bob, 'Groceries');
+
+    // When he types "#Groceries" in a new task's title
+    await openCreateDialog(bob);
+    await bob.keyboard.type('Buy milk #Groceries');
+
+    // Then he is offered both lists to choose from, his own first, with "alice" shown next to hers
+    const offered = createDialog(bob).getByRole('option');
+    await expect(offered).toHaveCount(2);
+    await expect(offered.first()).toHaveAccessibleName('Groceries');
+    await expect(offered.last()).toHaveAccessibleName('Groceries Alice Tester');
+    for (const list of await offered.all()) {
+      await expect(list).toHaveAttribute('aria-selected', 'false');
+    }
   });
 });

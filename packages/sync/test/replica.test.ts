@@ -1094,6 +1094,21 @@ describe('Replica', () => {
       expect([...tagIdsOf(replica.state(), taskId)]).toEqual([tagId]);
     });
 
+    test('a task can go in a list made with an ID chosen beforehand, before the list is stored', async () => {
+      const { replica } = await device(world());
+      const before = replica.pending().length;
+      const [listId, taskId] = [newId(), newId()];
+
+      const results = await Promise.all([
+        replica.createList('Garage', { id: listId }),
+        replica.createTask(listId, 'Sweep floor', '', { id: taskId }),
+      ]);
+
+      expect(results).toEqual([{ ok: true, value: listId }, { ok: true, value: taskId }]);
+      expect(metaOf(replica.pending().slice(before))).toEqual(['createList', 'title', 'createTask', 'title']);
+      expect(replica.state().tasks.get(taskId)?.listId).toBe(listId);
+    });
+
     test('createTag names every field that is wrong, and makes nothing', async () => {
       const { replica } = await device(world());
       expect(await replica.createTag({ title: '  ', color: 'red', icon: 'rocket' })).toEqual({

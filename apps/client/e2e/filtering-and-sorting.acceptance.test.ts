@@ -8,6 +8,7 @@ import {
   createList,
   createTag,
   expect,
+  expectTitle,
   openCreateDialog,
   openNewTask,
   openTaskId,
@@ -305,7 +306,7 @@ test.describe('Filtering and sorting', () => {
     const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
     await name.fill('Buy paint');
     await name.press('Enter');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await page.keyboard.press('Escape');
     await expect(createDialog(page)).toBeHidden();
 

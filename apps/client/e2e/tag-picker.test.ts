@@ -7,6 +7,7 @@ import {
   createTag,
   deleteTagOnServer,
   expect,
+  expectTitle,
   openCreateDialog,
   openNewTask,
   openTagPicker,
@@ -130,7 +131,7 @@ test('a tag deleted elsewhere while it is chosen is left out, and the task is st
   await searchResults(page)
     .getByRole('option', { name: /Add task/ })
     .click();
-  await expect(dialog.getByRole('textbox', { name: 'Task name' })).toHaveValue('Call plumber');
+  await expectTitle(dialog.getByRole('textbox', { name: 'Task name' }), 'Call plumber');
   await expect(chosenTags(page)).toHaveCount(0);
   await dialog.getByRole('textbox', { name: 'Task name' }).press('Enter');
   await page.goto('/presets/inbox/list');
@@ -596,7 +597,7 @@ test.describe('on a phone', () => {
     const chip = createDialog(page).getByRole('button', { name: /^Date/ });
     // Its left side scrolled off.
     await chip.evaluate((element) => {
-      const row = element.parentElement as HTMLElement;
+      const row = element.closest('.scroll-x') as HTMLElement;
       row.scrollLeft +=
         element.getBoundingClientRect().left - row.getBoundingClientRect().left + 30;
     });

@@ -19,7 +19,10 @@
     >
       <!-- The whole sheet, the matches above it included, so notices sit above both. -->
       <q-resize-observer v-if="phone" @resize="(size) => (sheetHeight = size.height)" />
-      <q-card v-if="phone && duplicates.total > 0" flat bordered class="q-mb-sm">
+      <q-card v-if="phone && menu !== null" flat bordered class="q-mb-sm">
+        <NameMenu :id="menuId" :menu="menu" @pick="details.pick" @close="details.leaveMenu" />
+      </q-card>
+      <q-card v-else-if="phone && duplicates.total > 0" flat bordered class="q-mb-sm">
         <CreateMatches :view="duplicates" :link="candidates" compact @choose="choose" />
       </q-card>
 
@@ -40,22 +43,14 @@
         </div>
         <!-- One box: the title, larger, its line, then the notes, smaller. -->
         <div>
-          <q-input
-            ref="titleInput"
-            :model-value="entry.title"
-            type="textarea"
-            autogrow
-            filled
-            dense
-            hide-bottom-space
-            input-class="text-h6"
-            :input-style="{ maxHeight: '6rem' }"
+          <TitleBox
+            ref="titleBox"
+            :details="details"
+            :label="$t('create.title')"
             :placeholder="$t('create.title')"
-            :aria-label="$t('create.title')"
-            :error="entry.error !== null"
-            :error-message="entry.error === null ? undefined : $t(entry.error)"
-            @update:model-value="(value) => entry.type(String(value ?? ''))"
-            @keydown.enter="onTitleEnter"
+            :error="entry.error === null ? null : $t(entry.error)"
+            :menu-id="menuId"
+            @enter="onTitleEnter"
           />
           <q-input
             ref="notesInput"
@@ -70,10 +65,24 @@
             :aria-label="$t('create.notes')"
           />
         </div>
+        <!-- In place of the matching tasks, as phones have it above the sheet. -->
+        <div v-if="!phone && menu !== null">
+          <NameMenu
+            :id="menuId"
+            :menu="menu"
+            class="wide-menu"
+            @pick="details.pick"
+            @close="details.leaveMenu"
+          />
+        </div>
 
         <!-- The chips: the list, the date, the tags and the deadline (and the prioritize date once
-        set), with ⋯ for the rest. Phones: ⋯ on the left and ↑ on the right. -->
-        <div v-if="phone || entry.title !== ''" class="row items-center no-wrap q-gutter-x-xs">
+        set), with ⋯ for the rest. One whose value was typed in the title has a ✕, which leaves the
+        words there. Phones: ⋯ on the left and ↑ on the right. -->
+        <div
+          v-if="phone || details.text.value !== ''"
+          class="row items-center no-wrap q-gutter-x-xs"
+        >
           <q-btn
             v-if="phone"
             ref="optionsButton"
@@ -122,44 +131,57 @@
             @pointerdown="pressed = true"
             @focusin="showFocused"
           >
-            <q-btn
-              v-if="list !== null"
-              outline
-              rounded
-              dense
-              no-caps
-              padding="2px 10px"
-              :aria-label="`${$t('task.list')}: ${list.title}`"
-              @click="phone && (picking = true)"
+            <TypedChip
+              v-if="listChip !== null"
+              :typed="partOf('list')"
+              :text="details.text.value"
+              @keep="keepAsText"
             >
-              <q-icon :name="list.icon" :style="{ color: list.color }" size="18px" />
-              <span class="q-ml-xs ellipsis">{{ list.title }}</span>
-              <q-menu v-if="!phone">
-                <q-list dense style="min-width: 200px" :aria-label="$t('create.pickList')">
-                  <ListPickerItems :lists="lists" menu @pick="pickList" />
-                </q-list>
-              </q-menu>
-            </q-btn>
-            <template v-for="chip in dateChipList" :key="chip.kind">
               <q-btn
-                outline
+                :outline="partOf('list') === null"
+                :flat="partOf('list') !== null"
                 rounded
                 dense
                 no-caps
+                no-wrap
                 padding="2px 10px"
-                :aria-label="chip.ariaLabel"
-                @click="openPicker(chip.kind, $event.currentTarget as HTMLElement)"
+                :aria-label="`${$t('task.list')}: ${listChip.title}`"
+                @click="phone && (picking = true)"
               >
-                <q-icon :name="chip.icon" size="18px" aria-hidden="true" />
-                <span class="q-ml-xs ellipsis">{{ chip.label }}</span>
-                <q-icon v-if="chip.repeats" name="repeat" size="16px" aria-hidden="true" />
+                <q-icon :name="listChip.icon" :style="{ color: listChip.color }" size="18px" />
+                <span class="q-ml-xs ellipsis">{{ listChip.title }}</span>
+                <q-menu v-if="!phone">
+                  <q-list dense style="min-width: 200px" :aria-label="$t('create.pickList')">
+                    <ListPickerItems :lists="lists" menu @pick="pickList" />
+                  </q-list>
+                </q-menu>
               </q-btn>
+            </TypedChip>
+            <template v-for="chip in dateChipList" :key="chip.kind">
+              <TypedChip :typed="partOf(chip.kind)" :text="details.text.value" @keep="keepAsText">
+                <q-btn
+                  :outline="partOf(chip.kind) === null"
+                  :flat="partOf(chip.kind) !== null"
+                  rounded
+                  dense
+                  no-caps
+                  no-wrap
+                  padding="2px 10px"
+                  :aria-label="chip.ariaLabel"
+                  @click="openPicker(chip.kind, $event.currentTarget as HTMLElement)"
+                >
+                  <q-icon :name="chip.icon" size="18px" aria-hidden="true" />
+                  <span class="q-ml-xs ellipsis">{{ chip.label }}</span>
+                  <q-icon v-if="chip.repeats" name="repeat" size="16px" aria-hidden="true" />
+                </q-btn>
+              </TypedChip>
               <!-- After the date: each chosen tag, with ✕ to take it off, then Tags for the picker. -->
               <template v-if="chip.kind === 'schedule'">
                 <span
                   v-for="tag in tagChipList"
                   :key="tag.key"
                   class="chosen-tag row items-center no-wrap"
+                  :class="{ typed: tag.typed !== null }"
                   data-chosen-tag
                 >
                   <q-icon
@@ -176,8 +198,12 @@
                     icon="close"
                     size="8px"
                     class="remove-tag"
-                    :aria-label="$t('tags.remove', { title: tag.title })"
-                    @click="removeTag(tag)"
+                    :aria-label="
+                      tag.typed === null
+                        ? $t('tags.remove', { title: tag.title })
+                        : renderText($t, keepLabel(details.text.value, tag.typed))
+                    "
+                    @click="tag.typed === null ? removeTag(tag) : keepAsText(tag.typed)"
                   />
                 </span>
                 <q-btn
@@ -233,7 +259,7 @@
             unelevated
             dense
             icon="arrow_upward"
-            :color="entry.title.trim() === '' ? 'grey-7' : 'secondary'"
+            :color="details.reading.value.title === '' ? 'grey-7' : 'secondary'"
             :aria-label="$t('create.save')"
             @click="submit"
           />
@@ -241,7 +267,7 @@
 
         <template v-if="!phone">
           <CreateMatches
-            v-if="duplicates.total > 0"
+            v-if="menu === null && duplicates.total > 0"
             :view="duplicates"
             :link="candidates"
             @choose="choose"
@@ -274,10 +300,10 @@
     <DatePicker
       ref="picker"
       :kind="pickerKind"
-      :model-value="dateValues[pickerKind]"
-      :other-dates="otherDatesOf(dateValues, pickerKind)"
-      :repeat="pickerKind === 'schedule' ? (repeat?.rule ?? null) : null"
-      :repeatable="link === null && converted === null"
+      :model-value="showing.values[pickerKind]"
+      :other-dates="otherDatesOf(showing.values, pickerKind)"
+      :repeat="pickerKind === 'schedule' ? (showing.repeat?.rule ?? null) : null"
+      :repeatable="repeatable"
       @pick="pick"
       @hidden="pickerHidden"
     />
@@ -297,19 +323,31 @@
 </template>
 
 <script setup lang="ts">
-import { type Id, type LinkKind, type LinkRejection, type Person } from '@tdl/domain';
+import {
+  sameTitle,
+  type Id,
+  type LinkKind,
+  type LinkRejection,
+  type Person,
+  type TitlePart,
+  type TitlePartKind,
+} from '@tdl/domain';
 import { useQuasar, type QBtn, type QInput } from 'quasar';
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, markRaw, nextTick, reactive, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import CreateMatches from '@/components/CreateMatches.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import LinkKindChoice from '@/components/LinkKindChoice.vue';
 import ListPickerItems from '@/components/ListPickerItems.vue';
+import NameMenu from '@/components/NameMenu.vue';
 import TagPicker from '@/components/TagPicker.vue';
+import TitleBox from '@/components/TitleBox.vue';
+import TypedChip from '@/components/TypedChip.vue';
 import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useCreateDialog } from '@/composables/useCreateDialog.ts';
+import { useTitleDetails } from '@/composables/useTitleDetails.ts';
 import {
   createDefaults,
   createListOptions,
@@ -324,12 +362,15 @@ import {
 import { hiddenOnPreset } from '@/display/preset-display.ts';
 import type { DetailList } from '@/display/task-detail-display.ts';
 import { allTagChips } from '@/display/task-display.ts';
+import { keepLabel } from '@/display/title-parts.ts';
 import { errorKey } from '@/forms/account-forms.ts';
 import {
   CreateEntry,
   createTask,
   linkTask,
-  pickCreate,
+  pickShown,
+  typedList,
+  withTyped,
   type CreateDates,
   type CreateTarget,
 } from '@/forms/create-task.ts';
@@ -339,16 +380,17 @@ import {
   dateChips,
   pickerValueOf,
   pickerValuesOf,
+  storedDate,
   type PickerKind,
   type PickerResult,
-  type PickerValue,
 } from '@/forms/date-picker.ts';
-import { hour12Of } from '@/display/date-text.ts';
+import { hour12Of, renderText } from '@/display/date-text.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
-import { ChosenTags } from '@/forms/tag-picker.ts';
+import { ChosenTags, withTypedTags } from '@/forms/tag-picker.ts';
+import { TitleDraft } from '@/forms/title-draft.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
-import { tagIcon } from '@/shell/list-icons.ts';
+import { listIcon, tagIcon } from '@/shell/list-icons.ts';
 import { presetOfRoute } from '@/shell/navigation.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
@@ -370,8 +412,39 @@ const MATCHES_SHOWN = { phone: 3, wide: 5 };
 /** How many matches are counted, for "+N more". */
 const MATCHES_COUNTED = 100;
 
+// The title being typed, and what's recognized in it.
+const details = useTitleDetails({
+  draft: new TitleDraft(),
+  lists: () => lists.value,
+  schedule: () => {
+    const stored = storedDate(picked.value.values.schedule, timeZone.value);
+    return stored.ok ? stored.value : null;
+  },
+  repeats: () => repeatable.value,
+});
+const { menu } = details;
+const menuId = useId();
+
+/** What is recognized in the title as `kind`, if anything. */
+const partOf = (kind: TitlePartKind): TitlePart | null =>
+  details.reading.value.parts.find((part) => part.kind === kind) ?? null;
+
+/** Leaves a part's words in the title: its ✕ goes, so focus moves there. */
+function keepAsText(part: TitlePart): void {
+  details.dismiss(part);
+  focusTitle();
+}
+
+const typing = markRaw({
+  get text(): string {
+    return details.text.value;
+  },
+  snapshot: details.snapshot,
+  reset: details.reset,
+  restore: details.restore,
+});
 const entry = reactive(
-  new CreateEntry<CreateTarget>(async (title, notes, target) => {
+  new CreateEntry<CreateTarget>(typing, async (title, notes, target) => {
     const current = ready.value;
     if (current === null) return { ok: false, errors: [{ field: 'listId', code: 'forbidden' }] };
     /** Asked once the task is there, so the page is the one showing then. */
@@ -392,31 +465,44 @@ const entry = reactive(
   }),
 );
 
+// At once, as a failed add restores the title before it gives the error.
+watch(
+  details.change,
+  () => {
+    entry.typed();
+  },
+  { flush: 'sync' },
+);
+
 const settingError = ref<string | null>(null);
 
 // The dates for the next task, from the pickers: the date (schedule), the deadline and, from ⋯,
-// the prioritize date and duration. They clear once the task is added, like the box.
-const { today, timeZone } = useClock();
-const emptyDates = (): Record<PickerKind, PickerValue> => ({
-  schedule: pickerValueOf(null, null, timeZone.value),
-  deadline: pickerValueOf(null, null, timeZone.value),
-  prioritize: pickerValueOf(null, null, timeZone.value),
+// the prioritize date and duration, with the schedule's repeat, which is set with the task in the
+// same action (forms/create-task.ts keeps the two together). They clear once the task is added,
+// like the box.
+const { now, today, timeZone } = useClock();
+const noDates = (): CreateDates => ({
+  values: {
+    schedule: pickerValueOf(null, null, timeZone.value),
+    deadline: pickerValueOf(null, null, timeZone.value),
+    prioritize: pickerValueOf(null, null, timeZone.value),
+  },
+  repeat: null,
 });
-const dateValues = ref<Record<PickerKind, PickerValue>>(emptyDates());
-// The schedule's repeat for the next task, set with the task in the same action, from `start`:
-// the date chip shows it (forms/create-task.ts keeps the two together).
-const repeat = ref<CreateDates['repeat']>(null);
+const picked = shallowRef<CreateDates>(noDates());
+/** What the chips show and what will be saved: those typed in the title, over those picked. */
+const showing = computed(() =>
+  withTyped(picked.value, details.reading.value.parts, {
+    now: now.value,
+    timeZone: timeZone.value,
+  }),
+);
 
-/** A picker's change: a date, or the repeat; see `pickCreate`. */
+/** A picker's change: a date, or the repeat. What was typed for it in the title is text now. */
 function pick(result: PickerResult): void {
-  const next = pickCreate(
-    { values: dateValues.value, repeat: repeat.value },
-    pickerKind.value,
-    result,
-    { now: Temporal.Now.instant(), timeZone: timeZone.value },
-  );
-  dateValues.value = next.values;
-  repeat.value = next.repeat;
+  const ctx = { now: Temporal.Now.instant(), timeZone: timeZone.value };
+  picked.value = pickShown(picked.value, showing.value, pickerKind.value, result, ctx);
+  details.overrule(pickerKind.value);
 }
 const pickerKind = ref<PickerKind>('schedule');
 const picker = ref<InstanceType<typeof DatePicker> | null>(null);
@@ -430,7 +516,7 @@ const { t, locale } = useI18n();
 /** The date and deadline chips, and the prioritize date's once it is set. */
 const dateChipList = computed(() =>
   dateChips(
-    dateValues.value,
+    showing.value.values,
     {
       locale: locale.value,
       timeZone: timeZone.value,
@@ -438,7 +524,7 @@ const dateChipList = computed(() =>
       today: today.value,
     },
     t,
-    repeat.value?.rule ?? null,
+    showing.value.repeat?.rule ?? null,
   ),
 );
 
@@ -463,22 +549,35 @@ interface ChosenTagChip {
   color: string | undefined;
   /** Null for one that is made with the task. */
   tagId: Id | null;
+  /** Where it's typed in the title, or null for one that was picked. */
+  typed: TitlePart | null;
 }
 
-/** The chosen tags still on the device, in the user's order, then the new ones. */
+/** The tags chosen or typed that are still on the device, in the user's order, then the new ones. */
 const tagChipList = computed<ChosenTagChip[]>(() => {
-  const changes = chosenTags.changes();
+  const { parts } = details.reading.value;
+  const changes = withTypedTags(chosenTags.changes(), parts);
   if (changes === null || device.value === null) return [];
+  const typedAs = (is: (name: { id: Id } | { create: string }) => boolean): TitlePart | null =>
+    parts.find((part) => part.kind === 'tag' && is(part.name)) ?? null;
   return [
     ...allTagChips(device.value, settings.value.tagOrder)
       .filter((tag) => changes.add.includes(tag.id))
-      .map(({ id, title, icon, color }) => ({ key: id, title, icon, color, tagId: id })),
+      .map(({ id, title, icon, color }) => ({
+        key: id,
+        title,
+        icon,
+        color,
+        tagId: id,
+        typed: typedAs((name) => 'id' in name && name.id === id),
+      })),
     ...changes.create.map((title) => ({
       key: `new:${title}`,
       title,
       icon: tagIcon(''),
       color: undefined,
       tagId: null,
+      typed: typedAs((name) => 'create' in name && sameTitle(name.create, title)),
     })),
   ];
 });
@@ -549,14 +648,14 @@ watch(context, (opened) => {
   }
   if (opened === null || ready.value === null || device.value === null) return;
   entry.reset();
-  dateValues.value = emptyDates();
-  repeat.value = null;
-  entry.type(initialTitle(opened));
+  picked.value = noDates();
+  details.reset(initialTitle(opened), false);
   // Converting a subtask: its title and the original's dates and tags, all still editable.
   const prefill = subtaskPrefill(opened, device.value);
   if (prefill !== null) {
-    entry.type(prefill.title);
-    dateValues.value = pickerValuesOf(prefill.dates, timeZone.value);
+    // It was there before, so nothing in it counts until it's typed.
+    details.reset(prefill.title, true);
+    picked.value = { values: pickerValuesOf(prefill.dates, timeZone.value), repeat: null };
   }
   settingError.value = null;
   linkKind.value = 'hard';
@@ -576,11 +675,20 @@ const lists = computed<DetailList[]>(() => {
   }
   return createListOptions(device.value, ready.value.me, people);
 });
-const list = computed(() => lists.value.find((option) => option.id === listId.value) ?? null);
+/** The list the task goes to: the one typed in the title, which may be a new one, else as picked. */
+const listChip = computed(() => {
+  const typed = typedList(details.reading.value.parts);
+  if (typed !== null && 'create' in typed) {
+    return { title: typed.create, icon: listIcon(''), color: undefined };
+  }
+  const id = typed?.id ?? listId.value;
+  return lists.value.find((option) => option.id === id) ?? null;
+});
 const picking = ref(false);
 
-function pickList(picked: DetailList): void {
-  listId.value = picked.id;
+function pickList(chosen: DetailList): void {
+  listId.value = chosen.id;
+  details.overrule('list');
   picking.value = false;
 }
 
@@ -598,6 +706,8 @@ const converted = computed(() => {
     ? { taskId: opened.taskId, subtaskId: opened.subtaskId }
     : null;
 });
+/** Whether the task can repeat: not one that is linked, as a converted subtask is too. */
+const repeatable = computed(() => link.value === null && converted.value === null);
 /** The line saying what is being converted, or null. */
 const converting = computed(() =>
   converted.value === null
@@ -625,7 +735,9 @@ const linkedTo = computed(() => {
 // and the search index finishing a large batch (searches made before then scan titles only).
 const hits = computed(() => {
   void state.value;
-  return ready.value === null ? [] : ready.value.search.titles(entry.title, MATCHES_COUNTED);
+  return ready.value === null
+    ? []
+    : ready.value.search.titles(details.reading.value.title, MATCHES_COUNTED);
 });
 const duplicates = computed<DuplicatesView>(() => {
   if (device.value === null) return { rows: [], total: 0, more: 0 };
@@ -658,17 +770,15 @@ async function setKeepOpen(value: boolean): Promise<void> {
   settingError.value = await changeSettings(controller, [{ field: 'keepCreateOpen', value }]);
 }
 
-const titleInput = ref<QInput | null>(null);
+const titleBox = ref<InstanceType<typeof TitleBox> | null>(null);
 const notesInput = ref<QInput | null>(null);
 
 function focusTitle(): void {
-  titleInput.value?.focus();
+  titleBox.value?.focus();
 }
 
 /** Enter adds the task; Shift+Enter moves to the notes, as Tab does. */
 function onTitleEnter(event: KeyboardEvent): void {
-  if (event.isComposing) return;
-  event.preventDefault();
   if (event.shiftKey) {
     notesInput.value?.focus();
     return;
@@ -678,42 +788,41 @@ function onTitleEnter(event: KeyboardEvent): void {
 
 async function submit(): Promise<void> {
   if (listId.value === null) return;
+  // Several lists or tags have a name typed: the menu opens there, and nothing is added yet.
+  const isWaiting = details.askWhich();
   // Focus stays in the box (the phone's ↑ and Add would take it), ready for the next task.
   focusTitle();
-  const added = dateValues.value;
-  const addedRepeat = repeat.value;
-  const dates = createDateFields(added, timeZone.value);
-  dateValues.value = emptyDates();
-  repeat.value = null;
-  const tags = chosenTags.take();
+  if (isWaiting) return;
+  const { parts, title } = details.reading.value;
+  const added = picked.value;
+  const { values, repeat } = showing.value;
+  picked.value = noDates();
+  const chosen = chosenTags.take();
+  const tags = withTypedTags(chosen, parts);
+  const list = typedList(parts);
   const from = converted.value;
-  const result = await entry.submit({
-    listId: listId.value,
+  const result = await entry.submit(title, {
+    listId: list !== null && 'id' in list ? list.id : listId.value,
+    ...(list !== null && 'create' in list ? { newList: list.create } : {}),
     // The new task is a prerequisite of the original.
     link: from === null ? link.value : { taskId: from.taskId, side: 'prerequisite' },
     linkKind: linkKind.value,
-    dates,
+    dates: createDateFields(values, timeZone.value),
     ...(tags === null ? {} : { tags }),
-    ...(addedRepeat === null
+    ...(repeat === null
       ? {}
-      : {
-          repeat: {
-            ...addedRepeat,
-            ctx: { now: Temporal.Now.instant(), timeZone: timeZone.value },
-          },
-        }),
+      : { repeat: { ...repeat, ctx: { now: Temporal.Now.instant(), timeZone: timeZone.value } } }),
     ...(from === null ? {} : { fromSubtask: from.subtaskId }),
   });
   // Not added: the dates come back with the title, unless new ones were set meanwhile.
   if (
     result !== 'created' &&
-    Object.keys(createDateFields(dateValues.value, timeZone.value)).length === 0 &&
-    repeat.value === null
+    Object.keys(createDateFields(picked.value.values, timeZone.value)).length === 0 &&
+    picked.value.repeat === null
   ) {
-    dateValues.value = added;
-    repeat.value = addedRepeat;
+    picked.value = added;
   }
-  if (result !== 'created') chosenTags.restore(tags);
+  if (result !== 'created') chosenTags.restore(chosen);
   // Converting is one task: the dialog closes, whatever the keep-open setting says.
   if (result === 'created' && (!keepOpen.value || from !== null)) close();
 }
@@ -807,6 +916,18 @@ async function choose(taskId: Id): Promise<void> {
   border: 1px solid currentColor;
   border-radius: 28px;
   padding: 0 2px 0 10px;
+}
+
+/* Typed in the title, as TypedChip.vue has the others. */
+.chosen-tag.typed {
+  border-color: var(--q-primary);
+}
+
+/* Under the box, as in the wireframes. */
+.wide-menu {
+  max-width: 340px;
+  border: 1px solid rgb(128 128 128 / 40%);
+  border-radius: 8px;
 }
 
 /* At least 24 px to tap (WCAG 2.2). */

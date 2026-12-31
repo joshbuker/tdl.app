@@ -5,6 +5,7 @@ import {
   addTask,
   createDialog,
   expect,
+  expectTitle,
   openTask,
   searchDialog,
   searchField,
@@ -150,9 +151,9 @@ test('"Add task ‹text›" opens the create dialog with the text, and done task
     .getByRole('option', { name: /^Add task “Call plumber”/ })
     .click();
   const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
-  await expect(name).toHaveValue('Call plumber');
+  await expectTitle(name, 'Call plumber');
   await name.press('Enter');
-  await expect(name).toHaveValue('');
+  await expectTitle(name, '');
   await page.keyboard.press('Escape');
   await expect(createDialog(page)).toBeHidden();
 

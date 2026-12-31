@@ -274,7 +274,8 @@ export class TitleDraft {
   }
 }
 
-const oneLine = (text: string): string => text.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ');
+/** A title is one line, so line breaks (pasted, say) become spaces. */
+export const oneLine = (text: string): string => text.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ');
 
 /** The marks of text that is new to the draft: `mark`, and for a space that it's text too. */
 const marksOf = (text: string, mark: number): number[] =>

@@ -1,5 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import {
+  createDialog,
+  expect,
+  expectTitle,
+  openCreateDialog,
+  openInbox,
+  test,
+} from './fixtures.ts';
 
 /** Chooses `option` in the select named `select`. */
 async function choose(page: Page, select: string, option: string): Promise<void> {
@@ -248,5 +255,33 @@ test.describe('Settings page', () => {
       expect(await overflow()).toBeGreaterThan(0);
       await field.evaluate((el) => (el.style.width = ''));
     }
+  });
+
+  test('recognizing details in titles can be off on this device alone', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'settings-recognize');
+    await page.goto('/settings/tasks');
+    const setting = page.getByRole('switch', { name: 'Recognize details in titles' });
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', { name: 'This device', exact: true }).click();
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByText('Account: On')).toBeVisible();
+
+    await openInbox(page);
+    await openCreateDialog(page);
+    await page.keyboard.type('Call tomorrow #');
+    const dialog = createDialog(page);
+    const name = dialog.getByRole('textbox', { name: 'Task name' });
+    await expect(name.locator('mark')).toHaveCount(0);
+    await expect(dialog.getByRole('listbox')).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expectTitle(name, '');
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('main').getByRole('link', { name: 'Call tomorrow #', exact: true }),
+    ).toBeVisible();
   });
 });

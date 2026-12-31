@@ -9,6 +9,7 @@ import {
   type DateField,
   type OccurrenceContext,
   type Recurrence,
+  type TitleDate,
 } from '@tdl/domain';
 import {
   durationText,
@@ -101,7 +102,7 @@ export function typedDate(
       const rule = recurrenceText(parsed.rule, o);
       return {
         kind: 'understood',
-        result: { kind: 'repeat', rule: parsed.rule, start: parsed.schedule },
+        result: typedResult(parsed, current, ctx.timeZone),
         line: {
           key: TYPED_REPEAT_KEY,
           params: {
@@ -116,8 +117,7 @@ export function typedDate(
       };
     }
     case 'date': {
-      const fresh = pickerValueOf(parsed.value, parsed.duration, ctx.timeZone);
-      const full = { ...fresh, duration: fresh.duration ?? current.duration };
+      const full = typedValue(parsed, current, ctx.timeZone);
       const value = ctx.dayOnly === true ? dayOnly(full) : full;
       return {
         kind: 'understood',
@@ -126,6 +126,22 @@ export function typedDate(
       };
     }
   }
+}
+
+/** A typed one-off's value: it keeps the length that was there unless it gives one. */
+function typedValue(
+  date: Extract<TitleDate, { kind: 'date' }>,
+  current: PickerValue,
+  zone: string,
+): PickerValue {
+  const typed = pickerValueOf(date.value, date.duration, zone);
+  return { ...typed, duration: typed.duration ?? current.duration };
+}
+
+/** What a date or repeat understood in typed text does to a picker's `current` value. */
+export function typedResult(date: TitleDate, current: PickerValue, zone: string): PickerResult {
+  if (date.kind === 'recurrence') return { kind: 'repeat', rule: date.rule, start: date.schedule };
+  return { kind: 'dates', value: typedValue(date, current, zone), replacesRepeat: true };
 }
 
 /** Only a scheduled time has a length; a deadline or prioritize date has none. */
@@ -167,8 +183,8 @@ export interface QuickChoice {
 
 /**
  * Schedule: today, tomorrow, the coming Saturday (today if Saturday), the next `weekStart` day
- * (ISO, 1 = Monday), none. Deadline and prioritize: today, tomorrow, the Friday of the week after
- * this one, none.
+ * (ISO, 1 = Monday), none. Prioritize: the same without the Saturday. Deadline: today, tomorrow, the
+ * Friday of the week after this one, none. So "next week" typed for each means what its button does.
  */
 export function quickChoices(
   today: Temporal.PlainDate,
@@ -179,16 +195,13 @@ export function quickChoices(
   const now = { id: 'today', date: today } as const;
   const none = { id: 'none', date: null } as const;
   const untilWeekStart = (weekStart - today.dayOfWeek + 7) % 7 || 7;
+  const nextWeek = { id: 'nextWeek', date: today.add({ days: untilWeekStart }) } as const;
   if (kind === 'schedule') {
     const untilSaturday = (6 - today.dayOfWeek + 7) % 7;
-    return [
-      now,
-      tomorrow,
-      { id: 'weekend', date: today.add({ days: untilSaturday }) },
-      { id: 'nextWeek', date: today.add({ days: untilWeekStart }) },
-      none,
-    ];
+    const weekend = { id: 'weekend', date: today.add({ days: untilSaturday }) } as const;
+    return [now, tomorrow, weekend, nextWeek, none];
   }
+  if (kind === 'prioritize') return [now, tomorrow, nextWeek, none];
   // The week after this one starts `untilWeekStart` days away; its Friday is a few days on.
   const fridayOffset = (5 - weekStart + 7) % 7;
   return [

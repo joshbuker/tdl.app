@@ -97,17 +97,13 @@ describe('quickChoices', () => {
     ]);
   });
 
-  test.each(['deadline', 'prioritize'] as const)(
-    '%s: today, tomorrow, end of next week, none',
-    (kind) => {
-      expect(quickChoices(wednesday, 1, kind).map((c) => c.id)).toEqual([
-        'today',
-        'tomorrow',
-        'endOfNextWeek',
-        'none',
-      ]);
-    },
-  );
+  test.each([
+    ['deadline', 'endOfNextWeek'],
+    ['prioritize', 'nextWeek'],
+  ] as const)('%s: today, tomorrow, %s, none', (kind, week) => {
+    const ids = quickChoices(wednesday, 1, kind).map((c) => c.id);
+    expect(ids).toEqual(['today', 'tomorrow', week, 'none']);
+  });
 
   test('the end of next week is the Friday of the week after this one', () => {
     // 2026-11-16 is a Monday; the Friday of the week after is 2026-11-27 for either start day.
@@ -115,8 +111,40 @@ describe('quickChoices', () => {
     expect(byId(date('2026-11-16'), 7, 'deadline').endOfNextWeek).toBe('2026-11-27');
     expect(byId(wednesday, 1, 'deadline').endOfNextWeek).toBe('2026-11-27');
     // Sunday 2026-11-22 ends a Monday-start week, but begins a Sunday-start one.
-    expect(byId(date('2026-11-22'), 1, 'prioritize').endOfNextWeek).toBe('2026-11-27');
-    expect(byId(date('2026-11-22'), 7, 'prioritize').endOfNextWeek).toBe('2026-12-04');
+    expect(byId(date('2026-11-22'), 1, 'deadline').endOfNextWeek).toBe('2026-11-27');
+    expect(byId(date('2026-11-22'), 7, 'deadline').endOfNextWeek).toBe('2026-12-04');
+  });
+
+  test("the prioritize date's next week is its first day, as the schedule's is", () => {
+    expect(byId(date('2026-11-22'), 1, 'prioritize').nextWeek).toBe('2026-11-23');
+    expect(byId(date('2026-11-22'), 7, 'prioritize').nextWeek).toBe('2026-11-29');
+  });
+
+  test('typing "next week" gives the same day as the button of each picker', () => {
+    const none = { date: null, time: null, duration: null };
+    for (const kind of ['schedule', 'deadline', 'prioritize'] as const) {
+      for (let weekStart = 1; weekStart <= 7; weekStart++) {
+        for (let later = 0; later < 7; later++) {
+          const today = wednesday.add({ days: later });
+          const o = { locale: 'en-US', timeZone: 'Europe/London', hour12: false, today };
+          const ctx = {
+            now: today
+              .toZonedDateTime({ timeZone: 'Europe/London', plainTime: '12:00' })
+              .toInstant(),
+            timeZone: 'Europe/London',
+            weekStart,
+            recurring: false,
+          };
+          const typed = typedDate('next week', kind, none, ctx, o);
+          if (typed.kind !== 'understood' || typed.result.kind !== 'dates') expect.fail('no date');
+          const choices = byId(today, weekStart, kind);
+          expect(
+            typed.result.value.date?.toString(),
+            `${kind}, week from ${weekStart}, ${today.toString()}`,
+          ).toBe(choices.nextWeek ?? choices.endOfNextWeek);
+        }
+      }
+    }
   });
 });
 

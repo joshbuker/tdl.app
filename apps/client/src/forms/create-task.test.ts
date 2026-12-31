@@ -2,8 +2,18 @@ import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app
 import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, tagIdsOf, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
-import { CreateEntry, createTask, linkTask, pickCreate } from './create-task.ts';
-import { pickedDates } from './date-picker.ts';
+import {
+  CreateEntry,
+  createTask,
+  linkTask,
+  pickCreate,
+  pickShown,
+  typedList,
+  withTyped,
+  type CreateDates,
+} from './create-task.ts';
+import { pickedDates, type PickerValue } from './date-picker.ts';
+import { TitleDraft } from './title-draft.ts';
 
 type Created = { title: string; notes: string };
 
@@ -27,84 +37,96 @@ function controlled(): {
 
 const ok = (): Promise<Validated<unknown>> => Promise.resolve({ ok: true, value: undefined });
 
+/** A create box with a title typed in it, and the title without what was recognized in it. */
+function typing<T = void>(
+  create: ConstructorParameters<typeof CreateEntry<T>>[1],
+  text = 'Buy milk',
+) {
+  const draft = new TitleDraft();
+  draft.type(text, text.length, 'other');
+  return { draft, entry: new CreateEntry<T>(draft, create) };
+}
+
 describe('CreateEntry', () => {
   test('adds the title and notes, then clears them for the next task', async () => {
     const created: Created[] = [];
-    const entry = new CreateEntry((title, notes) => {
+    const { draft, entry } = typing((title, notes) => {
       created.push({ title, notes });
       return ok();
     });
-    entry.title = 'Buy milk';
     entry.notes = 'Semi-skimmed';
 
-    expect(await entry.submit()).toBe('created');
+    expect(await entry.submit('Buy milk')).toBe('created');
     expect(created).toEqual([{ title: 'Buy milk', notes: 'Semi-skimmed' }]);
-    expect(entry).toMatchObject({ title: '', notes: '', error: null });
+    expect(entry).toMatchObject({ notes: '', error: null });
+    expect(draft.text).toBe('');
+    // Nothing of the last task comes back with Ctrl+Z.
+    expect(draft.undo()).toBe(false);
   });
 
   test('a blank title adds nothing and says a title is required', async () => {
-    const created: Created[] = [];
-    const entry = new CreateEntry((title, notes) => {
-      created.push({ title, notes });
-      return ok();
-    });
-    entry.title = '   ';
+    const { calls, create } = controlled();
+    const { draft, entry } = typing(create, '   ');
     entry.notes = 'Something';
 
-    expect(await entry.submit()).toBe('invalid');
-    expect(created).toEqual([]);
-    expect(entry).toMatchObject({ title: '   ', notes: 'Something', error: 'errors.required' });
+    expect(await entry.submit('   ')).toBe('invalid');
+    expect(calls).toEqual([]);
+    expect(entry).toMatchObject({ notes: 'Something', error: 'errors.required' });
+    expect(draft.text).toBe('   ');
   });
 
-  test('a title over 500 characters adds nothing and says it is too long', async () => {
-    const entry = new CreateEntry(ok);
-    entry.title = 'a'.repeat(501);
+  test('a title that is all details adds nothing, says so, and stays as typed', async () => {
+    const { calls, create } = controlled();
+    const { draft, entry } = typing(create, 'tomorrow');
 
-    expect(await entry.submit()).toBe('invalid');
+    expect(await entry.submit('')).toBe('invalid');
+    expect(calls).toEqual([]);
+    expect(entry.error).toBe('errors.required');
+    expect(draft.text).toBe('tomorrow');
+  });
+
+  test('a title over 500 characters without its details adds nothing and says it is too long', async () => {
+    const long = 'a'.repeat(501);
+    const { entry } = typing(ok, long);
+
+    expect(await entry.submit(long)).toBe('invalid');
     expect(entry.error).toBe('errors.too-long');
-  });
 
-  test('a title is one line: line breaks typed or pasted become spaces', () => {
-    const entry = new CreateEntry(ok);
-
-    entry.type('Buy\nmilk\r\nand eggs');
-
-    expect(entry.title).toBe('Buy milk and eggs');
+    const fits = typing(ok, `${'a'.repeat(500)} tomorrow`);
+    expect(await fits.entry.submit('a'.repeat(500))).toBe('created');
   });
 
   test('what submit is given goes to create, as it was then', async () => {
     const lists: string[] = [];
-    const entry = new CreateEntry<string>((_title, _notes, listId) => {
+    const { entry } = typing<string>((_title, _notes, listId) => {
       lists.push(listId);
       return ok();
     });
-    entry.title = 'Buy milk';
 
-    await entry.submit('groceries');
+    await entry.submit('Buy milk', 'groceries');
 
     expect(lists).toEqual(['groceries']);
   });
 
   test('typing clears the error', async () => {
-    const entry = new CreateEntry(ok);
-    await entry.submit();
+    const { entry } = typing(ok, '');
+    await entry.submit('');
     expect(entry.error).toBe('errors.required');
 
-    entry.type('B');
+    entry.typed();
 
-    expect(entry).toMatchObject({ title: 'B', error: null });
+    expect(entry.error).toBeNull();
   });
 
   test('titles added quickly are created one after another, in order', async () => {
     const pending = controlled();
-    const entry = new CreateEntry(pending.create);
+    const { draft, entry } = typing(pending.create);
 
-    entry.title = 'Buy milk';
-    const first = entry.submit();
-    entry.title = 'Buy eggs';
-    const second = entry.submit();
+    const first = entry.submit('Buy milk');
     // The box is ready for the next title at once.
-    expect(entry.title).toBe('');
+    expect(draft.text).toBe('');
+    draft.type('Buy eggs', 8, 'other');
+    const second = entry.submit('Buy eggs');
     await Promise.resolve();
     expect(pending.calls.map((call) => call.title)).toEqual(['Buy milk']);
 
@@ -116,54 +138,69 @@ describe('CreateEntry', () => {
     expect(await second).toBe('created');
   });
 
-  test('a refused create puts the title back, unless something new was typed', async () => {
-    const refused: Validated<unknown> = {
-      ok: false,
-      errors: [{ field: 'listId', code: 'forbidden' }],
+  const refused: Validated<unknown> = {
+    ok: false,
+    errors: [{ field: 'listId', code: 'forbidden' }],
+  };
+
+  test('a refused create puts the title back as typed, with what was dismissed in it', async () => {
+    const dates = {
+      now: Temporal.Instant.from('2026-12-24T12:00:00Z'),
+      timeZone: 'Europe/London',
+      weekStart: 1,
+      schedule: null,
     };
-    const entry = new CreateEntry(() => Promise.resolve(refused));
-    entry.title = 'Buy milk';
+    const context = { lists: [], tags: [], repeats: true, dates };
+    const { draft, entry } = typing(() => Promise.resolve(refused), 'Call Monday club tomorrow');
     entry.notes = 'Semi-skimmed';
+    const counted = () =>
+      draft.read(context).parts.map(({ start, end }) => draft.text.slice(start, end));
+    expect(counted()).toEqual(['tomorrow']);
+    const [tomorrow] = draft.read(context).parts;
+    if (tomorrow === undefined) expect.fail('nothing recognized');
+    draft.dismiss(tomorrow, null);
+    expect(counted()).toEqual(['Monday']);
 
-    expect(await entry.submit()).toBe('failed');
-    expect(entry).toMatchObject({
-      title: 'Buy milk',
-      notes: 'Semi-skimmed',
-      error: 'errors.forbidden',
-    });
+    expect(await entry.submit('Call club tomorrow')).toBe('failed');
 
+    expect(draft.text).toBe('Call Monday club tomorrow');
+    expect(counted()).toEqual(['Monday']);
+    expect(entry).toMatchObject({ notes: 'Semi-skimmed', error: 'errors.forbidden' });
+  });
+
+  test('a refused create leaves something new that was typed', async () => {
     const pending = controlled();
-    const typedOn = new CreateEntry(pending.create);
-    typedOn.title = 'Buy milk';
-    const result = typedOn.submit();
-    typedOn.type('Buy eggs');
+    const { draft, entry } = typing(pending.create);
+    const result = entry.submit('Buy milk');
+    draft.type('Buy eggs', 8, 'other');
     await Promise.resolve();
     pending.finish(refused);
 
     expect(await result).toBe('failed');
-    expect(typedOn).toMatchObject({ title: 'Buy eggs', error: 'errors.forbidden' });
+    expect(draft.text).toBe('Buy eggs');
+    expect(entry.error).toBe('errors.forbidden');
   });
 
   test('a create that throws is reported like a refusal', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const entry = new CreateEntry(() => Promise.reject(new Error('disk full')));
-    entry.title = 'Buy milk';
+    const { draft, entry } = typing(() => Promise.reject(new Error('disk full')));
 
-    expect(await entry.submit()).toBe('failed');
-    expect(entry).toMatchObject({ title: 'Buy milk', error: 'errors.unknown' });
+    expect(await entry.submit('Buy milk')).toBe('failed');
+    expect(draft.text).toBe('Buy milk');
+    expect(entry.error).toBe('errors.unknown');
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
   });
 
   test('reset empties the box and its error', async () => {
-    const entry = new CreateEntry(ok);
-    await entry.submit();
-    entry.title = 'Buy';
+    const { draft, entry } = typing(ok);
+    await entry.submit('');
     entry.notes = 'x';
 
     entry.reset();
 
-    expect(entry).toMatchObject({ title: '', notes: '', error: null });
+    expect(entry).toMatchObject({ notes: '', error: null });
+    expect(draft.text).toBe('');
   });
 });
 
@@ -447,6 +484,97 @@ describe('createTask', () => {
 
     expect(result).toEqual({ ok: false, errors: [{ field: 'link', code: 'recurring' }] });
     expect(titled(replica, 'Buy paint')).toEqual([]);
+  });
+});
+
+describe('createTask in a new list', () => {
+  const listsOf = (replica: Replica) =>
+    [...replica.state().lists.values()].map((list) => list.title).sort();
+
+  test('makes the list with the task, in one action that Undo takes back whole', async () => {
+    const { replica, undo, listId } = await withFence();
+    const pendingBefore = replica.pending().length;
+
+    const target = { listId, newList: 'Garage', link: null };
+    const result = await createTask(undo, replica, target, 'Sweep floor', '');
+
+    expect(result.ok).toBe(true);
+    expect(listsOf(replica)).toEqual(['Garage', 'House']);
+    const [sweep] = titled(replica, 'Sweep floor');
+    expect(replica.state().lists.get(sweep?.listId ?? '')?.title).toBe('Garage');
+    expect(undo.held()).toMatchObject({ notice: { key: 'undo.taskCreated' } });
+
+    await undo.undo();
+
+    expect(listsOf(replica)).toEqual(['House']);
+    expect(titled(replica, 'Sweep floor')).toEqual([]);
+    expect(replica.pending()).toHaveLength(pendingBefore);
+  });
+
+  test('refused, neither the list nor the task stays', async () => {
+    const { replica, undo, listId } = await withFence();
+    const link = { taskId: 'missing', side: 'prerequisite' as const };
+
+    const target = { listId, newList: 'Garage', link };
+    const result = await createTask(undo, replica, target, 'Sweep floor', '');
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'link', code: 'forbidden' }] });
+    expect(listsOf(replica)).toEqual(['House']);
+    expect(titled(replica, 'Sweep floor')).toEqual([]);
+    expect(undo.held()).toBeNull();
+  });
+
+  test('a list that is refused makes no task either', async () => {
+    const { replica, undo, listId } = await withFence();
+
+    const target = { listId, newList: ' ', link: null };
+    const result = await createTask(undo, replica, target, 'Sweep floor', '');
+
+    expect(result).toEqual({ ok: false, errors: [{ field: 'title', code: 'required' }] });
+    expect(titled(replica, 'Sweep floor')).toEqual([]);
+  });
+
+  test('the list, task, tags, dates and repeat are all on their way to storage when it first waits', async () => {
+    const { store, replica, undo, listId } = await withFence();
+    const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+    const daily: Recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
+    const written: unknown[] = [];
+    const putHeld = store.putHeld.bind(store);
+    store.putHeld = (action, ops) => {
+      written.push(...ops.map((op) => op.meta?.kind ?? op.content?.field));
+      return putHeld(action, ops);
+    };
+
+    const creating = createTask(
+      undo,
+      replica,
+      {
+        listId,
+        newList: 'Garage',
+        link: null,
+        tags: { add: [], remove: [], create: ['garden'] },
+        dates: { schedule: '2026-12-26', deadline: '2026-12-30' },
+        repeat: { rule: daily, start: '2026-12-24', ctx },
+      },
+      'Sweep floor',
+      '',
+    );
+
+    expect(written).toEqual([
+      ...['createList', 'title', 'createTask', 'title'],
+      ...['createTag', 'title', 'createTagging'],
+      ...['schedule', 'deadline'],
+      ...['recurrence', 'schedule', 'occurrence'],
+      // This occurrence, moved off the repeat's start.
+      'schedule',
+    ]);
+    expect((await creating).ok).toBe(true);
+    expect(titled(replica, 'Sweep floor')[0]).toMatchObject({
+      schedule: '2026-12-26',
+      occurrence: '2026-12-24',
+      deadline: '2026-12-30',
+      recurrence: daily,
+    });
   });
 });
 
@@ -868,6 +996,107 @@ describe('pickCreate', () => {
     const next = pickCreate(typed, 'deadline', pickedDates(day('2026-12-30')), ctx);
     expect(next.repeat).toEqual(typed.repeat);
     expect(next.values.deadline.date?.toString()).toBe('2026-12-30');
+  });
+});
+
+describe('values typed in the title, over those picked', () => {
+  // Thursday 24 December 2026, 12:00 in London.
+  const ctx = { now: Temporal.Instant.from('2026-12-24T12:00:00Z'), timeZone: 'Europe/London' };
+  const none: PickerValue = { date: null, time: null, duration: null };
+  const day = (text: string): PickerValue => ({ ...none, date: Temporal.PlainDate.from(text) });
+  const nothing: CreateDates = {
+    values: { schedule: none, deadline: none, prioritize: none },
+    repeat: null,
+  };
+  const pickedFriday: CreateDates = {
+    ...nothing,
+    values: { ...nothing.values, schedule: day('2026-12-25') },
+  };
+  const days = ({ values }: CreateDates) =>
+    Object.fromEntries(Object.entries(values).map(([kind, v]) => [kind, v.date?.toString()]));
+
+  /** The parts of a title, read as the dialog does with `schedule` picked. */
+  const parts = (text: string, schedule: string | null = null) => {
+    const draft = new TitleDraft();
+    draft.type(text, text.length, 'other');
+    const dates = { ...ctx, weekStart: 1, schedule };
+    return draft.read({ lists: [], tags: [], repeats: true, dates }).parts;
+  };
+
+  test('each typed date shows over the one picked, which stays as picked', () => {
+    const typed = parts('Paint tomorrow by monday prioritize on friday');
+    const shown = withTyped(pickedFriday, typed, ctx);
+    expect(days(shown)).toEqual({
+      schedule: '2026-12-25',
+      deadline: '2026-12-28',
+      prioritize: '2026-12-25',
+    });
+    const pickedMonday = { ...nothing, values: { ...nothing.values, schedule: day('2026-12-28') } };
+    expect(days(withTyped(pickedMonday, parts('Paint tomorrow'), ctx)).schedule).toBe('2026-12-25');
+    // Dismissed or deleted, what was picked shows again.
+    expect(days(pickedMonday).schedule).toBe('2026-12-28');
+    expect(withTyped(pickedMonday, [], ctx)).toEqual(pickedMonday);
+  });
+
+  test('a typed date without a length keeps the one picked, and one with a length replaces it', () => {
+    const hour = { ...day('2026-12-28'), duration: Temporal.Duration.from('PT1H') };
+    const picked = { ...nothing, values: { ...nothing.values, schedule: hour } };
+    const length = (text: string) =>
+      withTyped(picked, parts(text), ctx).values.schedule.duration?.toString();
+    expect(length('Paint tomorrow')).toBe('PT1H');
+    expect(length('Paint tomorrow for 30m')).toBe('PT30M');
+  });
+
+  test('a typed repeat shows its first occurrence, and dismissed the picked date shows again', () => {
+    const shown = withTyped(pickedFriday, parts('Mow every saturday'), ctx);
+    expect(days(shown).schedule).toBe('2026-12-26');
+    expect(shown.repeat).toMatchObject({ rule: { weekdays: ['sat'] }, start: '2026-12-26' });
+    expect(withTyped(pickedFriday, [], ctx).repeat).toBeNull();
+  });
+
+  test('"every week" takes its day from the date picked', () => {
+    const shown = withTyped(pickedFriday, parts('Mow every week', '2026-12-25'), ctx);
+    expect(days(shown).schedule).toBe('2026-12-25');
+    expect(shown.repeat?.rule).toMatchObject({ kind: 'fixed', unit: 'week', weekdays: ['fri'] });
+  });
+
+  test('a typed one-off date replaces a picked repeat', () => {
+    const daily: Recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
+    const picked = { ...pickedFriday, repeat: { rule: daily, start: '2026-12-25' } };
+    expect(withTyped(picked, parts('Mow monday'), ctx).repeat).toBeNull();
+  });
+
+  test('a time picked while a typed date shows is added to it, and it is the picked value then', () => {
+    const shown = withTyped(pickedFriday, parts('Paint monday by tuesday'), ctx);
+    const atThree = { ...shown.values.schedule, time: Temporal.PlainTime.from('15:00') };
+
+    const picked = pickShown(pickedFriday, shown, 'schedule', pickedDates(atThree), ctx);
+
+    expect(days(picked).schedule).toBe('2026-12-28');
+    expect(picked.values.schedule.time?.toString()).toBe('15:00:00');
+    // The typed deadline isn't picked by that: dismissed, it goes.
+    expect(days(picked).deadline).toBeUndefined();
+  });
+
+  test('a day picked while a typed repeat shows moves only this occurrence', () => {
+    const shown = withTyped(nothing, parts('Mow every saturday'), ctx);
+    const picked = pickShown(nothing, shown, 'schedule', pickedDates(day('2026-12-28')), ctx);
+    expect(days(picked).schedule).toBe('2026-12-28');
+    expect(picked.repeat).toMatchObject({ start: '2026-12-26' });
+
+    // Another field picked leaves the repeat to the title.
+    const deadline = pickShown(nothing, shown, 'deadline', pickedDates(day('2026-12-28')), ctx);
+    expect(deadline.repeat).toBeNull();
+    expect(days(deadline)).toMatchObject({ schedule: undefined, deadline: '2026-12-28' });
+  });
+
+  test('the list typed is one there is, or one to create', () => {
+    const at = { start: 0, end: 5 };
+    expect(typedList([])).toBeNull();
+    expect(typedList([{ ...at, kind: 'list', name: { id: 'home' } }])).toEqual({ id: 'home' });
+    expect(typedList([{ ...at, kind: 'list', name: { create: 'Garage' } }])).toEqual({
+      create: 'Garage',
+    });
   });
 });
 

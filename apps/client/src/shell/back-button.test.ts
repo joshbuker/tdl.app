@@ -8,6 +8,10 @@ describe('layerOf', () => {
     expect(layerOf('search')).toBe('search');
   });
 
+  test('so does the menu of names in a title', () => {
+    expect(layerOf('name-menu')).toBe('name-menu');
+  });
+
   test('any other dialog or menu is another layer', () => {
     expect(layerOf(null)).toBe('other');
     expect(layerOf('')).toBe('other');
@@ -45,7 +49,7 @@ const taskDialog = { backLayer: 'task', className: 'q-dialog fullscreen q-dialog
 const inDialog = (
   dialog: LayerElement['dialog'],
   className = 'q-dialog__inner flex',
-): LayerElement => ({ className, dialog });
+): LayerElement => ({ className, backLayer: null, dialog });
 
 describe('openLayersOf', () => {
   test('a dialog in the address is its own layer', () => {
@@ -76,17 +80,31 @@ describe('openLayersOf', () => {
     });
   });
 
-  test('a shown tooltip is another layer', () => {
-    expect(openLayersOf([{ className: 'q-tooltip q-tooltip--style', dialog: null }])).toEqual([
-      { layer: 'other', leaving: false },
+  test('the menu of names in a title is its own layer, over the dialog it is in', () => {
+    const create = { backLayer: 'create', className: 'q-dialog fullscreen q-dialog--modal' };
+    const menu = { className: 'name-menu', backLayer: 'name-menu', dialog: create };
+    const open = openLayersOf([inDialog(create), menu]);
+    expect(open).toEqual([
+      { layer: 'create', leaving: false },
+      { layer: 'name-menu', leaving: false },
     ]);
+    expect(topLayer(open)).toBe('name-menu');
+    // A picker opened over both is on top.
+    const picker = { backLayer: null, className: 'q-dialog fullscreen q-dialog--modal' };
+    expect(topLayer(openLayersOf([inDialog(create), menu, inDialog(picker)]))).toBe('other');
+  });
+
+  test('a shown tooltip is another layer', () => {
+    expect(
+      openLayersOf([{ className: 'q-tooltip q-tooltip--style', backLayer: null, dialog: null }]),
+    ).toEqual([{ layer: 'other', leaving: false }]);
   });
 
   test('one that has started to close is marked as leaving', () => {
     expect(
       openLayersOf([
         inDialog(taskDialog, 'q-dialog__inner q-transition--fade-leave-active'),
-        { className: 'q-menu q-transition--fade-leave-to', dialog: null },
+        { className: 'q-menu q-transition--fade-leave-to', backLayer: null, dialog: null },
       ]),
     ).toEqual([
       { layer: 'task', leaving: true },
@@ -116,6 +134,11 @@ describe('backAction', () => {
   test('the create dialog and search close', () => {
     expect(backAction('create', null, true)).toBe('close-top');
     expect(backAction('search', { depth: 0, overPage: true }, true)).toBe('close-top');
+  });
+
+  test('the menu of names closes first, on its own, in the create dialog and in task detail', () => {
+    expect(backAction('name-menu', null, true)).toBe('close-name-menu');
+    expect(backAction('name-menu', { depth: 2, overPage: true }, true)).toBe('close-name-menu');
   });
 
   test('with no dialog open, back through the history', () => {

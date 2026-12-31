@@ -5,6 +5,7 @@ import {
   chooseForLink,
   closeTask,
   expect,
+  expectTitle,
   linkCandidates,
   linkDialog,
   openNewTask,
@@ -121,7 +122,7 @@ test.describe('Soft dependencies', () => {
     const name = dialog.getByRole('textbox', { name: 'Task name' });
     await name.fill('Buy paint');
     await name.press('Enter');
-    await expect(name).toHaveValue('');
+    await expectTitle(name, '');
     await page.keyboard.press('Escape');
     // Then "Buy paint" is a soft prerequisite of "Paint fence", and "Paint fence" is next up
     await expect(prerequisites(page)).toContainText('Buy paint');

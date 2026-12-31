@@ -103,3 +103,6 @@ export function moveRow(rows: readonly NameRow[], from: number | null, by: 1 | -
   if (from === null) return by === 1 ? 0 : last;
   return Math.min(Math.max(from + by, 0), last);
 }
+
+/** The id of a row's element, for the title's `aria-activedescendant`. */
+export const nameRowId = (menuId: string, row: number): string => `${menuId}-${row}`;

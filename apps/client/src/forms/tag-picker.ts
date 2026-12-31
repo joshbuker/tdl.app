@@ -5,6 +5,7 @@ import {
   titleKey,
   validateListInput,
   type Id,
+  type TitlePart,
   type Validated,
 } from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
@@ -221,6 +222,24 @@ export async function saveTags(
 }
 
 const NONE: TagChanges = { add: [], remove: [], create: [] };
+
+/** The tags chosen, and those typed in the title, each once; null for no tags. */
+export function withTypedTags(
+  chosen: TagChanges | null,
+  parts: readonly TitlePart[],
+): TagChanges | null {
+  const typed = parts.flatMap((part) => (part.kind === 'tag' ? [part.name] : []));
+  if (typed.length === 0) return chosen;
+  const { add, remove, create } = chosen ?? NONE;
+  const titles = [...create];
+  for (const name of typed) {
+    if ('create' in name && !titles.some((title) => sameTitle(title, name.create))) {
+      titles.push(name.create);
+    }
+  }
+  const ids = typed.flatMap((name) => ('id' in name ? [name.id] : []));
+  return { add: [...new Set([...add, ...ids])], remove, create: titles };
+}
 
 /** The tags chosen in the create dialog for the next task. */
 export class ChosenTags {

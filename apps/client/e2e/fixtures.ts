@@ -21,7 +21,7 @@ export const homeUrl = /\/presets\/today\/list$/;
 export const defaultListUrl = /\/presets\/inbox\/list$/;
 
 /** Goes to Inbox, where the tests add their tasks (Today shows only tasks with dates). */
-async function openInbox(page: Page): Promise<void> {
+export async function openInbox(page: Page): Promise<void> {
   await page.goto('/presets/inbox/list');
   await expect(page).toHaveURL(defaultListUrl);
   await expect(page.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
@@ -109,6 +109,11 @@ export function createDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: 'New task', exact: true });
 }
 
+/** Waits until a task's title reads exactly `text`: it's an editable element, without a value. */
+export async function expectTitle(box: Locator, text: string): Promise<void> {
+  await expect(box).toHaveJSProperty('textContent', text);
+}
+
 /** Opens the create dialog from + Add task (the sidebar's, or the phone's floating +). */
 export async function openCreateDialog(page: Page): Promise<void> {
   // The first: the sidebar's (or the phone's +), and an empty list's own + Add task.
@@ -125,7 +130,7 @@ async function createThroughDialog(page: Page, title: string): Promise<void> {
   const name = createDialog(page).getByRole('textbox', { name: 'Task name' });
   await name.fill(title);
   await name.press('Enter');
-  await expect(name).toHaveValue('');
+  await expectTitle(name, '');
   await page.keyboard.press('Escape');
   await expect(createDialog(page)).toBeHidden();
 }
@@ -300,7 +305,7 @@ export async function addLink(
   await box.fill(title);
   await linkCandidates(dialog).getByRole('button', { name: title, exact: true }).click();
   // It stays open for the next by default, cleared.
-  await expect(box).toHaveValue('');
+  await expectTitle(box, '');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 }
@@ -536,6 +541,66 @@ export async function showChanges(page: Page): Promise<void> {
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
+}
+
+type Rgba = [number, number, number, number];
+
+/** Parses a computed `rgb()` or `rgba()` colour. */
+function parseColour(css: string): Rgba {
+  const parts = /rgba?\(([^)]+)\)/.exec(css)?.[1]?.split(',').map(Number) ?? [];
+  const [r = 0, g = 0, b = 0, a = 1] = parts;
+  return [r, g, b, a];
+}
+
+/** `top` laid over the opaque `under`. */
+function over(top: Rgba, under: Rgba): Rgba {
+  const a = top[3];
+  return [0, 1, 2].map((i) => (top[i] ?? 0) * a + (under[i] ?? 0) * (1 - a)).concat(1) as Rgba;
+}
+
+/** WCAG's contrast ratio of two opaque colours. */
+function contrast(x: Rgba, y: Rgba): number {
+  const luminance = (c: Rgba): number => {
+    const [r, g, b] = c.slice(0, 3).map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+  };
+  const [light, dark] = [luminance(x), luminance(y)].sort((p, q) => q - p);
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+}
+
+const WHITE: Rgba = [255, 255, 255, 1];
+const BLACK: Rgba = [0, 0, 0, 1];
+
+/**
+ * The lowest contrast of some text against what's behind it: the backgrounds of the elements it
+ * sits in, over the body's colour, or over white and black for the photo.
+ */
+export async function lowestContrast(text: Locator): Promise<number> {
+  const seen = await text.evaluate((element) => {
+    // The photo covers the body's colour, so only the layers above the body count.
+    const photo = getComputedStyle(document.body).backgroundImage !== 'none';
+    const top = photo ? document.body : null;
+    const layers: string[] = [];
+    for (let node: Element | null = element; node !== top; node = node.parentElement) {
+      if (node === null) break;
+      layers.push(getComputedStyle(node).backgroundColor);
+    }
+    return { text: getComputedStyle(element).color, layers, photo };
+  });
+  const bottoms = seen.photo ? [WHITE, BLACK] : [WHITE];
+  return Math.min(
+    ...bottoms.map((bottom) => {
+      // From the page's canvas up to the message.
+      const behind = seen.layers.reduceRight(
+        (under, layer) => over(parseColour(layer), under),
+        bottom,
+      );
+      return contrast(over(parseColour(seen.text), behind), behind);
+    }),
+  );
 }
 
 function fromSetup(name: string): string {

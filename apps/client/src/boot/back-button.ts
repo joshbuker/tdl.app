@@ -3,25 +3,34 @@ import type { Router } from 'vue-router';
 import { backAction, openLayersOf, topLayer, type OpenLayer } from '@/shell/back-button.ts';
 import { dialogEntryOf } from '@/shell/dialogs.ts';
 
+/** The menu of lists or tags of the title being typed (NameMenu.vue). */
+const NAME_MENU = '[data-back-layer="name-menu"]';
+
 /**
  * The dialogs, menus and tooltips open on the page, in the order they opened (Quasar appends each
- * one's portal as it opens); shell/back-button.ts reads which layer each is.
+ * one's portal as it opens, and a title's menu is in its dialog); shell/back-button.ts reads which
+ * layer each is.
  */
 function openLayers(): OpenLayer[] {
+  const selector = `.q-dialog__inner, .q-menu, .q-tooltip, ${NAME_MENU}`;
   return openLayersOf(
-    [...document.querySelectorAll<HTMLElement>('.q-dialog__inner, .q-menu, .q-tooltip')].map(
-      (element) => {
-        const dialog = element.closest('.q-dialog');
-        return {
-          className: element.className,
-          dialog: dialog && {
-            backLayer: dialog.getAttribute('data-back-layer'),
-            className: dialog.className,
-          },
-        };
-      },
-    ),
+    [...document.querySelectorAll<HTMLElement>(selector)].map((element) => {
+      const dialog = element.closest('.q-dialog');
+      return {
+        className: element.className,
+        backLayer: element.getAttribute('data-back-layer'),
+        dialog: dialog && {
+          backLayer: dialog.getAttribute('data-back-layer'),
+          className: dialog.className,
+        },
+      };
+    }),
   );
+}
+
+/** Asks the menu to close. Escape sent to the window wouldn't reach the title, which has focus. */
+function closeNameMenu(): void {
+  document.querySelector(NAME_MENU)?.dispatchEvent(new CustomEvent('close-name-menu'));
 }
 
 /**
@@ -43,6 +52,7 @@ function onBack(router: Router, leaveApp: () => void): void {
     typeof state.back === 'string',
   );
   if (action === 'close-top') closeTop();
+  else if (action === 'close-name-menu') closeNameMenu();
   else if (action === 'leave-app') leaveApp();
   else router.back();
 }

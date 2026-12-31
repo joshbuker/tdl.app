@@ -1,5 +1,5 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { newId, type Id } from '@tdl/domain';
+import { newId, type Id, type TitlePart } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, tagIdsOf, type Transport } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import type { TagChip } from '../display/task-display.ts';
@@ -12,6 +12,7 @@ import {
   tagOptions,
   titleError,
   TagSelection,
+  withTypedTags,
 } from './tag-picker.ts';
 
 const chip = (id: Id, title: string): TagChip => ({
@@ -486,5 +487,42 @@ describe('ChosenTags', () => {
     chosen.choose(chosen.selection().changes());
     chosen.restore(taken);
     expect(chosen.changes()).toEqual({ add: ['errands'], remove: [], create: [] });
+  });
+});
+
+describe('withTypedTags', () => {
+  const typed = (name: { id: Id } | { create: string }): TitlePart => ({
+    start: 0,
+    end: 1,
+    kind: 'tag',
+    name,
+  });
+  const chosen = { add: ['phone'], remove: [], create: ['garden'] };
+
+  test('adds the tags typed in the title to those chosen, each once', () => {
+    const parts = [
+      typed({ id: 'errands' }),
+      typed({ id: 'phone' }),
+      typed({ create: 'attic' }),
+      typed({ create: 'Garden' }),
+    ];
+    expect(withTypedTags(chosen, parts)).toEqual({
+      add: ['phone', 'errands'],
+      remove: [],
+      create: ['garden', 'attic'],
+    });
+    // Those chosen are kept as chosen.
+    expect(chosen).toEqual({ add: ['phone'], remove: [], create: ['garden'] });
+  });
+
+  test('without typed tags it is what was chosen, and null for no tags at all', () => {
+    const list: TitlePart = { start: 0, end: 1, kind: 'list', name: { id: 'home' } };
+    expect(withTypedTags(chosen, [list])).toEqual(chosen);
+    expect(withTypedTags(null, [list])).toBeNull();
+    expect(withTypedTags(null, [typed({ id: 'phone' })])).toEqual({
+      add: ['phone'],
+      remove: [],
+      create: [],
+    });
   });
 });

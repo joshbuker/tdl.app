@@ -102,7 +102,8 @@ export async function addTask(page: Page, title: string): Promise<void> {
   const name = dialog.getByRole('textbox', { name: 'Task name' });
   await name.fill(title);
   await name.press('Enter');
-  await expect(name).toHaveValue('');
+  // The box is an editable element, without a value.
+  await expect(name).toHaveJSProperty('textContent', '');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
