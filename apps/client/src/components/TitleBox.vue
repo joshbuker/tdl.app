@@ -72,7 +72,7 @@ import type { TitleDetails } from '@/composables/useTitleDetails.ts';
 import { titleRuns } from '@/display/title-parts.ts';
 import { nameRowId } from '@/forms/name-menu.ts';
 import { oneLine } from '@/forms/title-draft.ts';
-import { editAction, keyAction, typingKind } from '@/forms/title-keys.ts';
+import { editAction, keyAction, selectsAll, typingKind } from '@/forms/title-keys.ts';
 import {
   cellAt,
   drawRuns,
@@ -215,7 +215,13 @@ function onBeforeInput(event: InputEvent): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.isComposing || props.readonly) return;
+  if (props.readonly) {
+    if (!selectsAll(event) || box.value === null) return;
+    event.preventDefault();
+    selectIn(box.value, { anchor: 0, focus: props.details.text.value.length });
+    return;
+  }
+  if (event.isComposing) return;
   const { details } = props;
   const row = menu.value?.row ?? null;
   const action = keyAction(event, menu.value === null ? null : { row, enter: details.enter() });
@@ -407,6 +413,11 @@ defineExpose({
 
 .title-box :deep(.q-field__native) {
   padding: 0;
+}
+
+/* The heading of the task, as in the wireframes. */
+.labeled .editable {
+  font-weight: 600;
 }
 
 /* Under the label, which floats over the text. */

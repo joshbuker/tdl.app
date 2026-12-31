@@ -4,6 +4,7 @@ import {
   closeTask,
   createList,
   expect,
+  expectTitle,
   invite,
   openNewTask,
   test,
@@ -28,13 +29,13 @@ test.describe('Offline use', () => {
     // Given "bob" edited "Paint fence" offline (and the notes of "Fix roof")
     await bobContext.setOffline(true);
     await bob.getByRole('link', { name: 'Fix roof', exact: true }).click();
-    await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveValue('Fix roof');
+    await expectTitle(bob.getByRole('textbox', { name: 'Title' }), 'Fix roof');
     await bob.getByRole('textbox', { name: 'Notes' }).fill('Use slate');
     await bob.goBack();
     await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
     const title = bob.getByRole('textbox', { name: 'Title' });
     // Typed only once the dialog shows "Paint fence", not the "Fix roof" it is leaving.
-    await expect(title).toHaveValue('Paint fence');
+    await expectTitle(title, 'Paint fence');
     await title.fill('Paint the fence');
     await title.press('Enter');
     // The rename waits out its Undo notice (4.5 s) before it counts as waiting.

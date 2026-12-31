@@ -1,4 +1,11 @@
-import { parseDateValue, parseDuration, type Named, type TitlePart } from '@tdl/domain';
+import {
+  parseDateValue,
+  parseDuration,
+  type Id,
+  type Named,
+  type TitlePart,
+  type TitlePartKind,
+} from '@tdl/domain';
 import { scheduleText, type DateTextOptions, type Text } from './date-text.ts';
 import { datedRepeatText } from './recurrence-text.ts';
 
@@ -10,7 +17,11 @@ export const TITLE_PART_KEYS = [
   'create.chipSet',
   'create.deadline',
   'task.prioritize',
+  'titleParts.chooseName',
   'titleParts.keep',
+  'titleParts.moveTo',
+  'titleParts.moveToNew',
+  'titleParts.onSaving',
 ] as const;
 
 /** The text cut into plain and highlighted runs; together they are the whole text. */
@@ -62,6 +73,34 @@ export function partLabel(
     }
   }
 }
+
+/**
+ * What saving an edited title will do for a part: as `partLabel`, but a list is where the task moves
+ * to, unless it's in that one (`ownList`) already.
+ */
+export function savingLabel(
+  text: string,
+  part: TitlePart,
+  names: { lists: readonly Named[]; tags: readonly Named[] },
+  ownList: Id | null,
+  o: DateTextOptions,
+): Text {
+  const label = partLabel(text, part, names, o);
+  if (part.kind !== 'list' || ('id' in part.name && part.name.id === ownList)) return label;
+  const key = 'create' in part.name ? 'titleParts.moveToNew' : 'titleParts.moveTo';
+  return { key, params: { list: label } };
+}
+
+const PART_ICONS: Record<TitlePartKind, string> = {
+  schedule: 'event',
+  deadline: 'flag',
+  prioritize: 'notification_important',
+  list: 'arrow_forward',
+  tag: 'label',
+};
+
+/** The icon of a kind of part, as the chips of the create dialog have them. */
+export const partIcon = (kind: TitlePartKind): string => PART_ICONS[kind];
 
 /** The label of the ✕ on a part's chip, which leaves its words in the title. */
 export function keepLabel(text: string, part: TitlePart): Text {

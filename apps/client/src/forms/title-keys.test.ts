@@ -1,7 +1,7 @@
 import type { TitlePart } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import type { KeyLike } from '../shell/shortcuts.ts';
-import { editAction, keyAction, typingKind } from './title-keys.ts';
+import { editAction, keyAction, selectsAll, typingKind } from './title-keys.ts';
 
 const key = (name: string, held: Partial<KeyLike> = {}): KeyLike => ({
   key: name,
@@ -105,4 +105,17 @@ describe('typingKind', () => {
     expect(typingKind({ inputType: 'deleteWordBackward', isComposing: false })).toBe('delete');
     expect(typingKind({ inputType: 'insertReplacementText', isComposing: false })).toBe('other');
   });
+});
+
+test('Ctrl+A or ⌘A selects all of a title that can only be read', () => {
+  expect(selectsAll(key('a', { ctrlKey: true }))).toBe(true);
+  expect(selectsAll(key('A', { metaKey: true }))).toBe(true);
+  for (const other of [
+    key('a'),
+    key('a', { ctrlKey: true, shiftKey: true }),
+    key('a', { ctrlKey: true, altKey: true }),
+    key('c', { ctrlKey: true }),
+  ]) {
+    expect(selectsAll(other)).toBe(false);
+  }
 });

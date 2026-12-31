@@ -17,9 +17,11 @@ import type { DateTextOptions } from './date-text.ts';
 import type { ViewContext } from './task-display.ts';
 import {
   canEditTask,
+  canMoveToNewList,
   detailDateLines,
   overdueOn,
   taskDetailView,
+  titleLists,
   type TaskDetailView,
 } from './task-detail-display.ts';
 
@@ -472,6 +474,42 @@ describe('taskDetailView', () => {
     const view = taskDetailView(state, me, 'fence', noPeople, ctx);
 
     expect(view).toMatchObject({ title: 'Paint fence', editable: true, list: null, moveTo: [] });
+  });
+});
+
+describe('the lists a title being edited can name', () => {
+  const titled = (state: DeviceState, taskId: Id): string[] =>
+    titleLists(state, me, taskId, noPeople).map((list) => list.id);
+
+  test("the task's own and those it can move to, and a new one, for its owner", () => {
+    const state = syncedState();
+    addList(state, 'work', 'Work');
+    addList(state, 'viewed', 'Viewed', 'bob');
+    shareList(state, 'viewed', 'viewer');
+    addTask(state, 'fence', 'Paint fence');
+
+    expect(titled(state, 'fence').sort()).toEqual(['inbox', 'work']);
+    expect(canMoveToNewList(state, me, 'fence')).toBe(true);
+  });
+
+  test("in someone else's list, that one alone, and no new one", () => {
+    const state = syncedState();
+    addList(state, 'house', 'House', 'bob');
+    shareList(state, 'house', 'editor');
+    addTask(state, 'fence', 'Paint fence', 'house');
+
+    expect(titled(state, 'fence')).toEqual(['house']);
+    expect(canMoveToNewList(state, me, 'fence')).toBe(false);
+  });
+
+  test('none for a task that has gone or is in the Trash', () => {
+    const state = syncedState();
+    addTask(state, 'fence', 'Paint fence');
+    trashTask(state, 'fence', { at: '2026-12-24T12:00:00Z', by: me.userId });
+    for (const id of ['fence', 'missing']) {
+      expect(titled(state, id)).toEqual([]);
+      expect(canMoveToNewList(state, me, id)).toBe(false);
+    }
   });
 });
 

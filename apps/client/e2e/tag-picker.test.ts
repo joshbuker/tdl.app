@@ -8,6 +8,7 @@ import {
   deleteTagOnServer,
   expect,
   expectTitle,
+  hidePage,
   openCreateDialog,
   openNewTask,
   openTagPicker,
@@ -230,10 +231,7 @@ test('ticks not saved yet are saved when the page goes away or is hidden', async
   // Hidden, as when switching to another app: headless pages never are, so say so.
   await openTagPicker(page);
   await tagOption(page, 'Phone').click();
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
+  await hidePage(page);
   await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands, garden');
   await expect(tagPicker(page)).toBeHidden();
 });
@@ -280,12 +278,12 @@ test('ticks go to the task they were made on when task detail moves to another',
   await openNewTask(page, 'Paint fence');
   await addLink(page, 'Buy paint');
   await taskDialog(page).getByRole('link', { name: 'Buy paint' }).click();
-  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Buy paint');
+  await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Buy paint');
   await openTagPicker(page);
   await tagOption(page, 'Errands').click();
 
   await page.goBack();
-  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
+  await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Paint fence');
   await expect(tagPicker(page)).toBeHidden();
   await expect(tagsButton(page)).toHaveAccessibleName('Tags: not set');
   await openTagPicker(page);

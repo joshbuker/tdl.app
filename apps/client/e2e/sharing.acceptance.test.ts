@@ -4,6 +4,7 @@ import {
   createList,
   homeUrl,
   expect,
+  expectTitle,
   invite,
   notesView,
   taskDialog,
@@ -34,8 +35,8 @@ test.describe('Sharing', () => {
     await expect(bob.getByRole('checkbox', { name: 'Complete Paint fence' })).toHaveCount(0);
     await expect(bob.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
     await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
-    await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
-    await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveAttribute('readonly');
+    await expectTitle(bob.getByRole('textbox', { name: 'Title' }), 'Paint fence');
+    await expect(bob.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-readonly');
     // Notes show only formatted, with no way to edit them.
     await expect(notesView(bob)).toBeVisible();
     await expect(bob.getByRole('textbox', { name: 'Notes' })).toHaveCount(0);
@@ -68,7 +69,7 @@ test.describe('Sharing', () => {
     await acceptInvitation(bob, 'remove-alice');
     await bob.getByRole('link', { name: 'Paint fence', exact: true }).click();
     const taskUrl = bob.url();
-    await expect(bob.getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('readonly');
+    await expect(bob.getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('aria-readonly');
 
     // When "alice" removes him from "House"
     await page.getByRole('button', { name: 'Share' }).click();

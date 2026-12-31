@@ -200,6 +200,40 @@ export function canEditTask(state: DeviceState, me: Me, taskId: Id): boolean {
   return state.tasks.has(taskId) && can(accessData(state), me.userId, 'edit', taskId);
 }
 
+/** The other lists the user may move a task to, by title: none for one in the Trash. */
+function moveTargets(
+  state: DeviceState,
+  me: Me,
+  taskId: Id,
+  people: ReadonlyMap<Id, Person>,
+): DetailList[] {
+  const task = state.tasks.get(taskId);
+  if (task === undefined) return [];
+  const access = accessData(state);
+  return [...state.lists.values()]
+    .filter((list) => list.id !== task.listId)
+    .filter((list) => canMoveTask(access, me.userId, taskId, list.id))
+    .sort((a, b) => a.title.localeCompare(b.title) || byText(a.id, b.id))
+    .map((list) => detailListOf(list, me, people));
+}
+
+/** The lists a title being edited can name: those the task can move to, and its own. */
+export function titleLists(
+  state: DeviceState,
+  me: Me,
+  taskId: Id,
+  people: ReadonlyMap<Id, Person>,
+): DetailList[] {
+  const own = state.lists.get(state.tasks.get(taskId)?.listId ?? '');
+  const others = moveTargets(state, me, taskId, people);
+  return own === undefined ? others : [detailListOf(own, me, people), ...others];
+}
+
+/** Whether the task can go to a list made for it: the user's own, so only from one of theirs. */
+export function canMoveToNewList(state: DeviceState, me: Pick<Me, 'userId'>, taskId: Id): boolean {
+  return state.lists.get(state.tasks.get(taskId)?.listId ?? '')?.ownerId === me.userId;
+}
+
 /**
  * Task detail for `taskId`, or null if the user can't see it (or it isn't on the device).
  * `people` are the names the app core knows, for the owners of shared lists.
@@ -217,17 +251,9 @@ export function taskDetailView(
   const task = live ?? trashed;
   if (task === undefined || !can(access, me.userId, 'view', taskId)) return null;
 
-  const detailList = (list: List): DetailList => detailListOf(list, me, people);
   const list = state.lists.get(task.listId) ?? state.trash.lists.get(task.listId);
   // A trashed task is read-only (Delete a task spec): nothing to change, move, share or delete.
   const inTrash = trashed !== undefined;
-  const moveTo = inTrash
-    ? []
-    : [...state.lists.values()]
-        .filter((other) => other.id !== task.listId)
-        .filter((other) => canMoveTask(access, me.userId, taskId, other.id))
-        .sort((a, b) => a.title.localeCompare(b.title) || byText(a.id, b.id))
-        .map(detailList);
 
   // A trashed task's links are in the Trash with it, and so may their other ends be. Trashed
   // tasks count as completed in the graph, as everywhere (they block nothing); `records` keeps
@@ -266,8 +292,8 @@ export function taskDetailView(
     canShare:
       !inTrash && hasShareActions(shareView(state, me.userId, { kind: 'task', id: taskId })),
     canDelete: !inTrash && can(access, me.userId, 'deleteTask', taskId),
-    list: list === undefined ? null : detailList(list),
-    moveTo,
+    list: list === undefined ? null : detailListOf(list, me, people),
+    moveTo: moveTargets(state, me, taskId, people),
     tags: tagChips(state, taskId, ctx.tagOrder),
     progress: progress.total === 0 ? null : progress,
     openPrerequisites: openHardPrerequisites(graph, taskId).length,

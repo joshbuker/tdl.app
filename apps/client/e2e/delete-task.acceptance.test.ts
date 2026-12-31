@@ -5,6 +5,7 @@ import {
   closeTask,
   deleteOpenTask,
   expect,
+  expectTitle,
   openNewTask,
   openTask,
   openTrash,
@@ -189,7 +190,7 @@ test.describe('Delete a task', () => {
     await expect(notice).toContainText('In the Trash · 30 days left');
     await expect(notice).toContainText('Deleted by you');
     const title = dialog.getByRole('textbox', { name: 'Title' });
-    await expect(title).toHaveValue('Buy milk');
+    await expectTitle(title, 'Buy milk');
     await expect(title).not.toBeEditable();
     await expect(
       dialog

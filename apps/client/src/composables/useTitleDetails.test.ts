@@ -17,17 +17,20 @@ const BOBS_HOME = option('bobs-home', 'Home', 'Bob');
 
 const lists = shallowRef<NameOption[]>([]);
 const recognizes = shallowRef(true);
+const createsLists = shallowRef(true);
 const schedule = shallowRef<string | null>(null);
 let details: TitleDetails;
 
 beforeEach(() => {
   lists.value = [HOME, HOUSE];
   recognizes.value = true;
+  createsLists.value = true;
   schedule.value = null;
   details = titleDetails({
     draft: new TitleDraft(),
     lists: () => lists.value,
     tags: () => [option('phone', 'phone')],
+    createsLists: () => createsLists.value,
     recognizes: () => recognizes.value,
     repeats: () => true,
     dates: () => ({
@@ -149,6 +152,16 @@ describe('the menu', () => {
     details.move(1);
     details.pick(0);
     expect(details.reading.value.parts).toMatchObject([{ name: { create: 'Garage' } }]);
+  });
+
+  test('where no list can be made only a tag is offered to create', () => {
+    createsLists.value = false;
+    type('Sweep #Attic');
+    expect(details.menu.value).toBeNull();
+    type('Sweep #Ho');
+    expect(rows()).toEqual(['Home', 'House']);
+    type('Sweep @Attic');
+    expect(rows()).toEqual(['Attic']);
   });
 
   test('leaving it closes only the menu, and the name still counts', () => {

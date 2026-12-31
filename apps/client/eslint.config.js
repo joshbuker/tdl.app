@@ -105,7 +105,7 @@ export default defineConfigWithVueTs(
       // template strings in DatePicker.vue; datePicker.repeat.quick.*, .range, .on and .onThe, named
       // by forms/repeat-picker.ts (REPEAT_MENU_KEYS), and datePicker.typed.repeat, named by
       // forms/date-picker.ts (TYPED_REPEAT_KEY), by keys.test.ts; task.schedule and .deadline, named by the date
-      // kinds in TaskDates.vue; notices.linkKept, .restored, .restoredCount and .restoredWithList, by NOTICE_KEYS; trash.you,
+      // kinds in TaskDates.vue; notices.linkKept, .titleNotSaved, .restored, .restoredCount and .restoredWithList, by NOTICE_KEYS; trash.you,
       // .someone and .cantRestore*, named by display/trash-display.ts, and trash.groups.*, named
       // by group key in TrashPage.vue, by keys.test.ts; task.notSavedInTrash, named by
       // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts; quickFilters.*, named by
@@ -149,7 +149,7 @@ export default defineConfigWithVueTs(
             '/^repeat\\.(every|everyInline|count|dated|interval|weekdays|weekly|weeklyEvery|monthDay|monthLast|monthNth|yearly|after|atTime|(unit|units)\\.(day|week|month|year)|nth\\.(first|second|third|fourth|last)|ordinal\\.(one|two|few|other))$/',
             '/^commands\\./',
             '/^search\\.(recent|recentTasks|recentCommands|tasks|tasksCount|lists|tags|saved|commands|noTasks)$/',
-            '/^notices\\.(noAccount|defaultListNotDeleted|linkKept|notCopied|restored|restoredCount|restoredWithList|tagsNotSaved)$/',
+            '/^notices\\.(noAccount|defaultListNotDeleted|linkKept|notCopied|restored|restoredCount|restoredWithList|tagsNotSaved|titleNotSaved)$/',
             '/^trash\\.(you|someone|cantRestoreList|cantRestoreTask|groups\\..+)$/',
             '/^task\\.notSavedInTrash$/',
             '/^closeWarning\\./',

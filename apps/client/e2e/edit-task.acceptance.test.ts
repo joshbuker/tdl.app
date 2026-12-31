@@ -3,6 +3,7 @@ import {
   addTask,
   closeTask,
   expect,
+  expectTitle,
   openNewTask,
   openTask,
   openTaskId,
@@ -26,7 +27,7 @@ test.describe('Edit a task', () => {
     const prerequisites = taskDialog(page).getByRole('region', { name: 'Prerequisites' });
     const choose = async (name: string): Promise<void> => {
       await prerequisites.getByRole('link', { name, exact: true }).click();
-      await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(name);
+      await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), name);
     };
     await choose(step(1));
     await addLink(page, step(11));
@@ -120,7 +121,7 @@ test.describe('Edit a task', () => {
     await prerequisites.getByRole('link', { name: 'A', exact: true }).click();
 
     // Then "A" is shown, over the same page, with its address
-    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('A');
+    await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'A');
     expect(openTaskId(page)).not.toBe(bId);
     await expect(page).toHaveURL(/\/presets\/inbox\/list\?task=[0-9a-f-]+$/);
   });
@@ -139,7 +140,7 @@ test.describe('Edit a task', () => {
         .getByRole('region', { name: 'Prerequisites' })
         .getByRole('link', { name, exact: true })
         .click();
-      await expect(title).toHaveValue(name);
+      await expectTitle(title, name);
     };
     await choose('B');
     await addLink(page, 'A');
@@ -151,9 +152,9 @@ test.describe('Edit a task', () => {
     await dialog.getByRole('button', { name: 'Back to B' }).click();
 
     // Then "B" is shown, and choosing Back again shows "C"
-    await expect(title).toHaveValue('B');
+    await expectTitle(title, 'B');
     await dialog.getByRole('button', { name: 'Back to C' }).click();
-    await expect(title).toHaveValue('C');
+    await expectTitle(title, 'C');
     // Back shows only once the user has moved to a linked task.
     await expect(dialog.getByRole('button', { name: /^Back/ })).toHaveCount(0);
   });
@@ -181,7 +182,7 @@ test.describe('Edit a task', () => {
       .getByRole('region', { name: 'Prerequisites' })
       .getByRole('link', { name: 'A', exact: true })
       .click();
-    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('A');
+    await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'A');
 
     // When the user closes the task detail
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();

@@ -7,6 +7,7 @@ import {
   createList,
   createTag,
   expect,
+  expectTitle,
   openTagPicker,
   openTask,
   rowTags,
@@ -243,10 +244,9 @@ test.describe('Tags', () => {
     await title.fill('Paint the fence');
     await title.press('Enter');
     await waitForApplied(page);
-    await expect(taskDialog(bob).getByRole('textbox', { name: 'Title' })).toHaveValue(
-      'Paint the fence',
-      { timeout: 10_000 },
-    );
+    await expectTitle(taskDialog(bob).getByRole('textbox', { name: 'Title' }), 'Paint the fence', {
+      timeout: 10_000,
+    });
 
     // Then "bob" sees no tag on "Paint fence", and nothing about it in its history
     await expect(taskDialog(bob).getByRole('button', { name: 'Tags: not set' })).toBeVisible();

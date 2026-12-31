@@ -1,6 +1,7 @@
 import type { Id, Validated } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
-import { TitleEdit } from './title-edit.ts';
+import { TitleDraft } from './title-draft.ts';
+import { CHOOSE_NAME_KEY, TitleEdit, type TitleTyping } from './title-edit.ts';
 
 const ok: Validated<void> = { ok: true, value: undefined };
 
@@ -314,5 +315,281 @@ describe('TitleEdit', () => {
       await edit.blur(save);
       expect(bases).toEqual(['op-2']);
     });
+  });
+});
+
+describe('TitleEdit with details typed in the title', () => {
+  // Thursday 24 December 2026, 12:00 in London.
+  const dates = {
+    now: Temporal.Instant.from('2026-12-24T12:00:00Z'),
+    timeZone: 'Europe/London',
+    weekStart: 1,
+    schedule: null,
+  };
+
+  /** A title's edit and its box, which tells it of each change, as TitleField has them. */
+  function setUp(title: string) {
+    const draft = new TitleDraft();
+    const read = () =>
+      draft.read({
+        lists: ['Home', 'Home', 'Garage'].map((name, i) => ({ id: `${name}-${i}`, title: name })),
+        tags: [],
+        dates,
+        repeats: true,
+      });
+    const told: { edit?: TitleEdit } = {};
+    const typing: TitleTyping = {
+      get text() {
+        return draft.text;
+      },
+      get hasDetails() {
+        return read().parts.length > 0;
+      },
+      get isWaiting() {
+        return read().ambiguous.length > 0;
+      },
+      snapshot: () => draft.snapshot(),
+      reset(text, old) {
+        draft.reset(text, old);
+        told.edit?.changed();
+      },
+    };
+    const edit = new TitleEdit(title, unset, typing);
+    told.edit = edit;
+    /** The titles saved, without their details; each is stored as it is. */
+    const saves: string[] = [];
+    let waiting: (() => void)[] = [];
+    let isSlow = false;
+    const save = async (): Promise<Validated<string>> => {
+      const { title: value } = read();
+      saves.push(value);
+      if (isSlow) await new Promise<void>((resolve) => waiting.push(resolve));
+      return { ok: true, value };
+    };
+    return {
+      edit,
+      draft,
+      saves,
+      save,
+      type: (text: string): void => {
+        draft.type(text, text.length, 'other');
+        edit.changed();
+      },
+      /** Something else done in the box: an undo, a dismissal or a pick. */
+      act: (change: () => void): void => {
+        change();
+        edit.changed();
+      },
+      cells: (): string[] => read().parts.map(({ start, end }) => draft.text.slice(start, end)),
+      hold: (): void => {
+        isSlow = true;
+      },
+      finish: async (): Promise<void> => {
+        for (const resolve of waiting) resolve();
+        waiting = [];
+        await new Promise((resolve) => setTimeout(resolve));
+      },
+    };
+  }
+
+  const refuse = (code: 'linked'): Promise<Validated<string>> =>
+    Promise.resolve({ ok: false, errors: [{ field: 'recurrence', code }] });
+
+  test('shows the stored title as old text, with nothing to save or undo', async () => {
+    const { edit, draft, cells, save, saves } = setUp('Read Tomorrow');
+    expect([edit.typed, draft.text, cells()]).toEqual(['Read Tomorrow', 'Read Tomorrow', []]);
+    expect(edit.dirty).toBe(false);
+    expect(draft.undo()).toBe(false);
+    await edit.blur(save);
+    expect(saves).toEqual([]);
+  });
+
+  test('only details typed: they are saved, and leave the box', async () => {
+    const { edit, draft, type, cells, save, saves } = setUp('Call plumber');
+    type('Call plumber tomorrow');
+    expect(edit.dirty).toBe(true);
+    await edit.commit(save);
+    expect(saves).toEqual(['Call plumber']);
+    expect([edit.typed, draft.text, cells(), edit.dirty]).toEqual([
+      'Call plumber',
+      'Call plumber',
+      [],
+      false,
+    ]);
+    // Nothing brings the saved word back.
+    expect(draft.undo()).toBe(false);
+  });
+
+  test('an old date deleted and typed again is saved, though the text is the stored title', async () => {
+    const { edit, type, cells, save, saves } = setUp('Read Tomorrow');
+    type('Read ');
+    type('Read Tomorrow');
+    expect(cells()).toEqual(['Tomorrow']);
+    await edit.commit(save);
+    expect(saves).toEqual(['Read']);
+    expect(edit.typed).toBe('Read');
+  });
+
+  test('back to the stored title without details saves nothing, and is old text again', async () => {
+    const { edit, draft, type, act, cells, save, saves } = setUp('Read Tomorrow');
+    type('Read ');
+    type('Read Tomorrow');
+    act(() => {
+      draft.dismiss({ start: 5, end: 13 }, null);
+    });
+    await edit.blur(save);
+    expect(saves).toEqual([]);
+    expect(edit.dirty).toBe(false);
+    expect(draft.undo()).toBe(false);
+    expect(cells()).toEqual([]);
+  });
+
+  test('saved with Enter, then on leaving the field, saves once', async () => {
+    const { edit, type, save, saves, hold, finish } = setUp('Call plumber');
+    hold();
+    type('Call plumber tomorrow');
+    const entered = edit.commit(save);
+    const left = edit.blur(save);
+    await finish();
+    await Promise.all([entered, left]);
+    await edit.blur(save);
+    expect(saves).toEqual(['Call plumber']);
+  });
+
+  test('a word dismissed while the same text is being saved is another edit', async () => {
+    const { edit, draft, type, act, save, saves, hold, finish } = setUp('Call plumber');
+    hold();
+    type('Call plumber tomorrow');
+    const first = edit.commit(save);
+    act(() => {
+      draft.dismiss({ start: 13, end: 21 }, null);
+    });
+    const second = edit.commit(save);
+    await finish();
+    await Promise.all([first, second]);
+    expect(saves).toEqual(['Call plumber', 'Call plumber tomorrow']);
+  });
+
+  test('typing on while it saves stays, with its details, and is saved after', async () => {
+    const { edit, type, cells, save, saves, hold, finish } = setUp('Call plumber');
+    hold();
+    type('Call plumber tomorrow');
+    const first = edit.commit(save);
+    type('Call plumber tomorrow #Garage');
+    await finish();
+    await first;
+    expect([edit.typed, edit.dirty]).toEqual(['Call plumber tomorrow #Garage', true]);
+    expect(cells()).toEqual(['tomorrow', '#Garage']);
+    const second = edit.commit(save);
+    await finish();
+    await second;
+    expect(saves).toEqual(['Call plumber', 'Call plumber']);
+    expect(edit.typed).toBe('Call plumber');
+  });
+
+  test('Escape drops the typing, its details and its error, with nothing to undo', async () => {
+    const { edit, draft, type, cells, save, saves } = setUp('Call plumber');
+    type('Call plumber every monday');
+    await edit.commit(() => refuse('linked'));
+    expect(edit.error).toBe('errors.linked');
+    edit.cancel();
+    expect([draft.text, edit.typed, edit.error, edit.dirty]).toEqual([
+      'Call plumber',
+      'Call plumber',
+      null,
+      false,
+    ]);
+    expect(cells()).toEqual([]);
+    expect(draft.undo()).toBe(false);
+    await edit.blur(save);
+    expect(saves).toEqual([]);
+  });
+
+  test('a title changed elsewhere shows as old text, unless something is typed', () => {
+    const { edit, draft, type, act, cells } = setUp('Call plumber');
+    type('Call plumber!');
+    act(() => draft.undo());
+    edit.cancel();
+    edit.follow('Call Tomorrow');
+    expect([draft.text, cells(), edit.dirty]).toEqual(['Call Tomorrow', [], false]);
+    expect(draft.undo()).toBe(false);
+    expect(draft.redo()).toBe(false);
+
+    type('Call Tomorrow friday');
+    edit.follow('Ring');
+    expect(draft.text).toBe('Call Tomorrow friday');
+    edit.cancel();
+    expect(draft.text).toBe('Ring');
+  });
+
+  test('a refused part keeps all that was typed, and the next change clears its reason', async () => {
+    const { edit, type, cells } = setUp('Call plumber');
+    type('Call plumber every monday');
+    await edit.blur(() => refuse('linked'));
+    expect([edit.typed, edit.error, edit.dirty]).toEqual([
+      'Call plumber every monday',
+      'errors.linked',
+      true,
+    ]);
+    expect(cells()).toEqual(['every monday']);
+    type('Call plumber monday');
+    expect(edit.error).toBeNull();
+  });
+
+  test('leaving with a name that several have saves nothing, and says so until one is picked', async () => {
+    const { edit, draft, type, act, save, saves } = setUp('Sweep');
+    type('Sweep #Home');
+    await edit.blur(save);
+    expect([saves, edit.error, edit.typed]).toEqual([[], CHOOSE_NAME_KEY, 'Sweep #Home']);
+    act(() => {
+      draft.pick({ start: 6, end: 11, kind: 'list' }, { id: 'Home-1', title: 'Home' });
+    });
+    expect(edit.error).toBeNull();
+    await edit.blur(save);
+    expect(saves).toEqual(['Sweep']);
+  });
+
+  test('another of the same name picked while the first is being saved is another edit', async () => {
+    const { edit, draft, type, act, save, saves, hold, finish } = setUp('Sweep');
+    const pick = (id: string) => (): void => {
+      draft.pick({ start: 6, end: 11, kind: 'list' }, { id, title: 'Home' });
+    };
+    type('Sweep #Home');
+    act(pick('Home-0'));
+    hold();
+    const first = edit.commit(save);
+    act(() => draft.undo());
+    act(pick('Home-1'));
+    const second = edit.commit(save);
+    await finish();
+    await Promise.all([first, second]);
+    expect(saves).toHaveLength(2);
+  });
+
+  test('a page that goes away saves a name that several have as text, and the rest', async () => {
+    const { edit, type, save, saves } = setUp('Sweep');
+    type('Sweep #Home tomorrow');
+    await edit.commitOrFail(save);
+    expect(saves).toEqual(['Sweep #Home']);
+    expect([edit.typed, edit.error]).toEqual(['Sweep #Home', null]);
+  });
+
+  test('closing says why the title was not saved, or nothing when it was', async () => {
+    const refused = setUp('Sweep');
+    refused.type('Sweep every monday');
+    expect(await refused.edit.close(() => refuse('linked'))).toBe('errors.linked');
+    // Told on leaving the field already; the dialog closing says it where it still shows.
+    expect(await refused.edit.close(() => refuse('linked'))).toBe('errors.linked');
+
+    const shared = setUp('Sweep');
+    shared.type('Sweep #Home');
+    expect(await shared.edit.close(shared.save)).toBe(CHOOSE_NAME_KEY);
+    expect(shared.saves).toEqual([]);
+
+    const saved = setUp('Sweep');
+    expect(await saved.edit.close(saved.save)).toBeNull();
+    saved.type('Sweep tomorrow');
+    expect(await saved.edit.close(saved.save)).toBeNull();
+    expect(saved.saves).toEqual(['Sweep']);
   });
 });

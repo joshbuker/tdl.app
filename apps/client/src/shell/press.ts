@@ -30,14 +30,23 @@ export function watchPresses(page: EventTarget, released: () => void): PressWatc
     // The click, if there is one, comes in the same turn.
     ending = setTimeout(end);
   };
+  // The window's own: it also hears the blur of whatever on the page had the focus.
+  const endOnLeaving = (event: Event): void => {
+    if (event.target === page) end();
+  };
   // A tap's mouse events, which take the focus, can come some time after its pointer events.
-  const listeners: [string, () => void][] = [
+  const listeners: [string, (event: Event) => void][] = [
     ['pointerdown', start],
     ['mousedown', start],
     ['pointerup', endSoon],
     ['mouseup', endSoon],
     ['pointercancel', endSoon],
     ['click', end],
+    // The page may never hear it let go: a menu opened, or another window came to the front.
+    ['contextmenu', end],
+    ['blur', endOnLeaving],
+    // Nor may it have: then the first key typed says so.
+    ['keydown', end],
   ];
   // While they go down the page, as what's pressed may keep them from coming back up.
   for (const [type, listener] of listeners) page.addEventListener(type, listener, true);

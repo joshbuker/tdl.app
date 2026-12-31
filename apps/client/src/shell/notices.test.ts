@@ -34,6 +34,18 @@ describe('notices', () => {
     });
   });
 
+  test('details typed in a title, saved, or refused as the dialog closed, with the reason', () => {
+    expect(notices.taskChanged('Buy milk')).toEqual({
+      key: 'undo.taskChanged',
+      params: { title: 'Buy milk' },
+    });
+    expect(notices.titleNotSaved('Buy milk', 'errors.linked')).toEqual({
+      key: 'notices.titleNotSaved',
+      params: { title: 'Buy milk' },
+      more: 'errors.linked',
+    });
+  });
+
   test("the default list can't be deleted: an error notice naming it", () => {
     expect(notices.defaultListNotDeleted('Inbox')).toEqual({
       key: 'notices.defaultListNotDeleted',

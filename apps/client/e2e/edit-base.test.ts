@@ -4,6 +4,7 @@ import {
   activityEntries,
   createList,
   expect,
+  expectTitle,
   notesText,
   notesView,
   openNewTask,
@@ -187,7 +188,7 @@ test.describe('Edits name the version the user was looking at', () => {
       await changeTo(contentChanges, taskId, 'title', 'Paint fence');
       const title = dialog.getByRole('textbox', { name: 'Title' });
       const seen = await edit(page, task, 'title', 'Paint gate');
-      await expect(title).toHaveValue('Paint gate');
+      await expectTitle(title, 'Paint gate');
       await title.fill('Paint the gate');
       await arriving(page, () => edit(page, task, 'title', 'Stain gate'));
       await title.press('Enter');
@@ -252,6 +253,34 @@ test.describe('Edits name the version the user was looking at', () => {
     });
   });
 
+  test('a date typed in a title replaces the one there when the typing started', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
+    await signUp(page, 'base-title-date');
+    const taskId = await openNewTask(page, 'Paint fence');
+    await changeTo(contentChanges, taskId, 'title', 'Paint fence');
+    const task: EditedRecord = { type: 'task', id: taskId };
+    await showChanges(page);
+    const seen = await arriving(page, () => edit(page, task, 'schedule', '2026-12-30'));
+
+    const title = taskDialog(page).getByRole('textbox', { name: 'Title' });
+    await title.fill('Paint fence 2027-01-05');
+    await expect(title.locator('mark')).toHaveText(['2027-01-05']);
+    // Another device sets it meanwhile, which the title's box doesn't show.
+    await arriving(page, () => edit(page, task, 'schedule', '2026-12-31'));
+    await title.press('Enter');
+
+    const typed = await changeTo(contentChanges, taskId, 'schedule', '2027-01-05');
+    expect(typed.replaces).toBe(seen);
+    // The title itself didn't change.
+    expect(await changesTo(contentChanges, taskId, 'title')).toHaveLength(1);
+    // So the history says that the other device's date was overridden.
+    await expect(activityEntries(page).filter({ hasText: ANY_FLAG })).toHaveCount(1);
+  });
+
   test("notes typed in one task and then in the next each replace their own task's", async ({
     page,
     signUp,
@@ -289,7 +318,7 @@ test.describe('Edits name the version the user was looking at', () => {
     await notesView(page).getByRole('button', { name: 'Edit notes' }).click();
     await notes.fill('Two coats');
     await toPaint.click();
-    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Buy paint');
+    await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Buy paint');
     await notesView(page).getByRole('button', { name: 'Edit notes' }).click();
     await notes.fill('White, two tins');
 
@@ -303,9 +332,7 @@ test.describe('Edits name the version the user was looking at', () => {
     await expect(edited).toHaveCount(2);
     await expect(flagged).toHaveCount(0);
     await page.goBack();
-    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(
-      'Paint fence',
-    );
+    await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Paint fence');
     await expect(edited).toHaveCount(2);
     await expect(flagged).toHaveCount(0);
   });

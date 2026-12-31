@@ -458,6 +458,7 @@
     "restoredCount": "Restored {count} item | Restored {count} items",
     "restoredWithList": "Restored “{title}” and its list “{list}”",
     "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
+    "titleNotSaved": "The new title of “{title}” wasn't saved",
     "undo": "Undo",
     "withMore": "{text}. {more}"
   },
@@ -1016,11 +1017,15 @@
     "switch": "Switch"
   },
   "titleParts": {
+    "chooseName": "Several lists or tags have the name you typed: pick one from the menu.",
     "createList": "Create list “{title}”",
     "createTag": "Create tag “{title}”",
     "keep": "Keep “{text}” in the title",
     "listMatches": "{count} list to choose from | {count} lists to choose from",
     "lists": "Lists",
+    "moveTo": "Move to {list}",
+    "moveToNew": "Move to new list {list}",
+    "onSaving": "On saving:",
     "tagMatches": "{count} tag to choose from | {count} tags to choose from",
     "tags": "Tags"
   },
@@ -1109,6 +1114,7 @@
     "tagRenamed": "Renamed the tag to “{title}”",
     "tagsChanged": "Changed the tags of “{title}”",
     "tagStyled": "Changed how “{title}” looks",
+    "taskChanged": "Changed “{title}”",
     "taskCreated": "Added “{title}”",
     "taskDeleted": "Moved “{title}” to the Trash",
     "taskMoved": "Moved “{title}” to {list}",

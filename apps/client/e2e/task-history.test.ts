@@ -8,6 +8,7 @@ import {
   chooseForLink,
   createTag,
   expect,
+  expectTitle,
   notesView,
   openNewTask,
   openTask,
@@ -47,7 +48,8 @@ async function renameOnServer(page: Page, taskId: string, count: number): Promis
   });
   expect(reply.ok()).toBe(true);
   // All of them, before the list is counted: it grows by each change that arrives while it shows.
-  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(
+  await expectTitle(
+    taskDialog(page).getByRole('textbox', { name: 'Title' }),
     `Name ${String(count)}`,
   );
 }

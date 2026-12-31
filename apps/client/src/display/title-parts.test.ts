@@ -2,7 +2,7 @@ import type { TitlePart } from '@tdl/domain';
 import { describe, expect, test } from 'vitest';
 import enUS from '../i18n/en-US.json';
 import { renderText, type DateTextOptions } from './date-text.ts';
-import { keepLabel, partLabel, titleRuns } from './title-parts.ts';
+import { keepLabel, partIcon, partLabel, savingLabel, titleRuns } from './title-parts.ts';
 
 // 2026-11-16 is a Monday.
 const o: DateTextOptions = {
@@ -117,4 +117,28 @@ test("a chip's ✕ says what stays in the title", () => {
   const text = 'Call tomorrow at 3pm #Home';
   const part = { ...schedule('2026-11-17'), start: 5, end: 20 };
   expect(renderText(t, keepLabel(text, part))).toBe('Keep “tomorrow at 3pm” in the title');
+});
+
+describe('the line that says what saving a title will change', () => {
+  const part = (typed: Record<string, unknown>): TitlePart =>
+    ({ start: 0, end: 3, ...typed }) as TitlePart;
+  const label = (typed: TitlePart, ownList = 'l0'): string =>
+    renderText(t, savingLabel('x', typed, names, ownList, o));
+
+  test('a list the task moves to, or a new one, and the one it is in', () => {
+    expect(label(part({ kind: 'list', name: { id: 'l1' } }))).toBe('Move to Home');
+    expect(label(part({ kind: 'list', name: { create: 'Shed' } }))).toBe('Move to new list Shed');
+    expect(label(part({ kind: 'list', name: { id: 'l1' } }), 'l1')).toBe('Home');
+  });
+
+  test('the rest as on the chips of the create dialog', () => {
+    expect(label(schedule('2026-11-17'))).toBe('Tomorrow');
+    expect(label(part({ kind: 'deadline', value: '2026-11-17' }))).toBe('Deadline Tomorrow');
+    expect(label(part({ kind: 'tag', name: { id: 't1' } }))).toBe('Phone');
+  });
+
+  test('each kind has its icon', () => {
+    const kinds = ['schedule', 'deadline', 'prioritize', 'list', 'tag'] as const;
+    expect(new Set(kinds.map(partIcon)).size).toBe(kinds.length);
+  });
 });

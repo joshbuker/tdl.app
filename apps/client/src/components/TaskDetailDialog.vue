@@ -150,12 +150,12 @@
             />
             <TitleField
               :key="view.id"
-              class="col title-field"
+              class="col"
+              :task-id="view.id"
               :title="view.title"
               :label="$t('task.title')"
               :readonly="!view.editable"
-              :writer="titleWriter"
-              :save="renameTask"
+              :people="people"
             />
           </div>
           <IdealAfterHint
@@ -402,7 +402,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Id, Person, Validated } from '@tdl/domain';
+import type { Id, Person } from '@tdl/domain';
 import { listTrashMark } from '@tdl/sync';
 import { useQuasar, type QBtn } from 'quasar';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -564,31 +564,6 @@ const { notesEditor, showEditor, editNotes, editNotesFromClick, notesFocused, no
     notes,
     computed(() => view.value?.editable ?? false),
   );
-
-/** The operation behind the title of the task shown. */
-function titleWriter(): Id | null {
-  if (ready.value === null || shownTaskId.value === null) return null;
-  return ready.value.replica.writer({ type: 'task', id: shownTaskId.value }, 'title');
-}
-
-/**
- * Renames the task, held with an Undo notice (TitleField saves on Enter or leaving the field).
- * Fixed to the task shown when it was made, so a rename saved as the dialog switches tasks goes
- * to the task typed in.
- */
-const renameTask = computed(() => {
-  const taskId = shownTaskId.value;
-  return async (title: string, basedOn: Id | null): Promise<Validated<void>> => {
-    const current = ready.value;
-    if (current === null || taskId === null) return { ok: true, value: undefined };
-    return current.undo.edit(notices.renamed(title.trim()), (options) =>
-      current.replica.setTaskField(taskId, 'title', title, {
-        ...options,
-        basedOn: { title: basedOn },
-      }),
-    );
-  };
-});
 
 // Notes save once typing pauses for a second, with no Undo notice (Undo spec): the text box's
 // own undo works while typing. The task is fixed when the user types, so a save still pending
@@ -898,11 +873,5 @@ watch(taskDetailRequest, (request) => {
 /* In the Trash there's no checkbox to clear: under the title's text itself. */
 .progress-line.no-checkbox {
   padding-left: 0;
-}
-
-/* The title, larger, as in the wireframes. */
-.title-field :deep(.q-field__native) {
-  font-size: 1.25rem;
-  font-weight: 600;
 }
 </style>

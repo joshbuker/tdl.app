@@ -1,4 +1,4 @@
-import { isPositionKey, validateField, type AccessData, type Grant, type Id, type Link, type List, type Outcome, type Recurrence, type Subtask, type Tag, type Tagging, type Task, type TrashMark } from '@tdl/domain';
+import { isPositionKey, validateField, visibleTaskIds, type AccessData, type Grant, type Id, type Link, type List, type Outcome, type Recurrence, type Subtask, type Tag, type Tagging, type Task, type TrashMark } from '@tdl/domain';
 import { flagsOf, type ConflictFlag } from './conflicts.ts';
 import { byHlc, replacesOf, type ContentChange, type JsonValue, type MetaChange, type Operation, type RecordRef } from './operations.ts';
 
@@ -319,6 +319,18 @@ export function accessData(state: DeviceState): AccessData {
     taggings: withTrash(state.taggings, trash.taggings),
     trashedLists: new Set([...trash.lists.keys(), ...trash.listMarks.keys()]),
   };
+}
+
+/**
+ * Whether a live link touches the task, so that it can't repeat. Only links the user sees count:
+ * they can remove those (visibility-scoped-graph.md).
+ */
+export function isLinked(state: DeviceState, userId: Id, taskId: Id): boolean {
+  const visible = visibleTaskIds(accessData(state), userId);
+  return [...state.links.values()].some(
+    ({ prerequisiteId, postrequisiteId }) =>
+      (prerequisiteId === taskId || postrequisiteId === taskId) && visible.has(prerequisiteId) && visible.has(postrequisiteId),
+  );
 }
 
 /** The trash mark of a trashed list, on the device or known only by its mark; undefined if it isn't trashed. */

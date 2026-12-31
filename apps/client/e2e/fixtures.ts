@@ -110,8 +110,20 @@ export function createDialog(page: Page): Locator {
 }
 
 /** Waits until a task's title reads exactly `text`: it's an editable element, without a value. */
-export async function expectTitle(box: Locator, text: string): Promise<void> {
-  await expect(box).toHaveJSProperty('textContent', text);
+export async function expectTitle(
+  box: Locator,
+  text: string,
+  options?: { timeout: number },
+): Promise<void> {
+  await expect(box).toHaveJSProperty('textContent', text, options);
+}
+
+/** Tells the page that it was hidden, as it is when another tab is chosen or the phone is locked. */
+export async function hidePage(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
 }
 
 /** Opens the create dialog from + Add task (the sidebar's, or the phone's floating +). */
@@ -153,7 +165,7 @@ export function openTaskId(page: Page): string {
 /** Opens a task on the page in task detail, by its row's link. */
 export async function openTask(page: Page, title: string): Promise<void> {
   await page.getByRole('main').getByRole('link', { name: title, exact: true }).click();
-  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(title);
+  await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), title);
 }
 
 /** Adds a task to the list on the page, and opens it in task detail. Returns the task's ID. */

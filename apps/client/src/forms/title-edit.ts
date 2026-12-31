@@ -1,15 +1,34 @@
 import type { Id, Validated } from '@tdl/domain';
 import { errorKey } from './account-forms.ts';
 import { EditBase } from './edit-base.ts';
+import type { TitleDraft, TitleDraftState } from './title-draft.ts';
 
-/** Saves a title; `basedOn` is the operation whose title the typing started from. */
+/**
+ * Saves a title; `basedOn` is the operation whose title the typing started from. With details typed
+ * in it (`TitleTyping`), it returns the title as stored, without them.
+ */
 export type SaveTitle = (title: string, basedOn: Id | null) => Promise<Validated<unknown>>;
+
+/** The box of a title that details can be typed in: a `TitleDraft`, read where the task is. */
+export interface TitleTyping extends Pick<TitleDraft, 'text' | 'snapshot' | 'reset'> {
+  /** Something in the text is a detail, so the title to save isn't the text. */
+  readonly hasDetails: boolean;
+  /** A name in it that several lists or tags have waits for the user to pick one. */
+  readonly isWaiting: boolean;
+}
+
+/** Why a title wasn't saved while `isWaiting`. */
+export const CHOOSE_NAME_KEY = 'titleParts.chooseName';
 
 /**
  * A task's or list's title being edited (TitleField). A rename is one change (Undo spec): what the
  * user types stays here until it's committed (Enter, leaving the field, or the page going away),
  * and is then saved once, held with an Undo notice. Unsaved typing isn't overwritten by changes
  * made elsewhere; without any, the field follows the title, e.g. back again after an Undo.
+ *
+ * In task detail, details can be typed in it (Natural-language entry spec). The typing is then in
+ * its box's `TitleTyping`, and `changed` says when it changes. A title shown there is old text, which
+ * nothing is recognized in, with nothing to undo.
  */
 export class TitleEdit {
   /** What the field shows. */
@@ -19,42 +38,62 @@ export class TitleEdit {
   /** The title as stored, as far as this edit knows. */
   private title: string;
   /** The user has typed since the field last matched the stored title. */
-  private dirty = false;
-  /** The title being saved, so Enter then leaving the field saves it once. */
-  private saving: string | null = null;
+  private unsaved = false;
+  /** What is being saved, so Enter then leaving the field saves it once. */
+  private saving: TitleDraftState | null = null;
   /** The save of `saving`. */
   private running: Promise<void> = Promise.resolve();
   /** The last title `follow` gave while one was being saved, or null: a newer one may have been kept over it. */
   private followed: string | null = null;
   private readonly base = new EditBase();
   private readonly writer: () => Id | null;
+  private readonly typing: TitleTyping | null;
+  /** The title is being shown in the box, which isn't the user typing. */
+  private showing = false;
 
   /** `writer`: the operation behind the stored title now, or null (`Replica.writer`). */
-  constructor(title: string, writer: () => Id | null) {
+  constructor(title: string, writer: () => Id | null, typing: TitleTyping | null = null) {
     this.title = title;
     this.writer = writer;
+    this.typing = typing;
     this.typed = title;
+    this.show(title);
+  }
+
+  /** There is typing that isn't saved. */
+  get dirty(): boolean {
+    return this.unsaved;
   }
 
   type(value: string): void {
     this.base.typing(this.typed, this.title, this.writer);
     this.typed = value;
-    this.dirty = true;
+    this.unsaved = true;
+  }
+
+  /**
+   * What is in the box changed: typed, or undone, dismissed or picked, which count as typing too.
+   * Any error was about what was there before.
+   */
+  changed(): void {
+    if (this.typing === null || this.showing) return;
+    this.type(this.typing.text);
+    this.error = null;
   }
 
   /** The stored title changed (here or elsewhere): shown unless there's unsaved typing. */
   follow(title: string): void {
     this.title = title;
     if (this.saving !== null) this.followed = title;
-    if (this.dirty) return;
-    this.typed = title;
+    if (this.unsaved) return;
+    this.show(title);
     this.error = null;
   }
 
   /** Escape: drops the unsaved typing and its error, showing the stored title again. */
   cancel(): void {
-    this.typed = this.title;
-    this.dirty = false;
+    this.unsaved = false;
+    this.show(this.title);
     this.error = null;
   }
 
@@ -65,20 +104,22 @@ export class TitleEdit {
    * going silently.
    */
   async commit(save: SaveTitle): Promise<void> {
-    const value = this.typed;
-    if (!this.dirty) return;
-    if (value === this.saving) {
+    if (!this.unsaved) return;
+    const typed = this.snapshot();
+    if (this.saving !== null && isSame(typed, this.saving)) {
       await this.running;
       return;
     }
-    if (value === this.title) {
-      this.dirty = false;
+    // An old date deleted and typed again is new, though the text is the stored title.
+    if (this.typed === this.title && this.typing?.hasDetails !== true) {
+      this.unsaved = false;
+      this.show(this.title);
       this.error = null;
       return;
     }
-    this.saving = value;
+    this.saving = typed;
     this.followed = null;
-    this.running = this.store(value, save);
+    this.running = this.store(typed, save);
     await this.running;
   }
 
@@ -88,24 +129,56 @@ export class TitleEdit {
     if (this.error !== null) throw new Error(this.error);
   }
 
-  private async store(value: string, save: SaveTitle): Promise<void> {
+  private async store(typed: TitleDraftState, save: SaveTitle): Promise<void> {
     try {
-      const result = await save(value, this.base.current);
+      const result = await save(typed.text, this.base.current);
       this.error = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
       if (!result.ok) return;
-      this.title = this.followed ?? value;
+      const stored = this.typing === null ? typed.text : (result.value as string);
+      this.title = this.followed ?? stored;
       // Typing on while it saved stays unsaved.
-      if (this.typed !== value) return;
-      this.dirty = false;
-      this.typed = this.title;
+      if (!isSame(this.snapshot(), typed)) return;
+      this.unsaved = false;
+      this.show(this.title);
     } finally {
       this.saving = null;
     }
   }
 
-  /** Leaving the field commits it; with nothing unsaved, it shows the stored title. */
+  /**
+   * Leaving the field commits it; with nothing unsaved, it shows the stored title. With a name still
+   * to choose it saves nothing, as nothing is guessed, and says so.
+   */
   async blur(save: SaveTitle): Promise<void> {
+    if (this.unsaved && this.typing?.isWaiting === true) {
+      this.error = CHOOSE_NAME_KEY;
+      return;
+    }
     await this.commit(save);
-    if (!this.dirty) this.typed = this.title;
+    if (!this.unsaved && this.typed !== this.title) this.show(this.title);
+  }
+
+  /**
+   * The field is going, with its dialog or for another task's: as `blur`, but returns the key of why
+   * the typing wasn't saved, to say where it still shows, or null.
+   */
+  async close(save: SaveTitle): Promise<string | null> {
+    await this.blur(save);
+    return this.unsaved ? this.error : null;
+  }
+
+  private show(title: string): void {
+    this.typed = title;
+    this.showing = true;
+    this.typing?.reset(title, true);
+    this.showing = false;
+  }
+
+  private snapshot(): TitleDraftState {
+    return this.typing?.snapshot() ?? { text: this.typed, marks: [], picked: [] };
   }
 }
+
+/** Whether the same was typed: the text, what counts in it, and which of several a name is. */
+const isSame = (a: TitleDraftState, b: TitleDraftState): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);

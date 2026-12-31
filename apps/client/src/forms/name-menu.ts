@@ -16,10 +16,10 @@ export type NameRow = ({ kind: 'existing' } & NameOption) | { kind: 'create'; ti
 
 /**
  * The names that have `query` in them, ignoring case: the user's own first, and of those the ones
- * that start with it; then the offer to create it, unless a name has that title or none can.
- * `options` are in the user's order.
+ * that start with it; then the offer to create it, unless a name has that title or none can, or
+ * `creates` is false. `options` are in the user's order.
  */
-export function nameRows(options: readonly NameOption[], query: string): NameRow[] {
+export function nameRows(options: readonly NameOption[], query: string, creates = true): NameRow[] {
   const typed = titleKey(query);
   const isPastName = options.some(({ title }) => goesOnAfter(typed, titleKey(title)));
   const starts = (option: NameOption): boolean => titleKey(option.title).startsWith(typed);
@@ -35,7 +35,7 @@ export function nameRows(options: readonly NameOption[], query: string): NameRow
   const order = (row: NameRow): number =>
     row.kind === 'create' ? 0 : (row.owner === null ? 0 : 2) + (starts(row) ? 0 : 1);
   existing.sort((a, b) => order(a) - order(b));
-  const title = isPastName ? null : titleToCreate(options, query);
+  const title = isPastName || !creates ? null : titleToCreate(options, query);
   return title === null ? existing : [...existing, { kind: 'create', title }];
 }
 

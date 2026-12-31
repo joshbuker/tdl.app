@@ -45,6 +45,14 @@ export const notices = {
   }),
   uncompleted: (title: string): NoticeText => ({ key: 'undo.uncompleted', params: { title } }),
   renamed: (title: string): NoticeText => ({ key: 'undo.renamed', params: { title } }),
+  /** Editing a title with details typed in it: its dates, tags or list changed too. */
+  taskChanged: (title: string): NoticeText => ({ key: 'undo.taskChanged', params: { title } }),
+  /** An error notice: what was typed in the title of `title` is lost as it closed; `why` is a key. */
+  titleNotSaved: (title: string, why: string): NoticeText => ({
+    key: 'notices.titleNotSaved',
+    params: { title },
+    more: why,
+  }),
   /** Changing a task's schedule, deadline or prioritize date. */
   dateChanged: (kind: 'schedule' | 'deadline' | 'prioritize', title: string): NoticeText => ({
     key: `undo.${kind}Changed`,
@@ -168,6 +176,7 @@ export const NOTICE_KEYS = [
   'undo.completedUnlinking',
   'undo.uncompleted',
   'undo.renamed',
+  'undo.taskChanged',
   'undo.scheduleChanged',
   'undo.deadlineChanged',
   'undo.prioritizeChanged',
@@ -214,6 +223,7 @@ export const NOTICE_KEYS = [
   'notices.linkKept',
   'notices.notCopied',
   'notices.tagsNotSaved',
+  'notices.titleNotSaved',
   'notices.restored',
   'notices.restoredCount',
   'notices.restoredWithList',

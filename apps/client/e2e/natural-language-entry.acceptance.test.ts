@@ -11,6 +11,7 @@ import {
   openTask,
   taskDialog,
   test,
+  undoNotice,
 } from './fixtures.ts';
 
 // Thursday 24 December 2026, noon in the account's zone (the browser's, set at sign-up).
@@ -27,6 +28,9 @@ test.beforeEach(async ({ page }) => {
 /** The title's box in the create dialog. */
 const nameBox = (page: Page): Locator =>
   createDialog(page).getByRole('textbox', { name: 'Task name' });
+
+/** The title's box in task detail. */
+const openTitle = (page: Page): Locator => taskDialog(page).getByRole('textbox', { name: 'Title' });
 
 /** The names the menu offers. */
 const offered = (page: Page): Locator => createDialog(page).getByRole('option');
@@ -346,6 +350,50 @@ test.describe('Natural-language entry', () => {
     await expectDates(page, { Schedule: 'Monday' });
   });
 
+  test('Type a date while editing a title', async ({ page, signUp }) => {
+    await signUp(page, 'nle-edit-date');
+    await openInbox(page);
+    // Given a task "Call plumber"
+    await openNewTask(page, 'Call plumber');
+
+    // When the user changes its title to "Call plumber tomorrow"
+    await openTitle(page).focus();
+    await page.keyboard.type(' tomorrow');
+    await expect(openTitle(page).locator('mark')).toHaveText(['tomorrow']);
+    await page.keyboard.press('Enter');
+
+    // Then the task is titled "Call plumber" and scheduled for tomorrow
+    await expectTitle(openTitle(page), 'Call plumber');
+    await expectDates(page, { Schedule: 'Tomorrow' });
+  });
+
+  test('Words already in a title are left alone', async ({ page, signUp }) => {
+    await signUp(page, 'nle-edit-old');
+    await openInbox(page);
+    // Given a task titled "Raed Tomorrow and Tomorrow" with no schedule
+    await openCreateDialog(page);
+    await page.keyboard.type('Raed Tomorrow and Tomorrow');
+    // Dismissing the last one gives the highlight to the one before it.
+    await nameBox(page).locator('mark').click();
+    await nameBox(page).locator('mark').click();
+    await expect(nameBox(page).locator('mark')).toHaveCount(0);
+    await addAndOpen(page, 'Raed Tomorrow and Tomorrow');
+    await expectDates(page, {});
+
+    // When the user corrects "Raed" to "Read"
+    await openTitle(page).focus();
+    await page.keyboard.press('Home');
+    for (const key of ['ArrowRight', 'Delete', 'Delete', 'e', 'a']) await page.keyboard.press(key);
+    await expectTitle(openTitle(page), 'Read Tomorrow and Tomorrow');
+    await expect(openTitle(page).locator('mark')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+
+    // Then the task is titled "Read Tomorrow and Tomorrow" with no schedule
+    await expect(undoNotice(page)).toContainText('Renamed to “Read Tomorrow and Tomorrow”');
+    await expectTitle(openTitle(page), 'Read Tomorrow and Tomorrow');
+    await expectDates(page, {});
+  });
+
   test('Lengths and fractions stay in the title', async ({ page, signUp }) => {
     await signUp(page, 'nle-lengths');
     // When the user creates "Book 2 weeks holiday"
@@ -390,6 +438,31 @@ test.describe('Natural-language entry', () => {
     // Then the task is titled "Call plumber" and scheduled for tomorrow
     await addAndOpen(page, 'Call plumber');
     await expectDates(page, { Schedule: 'Tomorrow' });
+  });
+
+  test('Move a task by editing its title', async ({ page, signUp }) => {
+    await signUp(page, 'nle-edit-move');
+    // Given a task "Sweep floor" in "Home", and a list "Garage"
+    await createList(page, 'Garage');
+    await createList(page, 'Home');
+    await openNewTask(page, 'Sweep floor');
+    const list = (name: string): Locator =>
+      taskDialog(page).getByRole('button', { name: `List: ${name}` });
+    await expect(list('Home')).toBeVisible();
+
+    // When the user changes its title to "Sweep floor #Garage"
+    await openTitle(page).focus();
+    await page.keyboard.type(' #Garage');
+    await page.keyboard.press('Enter');
+
+    // Then the task is titled "Sweep floor" and is in "Garage"
+    await expect(list('Garage')).toBeVisible();
+    await expectTitle(openTitle(page), 'Sweep floor');
+
+    // And one Undo takes back both
+    await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(list('Home')).toBeVisible();
+    await expectTitle(openTitle(page), 'Sweep floor');
   });
 
   test('Recognition turned off', async ({ page, signUp }) => {

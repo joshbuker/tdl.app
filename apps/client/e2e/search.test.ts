@@ -67,7 +67,7 @@ test('choosing a task opens it, and Back returns to the search with its text', a
   await page.keyboard.press('Enter');
 
   await expect(searchDialog(page)).toBeHidden();
-  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
+  await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Paint fence');
   await taskDialog(page).getByRole('button', { name: 'Back' }).click();
   await expect(taskDialog(page)).toBeHidden();
   await expect(searchField(page)).toHaveValue('paint');

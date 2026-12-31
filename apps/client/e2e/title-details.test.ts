@@ -1,19 +1,27 @@
 import type { CDPSession, Locator, Page } from '@playwright/test';
 import {
+  addLink,
+  closeTask,
   createDialog,
   createList,
   createTag,
   expect,
   expectTitle,
+  hidePage,
   lowestContrast,
   openCreateDialog,
   openInbox,
   openNewTask,
   openTask,
+  openTaskId,
   searchField,
   searchResults,
+  setTaskFields,
+  shareTask,
   taskDialog,
   test,
+  undoNotice,
+  untilOnServer,
 } from './fixtures.ts';
 
 // The title's box in the create dialog beyond the scenarios (see
@@ -104,12 +112,12 @@ async function select(page: Page, start: number, end: number): Promise<void> {
 }
 
 /** Until the dialog shows what was done to it, and whatever that set moving in it has stopped. */
-async function settled(page: Page): Promise<void> {
-  await createDialog(page).evaluate(async (dialog) => {
+async function settled(page: Page, dialog = createDialog(page)): Promise<void> {
+  await dialog.evaluate(async (element) => {
     const drawn = () => new Promise((resolve) => requestAnimationFrame(resolve));
     await drawn();
     await drawn();
-    const moving = dialog.getAnimations({ subtree: true });
+    const moving = element.getAnimations({ subtree: true });
     await Promise.allSettled(moving.map(({ finished }) => finished));
     await drawn();
   });
@@ -1028,4 +1036,413 @@ test.describe('Details typed in a title, on a wide touch screen', () => {
     await chip(page, /^Date/).tap();
     await expect(page.getByRole('dialog', { name: 'Schedule', exact: true })).toBeVisible();
   });
+});
+
+// The same box in task detail, where a title that's there already is edited.
+
+const openTitle = (page: Page): Locator => taskDialog(page).getByRole('textbox', { name: 'Title' });
+/** The line under the title that says what saving it will change. */
+const saving = (page: Page): Locator => taskDialog(page).getByRole('group', { name: 'On saving:' });
+const keep = (page: Page, text: string): Locator =>
+  saving(page).getByRole('button', { name: `Keep “${text}” in the title` });
+const openMenu = (page: Page): Locator =>
+  taskDialog(page).getByRole('listbox', { name: /^(Lists|Tags)$/ });
+/** The error notice of a title that wasn't saved as the dialog closed. */
+const notSaved = (page: Page): Locator =>
+  page.getByRole('alert').filter({ hasText: /The new title of “.+” wasn't saved\./ });
+/** The list's button, or on phones its chip. */
+const inList = (page: Page, name: string): Locator =>
+  taskDialog(page).getByRole('button', { name: `List: ${name}` });
+/** The schedule's row, or on phones its chip, which is only there once it's set. */
+const scheduled = (page: Page, when: string): Locator =>
+  taskDialog(page).getByRole('button', { name: `Schedule: ${when}` });
+
+/** Types at the end of the open task's title. */
+async function typeOn(page: Page, text: string): Promise<void> {
+  await openTitle(page).focus();
+  await page.keyboard.press('End');
+  await page.keyboard.type(text);
+}
+
+/** The open task's title reads exactly this, with exactly these words in cells. */
+async function expectOpenTitle(page: Page, text: string, inCells: string[]): Promise<void> {
+  await expectTitle(openTitle(page), text);
+  await expect(openTitle(page).locator('mark')).toHaveText(inCells);
+}
+
+/** Nothing was saved: a save would have shown its notice by the time the page has drawn. */
+async function expectNotSavedYet(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100))),
+  );
+  await expect(undoNotice(page)).toHaveCount(0);
+}
+
+/** Opens a new task once its own Undo notice has gone, so the next notice is the title's. */
+async function openQuietTask(page: Page, title: string): Promise<string> {
+  const id = await openNewTask(page, title);
+  // Any change without Undo applies what is held.
+  await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
+  return id;
+}
+
+test.describe('In task detail', () => {
+  test.beforeEach(async ({ page }) => {
+    // Running, as Vue only gives an event that comes up from the title to what is around it when that
+    // was there before it, by the clock.
+    await page.clock.install({ time: THURSDAY });
+  });
+
+  for (const [device, width, height] of [
+    ['desktop', 1280, 720],
+    ['phone', 390, 844],
+  ] as const) {
+    test.describe(`Editing a title in task detail, on ${device}`, () => {
+      test.use({ viewport: { width, height }, hasTouch: device === 'phone' });
+
+      test('a line says what saving will change, and its ✕ keeps the words without saving', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-line-${device}`);
+        await createList(page, 'Garage');
+        await openInbox(page);
+        await openQuietTask(page, 'Sweep floor');
+        await expect(saving(page)).toHaveCount(0);
+
+        await typeOn(page, ' tomorrow #Garage');
+        await expectOpenTitle(page, 'Sweep floor tomorrow #Garage', ['tomorrow', '#Garage']);
+        await expect(saving(page)).toContainText('On saving:');
+        await expect(saving(page)).toContainText('Tomorrow');
+        await expect(saving(page)).toContainText('Move to Garage');
+        for (const text of ['tomorrow', '#Garage']) {
+          const at = await keep(page, text).boundingBox();
+          expect(at?.width).toBeGreaterThanOrEqual(24);
+          expect(at?.height).toBeGreaterThanOrEqual(24);
+        }
+
+        // Pressed: the focus is in the box, and nothing is saved.
+        if (device === 'phone') await keep(page, 'tomorrow').tap();
+        else await keep(page, 'tomorrow').click();
+        await expectOpenTitle(page, 'Sweep floor tomorrow #Garage', ['#Garage']);
+        await expect(openTitle(page)).toBeFocused();
+        await expectNotSavedYet(page);
+
+        // Reached with Tab, and the line goes with its last ✕.
+        await page.keyboard.press('Tab');
+        await expect(keep(page, '#Garage')).toBeFocused();
+        await expectNotSavedYet(page);
+        await page.keyboard.press('Enter');
+        await expect(saving(page)).toHaveCount(0);
+        await expect(openTitle(page)).toBeFocused();
+        await expectNotSavedYet(page);
+        await expectOpenTitle(page, 'Sweep floor tomorrow #Garage', []);
+
+        // Leaving saves it, as the text it is.
+        await page.keyboard.press('Tab');
+        await expect(undoNotice(page)).toContainText('Renamed to “Sweep floor tomorrow #Garage”');
+        await expect(inList(page, 'Inbox')).toBeVisible();
+      });
+
+      test('picking from the menu saves nothing yet, and Enter saves all with one Undo', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-menu-${device}`);
+        await createList(page, 'Garage');
+        await createTag(page, 'phone');
+        await openInbox(page);
+        await openQuietTask(page, 'Sweep floor');
+
+        await typeOn(page, ' tomorrow @ph');
+        await expect(openMenu(page)).toBeVisible();
+        if (device === 'phone') await openMenu(page).getByRole('option').first().tap();
+        else await openMenu(page).getByRole('option').first().click();
+        await expectOpenTitle(page, 'Sweep floor tomorrow @phone ', ['tomorrow', '@phone']);
+        await expect(openTitle(page)).toBeFocused();
+        await expectNotSavedYet(page);
+        await page.keyboard.type('#Gar');
+        await expect(openMenu(page)).toBeVisible();
+        await page.keyboard.press('Enter');
+        await expectOpenTitle(page, 'Sweep floor tomorrow @phone #Garage ', [
+          'tomorrow',
+          '@phone',
+          '#Garage',
+        ]);
+        await expectNotSavedYet(page);
+
+        await page.keyboard.press('Enter');
+        await expectOpenTitle(page, 'Sweep floor', []);
+        await expect(openTitle(page)).toBeFocused();
+        await expect(undoNotice(page)).toContainText('Changed “Sweep floor”');
+        await expect(inList(page, 'Garage')).toBeVisible();
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+        await expect(taskDialog(page).getByRole('button', { name: 'Tags: phone' })).toBeVisible();
+
+        await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+        await expect(inList(page, 'Inbox')).toBeVisible();
+        await expect(scheduled(page, 'Tomorrow')).toHaveCount(0);
+        await expect(taskDialog(page).getByRole('button', { name: 'Tags: phone' })).toHaveCount(0);
+        await expectOpenTitle(page, 'Sweep floor', []);
+      });
+
+      test('hiding the tab saves the title and its details', async ({ page, signUp }) => {
+        await signUp(page, `detail-hidden-${device}`);
+        await openInbox(page);
+        await openNewTask(page, 'Sweep floor');
+        await typeOn(page, ' well tomorrow');
+        await expectOpenTitle(page, 'Sweep floor well tomorrow', ['tomorrow']);
+        await hidePage(page);
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+        await expectOpenTitle(page, 'Sweep floor well', []);
+        await page.reload();
+        await expectOpenTitle(page, 'Sweep floor well', []);
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+      });
+
+      test('a page closed right after typing keeps all of it', async ({ page, signUp }) => {
+        await signUp(page, `detail-reload-${device}`);
+        await openInbox(page);
+        await openNewTask(page, 'Sweep floor');
+        await typeOn(page, ' well tomorrow');
+        await page.reload();
+        await expectOpenTitle(page, 'Sweep floor well', []);
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+      });
+
+      test('Escape closes the menu, then drops the typing, then closes the dialog', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-escape-${device}`);
+        await createList(page, 'Garage');
+        await openInbox(page);
+        await openQuietTask(page, 'Sweep floor');
+        await typeOn(page, ' tomorrow #Gar');
+        await expect(openMenu(page)).toBeVisible();
+
+        await page.keyboard.press('Escape');
+        await expect(openMenu(page)).toHaveCount(0);
+        await expectOpenTitle(page, 'Sweep floor tomorrow #Gar', ['tomorrow']);
+
+        await page.keyboard.press('Escape');
+        await expectOpenTitle(page, 'Sweep floor', []);
+        await expect(saving(page)).toHaveCount(0);
+        await expect(openTitle(page)).toBeFocused();
+        await expect(taskDialog(page)).toBeVisible();
+
+        await page.keyboard.press('Escape');
+        await expect(taskDialog(page)).toBeHidden();
+        await expectNotSavedYet(page);
+        await openTask(page, 'Sweep floor');
+
+        // From a ✕ in the line too, which goes with the typing.
+        await typeOn(page, ' tomorrow');
+        await page.keyboard.press('Tab');
+        await expect(keep(page, 'tomorrow')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expectOpenTitle(page, 'Sweep floor', []);
+        await expect(openTitle(page)).toBeFocused();
+      });
+
+      test('a refused repeat keeps the typing with its reason, and closing says so', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-refused-${device}`);
+        await openInbox(page);
+        await openNewTask(page, 'Buy a broom');
+        await closeTask(page);
+        await openNewTask(page, 'Sweep floor');
+        await addLink(page, 'Buy a broom');
+        await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
+
+        await typeOn(page, ' well every monday');
+        await page.keyboard.press('Enter');
+        const reason = "This task is linked to other tasks, so it can't repeat.";
+        await expect(taskDialog(page).getByRole('alert')).toContainText(reason);
+        await expectOpenTitle(page, 'Sweep floor well every monday', ['every monday']);
+        await expectNotSavedYet(page);
+
+        await closeTask(page);
+        await expect(notSaved(page)).toContainText('“Sweep floor”');
+        await expect(notSaved(page)).toContainText(reason);
+        await openTask(page, 'Sweep floor');
+        await expect(
+          taskDialog(page).getByRole('button', { name: /^Schedule: .*Mon/ }),
+        ).toHaveCount(0);
+      });
+
+      test('a name that several lists have waits for a choice, on leaving and on closing', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-shared-${device}`);
+        await createList(page, 'Home');
+        await createList(page, 'Home');
+        await openInbox(page);
+        await openQuietTask(page, 'Sweep floor');
+        await typeOn(page, ' #Home');
+        await expect(openMenu(page).getByRole('option')).toHaveCount(2);
+
+        // Enter asks which, also when the menu had been left.
+        await page.keyboard.press('Enter');
+        await expect(openMenu(page)).toBeVisible();
+        await taskDialog(page).getByRole('textbox', { name: 'Notes' }).focus();
+        await expect(openMenu(page)).toHaveCount(0);
+        await expect(taskDialog(page).getByRole('alert')).toContainText('pick one from the menu');
+        await expectNotSavedYet(page);
+        await openTitle(page).focus();
+        await page.keyboard.press('Home');
+        await expect(openMenu(page)).toHaveCount(0);
+        await page.keyboard.press('Enter');
+        await expect(openMenu(page)).toBeVisible();
+
+        await closeTask(page);
+        await expect(notSaved(page)).toContainText('pick one from the menu');
+        await openTask(page, 'Sweep floor');
+        await expect(inList(page, 'Inbox')).toBeVisible();
+      });
+
+      test('Ctrl+Z never brings back a cell for old words', async ({ page, signUp }) => {
+        await signUp(page, `detail-undo-${device}`);
+        await openInbox(page);
+        await openQuietTask(page, 'Sweep floor');
+        await typeOn(page, ' tomorrow');
+        await page.keyboard.press('Enter');
+        await expectOpenTitle(page, 'Sweep floor', []);
+        await keys(page, 'Control+z', 'Control+z');
+        await expectOpenTitle(page, 'Sweep floor', []);
+        await expect(saving(page)).toHaveCount(0);
+
+        // An old word that is typed in and undone, pasted over and undone, is still an old one.
+        await typeOn(page, ' on');
+        await keys(page, 'Control+a');
+        await page.evaluate(() => navigator.clipboard.writeText('Read Tomorrow'));
+        await keys(page, 'Control+v', 'End', 'Enter');
+        await expectOpenTitle(page, 'Read', []);
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+        await keys(page, 'Control+z');
+        await expectOpenTitle(page, 'Read', []);
+      });
+
+      test('an old date in a title stays text whatever is typed, pasted or undone', async ({
+        page,
+        signUp,
+        contentChanges,
+      }) => {
+        await signUp(page, `detail-old-${device}`);
+        await openInbox(page);
+        const id = await openQuietTask(page, 'Read');
+        await untilOnServer(contentChanges, id);
+        await setTaskFields(page, id, { title: 'Raed Tomorrow and Tomorrow' });
+        await expectOpenTitle(page, 'Raed Tomorrow and Tomorrow', []);
+
+        await openTitle(page).focus();
+        await keys(page, 'Home', 'ArrowRight', 'Delete', 'Delete');
+        await page.keyboard.type('ea');
+        await expectOpenTitle(page, 'Read Tomorrow and Tomorrow', []);
+        await keys(page, 'Control+z', 'Control+z', 'Control+z', 'Control+Shift+z');
+        await expect(openTitle(page).locator('mark')).toHaveCount(0);
+        await keys(page, 'Escape');
+        await expectOpenTitle(page, 'Raed Tomorrow and Tomorrow', []);
+      });
+
+      test('a press on the label puts the focus in the title', async ({ page, signUp }) => {
+        await signUp(page, `detail-label-${device}`);
+        await openInbox(page);
+        await openNewTask(page, 'Sweep floor');
+        await settled(page, taskDialog(page));
+        const label = taskDialog(page).locator('.q-field__label', { hasText: 'Title' });
+        const at = await label.boundingBox();
+        if (at === null) throw new Error('no label');
+        await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+        await expect(openTitle(page)).toBeFocused();
+        await page.keyboard.type('!');
+        await expectOpenTitle(page, 'Sweep floor!', []);
+      });
+
+      test('a title typed just before opening a linked task is saved to its own', async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-linked-${device}`);
+        await openInbox(page);
+        await openNewTask(page, 'Buy a broom');
+        await closeTask(page);
+        await openNewTask(page, 'Sweep floor');
+        await addLink(page, 'Buy a broom');
+        await typeOn(page, ' tomorrow');
+        await taskDialog(page).getByRole('link', { name: 'Buy a broom' }).click();
+        await expectOpenTitle(page, 'Buy a broom', []);
+        await expect(undoNotice(page)).toContainText('Changed “Sweep floor”');
+        await expect(scheduled(page, 'Tomorrow')).toHaveCount(0);
+        await page.goBack();
+        await expectOpenTitle(page, 'Sweep floor', []);
+        await expect(scheduled(page, 'Tomorrow')).toBeVisible();
+      });
+    });
+  }
+
+  test('a task the user can only read recognizes nothing, and its title can be copied', async ({
+    browser,
+    page,
+    signUp,
+  }) => {
+    test.slow();
+    const { bob } = await shareTask(browser, page, signUp, 'detail-viewer', {
+      title: 'Paint fence',
+      role: 'Viewer',
+    });
+    await bob.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await setTaskFields(page, openTaskId(page), { title: 'Paint fence tomorrow' });
+    await expectOpenTitle(bob, 'Paint fence tomorrow', []);
+    await expect(openTitle(bob)).toHaveAttribute('aria-readonly', 'true');
+    await openTitle(bob).click();
+    await keys(bob, 'End', 'x', 'Backspace', 'Control+v');
+    await expectOpenTitle(bob, 'Paint fence tomorrow', []);
+    await expect(saving(bob)).toHaveCount(0);
+
+    // All of the title, and nothing else of the page.
+    await keys(bob, 'Control+a', 'Control+c');
+    expect(await bob.evaluate(() => getSelection()?.toString())).toBe('Paint fence tomorrow');
+    expect(await bob.evaluate(() => navigator.clipboard.readText())).toBe('Paint fence tomorrow');
+    await bob.context().close();
+  });
+
+  test("in a list shared by someone else, a title can't name a new list", async ({
+    browser,
+    page,
+    signUp,
+  }) => {
+    test.slow();
+    const { bob } = await shareTask(browser, page, signUp, 'detail-editor');
+    await typeOn(bob, ' #Shed');
+    await expectOpenTitle(bob, 'Paint fence #Shed', []);
+    await expect(openMenu(bob)).toHaveCount(0);
+    await typeOn(page, ' #Shed');
+    await expect(openMenu(page).getByRole('option')).toHaveText([/Create list “Shed”/]);
+    await bob.context().close();
+  });
+
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`the line under a title being edited reads well in the ${colorScheme} theme`, async ({
+      page,
+      signUp,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await signUp(page, `detail-contrast-${colorScheme}`);
+      await openInbox(page);
+      await openNewTask(page, 'Sweep floor');
+      await typeOn(page, ' tomorrow');
+      for (const text of [
+        openTitle(page).locator('mark'),
+        saving(page).getByText('On saving:'),
+        saving(page).getByText('Tomorrow'),
+        keep(page, 'tomorrow'),
+      ]) {
+        expect(await lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
 });

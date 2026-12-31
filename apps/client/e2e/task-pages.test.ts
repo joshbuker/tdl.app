@@ -5,6 +5,7 @@ import {
   chooseForLink,
   closeTask,
   expect,
+  expectTitle,
   linkCandidates,
   linkDialog,
   notesText,
@@ -158,7 +159,7 @@ test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({ 
   await expect(prerequisites.getByRole('link', { name: 'Buy paint' })).toBeVisible();
 
   await menu('Open')();
-  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('Buy paint');
+  await expectTitle(dialog.getByRole('textbox', { name: 'Title' }), 'Buy paint');
   await expect(dialog.getByRole('button', { name: 'Back to Paint fence' })).toBeVisible();
 });
 
@@ -189,13 +190,13 @@ test('edits made just before leaving the task are saved', async ({ page, signUp 
     .getByRole('region', { name: 'Prerequisites' })
     .getByRole('link', { name: 'A' })
     .click();
-  await expect(title).toHaveValue('A');
+  await expectTitle(title, 'A');
   await expect(notes).toHaveValue('');
 
   // Going back to the task before.
   await notes.pressSequentially('Notes of A');
   await dialog.getByRole('button', { name: 'Back to B' }).click();
-  await expect(title).toHaveValue('B');
+  await expectTitle(title, 'B');
   await expect(notesText(page)).toHaveText('Notes of B');
 
   // Closing the dialog.
@@ -236,7 +237,7 @@ test('a title and notes typed just before a reload are kept', async ({ page, sig
   await title.fill('Paint the fence');
   await page.reload();
 
-  await expect(title).toHaveValue('Paint the fence');
+  await expectTitle(title, 'Paint the fence');
   await expect(notesText(page)).toHaveText('Use oil paint');
 });
 
@@ -257,7 +258,7 @@ test('reloading two links deep opens the same task over the same page, and Back 
       .getByRole('region', { name: 'Prerequisites' })
       .getByRole('link', { name, exact: true })
       .click();
-    await expect(title).toHaveValue(name);
+    await expectTitle(title, name);
   };
   await choose('B');
   await addLink(page, 'A');
@@ -267,12 +268,12 @@ test('reloading two links deep opens the same task over the same page, and Back 
   await page.reload();
 
   await expect(page).toHaveURL(deep);
-  await expect(title).toHaveValue('A');
+  await expectTitle(title, 'A');
   await expect(page.getByRole('heading', { name: 'Inbox' })).toBeAttached();
   await dialog.getByRole('button', { name: 'Back to B' }).click();
-  await expect(title).toHaveValue('B');
+  await expectTitle(title, 'B');
   await dialog.getByRole('button', { name: 'Back to C' }).click();
-  await expect(title).toHaveValue('C');
+  await expectTitle(title, 'C');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/presets\/inbox\/list$/);
@@ -288,7 +289,7 @@ test("a task's link opens it over the page the app starts on", async ({ page, si
   await page.goto(`/tasks/${taskId}`);
 
   await expect(page).toHaveURL(`/presets/today/list?task=${taskId}`);
-  await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Paint fence');
+  await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Paint fence');
   expect(openTaskId(page)).toBe(taskId);
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();
   await expect(taskDialog(page)).toBeHidden();

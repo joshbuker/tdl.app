@@ -1,4 +1,12 @@
-import { addTask, expect, openNewTask, PASSWORD, test, untilOnServer } from './fixtures.ts';
+import {
+  addTask,
+  expect,
+  expectTitle,
+  openNewTask,
+  PASSWORD,
+  test,
+  untilOnServer,
+} from './fixtures.ts';
 
 // Reloading keeps unsynced changes: the new page reopens the device's database (once the old
 // page's worker has let go of it) and syncs them once, after logging in again.
@@ -22,7 +30,7 @@ test('a change made after the session expired survives a reload, and syncs once'
   await expect(dialog).toBeVisible({ timeout: 10_000 });
 
   await page.reload();
-  await expect(title).toHaveValue('Paint the fence');
+  await expectTitle(title, 'Paint the fence');
   const status = page.getByRole('status', { name: 'Sync status' });
   await expect(status).toContainText('1 change waiting');
 

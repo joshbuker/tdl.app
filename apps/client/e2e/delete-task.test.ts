@@ -5,6 +5,7 @@ import {
   createList,
   deleteOpenTask,
   expect,
+  expectTitle,
   homeUrl,
   logIn,
   openNewTask,
@@ -74,13 +75,13 @@ test('A task trashed on another device while open switches to read-only, and a t
   // Task detail switches to the Trash notice as the change syncs in; the typing is still there.
   const notice = dialog.getByRole('status').filter({ hasText: 'In the Trash' });
   await expect(notice).toContainText('In the Trash · 30 days left', { timeout: 10_000 });
-  await expect(title).toHaveValue('Buy oat milk');
+  await expectTitle(title, 'Buy oat milk');
   await expect(title).not.toBeEditable();
 
   // Leaving the field saves the rename to the trashed copy (edits to a trashed task apply).
   await page.keyboard.press('Tab');
   await waitForApplied(page);
-  await expect(title).toHaveValue('Buy oat milk');
+  await expectTitle(title, 'Buy oat milk');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect
     .poll(() => contentChanges(taskId), { timeout: 10_000 })

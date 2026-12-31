@@ -37,6 +37,12 @@ const menu = (options: readonly NameOption[], query: string) => {
 };
 
 describe('the rows', () => {
+  test('no offer to create one where a new one can’t be made', () => {
+    expect(shown(LISTS, 'Attic')).toEqual(['+Attic']);
+    expect(nameRows(LISTS, 'Attic', false)).toEqual([]);
+    expect(nameRows(LISTS, 'Work', false)).toHaveLength(1);
+  });
+
   test('nothing typed yet lists all, in the user’s order', () => {
     const options = [option('Shared', 'Bob'), ...LISTS];
     expect(shown(options, '')).toEqual(['Bob: Shared', 'Work', 'Home Garage', 'Home', 'My home']);

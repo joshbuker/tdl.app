@@ -58,7 +58,7 @@ test.describe('Create a task', () => {
     // And choosing it opens "Buy milk" without creating a new task
     await suggestion.click();
     await expect(dialog).toBeHidden();
-    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Buy milk');
+    await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Buy milk');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(taskDialog(page)).toBeHidden();
     await expect(page.getByRole('main').getByRole('link')).toHaveText(['Buy milk']);

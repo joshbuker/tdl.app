@@ -43,6 +43,11 @@ export function keyAction(event: KeyLike, menu: MenuKeys | null): KeyAction | nu
   return key === 'Enter' ? 'enter' : null;
 }
 
+/** Ctrl+A or ⌘A, which in a title that can only be read would select the whole page. */
+export function selectsAll({ key, ctrlKey, metaKey, altKey, shiftKey }: KeyLike): boolean {
+  return (ctrlKey || metaKey) && !altKey && !shiftKey && key.toLowerCase() === 'a';
+}
+
 export type EditAction =
   | { kind: 'undo' }
   | { kind: 'redo' }

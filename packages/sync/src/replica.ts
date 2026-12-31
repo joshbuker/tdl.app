@@ -25,7 +25,6 @@ import {
   validateListInput,
   validateSetting,
   validateTaskInput,
-  visibleTaskIds,
   withTrashedAsCompleted,
   type FieldError,
   type Id,
@@ -42,7 +41,7 @@ import { Gate } from './gate.ts';
 import { createClock, deviceOf, type Clock } from './hlc.ts';
 import { platformSchedule, type Schedule } from './http-transport.ts';
 import { byHlc, chainKey, chainOf, parseFeedEntry, replacesOf, type ContentChange, type FeedEntry, type JsonValue, type MetaChange, type Operation, type PullPage, type PushResult, type RecordRef, type UnknownEntry } from './operations.ts';
-import { accessData, historyOf, listTrashMark, materialize, recordTitle, tagIdsOf, type DeviceState, type HistoryEntry } from './state.ts';
+import { accessData, historyOf, isLinked, listTrashMark, materialize, recordTitle, tagIdsOf, type DeviceState, type HistoryEntry } from './state.ts';
 import { forgetOps, purgeOps, type ActionId, type FeedOp, type HeldGroup, type RejectedOp, type ReplicaStore } from './store.ts';
 import { InvalidReplyError, NetworkError, RefusedError, SessionError, VersionError, type Transport } from './transport.ts';
 import { compareProtocol } from './version.ts';
@@ -173,7 +172,8 @@ export class Replica {
   private readonly gate = new Gate();
   private readonly store: ReplicaStore;
   private transport: Transport;
-  private readonly userId: Id;
+  /** Whose device this is. */
+  readonly userId: Id;
   private readonly deviceId: string;
   private readonly now: () => number;
   private readonly newId: () => Id;
@@ -428,12 +428,7 @@ export class Replica {
     }
     const valid = validateField('task', 'recurrence', rule);
     if (!valid.ok) return valid;
-    // Only links the user sees count: they can remove those (visibility-scoped-graph.md).
-    const visible = visibleTaskIds(accessData(this.latest), this.userId);
-    for (const link of this.latest.links.values()) {
-      if (!visible.has(link.prerequisiteId) || !visible.has(link.postrequisiteId)) continue;
-      if (link.prerequisiteId === taskId || link.postrequisiteId === taskId) return { ok: false, errors: [{ field: 'recurrence', code: 'linked' }] };
-    }
+    if (isLinked(this.latest, this.userId, taskId)) return { ok: false, errors: [{ field: 'recurrence', code: 'linked' }] };
     const checked = valid.value as Recurrence;
     const start = options?.start;
     if (start !== undefined && !startsRule(checked, start)) return invalid('schedule');

@@ -97,6 +97,8 @@ export interface TitleDetailsOptions {
   /** The lists the task can go to, in the user's order. */
   lists: () => readonly NameOption[];
   tags: () => readonly NameOption[];
+  /** Whether the task can go to a new list, so that one is offered. */
+  createsLists: () => boolean;
   dates: () => DateInputContext;
   /** Whether a repeat can be set: not on a task that is or will be linked. */
   repeats: () => boolean;
@@ -139,7 +141,10 @@ export function titleDetails(options: TitleDetailsOptions): TitleDetails {
     if (caret.value === null || !options.recognizes()) return null;
     const name = draft.nameAt(caret.value);
     if (name === null) return null;
-    const rows = nameRows(name.kind === 'list' ? options.lists() : options.tags(), name.query);
+    const rows =
+      name.kind === 'list'
+        ? nameRows(options.lists(), name.query, options.createsLists())
+        : nameRows(options.tags(), name.query);
     if (!menuOpen(rows, name.query)) return null;
     const at = moved.value?.name === nameKey(name) ? moved.value.row : null;
     const index = rows.findIndex((row) => rowKey(row) === at);
@@ -227,11 +232,12 @@ export function titleDetails(options: TitleDetailsOptions): TitleDetails {
 /**
  * The details of a title typed into `draft`: read with the user's tags, clock, week start and
  * setting. `schedule` is the date the task has so far, as stored, which "every week" takes its day
- * and time from.
+ * and time from. `createsLists`: as in `TitleDetailsOptions`; a new list is offered when left out.
  */
 export function useTitleDetails(options: {
   draft: TitleDraft;
   lists: () => readonly DetailList[];
+  createsLists?: () => boolean;
   schedule: () => string | null;
   repeats: () => boolean;
 }): TitleDetails {
@@ -263,6 +269,7 @@ export function useTitleDetails(options: {
     draft: options.draft,
     lists: () => lists.value,
     tags: () => tags.value,
+    createsLists: options.createsLists ?? (() => true),
     dates: () => ({
       now: now.value,
       timeZone: timeZone.value,

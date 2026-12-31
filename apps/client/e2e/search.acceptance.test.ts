@@ -4,6 +4,7 @@ import {
   createDialog,
   createList,
   expect,
+  expectTitle,
   notesText,
   openTask,
   searchDialog,
@@ -113,9 +114,7 @@ test.describe('Keyboard shortcuts', () => {
 
     // Then "Paint fence" opens
     await expect(searchDialog(page)).toBeHidden();
-    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveValue(
-      'Paint fence',
-    );
+    await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Paint fence');
   });
 
   test('Recent items when empty', async ({ page, signUp }) => {
