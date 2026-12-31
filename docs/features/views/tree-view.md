@@ -21,14 +21,16 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - Roots are shown tasks with no incomplete required prerequisites among the shown tasks. A root that is still blocked by a task outside the filter shows the same badge as elsewhere (e.g. "1 open prerequisite"). Tasks in a flagged loop are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)).
 - Expanding a task shows its postrequisites.
 - Built on Quasar's tree component, as in #3, tidied. Each row is the fold arrow, a small checkbox, then the title, with a count of hidden tasks ("4 after") while collapsed. Quasar's elbow connector lines join each child to its parent. Titles are white, and next-up tasks have a green checkbox. Wireframe: [Quasar tree](../../superpowers/specs/wireframes/2026-12-14-tree-quasar.html) (it loads Quasar from `apps/client/node_modules`).
+- After the title and the count, a row shows its badges, its schedule and deadline, and its list where tasks span several lists. On phones the dates go on a second line. Tags show only on List (decided 2026-12-31). Wireframe: [rows](../../superpowers/specs/wireframes/2026-12-31-tree-and-list-rows.html).
+- Rows have the same menu as on List (see [List view](list-view.md)).
 - Rows are at least 24 px tall (WCAG 2.2 AA target size) and taller on phones, for fingers. Quasar's dense rows are about 21 px, so they're padded out.
 - Indent is Quasar's, about 16 px per level. Titles never get cut off: when a deep branch is wider than the screen, the tree scrolls sideways.
 - Ticking a task's checkbox completes it, as anywhere else.
 - A task with several prerequisites appears under each.
-- Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks, and expanding shows prerequisites.
+- A **Reverse** button in the page's header reverses the tree; on phones it is in the header's ⋯ menu (decided 2026-12-31). Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks, and expanding shows prerequisites.
 - Expanded branches are remembered on the device, once for every preset, and separately for each direction, as in #3.
 - A setting decides whether expanding a task that appears in several places expands it in each place separately (the default) or everywhere at once. #3 had this setting but never built it.
-- A task that appears in more than one place says where else it is (e.g. "also under Fix gate"). This replaces #3's toggle that coloured each row by its task.
+- A task that appears in more than one place says where else it is (e.g. "also under Fix gate"). On phones it shows how many places it is in, and a tap lists them (decided 2026-12-31). This replaces #3's toggle that coloured each row by its task.
 - Completed tasks are hidden by default, with a toggle to show them.
 
 ## Scenarios

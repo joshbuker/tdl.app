@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>Tree and List rows</title>
+<style>
+body{background:#14161b;color:#e6e8ee;font:14px system-ui,sans-serif;margin:24px;width:1120px}
+h2{margin:0 0 4px;font-size:22px}h3{font-size:16px;margin:26px 0 4px}p{color:#aab;margin:0 0 12px;max-width:1050px}
+.g{display:flex;gap:28px;align-items:flex-start}
+.w{background:#1d2027;border:1px solid #333845;border-radius:10px;width:740px;position:relative;overflow:hidden;padding-bottom:10px}
+.p{width:340px;border-radius:26px}
+.h{display:flex;gap:10px;align-items:center;padding:11px 14px;font-weight:700;font-size:16px;border-bottom:1px solid #333845;margin-bottom:6px}
+.h small{font-weight:400;color:#aab;font-size:13px}.h .b{margin-left:auto;font-size:13px;font-weight:400;display:flex;gap:12px;align-items:center}
+.seg{border:1px solid #444b5c;border-radius:6px;padding:2px 8px}.seg i{font-style:normal;color:#fff;background:#2f5fd0;border-radius:4px;padding:1px 6px}
+.btn{border:1px solid #444b5c;border-radius:6px;padding:2px 8px}.btn.on{background:#2f5fd0;border-color:#2f5fd0}
+.r{display:flex;align-items:stretch;padding:0 12px;white-space:nowrap}
+.r .c{display:flex;align-items:center;gap:8px;min-height:30px;flex:1}.p .r .c{min-height:44px}
+.gd{width:20px;flex:none;position:relative}.gd.l::before{content:"";position:absolute;left:9px;top:0;bottom:0;border-left:1px solid #596075}
+.gd.e::before{content:"";position:absolute;left:9px;top:0;height:50%;border-left:1px solid #596075}
+.gd.e::after,.gd.t::after{content:"";position:absolute;left:9px;top:50%;width:10px;border-top:1px solid #596075}
+.ar{width:14px;color:#aab;flex:none;text-align:center}
+.o{width:14px;height:14px;border:2px solid #99a;border-radius:50%;flex:none}.o.nu{border-color:#5fcf8f}
+.dim{color:#8b90a0;font-style:italic}.sm{font-size:12px;color:#aab}.cnt{font-size:11px;color:#aab;border:1px solid #4a5062;border-radius:7px;padding:0 6px}
+.over{color:#ff8a80}.bd{font-size:11px;background:#5d4037;color:#ffe082;border-radius:4px;padding:1px 6px}
+.ch{font-size:11px;border-radius:4px;padding:1px 7px;color:#fff}.tag{font-size:11px;border-radius:4px;padding:1px 7px;background:#4a3f78}
+.two{display:flex;flex-direction:column;gap:2px;padding:5px 0}.two>div{display:flex;gap:8px;align-items:center}
+.k{margin-left:auto;color:#aab;font-size:18px;width:20px;text-align:center;flex:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#272b35;border-top:1px solid #444b5c;border-radius:16px 16px 0 0;padding:10px 0 14px;box-shadow:0 -8px 24px #000a}
+.menu{position:absolute;right:14px;background:#272b35;border:1px solid #444b5c;border-radius:8px;width:210px;padding:6px 0;box-shadow:0 8px 24px #000a;z-index:2}
+.x{padding:8px 16px}.sheet .x{padding:12px 18px}.x.hd{color:#99a;font-size:12px;padding-bottom:4px}.red{color:#ff8a80}
+.lr{display:flex;gap:10px;align-items:center;border-top:1px solid #282c36;padding:7px 14px}.lr:first-of-type{border-top:0}
+</style>
+<h2>Tree rows, and what List rows gain</h2>
+<p>Chosen by the author on 2026-12-31, over rows with only the title, and rows with everything List shows. Green circle: can be done now. "4 after": tasks folded away. Italic grey: outside the filter, shown because it connects two tasks that match. List chips show because these tasks span lists.</p>
+<div id="out"></div>
+<script>
+const L={House:'#2e7d5b',Admin:'#8a5a1f',Selling:'#3a5fa8'};
+const T=[
+ {d:0,a:'▾',t:'Buy paint',nu:1,s:'Sat',l:'House',tag:'@Errands'},
+ {d:1,a:'▾',t:'Sand fence',dim:1,l:'House'},
+ {d:2,a:'▸',t:'Paint fence',f:'Jan 9',l:'House',n:'4 after',also:'Fix gate latch',tag:'@Weekend'},
+ {d:0,a:'▾',t:'Fix gate latch',nu:1,l:'House'},
+ {d:1,a:'▸',t:'Paint fence',f:'Jan 9',l:'House',n:'4 after',also:'Sand fence',tag:'@Weekend'},
+ {d:0,a:'▸',t:'Declutter living room',nu:1,s:'Sun',l:'Selling',n:'6 after'},
+ {d:0,a:'',t:'Renew passport',nu:1,f:'Dec 29',o:1,l:'Admin'},
+ {d:0,a:'',t:'Book movers',b:'1 open prerequisite',l:'Selling',f:'Feb 1'}];
+function guides(rows,i){const d=rows[i].d;let h='';for(let k=1;k<=d;k++){let more=false;for(let j=i+1;j<rows.length&&rows[j].d>=k;j++)if(rows[j].d===k){more=true;break}
+  h+=`<span class="gd ${k===d?(more?'l t':'e'):(more?'l':'')}"></span>`}return h}
+const chip=r=>`<span class="ch" style="background:${L[r.l]}">${r.l}</span>`;
+const dates=r=>(r.s?`<span class="sm">▦ ${r.s}</span>`:'')+(r.f?`<span class="sm ${r.o?'over':''}">⚑ ${r.o?'Overdue ':''}${r.f}</span>`:'');
+const also=(r,ph)=>r.also?(ph?'<span class="sm">⧉ 2</span>':`<span class="sm">also under ${r.also}</span>`):'';
+function row(rows,i,v,ph){const r=rows[i],title=`<span class="${r.dim?'dim':''}">${r.t}</span>`,
+ cnt=r.n?`<span class="cnt">${r.n}</span>`:'',bd=r.b?`<span class="bd">${r.b}</span>`:'';
+ const head=`${guides(rows,i)}<span class="c"><span class="ar">${r.a}</span><span class="o ${r.nu?'nu':''}"></span>`;
+ const k=ph?'':'<span class="k">⋮</span>';
+ if(v==='C'||(v==='B'&&ph)){const second=dates(r)+(r.tag&&v==='C'?`<span class="tag">${r.tag}</span>`:'')+also(r,ph);
+  return `<div class="r">${head}<span class="two"><div>${title}${cnt}${bd}${chip(r)}</div>${second?`<div>${second}</div>`:''}</span>${k}</span></div>`}
+ return `<div class="r">${head}${title}${cnt}${bd}${v==='B'?dates(r):''}${chip(r)}${also(r,ph)}${k}</span></div>`}
+const tree=(rows,v,ph)=>rows.map((_,i)=>row(rows,i,v,ph)).join('');
+const dh=(rev)=>`<div class="h">Moving house <small class="seg">List &nbsp;Calendar &nbsp;<i>Tree</i> &nbsp;Graph</small><span class="b"><span class="btn ${rev?'on':''}">⇵ Reverse</span><span>⇅ Sort</span><span>⋯</span></span></div>`;
+const ph=(n,p)=>`<div class="h">${n} <small>${p} ▾</small><span class="b">⋯</span></div>`;
+let o='';
+for(const [v,name,text] of [['B','Tree rows','The schedule and deadline, on the same line on desktop. On phones they go on a second line: rows are that tall for fingers anyway, and the list chips stay on the screen. Tags are left to List.']])
+ o+=`<h3>${name}</h3><p>${text}</p><div class="g"><div class="w">${dh()}${tree(T,v,0)}</div><div class="w p">${ph('Moving house','Tree')}${tree(T,v,1)}</div></div>`;
+const R=[{d:0,a:'▾',t:'List house with agent',l:'Selling',f:'Feb 1'},{d:1,a:'▾',t:'Paint fence',l:'House',f:'Jan 9'},{d:2,a:'',t:'Fix gate latch',nu:1,l:'House'},{d:2,a:'▸',t:'Sand fence',dim:1,l:'House',n:'1 before'},{d:1,a:'',t:'Declutter living room',nu:1,l:'Selling',s:'Sun'}];
+o+=`<h3>Reversed, and the menus on phones</h3><p>Reverse starts from final goals and opens into what they need first. It is a button in the header on desktop and an item in ⋯ on phones. On phones, tapping "⧉ 2" lists the places a repeated task is in.</p><div class="g">
+<div class="w" style="width:380px">${`<div class="h">Moving house <small class="seg"><i>Tree</i> ▾</small><span class="b"><span class="btn on">⇵ Reverse</span></span></div>`}${tree(R,'B',1)}</div>
+<div class="w p" style="height:380px">${ph('Moving house','Tree')}${tree(T.slice(0,5),'B',1)}<div class="menu" style="top:42px"><div class="x">☐ Reverse tree</div><div class="x">Sort</div><div class="x">☐ Show completed tasks</div></div></div>
+<div class="w p" style="height:380px">${ph('Moving house','Tree')}${tree(T.slice(0,3),'B',1)}<div class="sheet"><div class="x hd">Paint fence is under</div><div class="x">Sand fence (here)</div><div class="x">Fix gate latch</div></div></div></div>`;
+const LI=[['Paint fence','▤ &nbsp;⤷ 4','⚑ Jan 9 &nbsp;<span class="tag">@Weekend</span>','House'],['Water plants','','▦ Today ↻','House'],['Renew passport','▤','<span class="over">⚑ Overdue Dec 29</span>','Admin']];
+const list=p=>LI.map(([t,m,s,l])=>`<div class="lr"><span class="o nu"></span><span class="two" style="padding:0"><div>${t} <span class="sm">${m}</span></div><div class="sm">${s}</div></span><span class="k" style="width:auto;font-size:14px"><span class="ch" style="background:${L[l]}">${l}</span></span>${p?'':'<span class="k" style="margin:0">⋮</span>'}</div>`).join('');
+o+=`<h3>List rows: notes, how many tasks it blocks, and a menu</h3><p>▤ has notes. ⤷ 4 blocks four tasks in total. ⋮ shows on every row on desktop, in List and Tree. On phones a long press opens the same menu, to leave the width to titles; everything in it is in task detail's ⋯ too.</p><div class="g">
+<div class="w" style="height:300px">${dh().replace('<i>Tree</i>','Tree').replace('List &nbsp;','<i>List</i> &nbsp;').replace('<span class="btn ">⇵ Reverse</span>','')}${list(0)}<div class="menu" style="top:142px"><div class="x">Open</div><div class="x">Skip this time</div><div class="x">Complete forever</div><div class="x red">Delete</div></div></div>
+<div class="w p" style="height:430px">${ph('Moving house','List')}${list(1)}<div class="sheet"><div class="x hd">Water plants</div><div class="x">Open</div><div class="x">Skip this time</div><div class="x">Complete forever</div><div class="x red">Delete</div></div></div></div>`;
+document.getElementById('out').innerHTML=o;
+</script>
