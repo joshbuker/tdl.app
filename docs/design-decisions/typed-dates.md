@@ -7,7 +7,7 @@ Date fields accept typed English, as Todoist does: a one-off date ("monday", "to
 ## Decision
 
 - **One-off dates and times** are parsed by [chrono-node](https://github.com/wanasit/chrono) (MIT, no dependencies, about 5.6 million downloads a week in December 2026, released regularly). Only its parsed components (year, month, day, hour, minute) are read, never its `Date` results, and they become `Temporal` values in the account's time zone right where chrono is called. Text is accepted only when chrono's one result covers all of it, so a title-like phrase ("march on") never becomes a date.
-- **Phrases that depend on the clock or the week start** ("in 2 hours", "next week", "next friday") are parsed by our own code instead: chrono reads its reference with the machine's own `Date` getters and always starts weeks on Sunday. It also lets "next week" mean that week's Friday for a deadline, and its first day for the other dates.
+- **Phrases that depend on the clock or the week start** ("in 2 hours", "next week", "next friday") are parsed by our own code instead: chrono reads its reference with the machine's own `Date` getters and always starts weeks on Sunday. For weekdays, dates without a year, times alone and time ranges, chrono reads the words, and our code works out the day. It also lets "next week" mean that week's Friday for a deadline, and its first day for the other dates.
 - **Recurrence phrases** ("every …", "… of every month", "… after I finish it") are our own small grammar in the domain package, which builds our rule format and hands any start date or time inside the phrase to the one-off parser.
 - Parsing lives in the domain package, outside Vue components, so plan 11 reuses it for task titles.
 

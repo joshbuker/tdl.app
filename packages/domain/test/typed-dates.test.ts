@@ -389,6 +389,14 @@ describe('parseDateInput, a weekday or a date without a year, whatever the hour'
       ['thursday 10pm to 1am', '22:00', ' PT3H'],
       ['thursday 3pm to friday 5pm', '15:00', ' PT26H'],
       ['thursday 5pm for 2 hours', '17:00', ' PT2H'],
+      ['10pm to 1am thursday', '22:00', ' PT3H'],
+      ['10pm to 1am on thursday', '22:00', ' PT3H'],
+      ['10pm-1am thursday', '22:00', ' PT3H'],
+      ['3pm to 5pm thursday', '15:00', ' PT2H'],
+      ['thursday 3pm to thursday 5pm', '15:00', ' PT2H'],
+      ['thursday 5pm to thursday 3pm', '17:00', ' PT166H'],
+      ['thursday 3pm to this friday 5pm', '15:00', ' PT26H'],
+      ['3pm thursday to 5pm friday', '15:00', ' PT26H'],
     ])('%s, on that day', (text, time, length) => {
       const day = time > hour ? '2026-12-24' : '2026-12-31';
       expect(typed(text, '2026-12-24', hour, zone)).toBe(`${day}T${time}${length}`);
@@ -405,8 +413,75 @@ describe('parseDateInput, a weekday or a date without a year, whatever the hour'
       ['dec 24 3pm to dec 25 5pm', '2026-12-24', '2026-12-24T15:00 PT26H'],
       ['feb 28 10pm to 1am', '2027-06-01', '2028-02-28T22:00 PT3H'],
       ['feb 28 10pm to 1am', '2028-06-01', '2029-02-28T22:00 PT3H'],
+      // The day after the times is the first one's.
+      ['10pm to 1am friday', '2026-12-24', '2026-12-25T22:00 PT3H'],
+      ['10pm to 1am on friday', '2026-12-24', '2026-12-25T22:00 PT3H'],
+      ['from 10pm to 1am friday', '2026-12-24', '2026-12-25T22:00 PT3H'],
+      ['5pm to 3pm friday', '2026-12-24', '2026-12-25T17:00 PT22H'],
+      ['10pm to 1am friday next week', '2026-12-24', '2027-01-01T22:00 PT3H'],
+      ['10pm to 1am this thursday', '2026-12-24', '2026-12-24T22:00 PT3H'],
+      ['10pm to 1am dec 20', '2026-12-24', '2027-12-20T22:00 PT3H'],
+      ['10pm to 1am dec 24', '2026-12-24', '2026-12-24T22:00 PT3H'],
+      ['10pm to 1am dec 31', '2026-12-31', '2026-12-31T22:00 PT3H'],
+      ['10pm to 1am feb 29', '2026-12-24', '2028-02-29T22:00 PT3H'],
+      ['10pm to 1am tomorrow', '2026-12-24', '2026-12-25T22:00 PT3H'],
+      // "next" and "this" are about the day they stand with.
+      ['friday 3pm to next monday 5pm', '2026-12-24', '2026-12-25T15:00 PT74H'],
+      ['friday 3pm to monday next week 5pm', '2026-12-24', '2026-12-25T15:00 PT74H'],
+      ['tomorrow 3pm to next friday 5pm', '2026-12-24', '2026-12-25T15:00 PT170H'],
+      ['this thursday 3pm to next friday 5pm', '2026-12-24', '2026-12-24T15:00 PT194H'],
+      ['3pm this thursday to 5pm next friday', '2026-12-24', '2026-12-24T15:00 PT194H'],
+      ['this thursday 3pm to thursday 5pm', '2026-12-24', '2026-12-24T15:00 PT2H'],
+      ['friday next week 3pm to monday 5pm', '2026-12-24', '2027-01-01T15:00 PT74H'],
+      ['friday next week 3pm to next monday 5pm', '2026-12-24', '2027-01-01T15:00 PT74H'],
+      ['jan 22 3pm to next friday 5pm', '2026-12-24', '2027-01-22T15:00 PT2H'],
+      // chrono takes these two for each other when the end's day, read alone, comes first.
+      ['friday next week 3pm to monday 5pm', '2026-12-28', '2027-01-08T15:00 PT74H'],
+      ['jan 5 2027 3pm to friday 5pm', '2026-12-24', '2027-01-05T15:00 PT74H'],
+      // A year typed with the end is the start's too.
+      ['dec 28 3pm to dec 30 2028 5pm', '2026-12-24', '2028-12-28T15:00 PT50H'],
+      ['dec 20 3pm to dec 22 2026 5pm', '2026-12-24', '2026-12-20T15:00 PT50H'],
+      ['dec 31 10pm to jan 1 2027 2am', '2026-12-24', '2026-12-31T22:00 PT4H'],
+      ['dec 20 3pm to tomorrow 5pm', '2026-12-24', '2026-12-20T15:00 PT122H'],
+      ['feb 29 3pm to mar 1 5pm', '2026-12-24', '2028-02-29T15:00 PT26H'],
+      // An end that isn't after its start is a week later.
+      ['friday 5pm to friday 3pm', '2026-12-24', '2026-12-25T17:00 PT166H'],
+      ['friday 3pm to thursday 5pm', '2026-12-24', '2026-12-25T15:00 PT146H'],
     ])('the range %s, on %s', (text, day, expected) => {
       expect(typed(text, day, hour, zone)).toBe(expected);
+    });
+
+    // A time alone starts today, or tomorrow once it has passed, unless the end is before that.
+    test('from a time alone to a time on a day', () => {
+      const range = (text: string) => typed(text, '2026-12-24', hour, zone);
+      const passed = hour > '15:00';
+      expect(range('3pm to tomorrow 5pm')).toBe(passed ? '2026-12-25T15:00 PT2H' : '2026-12-24T15:00 PT26H');
+      expect(range('3pm to friday 5pm')).toBe(passed ? '2026-12-25T15:00 PT2H' : '2026-12-24T15:00 PT26H');
+      expect(range('3pm to dec 28 5pm')).toBe(passed ? '2026-12-25T15:00 PT74H' : '2026-12-24T15:00 PT98H');
+      expect(range('3pm to today 5pm')).toBe('2026-12-24T15:00 PT2H');
+      expect(range('10pm to tomorrow 1am')).toBe('2026-12-24T22:00 PT3H');
+    });
+
+    test('from thursday to the friday of next week', () => {
+      const [start, length] = hour < '15:00' ? ['2026-12-24', 'PT194H'] : ['2026-12-31', 'PT26H'];
+      expect(typed('thursday 3pm to next friday 5pm', '2026-12-24', hour, zone)).toBe(`${start}T15:00 ${length}`);
+    });
+
+    test.each([
+      ['2 days after thursday', '2027-01-02'],
+      ['2 days before thursday', '2026-12-29'],
+      ['the day after thursday', '2027-01-01'],
+      ['a week after thursday', '2027-01-07'],
+      ['2 days after thu', '2027-01-02'],
+      ['2 days after thursday 5pm', '2027-01-02T17:00'],
+      ['2 days after thursday 3pm to 5pm', '2027-01-02T15:00 PT2H'],
+      ['2 days after this thursday', '2026-12-26'],
+      ['2 days after monday', '2026-12-30'],
+      ['2 days before friday', '2026-12-23'],
+      ['2 days after thursday next week', '2027-01-02'],
+      ['2 days after next thursday', '2027-01-02'],
+    ])('%s counts from the day that weekday alone would be', (text, expected) => {
+      expect(typed(text, '2026-12-24', hour, zone)).toBe(expected);
     });
 
     // A time alone is today's until it has passed, and one that is now is still today's.

@@ -364,8 +364,10 @@ const NAMED_THEN_TIME = new RegExp(`^${NAMED}(?: (?:at )?(.+))?$`);
 const TIME_THEN_NAMED = new RegExp(`^(?:at )?(.+) ${NAMED}$`);
 /** "2 a" or "5 p", as in "Take 2 a day": chrono reads a time of day, but only "2 am" is one. */
 const LONE_LETTER = /\d [ap](?![\w.])/;
-/** What a time range ends with: "5pm" in "thursday 3pm to 5pm". */
-const RANGE_END = /^.*(?:\bto\b|\buntil\b|\btill\b|\bthrough\b|[-–~〜]) *(.+)$/;
+/** What a time range starts and ends with: "thursday 3pm" and "5pm" in "thursday 3pm to 5pm". */
+const RANGE = /^(.*\S) *(?:\bto\b|\buntil\b|\btill\b|\bthrough\b|[-–~〜]) *(.+)$/;
+/** The weekday that "2 days after thursday" counts from. Those of a next or a last week are chrono's. */
+const FROM_WEEKDAY = /(?<=\b(?:after|before) )(?:this )?([a-z]+)(?: this week)?\b(?! (?:of )?(?:next|last|past) )/;
 const LENGTH = '(\\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)';
 const FOR = new RegExp(` for ${LENGTH}$`);
 const WHOLE_LENGTH = new RegExp(`^${LENGTH}$`);
@@ -464,22 +466,46 @@ function withoutOn(text: string): string {
 /** chrono-node, for everything else. Only its components are read, never its `Date`s. */
 function chronoDate(text: string, ctx: DateInputContext): Found | null {
   const now = ctx.now.toZonedDateTimeISO(ctx.timeZone).toPlainDateTime();
-  const result = chronoWhole(text, now) ?? chronoLeapDay(text, now);
+  const today = now.toPlainDate();
+  const read = (part: string) => chronoWhole(part, now) ?? chronoLeapDay(part, now);
+  let result = read(text);
   if (result === null) return null;
-  const { start, end } = result;
+  const dated = withWeekdayDated(text, today);
+  if (dated !== text) result = read(dated);
+  if (result === null) return null;
+  let { start, end } = result;
   // A month alone ("may") or a year alone isn't a day.
   if (!start.isCertain('day') && !start.isCertain('weekday') && !start.isCertain('hour')) return null;
-  const date = chronoDay(result, text, ctx);
+  let from = dated;
+  let until = '';
+  if (end != null) {
+    [from, until] = rangeSides(dated, start, end);
+    if (until !== '') {
+      // Each side is read by itself: chrono swaps two days that it finds in the wrong order.
+      const [first, last] = [read(from), read(until)];
+      if (first === null || last === null) return null;
+      [start, end] = [first.start, last.start];
+    }
+  }
+  let date = chronoDay(start, from, ctx);
   if (date === null) return null;
   if (!start.isCertain('hour')) return end == null ? { value: date.toString(), duration: null } : null;
   const startTime = clock(start.get('hour'), start.get('minute'));
-  const value = dateTimeText(date, startTime, ctx.timeZone);
-  if (end == null) return { value, duration: null };
+  if (end == null) return { value: dateTimeText(date, startTime, ctx.timeZone), duration: null };
   // A time range: "3pm to 4:30pm".
   if (!end.isCertain('hour')) return null;
-  const endDate = chronoEndDay(end, text, date, startTime);
+  const endDate = chronoEndDay(end, until, date, startTime, today);
   if (endDate === null) return null;
-  const minutes = zoned(endDate, clock(end.get('hour'), end.get('minute')), ctx.timeZone)
+  const endTime = clock(end.get('hour'), end.get('minute'));
+  // A year typed with the end only: the start is the latest such day before it.
+  if (until !== '' && withoutYear(start) && end.isCertain('year')) {
+    date = nextYearly(start.get('month') as number, start.get('day') as number, endDate.subtract({ years: 1 }).add({ days: 1 }));
+    if (date === null) return null;
+  }
+  // "3pm to today 5pm", typed in the evening: not tomorrow's 3pm.
+  if (until !== '' && onlyTime(start) && `${endDate.toString()}T${endTime}` <= `${date.toString()}T${startTime}`) date = today;
+  const value = dateTimeText(date, startTime, ctx.timeZone);
+  const minutes = zoned(endDate, endTime, ctx.timeZone)
     .since(zoned(date, startTime, ctx.timeZone))
     .total('minutes');
   const duration = minutes % 60 === 0 ? durationText(minutes / 60, 'H') : durationText(minutes, 'M');
@@ -493,12 +519,43 @@ const onlyWeekday = (c: Components): boolean => c.isCertain('weekday') && !c.isC
 const withoutYear = (c: Components): boolean => c.isCertain('month') && !c.isCertain('year');
 
 /**
- * The day of a chrono result. A time alone, a weekday, and a date without a year are counted here
- * from the account's now: chrono takes a day without a time for its noon, so what it makes of
- * "thursday" on a Thursday changes during the day.
+ * What a range says about its start and about its end, the end's being empty if it has no day of its
+ * own: "thursday 10pm to 1am", and "10pm to 1am thursday", whose day is the start's.
  */
-function chronoDay(result: ParsedResult, text: string, ctx: DateInputContext): Temporal.PlainDate | null {
-  const { start } = result;
+function rangeSides(text: string, start: Components, end: Components): [from: string, until: string] {
+  const [, from, until] = RANGE.exec(text) ?? [];
+  if (from === undefined || until === undefined) return [text, ''];
+  if (parseTime(until) !== null) return [from, ''];
+  const fromTime = parseTime(from.replace(/^(?:at|from) /, ''));
+  // chrono gives the start no day in "3pm to friday 5pm", which starts today, and swaps the sides of
+  // "10pm to tomorrow 1am".
+  const swapped = clock(end.get('hour'), end.get('minute')) === fromTime && clock(start.get('hour'), start.get('minute')) !== fromTime;
+  return fromTime === null || onlyTime(start) || swapped ? [from, until] : [until, ''];
+}
+
+/**
+ * "2 days after thursday" with that Thursday's date in place of its name, so that it counts from the
+ * day "thursday" alone is: chrono takes the closest one, which can be today or have passed.
+ */
+function withWeekdayDated(text: string, today: Temporal.PlainDate): string {
+  return text.replace(FROM_WEEKDAY, (phrase, word: string) => {
+    const day = lookup(WEEKDAY_WORDS, word);
+    if (day === undefined) return phrase;
+    const days = mod(WEEKDAYS.indexOf(day) + 1 - today.dayOfWeek, 7);
+    return today.add({ days: days === 0 && !/\bthis\b/.test(phrase) ? 7 : days }).toString();
+  });
+}
+
+/** That weekday (1 is Monday) of next week, whose weeks start on Monday, as chrono's. */
+const inNextWeek = (weekday: number, today: Temporal.PlainDate): Temporal.PlainDate =>
+  today.add({ days: 7 - today.dayOfWeek + weekday });
+
+/**
+ * The day that chrono's components name, `text` being what was typed for it. A time alone, a weekday,
+ * and a date without a year are counted here from the account's now: chrono takes a day without a
+ * time for its noon, so what it makes of "thursday" on a Thursday changes during the day.
+ */
+function chronoDay(start: Components, text: string, ctx: DateInputContext): Temporal.PlainDate | null {
   const now = ctx.now.toZonedDateTimeISO(ctx.timeZone);
   const today = now.toPlainDate();
   const time = start.isCertain('hour') ? clock(start.get('hour'), start.get('minute')) : null;
@@ -506,14 +563,14 @@ function chronoDay(result: ParsedResult, text: string, ctx: DateInputContext): T
   if (onlyTime(start) && time !== null) return time < clock(now.hour, now.minute) ? today.add({ days: 1 }) : today;
   if (withoutYear(start)) {
     // The 28th or the 29th of February, in "end of february", is that of chrono's year.
-    const last = result.tags().has('refiner/ENEndOfPeriodRefiner');
+    const last = start.tags().has('refiner/ENEndOfPeriodRefiner');
     return nextYearly(start.get('month') as number, last ? 'last' : (start.get('day') as number), today);
   }
   if (!onlyWeekday(start)) return dayOfComponents(start);
   const weekday = (start.get('weekday') as number) || 7; // chrono's Sunday is 0
   // chrono's components don't tell "friday next week" or "this friday" from "friday", so the text
-  // does. A next week starts on Monday here, as in chrono.
-  if (/\bnext\b/.test(text)) return today.add({ days: 7 - today.dayOfWeek + weekday });
+  // does.
+  if (/\bnext\b/.test(text)) return inNextWeek(weekday, today);
   const days = mod(weekday - today.dayOfWeek, 7);
   if (days > 0) return today.add({ days });
   // Today's own weekday is a week later, as today is called "today". It's today if the text says
@@ -538,14 +595,28 @@ function nextYearly(month: number, day: number | 'last', from: Temporal.PlainDat
   return null;
 }
 
-/** The day a time range ends that starts at `startTime` on `date`. */
-function chronoEndDay(end: Components, text: string, date: Temporal.PlainDate, startTime: string): Temporal.PlainDate | null {
-  // Without a day of its own ("thursday 10pm to 1am") it's the same day, or the next past midnight.
-  const until = RANGE_END.exec(text)?.[1];
-  if (until !== undefined && parseTime(until) !== null) {
-    return date.add({ days: clock(end.get('hour'), end.get('minute')) < startTime ? 1 : 0 });
+/**
+ * The day a time range ends that starts at `startTime` on `date`, `text` being what was typed for
+ * its end, empty if that has no day of its own.
+ */
+function chronoEndDay(
+  end: Components,
+  text: string,
+  date: Temporal.PlainDate,
+  startTime: string,
+  today: Temporal.PlainDate,
+): Temporal.PlainDate | null {
+  const endTime = clock(end.get('hour'), end.get('minute'));
+  // The same day, or the next past midnight.
+  if (text === '') return date.add({ days: endTime < startTime ? 1 : 0 });
+  if (onlyWeekday(end)) {
+    const weekday = (end.get('weekday') as number) || 7; // chrono's Sunday is 0
+    const next = inNextWeek(weekday, today);
+    if (/\bnext\b/.test(text) && Temporal.PlainDate.compare(next, date) > 0) return next;
+    // Otherwise the first one after the start.
+    const days = mod(weekday - date.dayOfWeek, 7);
+    return date.add({ days: days === 0 && endTime <= startTime ? 7 : days });
   }
-  if (onlyWeekday(end)) return date.add({ days: mod((end.get('weekday') as number) - date.dayOfWeek, 7) });
   if (withoutYear(end)) return nextYearly(end.get('month') as number, end.get('day') as number, date);
   return dayOfComponents(end);
 }
@@ -572,6 +643,10 @@ function parseTime(text: string, before = ''): string | null {
  * the wall clock in the account's zone, written as a `Date` that shows that time on this machine.
  * chrono reads its reference and the days it finds with the machine's own getters, so both must be
  * the machine's: with UTC for one of them, "the day after tomorrow" was a day late in Tokyo.
+ *
+ * A time that the machine's zone skips can't be shown so, and becomes one an hour later. Where that
+ * is the next day (America/Nuuk skips 23:00 to 24:00), "today" and "tomorrow" are a day late in
+ * that hour, if the account's zone is another.
  */
 function chronoWhole(text: string, now: Temporal.PlainDateTime): ParsedResult | null {
   if (LONE_LETTER.test(text)) return null;
