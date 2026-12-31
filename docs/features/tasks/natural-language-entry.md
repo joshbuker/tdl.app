@@ -38,6 +38,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - A setting turns off all recognition in titles, symbols included. It is on by default. Date fields accept typed dates either way (decided 2026-12-30; see [Personalization](../app/personalization.md)).
 - Recognized parts are highlighted while typing, before the task is saved.
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
+- "Next week" is when something starts, or when it must be done by: for the schedule and the prioritize date it's the first day of next week, by the week start setting, and for a deadline it's that week's Friday, as the picker's "End of next week" is. This holds in titles and in date fields, with a time too: "due next week at 5pm" is Friday at 17:00 (decided 2026-12-30).
 - Text that isn't recognized stays in the title.
 - A `#List` or `@tag` that doesn't exist is offered as a suggestion to create it. It is only created if the user chooses that; otherwise it stays in the title.
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
@@ -147,7 +148,13 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 ### Three dates in one title
 
 - When the user creates "Paint fence start on thursday prioritize on friday deadline next week"
-- Then the task is titled "Paint fence", with each date set to what was typed for it
+- Then the task is titled "Paint fence", with each date set to what was typed for it, the deadline being the Friday of next week
+
+### Next week starts on its first day, and is due on its Friday
+
+- Given the user's week starts on Monday
+- When they type "next week" into a task's schedule, prioritize date and deadline
+- Then the schedule and the prioritize date are Monday of next week, and the deadline is its Friday
 
 ### A task that begins with "Start"
 
