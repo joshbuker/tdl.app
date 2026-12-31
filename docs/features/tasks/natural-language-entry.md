@@ -24,7 +24,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - reminders, written `!time`;
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
-- A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
+- A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. "Within 2 weeks" and "after 2 weeks" stay whole too, though a date field takes them. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
 - When a title has several separate dates, only the last one is used and highlighted: an earlier one loses its highlight as soon as a later one is typed, and stays in the title. Dismissing or deleting the last one gives the highlight back to the one before it, which can be dismissed too. Deadlines, prioritize dates and lists work the same way, each among themselves (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
 - `#`, `@` and `{}` are final, as in Todoist (decided 2026-12-30). `!` is a placeholder until [Reminders](../scheduling/reminders.md) is built.
@@ -32,7 +32,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - "start" or "starting" means the schedule, said outright: "Paint fence start on thursday". It counts like any other schedule date, so the last one is used;
   - "by", "due" or "deadline" means a deadline, never the schedule: "Finish report by friday";
   - "prioritize" (or "prioritise") means the prioritize date.
-- Before a repeat, "deadline" and "prioritize" are ordinary words, and the repeat counts: "Review deadline every Friday". When editing a title, "start", "deadline" and "prioritize" that were already in it are ordinary words too.
+- Before a repeat, "deadline" and "prioritize" are ordinary words, and the repeat counts: "Review deadline every Friday". After "by" or "due", a repeat sets nothing: "Finish report by every Friday" stays whole. When editing a title, "start", "deadline" and "prioritize" that were already in it are ordinary words too.
 - A repeat right after "of" stays in the title, as the words before it say which day is meant: "Fix the end of every week" sets nothing. "Pay rent on the 15th of every month" is understood as a whole, and repeats on the 15th.
 - "Start" and "prioritize" can also be the task itself, and then stay in the title, with the date after them setting the schedule:
   - as the first word, unless "on" follows: "Start Monday report" keeps "Start" and is scheduled for Monday;
@@ -49,7 +49,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
 - Backspace in a highlighted part, or right after it, dismisses it first and deletes nothing; the next Backspace deletes a letter. Delete in one, or right before it, does the same. Deleting a selection or a whole word at once deletes straight away.
 - Typing in a dismissed word makes it count again: after dismissing "tomorrow", deleting the "w" and typing it back highlights it again. Only deleting from it, or typing elsewhere in the title, doesn't.
-- Undo and redo bring back dismissed and highlighted parts as they were.
+- Undo and redo bring back dismissed and highlighted parts as they were, except that a typed date or list replaced by a chip or picker stays text.
 - Parsing supports English.
 - Parsing supports Japanese and other languages (v2).
 
