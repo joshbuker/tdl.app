@@ -414,6 +414,78 @@ describe('deadlines and prioritize dates', () => {
   });
 });
 
+describe('after an opening quote or bracket', () => {
+  // Straight and curly quotes, guillemets, a low quote, and brackets; the closing one doesn't matter.
+  const marks = [['(', ')'], ['[', ']'], ['"', '"'], ["'", "'"], ['“', '”'], ['‘', '’'], ['„', '“'], ['«', '»'], ['‹', '›'], ['「', '」'], ['{', ''], ['("', '")']] as const;
+
+  describe.each(marks)('%s … %s', (open, close) => {
+    test.each([
+      'friday',
+      'on friday',
+      'at 5pm',
+      'in 2 weeks',
+      'on the 5th of may',
+      'on the weekend',
+      'at the weekend',
+      'over the weekend',
+      'at the end of the month',
+      'every friday',
+      'on the 15th of every month',
+      'by friday',
+      'by the 5th of may',
+      'by 1/2',
+      'by every friday',
+      'By Friday',
+      'by: friday',
+      'due friday',
+      'due on friday',
+      'due by friday at 5pm',
+      'due on the 5th of may',
+      'due every friday',
+      'deadline friday',
+      'deadline: friday',
+      'deadline next week',
+      'prioritize friday',
+      'prioritize on friday',
+      'prioritise friday',
+      'start friday',
+      'start on friday',
+      'starting friday',
+      'starting on the 5th of may',
+    ])('%s stays text', (phrase) => {
+      const text = `Pay ${open}${phrase}${close}`;
+      expect(read(text)).toEqual([text]);
+      expect(read(`${text} rent`)).toEqual([`${text} rent`]);
+    });
+
+    test('a date further inside counts', () => {
+      expect(read(`Trip ${open}see tomorrow${close}`)).toEqual([`Trip ${open}see${close}`, ['schedule', 'tomorrow', '2026-12-25']]);
+      expect(read(`Trip ${open}see bob by friday${close}`)).toEqual([`Trip ${open}see bob${close}`, ['deadline', 'by friday', '2026-12-25']]);
+    });
+
+    test('a date outside still counts', () => {
+      const title = `Pay ${open}by friday${close} and call bob`;
+      expect(read(`${title} tomorrow`)).toEqual([title, ['schedule', 'tomorrow', '2026-12-25']]);
+    });
+  });
+
+  test('braces around a date are a deadline', () => {
+    expect(read('Pay {friday}')).toEqual(['Pay', ['deadline', '{friday}', '2026-12-25']]);
+  });
+
+  test('a word in quotes of its own says nothing about the date after it', () => {
+    expect(read('Read "By" friday')).toEqual(['Read "By"', ['schedule', 'friday', '2026-12-25']]);
+  });
+
+  test('where such a word is an ordinary one, the date after it is further inside', () => {
+    // Before a repeat, as what the task is, and when it was in the title before.
+    expect(read('Review (deadline every friday)')).toEqual(['Review (deadline)', ['schedule', 'every friday', 'repeats from 2026-12-25']]);
+    expect(read('“Start Monday report”')).toEqual(['“Start report”', ['schedule', 'Monday', '2026-12-28']]);
+    expect(readEdited('Pay (deadline ‹friday›)')).toEqual(['Pay (deadline)', ['schedule', 'friday', '2026-12-25']]);
+    expect(readEdited('Pay (by ‹friday›)')).toEqual(['Pay (by friday)']);
+  });
+});
+
 describe('start', () => {
   const monday = '2026-12-28';
   test.each([

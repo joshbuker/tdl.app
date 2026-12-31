@@ -335,7 +335,7 @@ class TitleReader {
     return repeats;
   }
 
-  /** Deadlines and prioritize dates, by the words before them. */
+  /** Deadlines and prioritize dates, by the words before them. "(by friday)" is text as a whole, as "(friday)" is. */
   #readNamedDates(repeats: ReadonlyMap<number, Run<TitleDate>>, names: readonly TitlePart[]): void {
     for (let i = 0; i < this.#words.length; i++) {
       const name = this.#dateNameAt(i);
@@ -352,7 +352,9 @@ class TitleReader {
       if (!always && (!this.#isTyped(i) || (kind === 'prioritize' && this.#isTaskItself(i, names)))) continue;
       const run = this.#oneOffAfter(starts, kind, always);
       if (run === null) continue;
-      this.#addDate({ ...run, from: i }, kind);
+      const named = { ...run, from: i };
+      if ((this.#words[i] as Word).quote > 0) this.#takeRun(named);
+      else this.#addDate(named, kind);
       i = run.to - 1;
     }
   }
@@ -374,10 +376,10 @@ class TitleReader {
     }
   }
 
-  /** The word there if it says which date the next one is, a colon after it aside. */
+  /** The word there if it says which date the next one is, a colon after it and quotes and brackets before it aside. */
   #dateNameAt(i: number): string | null {
-    const { text, start, end } = this.#words[i] as Word;
-    const name = text.replace(/:$/, '');
+    const { text, start, end, quote } = this.#words[i] as Word;
+    const name = text.slice(quote).replace(/:$/, '');
     return DATE_NAMES.has(name) && this.#isFree(start, end) ? name : null;
   }
 
@@ -418,7 +420,7 @@ class TitleReader {
   #oneOffFrom(i: number, field: DateInputField, fractions: boolean): Run<TitleDate> | null {
     const word = this.#words[i];
     if (word === undefined) return null;
-    if (['on', 'at', 'over'].includes(word.text) && this.#words[i + 1]?.text === 'the') {
+    if (['on', 'at', 'over'].includes(word.text.slice(word.quote)) && this.#words[i + 1]?.text === 'the') {
       const run = this.#longest(i + 2, (text) => (AFTER_THE.test(plain(text)) ? this.#oneOff(text, field, fractions) : null));
       return run === null || !this.#isFree(word.start, word.end) ? null : { ...run, from: i };
     }
