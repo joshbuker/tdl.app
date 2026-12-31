@@ -43,7 +43,7 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Relative reminders move to each new occurrence (see [Reminders](reminders.md)). This comes with Reminders, not with the first build of recurring tasks.
 - Recurrence rules are stored so they can later include conditions on values sent in through the API, such as "every 6 months or 3,000 miles, whichever comes first" (v2).
 - Each completion or skip also sets the task's outcome field, e.g. "last occurrence: completed, for Monday 9:00" or "skipped", so its history shows every completion and skip, including two completions of the same occurrence (see [Task history](../tasks/task-history.md)).
-- Recurrence can be typed in natural language in the Schedule field, and later in a new task's title (see [Natural-language entry](../tasks/natural-language-entry.md)), as well as set with the Repeat menu. Only the schedule can recur: typing a recurrence into the deadline or prioritize date is rejected with an explanation.
+- Recurrence can be typed in natural language in the Schedule field or in a task's title (see [Natural-language entry](../tasks/natural-language-entry.md)), as well as set with the Repeat menu. Only the schedule can recur: typing a recurrence into the deadline or prioritize date is rejected with an explanation.
 
 ## Scenarios
 

@@ -33,6 +33,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - "by", "due" or "deadline" means a deadline, never the schedule: "Finish report by friday";
   - "prioritize" (or "prioritise") means the prioritize date.
 - Before a repeat, "deadline" and "prioritize" are ordinary words, and the repeat counts: "Review deadline every Friday". When editing a title, "start", "deadline" and "prioritize" that were already in it are ordinary words too.
+- A repeat right after "of" stays in the title, as the words before it say which day is meant: "Fix the end of every week" sets nothing. "Pay rent on the 15th of every month" is understood as a whole, and repeats on the 15th.
 - "Start" and "prioritize" can also be the task itself, and then stay in the title, with the date after them setting the schedule:
   - as the first word, unless "on" follows: "Start Monday report" keeps "Start" and is scheduled for Monday;
   - after "to", "and" or "or": "Decide what to prioritize next week" keeps "prioritize".
@@ -43,7 +44,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
 - "Next week" is when something starts, or when it must be done by: for the schedule and the prioritize date it's the first day of next week, by the week start setting, and for a deadline it's that week's Friday, as the picker's "End of next week" is. This holds in titles and in date fields, with a time too: "due next week at 5pm" is Friday at 17:00 (decided 2026-12-30).
 - A weekday means the next one after today: "thursday" typed on a Thursday is a week later, as today is called "today". With a time that is still to come it's today: "thursday at 5pm", typed on Thursday morning. A date without a year is the next one, today included: "Dec 24" typed on December 24 is that day, whatever the time. Both go by the account's time zone, never the device's.
-- Text that isn't recognized stays in the title. Small words that belong to a date go with it: "Dentist on the 5th of May" is titled "Dentist".
+- Text that isn't recognized stays in the title. Small words that belong to a date go with it: "Dentist on the 5th of May" is titled "Dentist". When the title starts with a recognized part, a comma, colon, semicolon or full stop right after it goes too: "Tomorrow, call Bob" is titled "call Bob".
 - A `#List` or `@tag` that doesn't exist is offered as a suggestion to create it. It is only created if the user chooses that; otherwise it stays in the title.
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
 - Backspace in a highlighted part, or right after it, dismisses it first and deletes nothing; the next Backspace deletes a letter. Delete in one, or right before it, does the same. Deleting a selection or a whole word at once deletes straight away.
