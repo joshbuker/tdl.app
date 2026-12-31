@@ -1,11 +1,13 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { newId, type Id, type Recurrence, type Validated } from '@tdl/domain';
+import { newId, type Id, type Recurrence, type TitlePart, type Validated } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, tagIdsOf, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
+import { listIcon } from '../shell/list-icons.ts';
 import {
   CreateEntry,
   createTask,
   linkTask,
+  listChipOf,
   pickCreate,
   pickShown,
   typedList,
@@ -1097,6 +1099,32 @@ describe('values typed in the title, over those picked', () => {
     expect(typedList([{ ...at, kind: 'list', name: { create: 'Garage' } }])).toEqual({
       create: 'Garage',
     });
+  });
+});
+
+describe('listChipOf', () => {
+  const home = { id: 'home', title: 'Home', icon: 'home', color: '#000000' };
+  const work = { id: 'work', title: 'Work', icon: 'work', color: '#ffffff' };
+  const typed = (name: { id: Id } | { create: string }): TitlePart[] => [
+    { start: 0, end: 5, kind: 'list', name },
+  ];
+
+  test('the list picked, unless one is typed in the title', () => {
+    expect(listChipOf([home, work], 'home', [])).toEqual(home);
+    expect(listChipOf([home, work], 'home', typed({ id: 'work' }))).toEqual(work);
+  });
+
+  test('a new list has the default icon, and no color of its own', () => {
+    expect(listChipOf([home], 'home', typed({ create: 'Garage' }))).toEqual({
+      title: 'Garage',
+      icon: listIcon(''),
+      color: undefined,
+    });
+  });
+
+  test('no chip for a list that is gone, or none', () => {
+    expect(listChipOf([home], 'work', [])).toBeNull();
+    expect(listChipOf([home], null, [])).toBeNull();
   });
 });
 

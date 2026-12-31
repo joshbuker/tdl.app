@@ -14,6 +14,7 @@ import {
 } from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
 import { linkEnds, type LinkSide } from '../display/create-display.ts';
+import { listIcon } from '../shell/list-icons.ts';
 import { notices } from '../shell/notices.ts';
 import { errorKey } from './account-forms.ts';
 import {
@@ -319,6 +320,30 @@ export function pickShown(
 export function typedList(parts: readonly TitlePart[]): { id: Id } | { create: string } | null {
   const [name] = parts.flatMap((part) => (part.kind === 'list' ? [part.name] : []));
   return name ?? null;
+}
+
+/** What the list's chip shows. */
+export interface ListChip {
+  title: string;
+  icon: string;
+  color: string | undefined;
+}
+
+/**
+ * The chip of the list the task goes to: the one typed in the title, which may be a new one, else
+ * the one picked. Null when it's no longer among `lists`.
+ */
+export function listChipOf(
+  lists: readonly (ListChip & { id: Id })[],
+  picked: Id | null,
+  parts: readonly TitlePart[],
+): ListChip | null {
+  const typed = typedList(parts);
+  if (typed !== null && 'create' in typed) {
+    return { title: typed.create, icon: listIcon(''), color: undefined };
+  }
+  const id = typed?.id ?? picked;
+  return lists.find((list) => list.id === id) ?? null;
 }
 
 /** The repeat starting on `start`, else on its first occurrence from the schedule; the chip shows it. */

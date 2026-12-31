@@ -3,8 +3,10 @@ import { newId, type Id, type TitlePart } from '@tdl/domain';
 import { MemoryStore, NetworkError, Replica, tagIdsOf, type Transport } from '@tdl/sync';
 import { describe, expect, test } from 'vitest';
 import type { TagChip } from '../display/task-display.ts';
+import { tagIcon } from '../shell/list-icons.ts';
 import {
   ChosenTags,
+  chosenTagChips,
   enterRow,
   movePick,
   pickerRows,
@@ -487,6 +489,48 @@ describe('ChosenTags', () => {
     chosen.choose(chosen.selection().changes());
     chosen.restore(taken);
     expect(chosen.changes()).toEqual({ add: ['errands'], remove: [], create: [] });
+  });
+});
+
+describe('chosenTagChips', () => {
+  const typed = (name: { id: Id } | { create: string }, start = 0): TitlePart => ({
+    start,
+    end: start + 1,
+    kind: 'tag',
+    name,
+  });
+  const shown = (chips: ReturnType<typeof chosenTagChips>) =>
+    chips.map(({ title, tagId, typed: part }) => [title, tagId, part?.start ?? null]);
+
+  test('those picked and typed in the user’s order, then the new ones, each saying where it is typed', () => {
+    const chosen = { add: ['house', 'errands'], remove: [], create: ['garden'] };
+    const parts = [typed({ id: 'phone' }, 4), typed({ create: 'attic' }, 9)];
+    expect(shown(chosenTagChips(tags, chosen, parts))).toEqual([
+      ['Errands', 'errands', null],
+      ['Phone', 'phone', 4],
+      ['House errands', 'house', null],
+      ['garden', null, null],
+      ['attic', null, 9],
+    ]);
+  });
+
+  test('one both picked and typed is one chip, as typed', () => {
+    const chosen = { add: ['phone'], remove: [], create: ['garden'] };
+    const parts = [typed({ id: 'phone' }, 4), typed({ create: 'Garden' }, 9)];
+    expect(shown(chosenTagChips(tags, chosen, parts))).toEqual([
+      ['Phone', 'phone', 4],
+      ['garden', null, 9],
+    ]);
+  });
+
+  test('a tag that is gone has none, and no tags no chips', () => {
+    expect(chosenTagChips([errands], { add: ['phone'], remove: [], create: [] }, [])).toEqual([]);
+    expect(chosenTagChips(tags, null, [])).toEqual([]);
+  });
+
+  test('a new tag looks as it will: the default icon, and no color of its own', () => {
+    const [chip] = chosenTagChips(tags, null, [typed({ create: 'attic' })]);
+    expect(chip).toMatchObject({ key: 'new:attic', icon: tagIcon(''), color: undefined });
   });
 });
 

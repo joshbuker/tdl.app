@@ -10,6 +10,7 @@ import {
 } from '@tdl/domain';
 import type { EditOptions, Replica } from '@tdl/sync';
 import type { TagChip } from '../display/task-display.ts';
+import { tagIcon } from '../shell/list-icons.ts';
 import { notices } from '../shell/notices.ts';
 import { failureKey } from './account-forms.ts';
 
@@ -239,6 +240,49 @@ export function withTypedTags(
   }
   const ids = typed.flatMap((name) => ('id' in name ? [name.id] : []));
   return { add: [...new Set([...add, ...ids])], remove, create: titles };
+}
+
+/** A tag's chip in the create dialog. */
+export interface ChosenTagChip {
+  key: string;
+  title: string;
+  icon: string;
+  color: string | undefined;
+  /** Null for one that is made with the task. */
+  tagId: Id | null;
+  /** Where it's typed in the title, or null for one that was picked. */
+  typed: TitlePart | null;
+}
+
+/** The chips of the tags chosen or typed that are in `tags`, in its order, then of the new ones. */
+export function chosenTagChips(
+  tags: readonly TagChip[],
+  chosen: TagChanges | null,
+  parts: readonly TitlePart[],
+): ChosenTagChip[] {
+  const { add, create } = withTypedTags(chosen, parts) ?? NONE;
+  const typedAs = (is: (name: { id: Id } | { create: string }) => boolean): TitlePart | null =>
+    parts.find((part) => part.kind === 'tag' && is(part.name)) ?? null;
+  return [
+    ...tags
+      .filter((tag) => add.includes(tag.id))
+      .map(({ id, title, icon, color }) => ({
+        key: id,
+        title,
+        icon,
+        color,
+        tagId: id,
+        typed: typedAs((name) => 'id' in name && name.id === id),
+      })),
+    ...create.map((title) => ({
+      key: `new:${title}`,
+      title,
+      icon: tagIcon(''),
+      color: undefined,
+      tagId: null,
+      typed: typedAs((name) => 'create' in name && sameTitle(name.create, title)),
+    })),
+  ];
 }
 
 /** The tags chosen in the create dialog for the next task. */

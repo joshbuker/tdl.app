@@ -30,9 +30,9 @@ export interface LayerElement {
 /**
  * The layers on the page, in the order they opened. A menu or tooltip is another layer, even
  * inside a dialog (Quasar mounts nested ones within the dialog's element), so only a dialog's own
- * root says which dialog it is, and only a title's menu names itself. A dialog without a backdrop (`seamless`, such as the "session
- * ended" bar) is skipped: Quasar doesn't give it Escape, so it can't be closed that way. One
- * leaving has a `…-leave-active` or `…-leave-to` class.
+ * root says which dialog it is, and only a title's menu names itself. A dialog without a backdrop
+ * (`seamless`, such as the "session ended" bar) is skipped: Quasar doesn't give it Escape, so it
+ * can't be closed that way. One leaving has a `…-leave-active` or `…-leave-to` class.
  */
 export function openLayersOf(elements: readonly LayerElement[]): OpenLayer[] {
   const isDialog = (element: LayerElement): boolean =>

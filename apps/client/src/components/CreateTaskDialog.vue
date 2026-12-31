@@ -324,7 +324,6 @@
 
 <script setup lang="ts">
 import {
-  sameTitle,
   type Id,
   type LinkKind,
   type LinkRejection,
@@ -368,6 +367,7 @@ import {
   CreateEntry,
   createTask,
   linkTask,
+  listChipOf,
   pickShown,
   typedList,
   withTyped,
@@ -386,11 +386,15 @@ import {
 } from '@/forms/date-picker.ts';
 import { hour12Of, renderText } from '@/display/date-text.ts';
 import { changeSettings } from '@/forms/setting-changes.ts';
-import { ChosenTags, withTypedTags } from '@/forms/tag-picker.ts';
+import {
+  ChosenTags,
+  chosenTagChips,
+  withTypedTags,
+  type ChosenTagChip,
+} from '@/forms/tag-picker.ts';
 import { TitleDraft } from '@/forms/title-draft.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
-import { listIcon, tagIcon } from '@/shell/list-icons.ts';
 import { presetOfRoute } from '@/shell/navigation.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
@@ -542,45 +546,16 @@ const tagPicker = ref<InstanceType<typeof TagPicker> | null>(null);
 // In a v-for, so an array.
 const tagsButton = ref<QBtn[]>([]);
 
-interface ChosenTagChip {
-  key: string;
-  title: string;
-  icon: string;
-  color: string | undefined;
-  /** Null for one that is made with the task. */
-  tagId: Id | null;
-  /** Where it's typed in the title, or null for one that was picked. */
-  typed: TitlePart | null;
-}
-
-/** The tags chosen or typed that are still on the device, in the user's order, then the new ones. */
-const tagChipList = computed<ChosenTagChip[]>(() => {
-  const { parts } = details.reading.value;
-  const changes = withTypedTags(chosenTags.changes(), parts);
-  if (changes === null || device.value === null) return [];
-  const typedAs = (is: (name: { id: Id } | { create: string }) => boolean): TitlePart | null =>
-    parts.find((part) => part.kind === 'tag' && is(part.name)) ?? null;
-  return [
-    ...allTagChips(device.value, settings.value.tagOrder)
-      .filter((tag) => changes.add.includes(tag.id))
-      .map(({ id, title, icon, color }) => ({
-        key: id,
-        title,
-        icon,
-        color,
-        tagId: id,
-        typed: typedAs((name) => 'id' in name && name.id === id),
-      })),
-    ...changes.create.map((title) => ({
-      key: `new:${title}`,
-      title,
-      icon: tagIcon(''),
-      color: undefined,
-      tagId: null,
-      typed: typedAs((name) => 'create' in name && sameTitle(name.create, title)),
-    })),
-  ];
-});
+/** The tags chosen or typed for the next task. */
+const tagChipList = computed(() =>
+  device.value === null
+    ? []
+    : chosenTagChips(
+        allTagChips(device.value, settings.value.tagOrder),
+        chosenTags.changes(),
+        details.reading.value.parts,
+      ),
+);
 
 const chipRow = ref<HTMLElement | null>(null);
 
@@ -675,15 +650,7 @@ const lists = computed<DetailList[]>(() => {
   }
   return createListOptions(device.value, ready.value.me, people);
 });
-/** The list the task goes to: the one typed in the title, which may be a new one, else as picked. */
-const listChip = computed(() => {
-  const typed = typedList(details.reading.value.parts);
-  if (typed !== null && 'create' in typed) {
-    return { title: typed.create, icon: listIcon(''), color: undefined };
-  }
-  const id = typed?.id ?? listId.value;
-  return lists.value.find((option) => option.id === id) ?? null;
-});
+const listChip = computed(() => listChipOf(lists.value, listId.value, details.reading.value.parts));
 const picking = ref(false);
 
 function pickList(chosen: DetailList): void {
