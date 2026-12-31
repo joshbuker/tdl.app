@@ -111,7 +111,8 @@ export default defineConfigWithVueTs(
       // display/task-detail-display.ts (NOT_SAVED_IN_TRASH_KEY), by keys.test.ts; quickFilters.*, named by
       // display/filter-display.ts (FILTER_KEYS), by keys.test.ts; sorts.*, named by
       // display/sort-display.ts (SORT_TEXT_KEYS), by keys.test.ts; advancedFilter.*, named by
-      // display/advanced-filter-display.ts (ADVANCED_FILTER_KEYS), by keys.test.ts.
+      // display/advanced-filter-display.ts (ADVANCED_FILTER_KEYS), by keys.test.ts;
+      // titleParts.*, named by display/title-parts.ts (TITLE_PART_KEYS), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -152,6 +153,7 @@ export default defineConfigWithVueTs(
             '/^trash\\.(you|someone|cantRestoreList|cantRestoreTask|groups\\..+)$/',
             '/^task\\.notSavedInTrash$/',
             '/^closeWarning\\./',
+            '/^titleParts\\./',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.(timeFormats|weekStarts))\\./',
           ],
         },

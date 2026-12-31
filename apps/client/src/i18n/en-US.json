@@ -1012,6 +1012,9 @@
     "offer": "Your device is in {device} time. Switch from {account}?",
     "switch": "Switch"
   },
+  "titleParts": {
+    "keep": "Keep “{text}” in the title"
+  },
   "trash": {
     "cancel": "Cancel",
     "cantRestoreList": "Only the owner can restore this",

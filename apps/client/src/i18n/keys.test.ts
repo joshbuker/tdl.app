@@ -27,6 +27,7 @@ import { FILTER_FULL_KEY } from '../forms/setting-changes.ts';
 import { SORT_TEXT_KEYS } from '../display/sort-display.ts';
 import { SETTING_TITLE_KEY } from '../display/sync-display.ts';
 import { NOT_SAVED_IN_TRASH_KEY } from '../display/task-detail-display.ts';
+import { TITLE_PART_KEYS } from '../display/title-parts.ts';
 import { TRASH_CANT_RESTORE_KEYS, TRASH_PEOPLE_KEYS } from '../display/trash-display.ts';
 import { colorError } from '../forms/list-style.ts';
 import { NOTICE_KEYS } from '../shell/notices.ts';
@@ -213,6 +214,10 @@ describe('translation keys', () => {
   });
 
   test.each([...REPEAT_MENU_KEYS, TYPED_REPEAT_KEY])('%s exists', (key) => {
+    expect(messageAt(key)).toBeTypeOf('string');
+  });
+
+  test.each(TITLE_PART_KEYS)('%s exists', (key) => {
     expect(messageAt(key)).toBeTypeOf('string');
   });
 
