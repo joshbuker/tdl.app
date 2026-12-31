@@ -32,7 +32,7 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 - The user can choose how long in-app notices stay on screen: Slow, Medium or Fast. The default is Slow.
 - Error notices ignore the notification duration and stay on screen until the user dismisses them.
 - "Show changes" decides whether a task's Activity shows its [history](../tasks/task-history.md). It is off by default, follows the user across devices like other settings, and is changed with the checkbox in Activity's heading, not on the Settings page.
-- A sound plays when a task is checked or unchecked. Sounds can be turned off.
+- A sound plays when a task is checked or unchecked, offline too: the app loads its sounds as it starts. Sounds can be turned off.
 - Recognizing dates, lists and tags typed in titles can be turned off (see [Natural-language entry](../tasks/natural-language-entry.md)). It is on by default.
 
 ## Scenarios
@@ -108,6 +108,13 @@ From #3, where each of these was a setting. #3 also played a sound when checking
 
 - Given "alice" chose 24-hour time
 - Then a task scheduled for 3pm shows 15:00
+
+### Sounds play offline
+
+- Given "alice" opened the app and hasn't completed a task since
+- And she is offline
+- When she completes a task
+- Then its sound plays
 
 ### Turn off sounds
 

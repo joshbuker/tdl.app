@@ -4,14 +4,17 @@ import { addTask, expect, test } from './fixtures.ts';
 // Personalization's appearance scenarios (its navigation ones are in
 // personalization.acceptance.test.ts).
 
-/** Counts calls to `play()` on audio and video in `window.plays`, without playing anything. */
+/** Counts the sounds that play in `window.plays`: started, with something in them to hear. */
 async function countPlays(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const counter = window as unknown as { plays: number };
     counter.plays = 0;
-    HTMLMediaElement.prototype.play = function play(): Promise<void> {
-      counter.plays += 1;
-      return Promise.resolve();
+    const prototype = AudioBufferSourceNode.prototype;
+    const start = Object.getOwnPropertyDescriptor(prototype, 'start')?.value as () => void;
+    prototype.start = function (this: AudioBufferSourceNode) {
+      const heard = this.buffer?.getChannelData(0).some((sample) => Math.abs(sample) > 0.01);
+      if (heard === true && this.context.state === 'running') counter.plays += 1;
+      start.call(this);
     };
   });
 }
@@ -61,6 +64,28 @@ test.describe('Personalization', () => {
     const tabBar = page.locator('footer');
     await expect(tabBar).toBeVisible();
     await expect(tabBar).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  });
+
+  test('Sounds play offline', async ({ page, context, signUp }) => {
+    await countPlays(page);
+    // Given "alice" opened the app and hasn't completed a task since
+    const loaded = Promise.all(
+      ['task-checked', 'task-unchecked'].map((name) =>
+        page.waitForEvent('requestfinished', (request) => request.url().includes(name)),
+      ),
+    );
+    await signUp(page, 'sounds-offline');
+    await addTask(page, 'Buy milk');
+    await loaded;
+
+    // And she is offline
+    await context.setOffline(true);
+
+    // When she completes a task
+    await complete(page, 'Buy milk');
+
+    // Then its sound plays
+    await expect.poll(() => plays(page)).toBe(1);
   });
 
   test('Turn off sounds', async ({ page, signUp }) => {

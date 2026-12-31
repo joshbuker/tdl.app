@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type Settings } from '@tdl/domain';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { completionSound, playCompletionSound } from './sounds.ts';
+import { completionSound, CompletionSounds } from './sounds.ts';
 
 const s: Settings = { ...DEFAULT_SETTINGS };
 
@@ -16,49 +16,106 @@ describe('completionSound', () => {
   });
 });
 
-describe('playCompletionSound', () => {
+describe('CompletionSounds', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  function stubAudio(play: () => Promise<void>): string[] {
-    const sources: string[] = [];
+  /** A device that notes the files it fetches and plays; each file holds its own address. */
+  function stubDevice({ resume = () => Promise.resolve() } = {}) {
+    const device = { fetched: [] as string[], played: [] as string[], suspended: 0, online: true };
+    vi.stubGlobal('fetch', (url: string) => {
+      device.fetched.push(url);
+      return device.online
+        ? Promise.resolve(new Response(new TextEncoder().encode(url)))
+        : Promise.reject(new TypeError('Failed to fetch'));
+    });
     vi.stubGlobal(
-      'Audio',
+      'AudioContext',
       class {
-        constructor(src: string) {
-          sources.push(src);
-        }
-        play = play;
+        destination = {};
+        resume = resume;
+        suspend = () => {
+          device.suspended += 1;
+          return Promise.resolve();
+        };
+        decodeAudioData = (file: ArrayBuffer) => Promise.resolve(new TextDecoder().decode(file));
+        createBufferSource = () => ({
+          buffer: '',
+          onended: () => undefined,
+          connect: () => undefined,
+          start() {
+            device.played.push(this.buffer);
+            this.onended();
+          },
+        });
       },
     );
-    return sources;
+    return device;
   }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  test('plays the sound for the change', () => {
-    const play = vi.fn(() => Promise.resolve());
-    const sources = stubAudio(play);
-    playCompletionSound(true, s);
-    playCompletionSound(false, s);
-    expect(play).toHaveBeenCalledTimes(2);
-    expect(sources[0]).toMatch(/task-checked\.wav$/);
-    expect(sources[1]).toMatch(/task-unchecked\.wav$/);
+  test('plays the sound for the change, and then lets go of the audio', async () => {
+    const device = stubDevice();
+    const sounds = new CompletionSounds();
+    sounds.play(true, s);
+    await settled();
+    sounds.play(false, s);
+    await settled();
+    expect(device.played).toEqual([
+      expect.stringMatching(/task-checked\.wav$/),
+      expect.stringMatching(/task-unchecked\.wav$/),
+    ]);
+    expect(device.suspended).toBe(2);
   });
 
-  test('plays nothing when sounds are off', () => {
-    const play = vi.fn(() => Promise.resolve());
-    stubAudio(play);
-    playCompletionSound(true, { ...s, sounds: false });
-    expect(play).not.toHaveBeenCalled();
+  test('once loaded, plays offline, as often as asked', async () => {
+    const device = stubDevice();
+    const sounds = new CompletionSounds();
+    sounds.load();
+    await settled();
+    device.online = false;
+    sounds.play(true, s);
+    sounds.play(true, s);
+    sounds.play(false, s);
+    await settled();
+    expect(device.played).toHaveLength(3);
+    expect(device.fetched).toHaveLength(2);
   });
 
-  test("a sound the device refuses to play (e.g. before any tap) isn't an error", async () => {
-    stubAudio(() => Promise.reject(new DOMException('not allowed', 'NotAllowedError')));
+  test("a sound that couldn't be loaded is tried again when it's played", async () => {
+    const device = stubDevice();
+    device.online = false;
+    const sounds = new CompletionSounds();
+    sounds.load();
+    await settled();
+    device.online = true;
+    sounds.play(true, s);
+    await settled();
+    expect(device.played).toHaveLength(1);
+  });
+
+  test('plays nothing when sounds are off', async () => {
+    const device = stubDevice();
+    new CompletionSounds().play(true, { ...s, sounds: false });
+    await settled();
+    expect(device.played).toEqual([]);
+  });
+
+  test("a sound that can't load or play isn't an error", async () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {
-      playCompletionSound(true, s);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      stubDevice({ resume: () => Promise.reject(new DOMException('no', 'NotAllowedError')) });
+      new CompletionSounds().play(true, s);
+      await settled();
+      const device = stubDevice();
+      device.online = false;
+      const sounds = new CompletionSounds();
+      sounds.load();
+      sounds.play(true, s);
+      await settled();
+      expect(device.played).toEqual([]);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       process.off('unhandledRejection', unhandled);

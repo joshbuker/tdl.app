@@ -76,24 +76,21 @@ test.describe('Desktop window', () => {
 
     const loaded = await page.evaluate(
       async ({ sound, photo }) => {
-        // The task sounds play through an audio element, as `playCompletionSound` does.
-        const audio = new Audio(sound);
-        const playable = await new Promise<boolean>((resolve) => {
-          audio.addEventListener('canplaythrough', () => {
-            resolve(true);
-          });
-          audio.addEventListener('error', () => {
-            resolve(false);
-          });
-          audio.load();
-        });
+        // The task sounds play from memory, as shell/sounds.ts does.
+        const response = await fetch(sound);
+        const playable = await new OfflineAudioContext(1, 1, 44_100)
+          .decodeAudioData(await response.arrayBuffer())
+          .then(
+            (audio) => audio.duration > 0,
+            () => false,
+          );
         const image = new Image();
         image.src = photo;
         const shown = await image.decode().then(
           () => true,
           () => false,
         );
-        return { playable, shown, type: (await fetch(sound)).headers.get('content-type') };
+        return { playable, shown, type: response.headers.get('content-type') };
       },
       { sound: named(/^task-checked-.+\.wav$/), photo: named(/^background-.+\.webp$/) },
     );

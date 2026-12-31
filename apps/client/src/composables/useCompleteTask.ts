@@ -13,7 +13,7 @@ import {
   type RecurringContext,
 } from '../forms/complete-task.ts';
 import { notices } from '../shell/notices.ts';
-import { playCompletionSound } from '../shell/sounds.ts';
+import { sounds } from '../shell/sounds.ts';
 import { useApp, useDevice, useSettings } from './useApp.ts';
 
 const now = (): string => new Date().toISOString();
@@ -66,7 +66,7 @@ export function useCompleteTask(error: Ref<string | null>) {
       now,
       recurringContext(),
     );
-    if (result.ok) playCompletionSound(true, controller.settings());
+    if (result.ok) sounds.play(true, controller.settings());
     return failureKey(result);
   }
 
@@ -77,7 +77,7 @@ export function useCompleteTask(error: Ref<string | null>) {
     const result = await current.undo.edit(notices.uncompleted(title), (options) =>
       current.replica.setTaskField(taskId, 'completedAt', null, options),
     );
-    if (result.ok) playCompletionSound(false, controller.settings());
+    if (result.ok) sounds.play(false, controller.settings());
     return failureKey(result);
   }
 
@@ -101,7 +101,7 @@ export function useCompleteTask(error: Ref<string | null>) {
       taskId,
       recurringContext().ctx,
     );
-    if (result.ok) playCompletionSound(true, controller.settings());
+    if (result.ok) sounds.play(true, controller.settings());
     error.value = failureKey(result);
   }
 
