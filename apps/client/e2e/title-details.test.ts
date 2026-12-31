@@ -9,6 +9,7 @@ import {
   expect,
   expectTitle,
   hidePage,
+  linkDialog,
   logIn,
   lowestContrast,
   openCreateDialog,
@@ -138,13 +139,13 @@ async function settled(page: Page, dialog = createDialog(page)): Promise<void> {
 }
 
 /** Presses as a hand does, with time before letting go, when what's pressed must still be there. */
-async function press(page: Page, target: Locator): Promise<void> {
-  await settled(page);
+async function press(page: Page, target: Locator, dialog = createDialog(page)): Promise<void> {
+  await settled(page, dialog);
   const before = await target.boundingBox();
   if (before === null) throw new Error('what to press is not shown');
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   await page.mouse.down();
-  await settled(page);
+  await settled(page, dialog);
   expect(await target.boundingBox()).toEqual(before);
   await page.mouse.up();
 }
@@ -969,6 +970,65 @@ test('what comes from the palette counts, and what a converted subtask was calle
   await expectBox(page, 'Read Tomorrow Never Dies monday', ['monday']);
 });
 
+/**
+ * Enlarges the text as Android's font size does: the computed size grows, but an `em` doesn't.
+ * Chromium only does so in a mobile context.
+ */
+async function enlargeText(page: Page, percent: number): Promise<void> {
+  await page.addStyleTag({ content: `* { text-size-adjust: ${percent}% !important; }` });
+}
+
+test.describe('With the larger text of a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the create dialog shows three whole lines of a long title', async ({ page, signUp }) => {
+    await signUp(page, 'title-larger-text');
+    const words = 'Paint the old wooden fence behind the house and the shed ';
+    await fresh(page, words.repeat(3));
+    const seen = () =>
+      box(page).evaluate((element) => {
+        const { fontSize, lineHeight } = getComputedStyle(element);
+        return {
+          fontSize: Number.parseFloat(fontSize),
+          lines: element.clientHeight / Number.parseFloat(lineHeight),
+        };
+      });
+    const normal = await seen();
+    expect(normal.lines).toBeCloseTo(3, 1);
+    for (const percent of [130, 200]) {
+      await enlargeText(page, percent);
+      const { fontSize, lines } = await seen();
+      expect(fontSize).toBeCloseTo((normal.fontSize * percent) / 100, 1);
+      expect(lines).toBeCloseTo(3, 1);
+    }
+    await page.addStyleTag({ content: ':root { font-size: 200% !important; }' });
+    expect((await seen()).lines).toBeCloseTo(3, 1);
+  });
+
+  test('in task detail, the menu is whole above the keyboard', async ({ page, signUp }) => {
+    await signUp(page, 'detail-larger-text');
+    for (const title of ['Garage', 'Garden', 'House', 'Shed']) {
+      await createList(page, title);
+      await openInbox(page);
+    }
+    // Four lines.
+    await openNewTask(page, 'Paint the old wooden fence behind the house and shed');
+    await enlargeText(page, 200);
+    // What Android's keyboard leaves of the window.
+    await page.setViewportSize({ width: 390, height: 527 });
+    await typeOn(page, ' #');
+    await expect(openMenu(page).getByRole('option')).toHaveCount(5);
+    await settled(page, taskDialog(page));
+    const shows = async (): Promise<void> => {
+      const at = await openMenu(page).boundingBox();
+      // Below the caret's line, which still shows.
+      expect(at?.y).toBeGreaterThan(80);
+      expect((at?.y ?? Infinity) + (at?.height ?? 0)).toBeLessThanOrEqual(527);
+    };
+    await expect(shows).toPass();
+  });
+});
+
 test('at 320 px with larger text nothing scrolls sideways', async ({ page, signUp }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await signUp(page, 'title-narrow');
@@ -1121,6 +1181,32 @@ async function expectNotSavedYet(page: Page): Promise<void> {
     () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100))),
   );
   await expect(undoNotice(page)).toHaveCount(0);
+}
+
+/**
+ * From now on, what a tap clicks is what is under it 30 ms after it was let go: on Android its mouse
+ * events came 16 ms after `touchend`, and the page can have moved by then. Chromium here mostly sends
+ * them too soon for that.
+ */
+async function sendClicksLate(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const send = (event: TouchEvent): void => {
+      const [touch] = event.changedTouches;
+      if (touch === undefined) return;
+      // The browser then sends none of its own.
+      event.preventDefault();
+      const { clientX, clientY } = touch;
+      setTimeout(() => {
+        const target = document.elementFromPoint(clientX, clientY);
+        for (const type of ['mousedown', 'mouseup', 'click']) {
+          target?.dispatchEvent(
+            new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }),
+          );
+        }
+      }, 30);
+    };
+    window.addEventListener('touchend', send, { capture: true, passive: false });
+  });
 }
 
 /** Opens a new task once its own Undo notice has gone, so the next notice is the title's. */
@@ -1454,46 +1540,131 @@ test.describe('In task detail', () => {
     });
   }
 
-  test('a list typed before the task is trashed on another device is refused, saying why', async ({
-    browser,
+  test('a press below the title is on what it began on, and leaving saves after it', async ({
     page,
     signUp,
-    contentChanges,
   }) => {
-    test.slow();
-    await signUp(page, 'detail-trashed');
-    await createList(page, 'Garage');
+    await signUp(page, 'detail-press-below');
+    await createTag(page, 'garden');
     await openInbox(page);
-    const id = await openQuietTask(page, 'Sweep floor');
-    await untilOnServer(contentChanges, id);
-    // Typed, not picked from the menu.
-    await typeOn(page, ' #Garage');
-    await expectOpenTitle(page, 'Sweep floor #Garage', ['#Garage']);
-
-    const other = await browser.newContext({ timezoneId: 'Europe/London' });
-    const otherPage = await other.newPage();
-    await logIn(otherPage, 'detail-trashed');
-    await openTask(otherPage, 'Sweep floor');
-    await deleteOpenTask(otherPage);
-    await waitForApplied(otherPage);
-    const inTrash = taskDialog(page).getByRole('status').filter({ hasText: 'In the Trash' });
-    await expect(inTrash).toBeVisible({ timeout: 10_000 });
-
-    await page.keyboard.press('Tab');
-    const reason = 'This task is in the Trash';
-    await expect(taskDialog(page).getByRole('alert')).toContainText(reason);
-    await expectOpenTitle(page, 'Sweep floor #Garage', ['#Garage']);
-    await expectNotSavedYet(page);
-    await closeTask(page);
-    await expect(notSaved(page)).toContainText(reason);
-
-    for (const device of [page, otherPage]) {
-      await openTrash(device);
-      await expect(trashRow(device, 'Sweep floor')).toHaveCount(1);
-      await expect(trashRow(device, 'Sweep floor #Garage')).toHaveCount(0);
+    await openQuietTask(page, 'Sweep floor');
+    for (const [typed, direction] of [
+      [' friday @garden', 'prerequisite'],
+      [' tomorrow ', 'postrequisite'],
+    ] as const) {
+      await typeOn(page, typed);
+      await expect(saving(page)).toBeVisible();
+      const add = taskDialog(page).getByRole('button', { name: `Add ${direction}` });
+      await press(page, add, taskDialog(page));
+      await expect(linkDialog(page, direction)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(linkDialog(page, direction)).toBeHidden();
+      await expectOpenTitle(page, 'Sweep floor', []);
     }
-    await other.close();
+    await expect(scheduled(page, 'Tomorrow')).toBeVisible();
   });
+
+  test.describe('on a touch screen', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    for (const [when, isLate] of [
+      ['as this browser sends it', false],
+      ['late, as Android sends it', true],
+    ] as const) {
+      test(`a tap below the open menu presses what it was on, its click ${when}`, async ({
+        page,
+        signUp,
+      }) => {
+        await signUp(page, `detail-tap-menu-${isLate ? 'late' : 'soon'}`);
+        await createTag(page, 'garden');
+        await openInbox(page);
+        if (isLate) await sendClicksLate(page);
+        await openQuietTask(page, 'Sweep floor');
+
+        await typeOn(page, ' friday @garden');
+        await expect(openMenu(page)).toBeVisible();
+        await keep(page, 'friday').tap();
+        await expectOpenTitle(page, 'Sweep floor friday @garden', ['@garden']);
+        await expect(openTitle(page)).toBeFocused();
+        await expectNotSavedYet(page);
+
+        // With the menu open, and closed: leaving the title saves it, and then the line under it goes.
+        for (const [direction, typed] of [
+          ['prerequisite', ' @garden'],
+          ['postrequisite', ' @garden'],
+          ['prerequisite', ' tomorrow '],
+        ] as const) {
+          await page.keyboard.press('End');
+          await page.keyboard.type(typed);
+          await expect(openMenu(page)).toHaveCount(typed === ' tomorrow ' ? 0 : 1);
+          await expect(saving(page)).toBeVisible();
+          await taskDialog(page)
+            .getByRole('button', { name: `Add ${direction}` })
+            .tap();
+          await expect(linkDialog(page, direction)).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(linkDialog(page, direction)).toBeHidden();
+          await openTitle(page).focus();
+        }
+      });
+    }
+  });
+
+  for (const [name, lists, inCells] of [
+    ['a list', ['Garage'], ['#Garage']],
+    // It waits for a choice, but a title that can't be typed in has no menu to choose from.
+    ['a name that two lists have,', ['Garage', 'Garage'], []],
+  ] as const) {
+    test(`${name} typed before the task is trashed on another device is refused, saying why`, async ({
+      browser,
+      page,
+      signUp,
+      contentChanges,
+    }) => {
+      test.slow();
+      const username = `detail-trashed-${lists.length}`;
+      await signUp(page, username);
+      for (const title of lists) {
+        await createList(page, title);
+        await openInbox(page);
+      }
+      const id = await openQuietTask(page, 'Sweep floor');
+      await untilOnServer(contentChanges, id);
+      // Typed, not picked from the menu.
+      await typeOn(page, ' #Garage');
+      await expectOpenTitle(page, 'Sweep floor #Garage', [...inCells]);
+
+      const other = await browser.newContext({ timezoneId: 'Europe/London' });
+      const otherPage = await other.newPage();
+      await logIn(otherPage, username);
+      await openTask(otherPage, 'Sweep floor');
+      await deleteOpenTask(otherPage);
+      await waitForApplied(otherPage);
+      const inTrash = taskDialog(page).getByRole('status').filter({ hasText: 'In the Trash' });
+      await expect(inTrash).toBeVisible({ timeout: 10_000 });
+
+      const reason = 'This task is in the Trash';
+      if (lists.length > 1) {
+        // Hiding the page saves nothing either, and says why. The next typing would clear that.
+        await hidePage(page);
+        await expect(taskDialog(page).getByRole('alert')).toContainText(reason);
+        await expectOpenTitle(page, 'Sweep floor #Garage', []);
+      }
+      await page.keyboard.press('Tab');
+      await expect(taskDialog(page).getByRole('alert')).toContainText(reason);
+      await expectOpenTitle(page, 'Sweep floor #Garage', [...inCells]);
+      await expectNotSavedYet(page);
+      await closeTask(page);
+      await expect(notSaved(page)).toContainText(reason);
+
+      for (const device of [page, otherPage]) {
+        await openTrash(device);
+        await expect(trashRow(device, 'Sweep floor')).toHaveCount(1);
+        await expect(trashRow(device, 'Sweep floor #Garage')).toHaveCount(0);
+      }
+      await other.close();
+    });
+  }
 
   test('a task the user can only read recognizes nothing, and its title can be copied', async ({
     browser,

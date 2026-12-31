@@ -6,7 +6,7 @@ import { canMoveToNewList, titleLists } from '../display/task-detail-display.ts'
 import { savingLabel } from '../display/title-parts.ts';
 import { TitleDraft } from '../forms/title-draft.ts';
 import { TitleEdit, type SaveTitle } from '../forms/title-edit.ts';
-import { TitleBase, titleChange, titleOutcome } from '../forms/title-save.ts';
+import { canChooseName, TitleBase, titleChange, titleOutcome } from '../forms/title-save.ts';
 import { useApp, useDevice, useSettings } from './useApp.ts';
 import { useClock } from './useClock.ts';
 import { useTitleDetails, type TitleDetails } from './useTitleDetails.ts';
@@ -63,7 +63,11 @@ export function useTitleEditing(
       return details.reading.value.parts.length > 0;
     },
     get isWaiting() {
-      return details.reading.value.ambiguous.length > 0;
+      return (
+        details.reading.value.ambiguous.length > 0 &&
+        ready.value !== null &&
+        canChooseName(ready.value.replica, taskId)
+      );
     },
     outcome: titleOutcome,
     snapshot: details.snapshot,
@@ -86,11 +90,17 @@ export function useTitleEditing(
   // The text still has the details in it, so what it was read as is saved instead.
   const save: SaveTitle<string> = async (_text, basedOn) => {
     const current = ready.value;
-    const { title: typed, parts } = details.reading.value;
+    const { title: typed, parts, ambiguous } = details.reading.value;
     // Logged out: there is nothing to save it to.
     if (current === null) return { ok: true, value: typed };
     const ctx = { now: now.value, timeZone: timeZone.value };
-    return base.save(current.undo, current.replica, titleChange(typed, parts), ctx, basedOn);
+    return base.save(
+      current.undo,
+      current.replica,
+      titleChange(typed, parts, ambiguous),
+      ctx,
+      basedOn,
+    );
   };
 
   const labels = computed(() => {

@@ -2,9 +2,10 @@
 
 /* Text sizes follow the root font size through src/css/quasar.variables.sass. */
 
-/* Notices (NoticeHost) clear the phone's tab bar and + button. */
-body .q-notifications__list--bottom {
-  bottom: var(--tdl-notice-bottom, 0px);
+/* Notices (NoticeHost) clear the phone's tab bar and + button, whose height has the system's bar in
+   it, or else that bar. The selector outdoes the one Quasar has for the Android and iOS apps. */
+html body .q-notifications__list.q-notifications__list--bottom {
+  bottom: max(var(--tdl-notice-bottom, 0px), var(--q-safe-area-inset-bottom, 0px));
 }
 
 /* Read out by screen readers, not shown. It's placed against its nearest positioned ancestor: in

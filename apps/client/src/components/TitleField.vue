@@ -47,7 +47,7 @@
 
 <script setup lang="ts">
 import type { Id, Person, TitlePart } from '@tdl/domain';
-import { onBeforeUnmount, ref, useId, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import NameMenu from '@/components/NameMenu.vue';
 import TitleBox from '@/components/TitleBox.vue';
 import TypedChip from '@/components/TypedChip.vue';
@@ -57,6 +57,7 @@ import { useTitleEditing } from '@/composables/useTitleEditing.ts';
 import { renderText } from '@/display/date-text.ts';
 import { partIcon } from '@/display/title-parts.ts';
 import { errorNoticeOf, notices } from '@/shell/notices.ts';
+import { watchPresses, type PressWatch } from '@/shell/press.ts';
 
 // A task's title in task detail (see forms/title-edit.ts): typed here, with details that saving
 // takes out of it, and saved once, held with an Undo notice, on Enter, on leaving the field, or when
@@ -94,11 +95,28 @@ async function commit(): Promise<void> {
   await edit.commit(save);
 }
 
-/** The box, its menu and the line under it are left together, so the ✕ can be reached with Tab. */
+/** Presses anywhere on the page. */
+let presses: PressWatch | null = null;
+onMounted(() => {
+  presses = watchPresses(window);
+});
+
+/**
+ * The box, its menu and the line under it are left together, so the ✕ can be reached with Tab. A
+ * press outside them takes the focus before its click: saving takes away the line, so it waits, or
+ * the click would be on what moved there.
+ */
 async function onFocusOut(event: FocusEvent): Promise<void> {
   const field = event.currentTarget as HTMLElement;
   if (event.relatedTarget instanceof Node && field.contains(event.relatedTarget)) return;
-  await edit.blur(save);
+  if (presses?.held() !== true) return edit.blur(save);
+  return new Promise((resolve, reject) => {
+    presses?.afterPress(() => {
+      // The press may have put it back.
+      if (field.contains(document.activeElement)) resolve();
+      else edit.blur(save).then(resolve, reject);
+    });
+  });
 }
 
 /** Escape, once the menu is closed: drops the typing, and without any it's the dialog's. */
@@ -120,6 +138,7 @@ function keepAsText(part: TitlePart): void {
 // Read-only can't be typed in; typing from before it turned read-only still saves (TitleEdit).
 useSaveWhenHidden(() => edit.commitOrFail(save));
 onBeforeUnmount(() => {
+  presses?.stop();
   const { title } = props;
   edit
     .close(save)

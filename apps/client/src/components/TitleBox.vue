@@ -365,9 +365,9 @@ defineExpose({
   cursor: text;
 }
 
-/* At most three lines, then it scrolls. */
+/* At most three lines, then it scrolls. Not in `em`, which Android's font size doesn't enlarge. */
 .editable.filled {
-  max-height: calc(3 * 1.95em);
+  max-height: 3lh;
   overflow-y: auto;
 }
 

@@ -593,9 +593,11 @@ function pickerHidden(): void {
 function openTags(anchor: HTMLElement): void {
   pickerOpener = anchor;
   tagPicker.value?.open(anchor, {
-    selection: chosenTags.selection(),
+    selection: chosenTags.selection(details.reading.value.parts),
     save: (changes) => {
-      chosenTags.choose(changes);
+      for (const part of chosenTags.choose(changes, details.reading.value.parts)) {
+        details.dismiss(part);
+      }
       return Promise.resolve(true);
     },
   });

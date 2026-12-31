@@ -19,7 +19,7 @@ export type TitleOutcome = { saved: string } | { refused: string };
 export interface TitleTyping<Saved> extends Pick<TitleDraft, 'text' | 'snapshot' | 'reset'> {
   /** Something in the text is a detail, so the title to save isn't the text. */
   readonly hasDetails: boolean;
-  /** A name in it that several lists or tags have waits for the user to pick one. */
+  /** A name in it that several lists or tags have waits for the user to pick one, which they can. */
   readonly isWaiting: boolean;
   outcome: (result: Validated<Saved>) => TitleOutcome;
 }

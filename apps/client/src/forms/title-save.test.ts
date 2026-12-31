@@ -21,6 +21,7 @@ import {
 import { titleLists } from '../display/task-detail-display.ts';
 import { TitleDraft } from './title-draft.ts';
 import {
+  canChooseName,
   IN_TRASH_KEY,
   saveTitle,
   TitleBase,
@@ -432,9 +433,9 @@ describe('TitleBase', () => {
       lists,
       read,
       save: () => {
-        const { title, parts } = read();
+        const { title, parts, ambiguous } = read();
         const writer = replica.writer({ type: 'task', id: taskId }, 'title');
-        return base.save(undo, replica, titleChange(title, parts), ctx, writer);
+        return base.save(undo, replica, titleChange(title, parts, ambiguous), ctx, writer);
       },
     };
   }
@@ -446,6 +447,50 @@ describe('TitleBase', () => {
     expect(read()).toMatchObject({ title: 'Sweep floor', parts: [{ kind: 'list' }] });
     expect(titleOutcome(await save())).toEqual({ refused: IN_TRASH_KEY });
     expect(replica.state().trash.tasks.get(taskId)?.title).toBe('Sweep floor');
+  });
+
+  test('one that several lists have can be chosen until the task is in the Trash, and is then refused', async () => {
+    await replica.createList('Garage');
+    const { read, save } = typed('Sweep floor #Garage');
+    expect(canChooseName(replica, taskId)).toBe(true);
+    await replica.trashTask(taskId);
+
+    expect(read()).toMatchObject({ title: 'Sweep floor #Garage', ambiguous: [{ kind: 'list' }] });
+    expect(canChooseName(replica, taskId)).toBe(false);
+    expect(titleOutcome(await save())).toEqual({ refused: IN_TRASH_KEY });
+    expect(replica.state().trash.tasks.get(taskId)?.title).toBe('Sweep floor');
+  });
+
+  test('outside the Trash, a page that goes away saves such a name as text', async () => {
+    await replica.createList('Garage');
+    const { save } = typed('Sweep floor #Garage');
+    expect(titleOutcome(await save())).toEqual({ saved: 'Sweep floor #Garage' });
+  });
+
+  test('nothing can be chosen for a task that the user can only see, or that has gone', async () => {
+    const [bob, bobs, theirs] = [newId(), newId(), newId()];
+    await arrives(
+      createList(bobs, at(made, 'b'), bob),
+      grant(newId(), userId, { kind: 'list', id: bobs }, 'viewer', at(made + 1, 'b'), bob),
+      createTask(theirs, bobs, at(made + 2, 'b'), bob),
+    );
+    expect(replica.state().tasks.has(theirs)).toBe(true);
+    expect(canChooseName(replica, theirs)).toBe(false);
+    expect(canChooseName(replica, newId())).toBe(false);
+  });
+
+  test('a save whose typing was never noted starts from the task as it is then', async () => {
+    const base = new TitleBase(taskId);
+    await replica.setTaskField(taskId, 'title', 'Mop floor');
+    await base.save(undo, replica, { title: 'Mop floor', schedule: friday }, ctx, null);
+    expect(task()).toMatchObject({ title: 'Mop floor', schedule: FRIDAY });
+    expect(undo.held()?.notice.key).toBe('undo.taskChanged');
+
+    // The typing that follows goes on from there, whatever is renamed elsewhere.
+    base.typing(replica, true);
+    await replica.setTaskField(taskId, 'title', 'Wash floor');
+    await base.save(undo, replica, { title: 'Mop floor', deadline: FRIDAY }, ctx, null);
+    expect(task()).toMatchObject({ title: 'Wash floor', deadline: FRIDAY });
   });
 
   test('so is one typed before the task moved to a list it cannot leave', async () => {

@@ -49,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import type { NameMenuView } from '@/composables/useTitleDetails.ts';
 import { nameRowId } from '@/forms/name-menu.ts';
 
@@ -63,6 +63,14 @@ const emit = defineEmits<{
 }>();
 
 const root = ref<HTMLElement | null>(null);
+
+// Whole where it opens, and as more names match: under a title of several lines in larger text, it
+// could be behind a phone's keyboard.
+const showAll = (): void => {
+  root.value?.scrollIntoView({ block: 'nearest' });
+};
+onMounted(showAll);
+watch(() => props.menu.rows.length, showAll, { flush: 'post' });
 
 watch(
   () => props.menu.row,

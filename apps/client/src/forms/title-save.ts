@@ -4,6 +4,7 @@ import {
   canMoveTask,
   newId,
   validateTaskInput,
+  type AmbiguousName,
   type DateField,
   type FieldError,
   type Id,
@@ -51,10 +52,17 @@ export interface TitleChange {
   schedule?: TitleDate;
   deadline?: string;
   prioritize?: string;
+  /** A name typed in it that several lists or tags have is saved as text, as none was chosen. */
+  isUnchosen?: true;
 }
 
-export function titleChange(title: string, parts: readonly TitlePart[]): TitleChange {
+export function titleChange(
+  title: string,
+  parts: readonly TitlePart[],
+  ambiguous: readonly AmbiguousName[] = [],
+): TitleChange {
   const change: TitleChange = { title };
+  if (ambiguous.length > 0) change.isUnchosen = true;
   const list = typedList(parts);
   if (list !== null) {
     if ('id' in list) change.listId = list.id;
@@ -91,6 +99,15 @@ export function titleStart(replica: Replica, id: Id): TitleStart {
 
 /** Why a title with details isn't saved for a task in the Trash. */
 export const IN_TRASH_KEY = 'titleParts.inTrash';
+
+/**
+ * Whether one of several lists or tags with the same name can be chosen in a task's title: not once
+ * it's read-only, as it has no menu then. Saving it says why instead.
+ */
+export function canChooseName(replica: Replica, id: Id): boolean {
+  const state = replica.state();
+  return state.tasks.has(id) && can(accessData(state), replica.userId, 'edit', id);
+}
 
 /** How a save by `saveTitle` ended, for the title's box. */
 export function titleOutcome(result: Validated<string>): TitleOutcome {
@@ -183,7 +200,7 @@ export async function saveTitle(
     tags: missingTags(replica, task.id, change.tags),
     ...dateWrites(stored, change, ctx.timeZone),
   };
-  const refusal = refusalOf(replica, stored, writes);
+  const refusal = refusalOf(replica, stored, writes, change.isUnchosen === true);
   if (refusal !== null) return refusal;
 
   const saved = { ok: true, value: writes.title ?? stored.title } as const;
@@ -215,11 +232,19 @@ const refused = (field: string, code: FieldError['code']): Refused => ({
 });
 
 /** Why the changes can't be made, or null. */
-function refusalOf(replica: Replica, task: Task, writes: Writes): Refused | null {
+function refusalOf(
+  replica: Replica,
+  task: Task,
+  writes: Writes,
+  isUnchosen: boolean,
+): Refused | null {
   const { userId } = replica;
   const state = replica.state();
   // In the Trash a title can still change, as typing in it from before it went there is kept.
-  if (!state.tasks.has(task.id) && hasDetails(writes)) return refused('taskId', 'invalid');
+  // A name nobody could choose isn't such typing.
+  if (!state.tasks.has(task.id) && (isUnchosen || hasDetails(writes))) {
+    return refused('taskId', 'invalid');
+  }
   if (writes.repeat !== null && isLinked(state, userId, task.id)) {
     return refused('recurrence', 'linked');
   }

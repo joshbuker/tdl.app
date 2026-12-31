@@ -1,5 +1,14 @@
 import { type Locator } from '@playwright/test';
-import { createList, defaultListUrl, expect, quickFilters, test } from './fixtures.ts';
+import {
+  createDialog,
+  createList,
+  defaultListUrl,
+  expect,
+  openCreateDialog,
+  quickFilters,
+  test,
+  undoNotice,
+} from './fixtures.ts';
 
 // The app shell: the sidebar on wide screens, the tab bar and Browse on phones.
 
@@ -301,3 +310,46 @@ test("with the largest text, Sort leaves the list's name room until the window i
       .toBe(0);
   }
 });
+
+for (const [device, width, height] of [
+  ['desktop', 1280, 720],
+  ['phone', 390, 844],
+] as const) {
+  test(`in the apps, on ${device}, notices cover nothing and stay out of the system's bar`, async ({
+    page,
+    signUp,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await signUp(page, `shell-notices-${device}`);
+    // As Quasar marks the page in the Android and iOS apps, with a system bar of 40 px.
+    const bar = 40;
+    await page.evaluate((inset) => {
+      document.body.classList.add('q-safe-area-padding');
+      document.documentElement.style.setProperty('--safe-area-inset-bottom', `${inset}px`);
+    }, bar);
+    const box = async (target: Locator): Promise<{ top: number; bottom: number }> => {
+      const at = await target.boundingBox();
+      return at === null
+        ? { top: -Infinity, bottom: Infinity }
+        : { top: at.y, bottom: at.y + at.height };
+    };
+    // It moves there as it appears.
+    const expectNoticeAbove = async (edge: number): Promise<void> => {
+      await expect.poll(async () => (await box(undoNotice(page))).bottom).toBeLessThanOrEqual(edge);
+    };
+
+    await openCreateDialog(page);
+    const dialog = createDialog(page);
+    const title = dialog.getByRole('textbox', { name: 'Task name' });
+    await page.keyboard.type('Sweep floor');
+    await page.keyboard.press('Enter');
+    if (device === 'phone') await expectNoticeAbove((await box(title)).top);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expectNoticeAbove(height - bar);
+    if (device === 'phone') {
+      const add = page.getByRole('button', { name: 'Add task', exact: true });
+      await expectNoticeAbove((await box(add)).top);
+    }
+  });
+}

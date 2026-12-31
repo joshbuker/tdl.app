@@ -140,6 +140,38 @@ test('a tag deleted elsewhere while it is chosen is left out, and the task is st
   await expect(rowTags(page, 'Call plumber')).toHaveCount(0);
 });
 
+test('tags typed in the title are ticked in the picker, and unticking one leaves its words there', async ({
+  page,
+  signUp,
+  contentChanges,
+}) => {
+  await signUp(page, 'picker-typed');
+  await withTags(page, contentChanges, 'Errands', 'Phone');
+  await openCreateDialog(page);
+  const dialog = createDialog(page);
+  const name = dialog.getByRole('textbox', { name: 'Task name' });
+  const opener = dialog.getByRole('button', { name: 'Tags', exact: true });
+  await page.keyboard.type('Call @phone Bob @errands ');
+  await expect(chosenTags(page)).toHaveText(['Errands', 'Phone']);
+  await opener.click();
+  await expect(tagOption(page, 'Errands')).toBeChecked();
+  await expect(tagOption(page, 'Phone')).toBeChecked();
+
+  // Closed without a change, both still count as typed.
+  await page.keyboard.press('Escape');
+  await expect(tagPicker(page)).toBeHidden();
+  await expect(name.locator('mark')).toHaveText(['@phone', '@errands']);
+
+  await opener.click();
+  await tagOption(page, 'Phone').click();
+  await expect(tagOption(page, 'Phone')).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(chosenTags(page)).toHaveText(['Errands']);
+  await expect(name.locator('mark')).toHaveText(['@errands']);
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(rowTags(page, 'Call @phone Bob')).toHaveText('Errands');
+});
+
 test("tasks added from a tag's page have the tag, whichever way, and only the first has the others chosen", async ({
   page,
   signUp,

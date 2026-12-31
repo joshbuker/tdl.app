@@ -492,6 +492,75 @@ describe('ChosenTags', () => {
   });
 });
 
+describe('ChosenTags with tags typed in the title', () => {
+  const typed = (name: { id: Id } | { create: string }, start: number): TitlePart => ({
+    start,
+    end: start + 1,
+    kind: 'tag',
+    name,
+  });
+  const inPhone = typed({ id: 'phone' }, 4);
+  const inAttic = typed({ create: 'attic' }, 9);
+  const parts = [inPhone, inAttic];
+  const list: TitlePart = { start: 1, end: 2, kind: 'list', name: { id: 'home' } };
+
+  test('the picker shows them ticked, beside those chosen', () => {
+    const chosen = new ChosenTags();
+    chosen.reset(['errands'], []);
+    const selection = chosen.selection([list, ...parts]);
+    expect(tags.filter(({ id }) => selection.isChosen(id))).toEqual([errands, phone]);
+    expect(selection.created()).toEqual(['attic']);
+  });
+
+  test('left ticked, they stay in the title and are not chosen as well', () => {
+    const chosen = new ChosenTags();
+    chosen.reset(['errands'], []);
+    expect(chosen.choose(chosen.selection(parts).changes(), parts)).toEqual([]);
+    expect(chosen.changes()).toEqual({ add: ['errands'], remove: [], create: [] });
+
+    const selection = chosen.selection(parts);
+    selection.toggle('house');
+    expect(chosen.choose(selection.changes(), parts)).toEqual([]);
+    expect(chosen.changes()).toEqual({ add: ['errands', 'house'], remove: [], create: [] });
+  });
+
+  test('unticked, they are the parts to leave as text, wherever they were typed', () => {
+    const chosen = new ChosenTags();
+    const selection = chosen.selection(parts);
+    selection.toggle('phone');
+    selection.drop('attic');
+    const again = typed({ id: 'phone' }, 12);
+    expect(chosen.choose(selection.changes(), [list, ...parts, again])).toEqual([
+      inPhone,
+      inAttic,
+      again,
+    ]);
+    expect(chosen.changes()).toBeNull();
+  });
+
+  test('one both chosen and typed goes from both, and stays in both', () => {
+    const chosen = new ChosenTags();
+    chosen.reset(['phone'], []);
+    const kept = chosen.selection(parts);
+    kept.toggle('errands');
+    expect(chosen.choose(kept.changes(), parts)).toEqual([]);
+    expect(chosen.changes()?.add).toEqual(['phone', 'errands']);
+    const selection = chosen.selection(parts);
+    selection.toggle('phone');
+    expect(chosen.choose(selection.changes(), parts)).toEqual([inPhone]);
+    expect(chosen.changes()?.add).toEqual(['errands']);
+  });
+
+  test('closing the picker without a change is not choosing others', () => {
+    const chosen = new ChosenTags();
+    chosen.reset([], ['errands']);
+    const taken = chosen.take();
+    chosen.choose(chosen.selection(parts).changes(), parts);
+    chosen.restore(taken);
+    expect(chosen.changes()).toEqual({ add: ['errands'], remove: [], create: [] });
+  });
+});
+
 describe('chosenTagChips', () => {
   const typed = (name: { id: Id } | { create: string }, start = 0): TitlePart => ({
     start,

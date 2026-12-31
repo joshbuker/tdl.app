@@ -300,20 +300,41 @@ export class ChosenTags {
     this.touched = false;
   }
 
-  /** The picker's ticks: what's chosen so far, so its changes are the whole choice. */
-  selection(): TagSelection {
+  /**
+   * The picker's ticks: what's chosen or typed in the title (`parts`) so far, so its changes are the
+   * whole choice.
+   */
+  selection(parts: readonly TitlePart[] = []): TagSelection {
+    const { add, create } = withTypedTags(this.chosen, parts) ?? NONE;
     const selection = new TagSelection(new Set());
-    for (const id of this.chosen.add) selection.toggle(id);
-    for (const title of this.chosen.create) selection.create(title);
+    for (const id of add) selection.toggle(id);
+    for (const title of create) selection.create(title);
     return selection;
   }
 
-  /** The picker closed, with the changes of a `selection()`. */
-  choose(changes: TagChanges | null): void {
-    const next = changes ?? NONE;
-    if (JSON.stringify(next) === JSON.stringify(this.chosen)) return;
-    this.chosen = next;
-    this.touched = true;
+  /**
+   * The picker closed, with the changes of a `selection(parts)`. Returns the parts whose tag was
+   * unticked, to be left in the title as text. Those still ticked count as typed, not as chosen here.
+   */
+  choose(changes: TagChanges | null, parts: readonly TitlePart[] = []): TitlePart[] {
+    const { add, remove, create } = changes ?? NONE;
+    const typed = withTypedTags(null, parts) ?? NONE;
+    const has = (titles: readonly string[], title: string): boolean =>
+      titles.some((other) => sameTitle(other, title));
+    const next: TagChanges = {
+      add: add.filter((id) => this.chosen.add.includes(id) || !typed.add.includes(id)),
+      remove,
+      create: create.filter((title) => has(this.chosen.create, title) || !has(typed.create, title)),
+    };
+    if (JSON.stringify(next) !== JSON.stringify(this.chosen)) {
+      this.chosen = next;
+      this.touched = true;
+    }
+    return parts.filter(
+      (part) =>
+        part.kind === 'tag' &&
+        !('id' in part.name ? add.includes(part.name.id) : has(create, part.name.create)),
+    );
   }
 
   remove(tagId: Id): void {
