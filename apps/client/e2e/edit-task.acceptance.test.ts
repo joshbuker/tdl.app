@@ -48,6 +48,44 @@ test.describe('Edit a task', () => {
     await expect(taskDialog(page).getByText('7 of 12 done · 3 next up')).toBeVisible();
   });
 
+  test('Order of the dates', async ({ page, signUp, contentChanges }) => {
+    await page.clock.setFixedTime(new Date('2026-11-16T12:00:00Z'));
+    await signUp(page, 'edit-date-order');
+    const id = await openNewTask(page, 'Write report');
+    await untilOnServer(contentChanges, id);
+    const dates = taskDialog(page).getByRole('button', {
+      name: /^(Schedule|Prioritize|Deadline):/,
+    });
+    const inOrder = [/^Schedule/, /^Prioritize/, /^Deadline/];
+    const expectOrder = async (): Promise<void> => {
+      await expect(dates).toHaveCount(inOrder.length);
+      for (const [index, name] of inOrder.entries()) {
+        await expect(dates.nth(index)).toHaveAccessibleName(name);
+      }
+    };
+
+    // While they are unset, on a phone they are in the "+ Add" menu
+    await page.setViewportSize({ width: 390, height: 844 });
+    await taskDialog(page).getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('menuitem')).toHaveText([/Schedule$/, /Prioritize$/, /Deadline$/]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+
+    // Given a task with a schedule, a prioritize date and a deadline, when the user opens it
+    await setTaskFields(page, id, {
+      schedule: '2026-11-17',
+      prioritizeDate: '2026-11-18',
+      deadline: '2026-11-19',
+    });
+
+    // Then the schedule comes first, then the prioritize date, then the deadline: the chips on
+    // phones, and the rows on wide screens
+    await expectOrder();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(taskDialog(page).getByRole('region', { name: 'Dates' })).toBeVisible();
+    await expectOrder();
+  });
+
   test('Implied deadline is shown', async ({ page, signUp, contentChanges }) => {
     // Today is Monday 2026-11-16.
     await page.clock.setFixedTime(new Date('2026-11-16T12:00:00Z'));

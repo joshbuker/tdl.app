@@ -1,6 +1,6 @@
 <template>
-  <!-- Wide screens: the Dates section of the side column, a row each for the schedule, deadline and
-  prioritize date, each opening its picker; implied values sit under theirs, read-only. Phones: the
+  <!-- Wide screens: the Dates section of the side column, a row each for the schedule, prioritize
+  date and deadline, each opening its picker; implied values sit under theirs, read-only. Phones: the
   dates are chips under the title, and "+ Add" offers the unset ones. -->
   <section v-if="!phone" :aria-label="$t('task.dates')" class="dates">
     <h2 class="text-overline muted q-my-none">{{ $t('task.dates') }}</h2>
@@ -248,18 +248,18 @@ const rows = computed((): Row[] => {
       implied: null,
     },
     {
-      kind: 'deadline',
-      text: render(l.deadline),
-      full: l.full.deadline,
-      repeat: null,
-      implied: l.impliedDeadline,
-    },
-    {
       kind: 'prioritize',
       text: render(l.prioritizeDate),
       full: l.full.prioritizeDate,
       repeat: null,
       implied: l.impliedPrioritizeDate,
+    },
+    {
+      kind: 'deadline',
+      text: render(l.deadline),
+      full: l.full.deadline,
+      repeat: null,
+      implied: l.impliedDeadline,
     },
   ];
 });

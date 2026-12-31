@@ -32,7 +32,7 @@ The task detail view is where most editing happens, so it needs to show the task
 - A task with open hard prerequisites says how many, e.g. "1 open prerequisite", counting only its direct prerequisites.
 - The dialog offers Copy link and Show in graph. Less common actions, such as Delete, are in a ⋯ menu.
 - A task with prerequisites shows its progress: how many of its prerequisites, directly or through others, are done, and how many are next up. So a final task (e.g. "Kitchen remodel done") works as a project's progress view. Only tasks the user can see are counted (see [Sharing](../app/sharing.md)).
-- Every date field is editable, grouped in one Dates section: the schedule (date, time, duration and recurrence, see [Schedule](../scheduling/schedule.md) and [Recurring tasks](../scheduling/recurring-tasks.md)), deadline (see [Deadlines](../scheduling/deadlines.md)), prioritize date (see [Prioritize date](../scheduling/prioritize-date.md)) and reminders (see [Reminders](../scheduling/reminders.md)).
+- Every date field is editable, grouped in one Dates section, in this order: the schedule (date, time, duration and recurrence, see [Schedule](../scheduling/schedule.md) and [Recurring tasks](../scheduling/recurring-tasks.md)), prioritize date (see [Prioritize date](../scheduling/prioritize-date.md)), deadline (see [Deadlines](../scheduling/deadlines.md)) and reminders (see [Reminders](../scheduling/reminders.md)). The chips on phones and their "+ Add" menu follow the same order.
 - The implied deadline and implied prioritize date are shown read-only, each naming the task it comes from.
 - Tapping anywhere on a date or time field opens its picker. In 12-hour format, pickers show AM and PM clearly (see [Personalization](../app/personalization.md)).
 
@@ -43,6 +43,12 @@ The task detail view is where most editing happens, so it needs to show the task
 - Given "Kitchen remodel done" has 12 prerequisites, directly or through others, and 7 of them are done
 - When the user opens "Kitchen remodel done"
 - Then it shows 7 of 12 done, and how many of the rest are next up
+
+### Order of the dates
+
+- Given a task with a schedule, a prioritize date and a deadline
+- When the user opens it
+- Then the schedule comes first, then the prioritize date, then the deadline
 
 ### Implied deadline is shown
 
