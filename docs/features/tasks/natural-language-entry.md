@@ -19,14 +19,18 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - recurrence (e.g. "every Monday"), which sets [Recurring tasks](../scheduling/recurring-tasks.md);
   - a list, written `#List`;
   - tags, written `@tag`;
-  - a deadline, written `{date}`;
+  - a deadline, written `{date}`, `by date` or `due date`;
   - reminders, written `!time`;
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
 - A date counts in a title when a date field would accept the same words, "sat" and "sun" included. A false match is dismissed with a click (decided 2026-12-30).
 - When a title has several separate dates, the last one is used and the others stay in the title. Dismissing it doesn't put another in its place (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
-- The symbols above (`#`, `@`, `{}`, `!`) are placeholders, to be finalized during implementation.
+- `#`, `@` and `{}` are final, as in Todoist (decided 2026-12-30). `!` is a placeholder until [Reminders](../scheduling/reminders.md) is built.
+- "by" or "due" before a date always means a deadline, never the schedule: "Finish report by friday" (decided 2026-12-30).
+- Of a value typed in the title and one picked with a chip or picker, the last one counts. Typing "tomorrow" after picking Friday changes the date to tomorrow; picking Friday after typing "tomorrow" uses Friday, and "tomorrow" loses its highlight and stays in the title. Tags add up instead (decided 2026-12-30).
+- When editing a title, what is recognized is saved together with the title, and one Undo takes back all of it. A `#List` moves the task just as picking the list by hand does, with the same checks, and the same message about who gains or loses access once [Sharing](../app/sharing.md) has it (decided 2026-12-30).
+- A setting turns off all recognition in titles, symbols included. It is on by default. Date fields accept typed dates either way (decided 2026-12-30; see [Personalization](../app/personalization.md)).
 - Recognized parts are highlighted while typing, before the task is saved.
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
 - Text that isn't recognized stays in the title.
@@ -100,7 +104,44 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - When the user creates "File taxes {April 15}"
 - Then the task is titled "File taxes" with a deadline of April 15
 
+### Deadline in words
+
+- When the user creates "Finish report by friday"
+- Then the task is titled "Finish report" with a deadline of the coming Friday and no schedule
+
+### Picking a date after typing one
+
+- Given the user has typed "Call plumber tomorrow" in a new task's title
+- When they pick Friday with the date chip and create the task
+- Then the task is titled "Call plumber tomorrow" and scheduled for Friday
+
+### Typing a date after picking one
+
+- Given the user has picked Friday with a new task's date chip
+- When they create the task with the title "Call plumber tomorrow"
+- Then the task is titled "Call plumber" and scheduled for tomorrow
+
+### Move a task by editing its title
+
+- Given a task "Sweep floor" in "Home", and a list "Garage"
+- When the user changes its title to "Sweep floor #Garage"
+- Then the task is titled "Sweep floor" and is in "Garage"
+- And one Undo takes back both
+
+### Recognition turned off
+
+- Given the setting to recognize details in titles is off
+- When the user creates "Call plumber tomorrow #Home"
+- Then the task is titled "Call plumber tomorrow #Home", in their default list, with no schedule
+
 ### Priority in the title (v2)
 
 - When the user creates "Call plumber p1"
 - Then the task is titled "Call plumber" with priority p1
+
+## Open questions
+
+- Ordinary phrases that count as dates. A date field accepts more than day names, so "Book 2 weeks holiday", "Vitamins twice a day" and "Add 1/2 cup" are read as dates in a title too, and need a click to dismiss. Options:
+  - Keep it as it is: a title accepts whatever a date field does (the current rule).
+  - Leave out only lengths of time ("2 weeks", "a day") and bare fractions ("1/2") in titles; "in 2 weeks" still counts.
+  - Count only clear dates in titles, which also leaves out "sat" and "sun" alone.
