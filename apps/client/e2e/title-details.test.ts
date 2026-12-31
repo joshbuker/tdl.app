@@ -39,9 +39,14 @@ const chip = (page: Page, name: RegExp): Locator =>
 
 /** Opens an empty create dialog, closing the one that's open, and types in it. */
 async function fresh(page: Page, text: string): Promise<void> {
-  while (await createDialog(page).isVisible()) {
+  if (await createDialog(page).isVisible()) {
+    // The first Escape only closes the menu, when it's open.
+    if (await menu(page).isVisible()) {
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toBeHidden();
+    }
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(400); // the dialog's closing animation
+    await expect(createDialog(page)).toBeHidden();
   }
   await openCreateDialog(page);
   await page.keyboard.type(text);
@@ -96,6 +101,30 @@ async function select(page: Page, start: number, end: number): Promise<void> {
     },
     [start, end] as const,
   );
+}
+
+/** Until the dialog shows what was done to it, and whatever that set moving in it has stopped. */
+async function settled(page: Page): Promise<void> {
+  await createDialog(page).evaluate(async (dialog) => {
+    const drawn = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await drawn();
+    await drawn();
+    const moving = dialog.getAnimations({ subtree: true });
+    await Promise.allSettled(moving.map(({ finished }) => finished));
+    await drawn();
+  });
+}
+
+/** Presses as a hand does, with time before letting go, when what's pressed must still be there. */
+async function press(page: Page, target: Locator): Promise<void> {
+  await settled(page);
+  const before = await target.boundingBox();
+  if (before === null) throw new Error('what to press is not shown');
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await settled(page);
+  expect(await target.boundingBox()).toEqual(before);
+  await page.mouse.up();
 }
 
 for (const [device, width, height, add] of [
@@ -297,6 +326,14 @@ for (const [device, width, height, add] of [
       await expectBox(page, 'Sweep #Ho', []);
       await options(page).first().click();
       await expectBox(page, 'Sweep #Home ', ['#Home']);
+      // What's typed after a pick is drawn, and is typing again: a step of its own to undo.
+      await page.keyboard.type('tomorrow');
+      await expectBox(page, 'Sweep #Home tomorrow', ['#Home', 'tomorrow']);
+      await page.keyboard.type(' ');
+      await compose(keyboard, 'at 5pm');
+      await expectBox(page, 'Sweep #Home tomorrow at 5pm', ['#Home', 'tomorrow']);
+      await keyboard.send('Input.insertText', { text: 'at 5pm' });
+      await expectBox(page, 'Sweep #Home tomorrow at 5pm', ['#Home', 'tomorrow at 5pm']);
 
       // The chips and saving follow, though the cell waits for the end of the word.
       await fresh(page, 'Call ');
@@ -318,6 +355,63 @@ for (const [device, width, height, add] of [
       await keys(page, 'Escape');
       await expect(createDialog(page)).toBeHidden();
       await openTask(page, 'Buy milk');
+    });
+
+    test('text pasted while a word is being composed shows at once, and stays', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, `title-compose-paste-${device}`);
+      const keyboard = await page.context().newCDPSession(page);
+      await fresh(page, 'Buy ');
+      await compose(keyboard, 'oat');
+      await expectBox(page, 'Buy oat', []);
+      await box(page).evaluate((element) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', ' milk tomorrow');
+        const paste = { clipboardData, bubbles: true, cancelable: true };
+        element.dispatchEvent(new ClipboardEvent('paste', paste));
+      });
+      await expectBox(page, 'Buy oat milk tomorrow', ['tomorrow']);
+      expect(await caret(page)).toBe(21);
+      await page.keyboard.type(' ok');
+      await expectBox(page, 'Buy oat milk tomorrow ok', ['tomorrow']);
+      await keys(page, 'Control+z', 'Control+z');
+      await expectBox(page, 'Buy oat milk tomorrow', ['tomorrow']);
+      await keys(page, 'Control+z');
+      await expectBox(page, 'Buy oat', []);
+    });
+
+    test('what is selected stays selected as the window or the box loses focus and gets it back', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, `title-selected-${device}`);
+      const selected = () => page.evaluate(() => getSelection()?.toString());
+      await fresh(page, 'Buy oat milk');
+      // Another window comes to the front, and this one again: the box stays the page's own focus.
+      const leaveAndReturn = () =>
+        box(page).evaluate((element) => {
+          element.dispatchEvent(new FocusEvent('blur'));
+          element.dispatchEvent(new FocusEvent('focus'));
+        });
+      await select(page, 4, 7);
+      await leaveAndReturn();
+      expect(await selected()).toBe('oat');
+      await keys(page, 'ArrowLeft', 'ArrowRight');
+      expect(await caret(page)).toBe(5);
+      await leaveAndReturn();
+      expect(await caret(page)).toBe(5);
+
+      // By keyboard, to the notes and back.
+      await select(page, 4, 7);
+      await keys(page, 'Tab');
+      await expect(createDialog(page).getByRole('textbox', { name: 'Notes' })).toBeFocused();
+      await keys(page, 'Shift+Tab');
+      await expect(box(page)).toBeFocused();
+      expect(await selected()).toBe('oat');
+      await page.keyboard.type('soy');
+      await expectTitle(box(page), 'Buy soy milk');
     });
 
     test('a word is selected, deleted and typed anew, as Android corrects one', async ({
@@ -421,6 +515,34 @@ for (const [device, width, height, add] of [
       await keys(page, 'Control+Shift+z');
       expect(await caret(page)).toBe(13);
       await expect.poll(seen).toEqual(fine);
+    });
+
+    test('a cell that wraps stays within the box, wherever it breaks', async ({ page, signUp }) => {
+      await signUp(page, `title-wrap-${device}`);
+      await createList(page, 'Home Garage');
+      const start = device === 'phone' ? 'Paint ' : 'Paint the old wooden fence behind the ';
+      await fresh(page, `${start}house #Home Garage by next friday at 5pm`);
+      await expect(cells(page)).toHaveText(['#Home Garage', 'by next friday at 5pm']);
+      await select(page, start.length, start.length);
+      let wrapped = 0;
+      // One letter at a time, so that each place in the cells comes to the line's end.
+      for (let letters = 0; letters < 60; letters++) {
+        await page.keyboard.type('i');
+        const [lines, past] = await box(page).evaluate((element) => {
+          const { left } = element.getBoundingClientRect();
+          const right = left + element.clientWidth; // without its scrollbar
+          const pieces = [...element.querySelectorAll('mark')].map((cell) => [
+            ...cell.getClientRects(),
+          ]);
+          const outside = pieces
+            .flat()
+            .filter((piece) => piece.left < left - 0.5 || piece.right > right + 0.5);
+          return [Math.max(...pieces.map(({ length }) => length)), outside.length];
+        });
+        expect(past, `after ${letters + 1} letters`).toBe(0);
+        if (lines > 1) wrapped++;
+      }
+      expect(wrapped).toBeGreaterThan(10);
     });
 
     test('pasted and dropped text is plain, on one line, and one undo step', async ({
@@ -570,7 +692,7 @@ for (const [device, width, height, add] of [
       await keys(page, 'Escape');
       await expect(menu(page)).toBeHidden();
       await expectBox(page, 'Sweep #Home', ['#Home']);
-      await page.waitForTimeout(400); // the dialog's closing animation, had it closed
+      await settled(page);
       await expect(createDialog(page)).toBeVisible();
       await keys(page, 'Escape');
       await expect(createDialog(page)).toBeHidden();
@@ -615,6 +737,102 @@ for (const [device, width, height, add] of [
       await keys(page, 'ArrowDown', 'Enter');
       await expectBox(page, 'Mop #Home floor', ['#Home']);
       await expect(chip(page, /^List: Home$/)).toBeVisible();
+    });
+
+    test('a press outside the title works while the menu is open, and moves nothing', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, `title-press-menu-${device}`);
+      await createList(page, 'Garage');
+      await openInbox(page);
+      const dialog = createDialog(page);
+      const save = dialog.getByRole('button', { name: add, exact: true });
+
+      await fresh(page, 'Sweep floor #Garage');
+      await expect(menu(page)).toBeVisible();
+      await press(page, save);
+      await expectTitle(box(page), '');
+      await expect(box(page)).toBeFocused();
+      await expect(menu(page)).toBeHidden();
+
+      // Matching tasks take the menu's place, which makes the dialog higher or lower.
+      await fresh(page, 'Sweep floor #Garage');
+      await press(page, chip(page, /^Date/));
+      await expect(page.getByRole('dialog', { name: 'Schedule', exact: true })).toBeVisible();
+      await keys(page, 'Escape');
+      await expect(chip(page, /^Date/)).toBeFocused();
+      await expect(menu(page)).toBeHidden();
+
+      const notes = dialog.getByRole('textbox', { name: 'Notes' });
+      await fresh(page, 'Mop #Garage');
+      await press(page, notes);
+      await expect(notes).toBeFocused();
+      await expect(menu(page)).toBeHidden();
+
+      await fresh(page, 'Mop #Garage');
+      if (device === 'phone') {
+        await press(page, dialog.getByRole('button', { name: 'More', exact: true }));
+        await expect(
+          page.getByRole('menuitemcheckbox', { name: 'Keep open for the next task' }),
+        ).toBeVisible();
+        await keys(page, 'Escape');
+        await expect(
+          page.getByRole('menuitemcheckbox', { name: 'Keep open for the next task' }),
+        ).toBeHidden();
+      } else {
+        const keepOpen = dialog.getByRole('checkbox', { name: 'Keep open for the next task' });
+        await expect(keepOpen).toBeChecked();
+        await press(page, keepOpen);
+        await expect(keepOpen).not.toBeChecked();
+        await expect(menu(page)).toBeHidden();
+        await box(page).focus();
+        await expect(menu(page)).toBeVisible();
+        await press(page, dialog.getByRole('button', { name: 'Cancel' }));
+        await expect(dialog).toBeHidden();
+      }
+
+      // A cell too, which closes the menu of the name beside it.
+      await fresh(page, 'Mop tomorrow #Garage');
+      await expect(menu(page)).toBeVisible();
+      await press(page, cells(page).first());
+      await expectBox(page, 'Mop tomorrow #Garage', ['#Garage']);
+      await expect(menu(page)).toBeHidden();
+    });
+
+    test('a press on Add with the menu open, let go elsewhere, or on a name that two lists have', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, `title-press-shared-${device}`);
+      for (const title of ['Garage', 'Home', 'Home']) {
+        await createList(page, title);
+        await openInbox(page);
+      }
+      const save = createDialog(page).getByRole('button', { name: add, exact: true });
+
+      // Let go elsewhere, nothing is pressed, and the menu goes all the same.
+      await fresh(page, 'Mop #Garage');
+      const at = await save.boundingBox();
+      if (at === null) throw new Error('the button is not shown');
+      await page.mouse.move(at.x + 5, at.y + 5);
+      await page.mouse.down();
+      await expect(menu(page)).toBeVisible();
+      await page.mouse.move(at.x - 60, at.y + 5);
+      await page.mouse.up();
+      await expect(menu(page)).toBeHidden();
+      await expectTitle(box(page), 'Mop #Garage');
+
+      // A name that two lists have waits for a choice: nothing is added.
+      await fresh(page, 'Mop #Home');
+      await press(page, save);
+      await expect(options(page)).toHaveCount(2);
+      await settled(page);
+      await expect(menu(page)).toBeVisible();
+      await expect(box(page)).toBeFocused();
+      await expectTitle(box(page), 'Mop #Home');
+      await options(page).first().click();
+      await expectBox(page, 'Mop #Home ', ['#Home']);
     });
 
     test('a new list and tag come with the task, and one Undo takes back all three', async ({
@@ -793,3 +1011,21 @@ for (const colorScheme of ['dark', 'light'] as const) {
     }
   });
 }
+
+test.describe('Details typed in a title, on a wide touch screen', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, hasTouch: true });
+
+  test('a tap outside the title works while the menu is open', async ({ page, signUp }) => {
+    await signUp(page, 'title-tap-wide');
+    await createList(page, 'Garage');
+    await openInbox(page);
+    await fresh(page, 'Sweep floor #Garage');
+    await expect(menu(page)).toBeVisible();
+    await createDialog(page).getByRole('button', { name: 'Add', exact: true }).tap();
+    await expectTitle(box(page), '');
+    await page.keyboard.type('Sweep floor #Garage');
+    await expect(menu(page)).toBeVisible();
+    await chip(page, /^Date/).tap();
+    await expect(page.getByRole('dialog', { name: 'Schedule', exact: true })).toBeVisible();
+  });
+});

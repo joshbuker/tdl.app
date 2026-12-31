@@ -40,7 +40,7 @@
           @compositionstart="onCompositionStart"
           @compositionend="onCompositionEnd"
           @keydown="onKeydown"
-          @mousedown="onPress"
+          @mouseup="onLetGo"
           @click="onClick"
           @focus="onFocus"
           @blur="onBlur"
@@ -71,7 +71,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { TitleDetails } from '@/composables/useTitleDetails.ts';
 import { titleRuns } from '@/display/title-parts.ts';
 import { nameRowId } from '@/forms/name-menu.ts';
-import { oneLine, partToDismiss, type TypingKind } from '@/forms/title-draft.ts';
+import { oneLine } from '@/forms/title-draft.ts';
+import { editAction, keyAction, typingKind } from '@/forms/title-keys.ts';
 import {
   cellAt,
   drawRuns,
@@ -81,7 +82,9 @@ import {
   selectIn,
   showCaret,
   textOf,
+  type Selected,
 } from '@/shell/editable-text.ts';
+import { watchPresses, type PressWatch } from '@/shell/press.ts';
 
 // A task's title, with the details recognized in it as cells (Natural-language entry spec). It's an
 // editable element of our own, as a text box can't draw cells: it hands the typing to `details` and
@@ -115,20 +118,26 @@ const runs = computed(() =>
 
 /** A phone's keyboard, or an input method, is still making up its mind about a word. */
 let composing = false;
-/** The box is being pressed, which puts the caret itself. */
-let pressing = false;
+/** Presses anywhere on the page. */
+let presses: PressWatch | null = null;
+/** The cell the last press ended in, by its place among them; -1 for none. */
+let pressedCell = -1;
 /** Text from the box is being dragged. */
 let dragging = false;
-/** Where the caret goes when the box gets focus other than by a press; null for the end. */
-let leftAt: number | null = null;
+/** What's selected when the box gets focus other than by a press; null for the caret at the end. */
+let left: Selected | null = null;
 
 const hasFocus = (): boolean => document.activeElement === box.value;
+const caretAt = (at: number): Selected => ({ anchor: at, focus: at });
 
 /** Tells `details` where the caret is, for the menu. */
 function reportCaret(): number | null {
   const selected = box.value !== null && hasFocus() ? selectedIn(box.value) : null;
+  if (selected !== null) left = selected;
   const at = selected !== null && selected.anchor === selected.focus ? selected.focus : null;
-  props.details.moveCaret(at);
+  // A press moves the caret, or takes the focus. The menu stays as it is until the press ends: as
+  // it opens or closes, the dialog moves, and what's pressed would never be clicked.
+  if (presses?.held() !== true) props.details.moveCaret(at);
   return at;
 }
 
@@ -138,13 +147,20 @@ function draw(caret: number | null): void {
   const selected = hasFocus() ? selectedIn(box.value) : null;
   const drew = drawRuns(box.value, runs.value);
   if (!hasFocus()) {
-    leftAt = caret ?? leftAt;
+    if (caret !== null) left = caretAt(caret);
     return;
   }
-  if (caret !== null) selectIn(box.value, { anchor: caret, focus: caret });
+  if (caret !== null) selectIn(box.value, caretAt(caret));
   else if (drew && selected !== null) selectIn(box.value, selected);
   showCaret(box.value);
   reportCaret();
+}
+
+/** Drawing takes away the word being composed, and then the browser doesn't always say it ended. */
+function stopComposing(): void {
+  if (!composing) return;
+  composing = false;
+  props.details.endComposition();
 }
 
 // At once, so the browser never sees a state between the two. Drawing would break off a word being
@@ -152,7 +168,8 @@ function draw(caret: number | null): void {
 watch(
   props.details.change,
   ({ byApp, caret }) => {
-    if (byApp || !composing) draw(caret);
+    if (byApp) stopComposing();
+    if (!composing) draw(caret);
   },
   { flush: 'sync' },
 );
@@ -163,20 +180,18 @@ watch(runs, () => {
 onMounted(() => {
   draw(null);
   document.addEventListener('selectionchange', reportCaret);
+  presses = watchPresses(window, reportCaret);
 });
 onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', reportCaret);
+  presses?.stop();
 });
-
-function kindOf(event: InputEvent): TypingKind {
-  if (composing || event.isComposing) return 'compose';
-  if (event.inputType === 'insertText') return 'insert';
-  return event.inputType.startsWith('delete') ? 'delete' : 'other';
-}
 
 function onInput(event: InputEvent): void {
   if (box.value === null) return;
-  props.details.type(textOf(box.value), reportCaret(), kindOf(event));
+  if (event.isComposing) composing = true;
+  else stopComposing();
+  props.details.type(textOf(box.value), reportCaret(), typingKind(event));
 }
 
 function onCompositionStart(): void {
@@ -184,81 +199,40 @@ function onCompositionStart(): void {
 }
 
 function onCompositionEnd(): void {
-  if (box.value !== null) props.details.type(textOf(box.value), reportCaret(), 'compose');
-  props.details.endComposition();
-  composing = false;
+  if (!composing || box.value === null) return;
+  props.details.type(textOf(box.value), reportCaret(), 'compose');
+  stopComposing();
   draw(null);
 }
 
 function onBeforeInput(event: InputEvent): void {
-  const { inputType, cancelable } = event;
-  if (inputType === 'historyUndo' || inputType === 'historyRedo') {
-    event.preventDefault();
-    if (inputType === 'historyUndo') props.details.undo();
-    else props.details.redo();
-  } else if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') {
-    event.preventDefault();
-  } else if (
-    // The first Backspace or Delete at a cell only dismisses it. Android's keyboard selects a word
-    // before it replaces it, and can't always be stopped: that's an ordinary edit.
-    cancelable &&
-    (inputType === 'deleteContentBackward' || inputType === 'deleteContentForward')
-  ) {
-    const caret = reportCaret();
-    const back = inputType === 'deleteContentBackward';
-    const part = caret === null ? null : partToDismiss(parts.value, caret, back);
-    if (part === null) return;
-    event.preventDefault();
-    props.details.dismiss(part);
-  }
+  const action = editAction(event, parts.value, reportCaret());
+  if (action === null) return;
+  event.preventDefault();
+  if (action.kind === 'undo') props.details.undo();
+  else if (action.kind === 'redo') props.details.redo();
+  else if (action.kind === 'dismiss') props.details.dismiss(action.part);
 }
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing || props.readonly) return;
-  if (onUndoKey(event) || onMenuKey(event)) {
-    // Not for the dialog (Escape), nor for the app (undo) either.
-    event.preventDefault();
-    event.stopPropagation();
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
+  const { details } = props;
+  const row = menu.value?.row ?? null;
+  const action = keyAction(event, menu.value === null ? null : { row, enter: details.enter() });
+  if (action === null) return;
+  event.preventDefault();
+  if (action === 'enter') {
     emit('enter', event);
+    return;
   }
-}
-
-/** The browser asks for no undo once its own list is empty, which drawing makes it. */
-function onUndoKey(event: KeyboardEvent): boolean {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) return false;
-  const key = event.key.toLowerCase();
-  if (key !== 'z' && key !== 'y') return false;
-  if (key === 'z' && !event.shiftKey) props.details.undo();
-  else props.details.redo();
-  return true;
-}
-
-function onMenuKey(event: KeyboardEvent): boolean {
-  if (menu.value === null || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-    return false;
-  }
-  const { row } = menu.value;
-  switch (event.key) {
-    case 'ArrowDown':
-    case 'ArrowUp':
-      props.details.move(event.key === 'ArrowDown' ? 1 : -1);
-      return true;
-    case 'Escape':
-      props.details.leaveMenu();
-      return true;
-    case 'Tab':
-      if (row === null) return false;
-      props.details.pick(row);
-      return true;
-    case 'Enter':
-      if (props.details.enter() === 'submit') return false;
-      if (row !== null) props.details.pick(row);
-      return true;
-    default:
-      return false;
-  }
+  // Not for the dialog (Escape), nor for the app (undo) either.
+  event.stopPropagation();
+  if (action === 'undo') details.undo();
+  else if (action === 'redo') details.redo();
+  else if (action === 'next') details.move(1);
+  else if (action === 'previous') details.move(-1);
+  else if (action === 'leaveMenu') details.leaveMenu();
+  else if (action === 'pick' && row !== null) details.pick(row);
 }
 
 /** The label and the padding are the box's too: Quasar's wrapper would take the focus. */
@@ -269,33 +243,34 @@ function onFieldPress(event: MouseEvent): void {
   focusAt(props.details.text.value.length);
 }
 
-function onPress(): void {
-  pressing = true;
-  // The focus comes right after this event.
-  setTimeout(() => {
-    pressing = false;
-  });
+/** The click comes once the press is over, when the menu may have moved the box. */
+function onLetGo(event: MouseEvent): void {
+  pressedCell = box.value === null ? -1 : cellAt(box.value, event);
 }
 
 /** A click dismisses the cell it's in. */
-function onClick(event: MouseEvent): void {
-  if (props.readonly || box.value === null || reportCaret() === null) return;
-  const part = parts.value[cellAt(box.value, event)];
+function onClick(): void {
+  const part = parts.value[pressedCell];
+  pressedCell = -1;
+  if (props.readonly || reportCaret() === null) return;
   if (part !== undefined) props.details.dismiss(part);
 }
 
 function onFocus(): void {
-  if (!pressing && box.value !== null) {
-    const at = leftAt ?? props.details.text.value.length;
-    selectIn(box.value, { anchor: at, focus: at });
+  // A press places the caret itself. What's selected here already stays too: the window got its
+  // focus back, or a long press chose a word.
+  const selected = box.value === null ? null : selectedIn(box.value);
+  const isRange = selected !== null && selected.anchor !== selected.focus;
+  if (box.value !== null && presses?.held() !== true && !isRange) {
+    selectIn(box.value, left ?? caretAt(props.details.text.value.length));
     showCaret(box.value);
   }
   reportCaret();
 }
 
 function onBlur(): void {
-  leftAt = props.details.caret.value ?? leftAt;
-  props.details.moveCaret(null);
+  // Another window can take the focus, and then this box is still the page's.
+  if (presses?.held() !== true) props.details.moveCaret(null);
 }
 
 /** Puts text in place of what's selected, or moves it to `to`, as one undo step. */
@@ -303,6 +278,7 @@ function put(typed: string, to: number | null = null): void {
   const selected = box.value === null ? null : selectedIn(box.value);
   if (selected === null) return;
   const next = replaceSelected(props.details.text.value, selected, oneLine(typed), to);
+  stopComposing();
   props.details.type(next.text, next.caret, 'other');
   focusAt(next.caret);
 }
@@ -342,21 +318,25 @@ function onDrop(event: DragEvent): void {
 }
 
 function focusAt(at: number): void {
+  focusOn(caretAt(at));
+}
+
+function focusOn(selected: Selected): void {
   if (box.value === null) return;
   if (!hasFocus()) {
-    leftAt = at;
+    left = selected;
     box.value.focus({ preventScroll: true });
   }
-  selectIn(box.value, { anchor: at, focus: at });
+  selectIn(box.value, selected);
   showCaret(box.value);
   reportCaret();
 }
 
 defineExpose({
-  /** Puts focus in the box, with the caret where it was left, or at the end. */
+  /** Puts focus in the box, with what was selected when it was left, or the caret at the end. */
   focus(): void {
     // Focusing it again would lose what a phone's keyboard is composing.
-    if (!hasFocus()) focusAt(leftAt ?? props.details.text.value.length);
+    if (!hasFocus()) focusOn(left ?? caretAt(props.details.text.value.length));
   },
 });
 </script>
@@ -370,7 +350,10 @@ defineExpose({
   width: 100%;
   /* Room for the cells of one line above those of the next. Without cells too, so nothing moves. */
   line-height: 1.95;
-  white-space: pre-wrap;
+  /* Lines are broken without counting the padding a cell gets there, so it needs room at the edge.
+  Nor may a space hang past it, as `pre-wrap` lets it. */
+  padding-right: 8px;
+  white-space: break-spaces;
   overflow-wrap: anywhere;
   outline: 0;
   cursor: text;
