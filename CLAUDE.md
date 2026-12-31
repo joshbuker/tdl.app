@@ -4,12 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-TDL App (https://tdl.app) is a todo/task-management app, now on **attempt #4**. The stack is chosen (TypeScript everywhere; see `docs/design-decisions/`), but no application code exists yet. The first code is the thin slice, built from the plans in `docs/superpowers/plans/`. Develop inside `nix-shell` (see `docs/design-decisions/nix-dev-shell.md`), and install nothing globally.
+TDL App (https://tdl.app) is a todo/task-management app, now on **attempt #4**. It's TypeScript everywhere, and is being built feature by feature in the order set by `docs/superpowers/specs/2026-12-15-v1-build-order-design.md`. `docs/open-items.md`, "Next steps", says which plans are done and what's next. Develop inside `nix-shell` (see `docs/design-decisions/nix-dev-shell.md`), and install nothing globally. `docs/developing.md` covers setup and the commands that check everything.
+
+Code:
+
+- `packages/domain`: business rules, with no framework or I/O.
+- `packages/sync`: the sync engine, shared by the client and server.
+- `packages/device-store`: the device's SQLite storage.
+- `packages/app-core`: the app's logic between those packages and the UI.
+- `apps/client`: the Quasar (Vue) app for web, Android (`src-capacitor/`) and desktop (`src-electron/`).
+- `apps/server`: the Fastify server, on Postgres.
+- `tools/`: the scenario, licence and package-statistics checks.
+
+Docs and reference:
 
 - `docs/features/`: one spec per feature. This is the source of truth for behavior.
 - `docs/design-decisions/`: one evergreen record per decision.
 - `docs/open-items.md`: cross-cutting open questions, next steps and stack constraints. Check it at the start of a session.
-- `docs/superpowers/specs/` and `docs/superpowers/plans/`: designs and implementation plans for larger pieces of work, such as the thin slice.
+- `docs/superpowers/specs/` and `docs/superpowers/plans/`: designs, wireframes and implementation plans for larger pieces of work.
 - `docs/lessons-from-previous-attempts.md`: bugs and pitfalls from attempts #1 to #3 to avoid.
 - `historical-versions/`: the three previous attempts, imported with `git subtree`. This is **read-only reference**; don't modify it unless asked.
 
@@ -43,7 +55,10 @@ When planning and building a larger piece of work:
 - **Before a plan's first task:** have a fresh, read-only reviewer check the plan against the current code and installed libraries. Verify the blockers it finds, fold every finding into the plan, then have the revision reviewed again.
 - **Agents:** never run them on Fable unless the user asks, because it costs extra and its warning prompt can stall unattended work. Name another model explicitly, and use Opus for final reviews.
 - **Commits:** name the files to commit, and have subagents do the same. Never use `git add -A`, which once committed a 1 GB core dump.
-- **Merging:** run `pnpm check:audit` with the other checks first. Once the final review of a plan's branch is clean, merge it into `main` locally and delete the branch, without asking. Don't push: the user does that, or asks for it.
+- **Merging a finished plan:** when the final review of a plan's branch is clean and all checks pass, including `pnpm check:audit`, merge that branch into local `main` without asking. Then remove that one local branch with `git branch -d`, which refuses if anything on it is unmerged.
+  - This covers only the branch created for the plan being worked on. It isn't permission to merge or delete any other branch, or to delete worktrees, files or anything on GitHub.
+  - Ask first if the merge conflicts, if `git branch -d` refuses (never force it with `-D`), or if it's unclear whether a branch counts.
+  - Don't push unless the user asks for that push.
 - **CI:** check it with `gh run list` at the start of a session and after each push, and report any failure.
 
 When designing or building screens:
