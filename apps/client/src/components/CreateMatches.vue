@@ -37,7 +37,8 @@
             </q-item-label>
           </q-item-section>
           <q-item-section v-if="!compact && (row.list !== null || row.done)" side>
-            <q-item-label caption>
+            <!-- Not `caption`, which fades a side section's faded text a second time. -->
+            <q-item-label class="text-caption muted">
               {{ [row.done ? $t('create.done') : null, row.list].filter(Boolean).join(' · ') }}
             </q-item-label>
           </q-item-section>

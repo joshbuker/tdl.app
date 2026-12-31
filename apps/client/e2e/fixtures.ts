@@ -557,11 +557,19 @@ export async function showChanges(page: Page): Promise<void> {
 
 type Rgba = [number, number, number, number];
 
-/** Parses a computed `rgb()` or `rgba()` colour. */
+/**
+ * Parses a computed colour: `rgb()` or `rgba()`, or `color(srgb …)`, which Chromium gives for a
+ * `color-mix()` (Quasar's captions and side sections). Throws on any other, never guessing black.
+ */
 function parseColour(css: string): Rgba {
-  const parts = /rgba?\(([^)]+)\)/.exec(css)?.[1]?.split(',').map(Number) ?? [];
-  const [r = 0, g = 0, b = 0, a = 1] = parts;
-  return [r, g, b, a];
+  const [, form, body = ''] = /^(rgba?|color)\((?:srgb )?([^)]+)\)$/.exec(css) ?? [];
+  const [r = NaN, g = NaN, b = NaN, a = 1] = body.split(/[\s,/]+/).map(Number);
+  if (form === undefined || [r, g, b, a].some(Number.isNaN)) {
+    throw new Error(`Can't read the colour ${css}`);
+  }
+  // `color(srgb …)` gives each channel from 0 to 1.
+  const scale = form === 'color' ? 255 : 1;
+  return [r * scale, g * scale, b * scale, a];
 }
 
 /** `top` laid over the opaque `under`. */

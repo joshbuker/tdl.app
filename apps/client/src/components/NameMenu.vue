@@ -41,7 +41,8 @@
         }}</q-item-label>
       </q-item-section>
       <q-item-section v-if="row.kind === 'existing' && row.owner !== null" side class="owner">
-        <q-item-label caption lines="1">{{ row.owner }}</q-item-label>
+        <!-- Not Quasar's `caption`, which fades a side section's faded text a second time. -->
+        <q-item-label class="text-caption muted" lines="1">{{ row.owner }}</q-item-label>
       </q-item-section>
     </q-item>
   </div>
@@ -92,6 +93,11 @@ watch(
 
 .create {
   color: var(--q-primary);
+}
+
+/* The dark theme's blue is too dark on the chosen row's. */
+.body--dark .name-menu .chosen.create {
+  color: #a8c8ff;
 }
 
 .create:not(:first-child) {

@@ -50,6 +50,15 @@ const menu = (page: Page): Locator => createDialog(page).getByRole('listbox');
 const chip = (page: Page, name: RegExp): Locator =>
   createDialog(page).getByRole('button', { name });
 
+/**
+ * Waits until a row of the menu is chosen or not, and its background has finished fading to match:
+ * contrast is read against it.
+ */
+async function expectChosen(row: Locator, chosen: boolean): Promise<void> {
+  await expect(row).toHaveAttribute('aria-selected', String(chosen));
+  await expect.poll(() => row.evaluate((element) => element.getAnimations().length)).toBe(0);
+}
+
 /** Opens an empty create dialog, closing the one that's open, and types in it. */
 async function fresh(page: Page, text: string): Promise<void> {
   if (await createDialog(page).isVisible()) {
@@ -1011,6 +1020,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       expect(await lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
     }
     await keys(page, 'ArrowDown');
+    await expectChosen(options(page).last(), true);
     expect(
       await lowestContrast(options(page).last().getByText('Create list')),
     ).toBeGreaterThanOrEqual(4.5);
@@ -1022,6 +1032,36 @@ for (const colorScheme of ['dark', 'light'] as const) {
     ]) {
       expect(await lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+}
+
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`a shared list's names read well in the ${colorScheme} theme`, async ({
+    browser,
+    page,
+    signUp,
+  }) => {
+    const name = `shared-contrast-${colorScheme}`;
+    // The theme is set before the app first loads, on both people's pages.
+    const themed = async (of: Page, username: string): Promise<void> => {
+      await of.emulateMedia({ colorScheme });
+      await signUp(of, username);
+    };
+    const { bob } = await shareTask(browser, page, themed, name);
+    await openInbox(bob);
+    await openCreateDialog(bob);
+    await bob.keyboard.type('Paint fence');
+    const beside = createDialog(bob).getByRole('listitem').getByText('House', { exact: true });
+    expect.soft(await lowestContrast(beside), 'list beside a task').toBeGreaterThanOrEqual(4.5);
+    await bob.keyboard.type(' #Ho');
+    const row = options(bob).filter({ hasText: 'House' });
+    const owner = row.getByText(`${name}-alice Tester`);
+    await expectChosen(row, true);
+    expect.soft(await lowestContrast(owner), 'owner, chosen row').toBeGreaterThanOrEqual(4.5);
+    await keys(bob, 'ArrowDown');
+    await expectChosen(row, false);
+    expect.soft(await lowestContrast(owner), 'owner').toBeGreaterThanOrEqual(4.5);
+    await bob.context().close();
   });
 }
 
