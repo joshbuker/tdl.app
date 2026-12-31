@@ -54,7 +54,7 @@ Worked out in this order:
 
 - **A task goes under each task held that it waits on** (reversed: under each that waits on it). One rule covers completed tasks both ways: an incomplete task never goes under a completed one (builder's call). So with completed tasks shown, "A" (done) before "B" gives two roots, and reversed, "A" is under "B".
 - **Roots** are the tasks that go under nothing. A task in a flagged loop is always a root too, with the "in a loop" badge, unless Next up is on: a loop's tasks can't be done now, so they then show only under a next-up task they come after, if any (builder's call).
-- **Order:** the roots, and the tasks under each parent, are in the order the preset's sorts give all the tasks held, completed ones last. Without sorts it is the preset's own order. On Upcoming it is by day, then as within a day on List, and connecting tasks come after the rest.
+- **Order:** the roots, and the tasks under each parent, are in the order the preset's sorts give all the tasks held, completed ones last. Without sorts it is the preset's own order. On Upcoming it is by day, then as within a day on List (completed ones last in their day), and connecting tasks come after the rest.
 - **A place** is the way down to a task, from its root. A task has one place for every way to it.
 
 What the domain gives for each row: the task, its place, its depth, whether it is open or can be, whether it is dimmed, and:
@@ -70,7 +70,7 @@ What the domain gives for each row: the task, its place, its depth, whether it i
 - **Open branches survive changes above them** (builder's call). A stored place is read from after its last step that no longer holds: a task that isn't in the tree, or isn't directly above the next one any more. If what is left starts at a root, it is open there. If not, as when a task that was a root now waits on another, it is open wherever the tree has that way down. So when "Buy paint" is completed and "Paint fence" becomes a root, it stays open, whether completed tasks show or not, and Undo puts both back as they were. The same goes for links changed on another device, and for a preset without "Buy paint".
 - **Folding a branch** removes every stored place that opens it.
 - **Expand repeated tasks everywhere,** a new setting under Tasks in Settings, off by default, and overridable on a device like the others. While it is on, a task is open wherever it is if any of its places is open, and folding it closes all of them. Turning it off brings back the places as they are stored.
-- **At most 500 places** are kept for each direction, the newest first, and places with tasks no longer on the device go at the next change (builder's call).
+- **At most 500 places** are kept for each direction, the newest first, and at the next change each place loses the part down to its last task that is no longer on the device. Tasks in the Trash still count, as they can come back (builder's call).
 - **At most 5,000 rows are built from open branches.** The roots are always all there, as List shows every task, and don't count. Tasks that split and join again double the rows with each step, so expanding everywhere could ask for millions. Past the limit, further branches stay folded, and a line above the tree says that too many are open to show them all (builder's call).
 
 ## Design: the Tree page (`apps/client`)
@@ -88,7 +88,7 @@ As in the [wireframe](wireframes/2026-12-31-tree-and-list-rows.html).
 - **Wide rows** scroll the tree sideways, not the page. Titles are never cut off.
 - **Pressing** the title opens the task, the arrow folds or unfolds, and so does the rest of the row, as Quasar's tree has it.
 - **By keyboard:** one Tab stop for the tree. Up, Down, Home and End move between rows, Right and Left unfold and fold or go in and out, Enter opens the task, and Space folds or unfolds. Tab goes on to the controls of the row that has focus, and only that row's (builder's call). In Quasar's tree Enter folds as Space does, and there is no public way to focus a row, so both need code of ours around it.
-- **Completing** works as on List: the warning about open prerequisites, Undo, sounds, and focus moving to the next row when the row goes. Focus and the scroll position stay put when rows change for any other reason.
+- **Completing** works as on List: the warning about open prerequisites, Undo, sounds, and focus moving on when the row goes: to the branch that was under it, or else the next row. When rows change for any other reason, focus and the rows on screen stay put. If the focused row is folded away, as when its root now waits on a folded task, focus goes to the nearest task above it.
 - **Upcoming** is one tree, not split by day.
 
 ### Reverse
@@ -108,7 +108,7 @@ As in the [wireframe](wireframes/2026-12-31-tree-and-list-rows.html).
 - **The menu,** the same component on List and Tree: Open, Skip this occurrence, Complete forever, Delete, in task detail's words and by its rules on who may do what. Someone who may only view the task gets Open alone.
   - Its actions are shared with task detail rather than copied, with the same notices and Undo.
   - After Delete or Complete forever, focus goes to the next row, as when a task is completed.
-  - On phones it is a sheet titled with the task, and the press that opened it neither opens the task nor brings up the browser's own menu for links.
+  - On phones it is a sheet titled with the task, and the press that opened it neither opens the task nor brings up the browser's own menu for links. A desktop window as narrow as a phone has no ⋮ either, so there a right click opens it too.
 
 ## Testing
 
@@ -116,7 +116,7 @@ As in the [wireframe](wireframes/2026-12-31-tree-and-list-rows.html).
 - **Unit tests** for which tasks are held (each step, All and Any, the advanced filter, toggles, lists the user can't see), nesting in both directions, completed tasks, loops, counts, badges, where else, order, Upcoming, open places (folding, completing and Undo with completed tasks hidden and shown, links added and removed above, other presets, everywhere, both limits), and validation of what is stored.
 - **A random graph against the rules:** every task held is reachable from a root, no incomplete task is under a completed one, showing completed tasks moves no incomplete one, and both directions hold the same tasks.
 - **Speed:** with 2,000 tasks and 3,000 links, working out the tree with 500 rows open is meant to take well under a tenth of a second. The test only fails at half a second.
-- **In the browser:** keyboard, axe, screen reader names, 320 px, larger text, both themes, desktop and phone against the wireframe. On Android: the long press, and scrolling a large tree both ways.
+- **In the browser:** keyboard, roles and screen reader names (axe isn't wired into the tests yet, and adding it is a choice of its own), 320 px, larger text, both themes, desktop and phone against the wireframe. On Android: the long press, and scrolling a large tree both ways.
 
 ## Docs to update
 
