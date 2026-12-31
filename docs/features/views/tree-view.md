@@ -1,8 +1,8 @@
 # Tree view
 
-Status: Proposed
+Status: Specified
 Release: v1
-Related: [Link tasks](../dependencies/link-tasks.md)
+Related: [Link tasks](../dependencies/link-tasks.md), [Next up](../dependencies/next-up.md), [Soft dependencies](../dependencies/soft-dependencies.md), [Filtering and sorting](filtering-and-sorting.md)
 
 ## Summary
 
@@ -15,15 +15,18 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 ## Rules
 
 - The tree shows the tasks that match the current preset and quick filters, plus any tasks on a path between two matching tasks. Those connecting tasks are dimmed and marked as outside the filter, so the structure stays true. Under All Tasks nothing is dimmed.
-- Roots are shown tasks with no incomplete prerequisites among the shown tasks. A root that is still blocked by a task outside the filter shows the same badge as elsewhere (e.g. "1 open prerequisite"). Tasks in a flagged loop are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)).
+- The tree follows required links only (decided 2026-12-31). A task with only preferred prerequisites left can be done now, so it stays at the top level, with the same "ideally after" hint as in List (see [Soft dependencies](../dependencies/soft-dependencies.md)).
+- With the **Next up** filter on, as it is by default in Today, blocked tasks aren't hidden but folded under what they wait on: a blocked task shows if it matches the preset and the other filters, and comes after a next-up task that does too (decided 2026-12-31). So everything at the top level can be done now, and a blocked task whose prerequisites are all outside the preset stays hidden, as on List. Reversing the tree shows the same tasks.
+- The preset's sorts order the roots, and the tasks under each parent. Upcoming is one tree in date order, not split by day, since a chain of tasks often crosses days.
+- Roots are shown tasks with no incomplete required prerequisites among the shown tasks. A root that is still blocked by a task outside the filter shows the same badge as elsewhere (e.g. "1 open prerequisite"). Tasks in a flagged loop are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)).
 - Expanding a task shows its postrequisites.
 - Built on Quasar's tree component, as in #3, tidied. Each row is the fold arrow, a small checkbox, then the title, with a count of hidden tasks ("4 after") while collapsed. Quasar's elbow connector lines join each child to its parent. Titles are white, and next-up tasks have a green checkbox. Wireframe: [Quasar tree](../../superpowers/specs/wireframes/2026-12-14-tree-quasar.html) (it loads Quasar from `apps/client/node_modules`).
 - Rows are at least 24 px tall (WCAG 2.2 AA target size) and taller on phones, for fingers. Quasar's dense rows are about 21 px, so they're padded out.
 - Indent is Quasar's, about 16 px per level. Titles never get cut off: when a deep branch is wider than the screen, the tree scrolls sideways.
 - Ticking a task's checkbox completes it, as anywhere else.
 - A task with several prerequisites appears under each.
-- Reversed: roots are tasks with no incomplete postrequisites, and expanding shows prerequisites.
-- Expanded branches are remembered.
+- Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks, and expanding shows prerequisites.
+- Expanded branches are remembered on the device, once for every preset, and separately for each direction, as in #3.
 - A setting decides whether expanding a task that appears in several places expands it in each place separately (the default) or everywhere at once. #3 had this setting but never built it.
 - A task that appears in more than one place says where else it is (e.g. "also under Fix gate"). This replaces #3's toggle that coloured each row by its task.
 - Completed tasks are hidden by default, with a toggle to show them.
@@ -71,6 +74,32 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - Given "A" before "B", and the preset matches "B" but not "A"
 - Then "B" is a root
 - And "B" shows "1 open prerequisite"
+
+### Next up folds blocked tasks under what they wait on
+
+- Given "Buy paint" before "Paint fence", both due today
+- When the user selects Today on the Tree page
+- Then "Buy paint" is a root, and "Paint fence" isn't
+- And expanding "Buy paint" shows "Paint fence" under it
+
+### Next up hides a task blocked from outside the preset
+
+- Given "Buy paint" before "Paint fence", and only "Paint fence" is scheduled for today
+- When the user selects Today on the Tree page
+- Then "Paint fence" is not shown
+
+### Preferred links don't nest
+
+- Given "Buy paint" is a preferred prerequisite of "Paint fence", both incomplete
+- Then both are roots
+- And "Paint fence" shows "ideally after Buy paint"
+
+### Sorts order each level
+
+- Given "A" before "D", and "A" before "C", and an unrelated task "B"
+- When the user sorts by title and expands "A"
+- Then the roots are "A", then "B"
+- And under "A" are "C", then "D"
 
 ### Expanding a repeated task expands only that place by default
 

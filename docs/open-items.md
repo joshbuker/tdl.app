@@ -10,7 +10,7 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
-**Now:** nothing is being built. [Plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) was finished on 2026-12-31 and merged into `main`. Its choices to confirm, and the question whether "morning" and "evening" should set a time, are under "Follow-ups from plan 11". **Next:** design plan 12, List and Tree, starting from "Notes for plan 12" below.
+**Now:** plan 12, List and Tree, is being designed. How the tree treats Next up, preferred links, sorts, Upcoming and expanded branches was decided on 2026-12-31 and is in [Tree view](features/views/tree-view.md); what the rows look like comes next. [Plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) was finished on 2026-12-31 and merged into `main`. Its choices to confirm, and the question whether "morning" and "evening" should set a time, are under "Follow-ups from plan 11". What is still open for plan 12 is under "Notes for plan 12" below.
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
@@ -93,10 +93,6 @@ Not settled by any spec, so to ask the author, or to decide in the design:
 
 - What a tree row shows besides its title, count and badges: dates, tags and the list chip, as in List, or none.
 - Where the switch that reverses the tree goes, on desktop and on phones.
-- What order tasks have under the same parent, and among the roots: the preset's sort, or another.
-- Whether expanded branches are remembered on the device or for the account, for each preset or for all of them, and for each direction.
-- Whether preferred (soft) links are followed, and how they look if so.
-- What Upcoming looks like as a tree, as List groups it by day.
 - How a task with many parents says where else it is, on a narrow screen.
 - How large a tree has to stay fast. A task shows once for every path to it, so opening everything can take far more rows than there are tasks.
 - What Quasar's tree does for the keyboard and screen readers, against [Accessibility](design-decisions/accessibility-wcag-aa.md).
