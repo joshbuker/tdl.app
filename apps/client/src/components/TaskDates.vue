@@ -170,7 +170,7 @@ const props = defineProps<{
   /** Makes the edit (dates, or the schedule's repeat); false when it was refused. */
   save: (kind: PickerKind, result: PickerResult, basedOn: PickerBasis) => Promise<boolean>;
   /** Opens a picker once the task's title, which can set dates, is saved. */
-  whenSaved: (open: () => Promise<void>) => Promise<void>;
+  whenSaved: (open: (taskId: Id, isStillShown: () => boolean) => Promise<void>) => Promise<void>;
 }>();
 
 const ICONS: Record<PickerKind, string> = {
@@ -291,12 +291,12 @@ const active = ref<PickerKind>('schedule');
 
 /** Opens the picker for `kind`; the sheet on phones needs no anchor, so a missing one is fine. */
 async function openPicker(kind: PickerKind): Promise<void> {
-  await props.whenSaved(async () => {
+  await props.whenSaved(async (_taskId, isStillShown) => {
     if (!props.editable) return;
     active.value = kind;
     typed.value = {};
     await nextTick();
-    picker.value?.open(anchors.get(kind) ?? document.body);
+    if (isStillShown()) picker.value?.open(anchors.get(kind) ?? document.body);
   });
 }
 defineExpose({ open: openPicker });

@@ -94,7 +94,7 @@ const props = defineProps<{
   taskId: Id;
   editable: boolean;
   /** Opens a dialog that goes by the task once its title is saved. */
-  whenSaved: (open: () => void) => Promise<void>;
+  whenSaved: (open: (taskId: Id) => void) => Promise<void>;
 }>();
 const { state } = useApp();
 const device = useDevice();
@@ -160,8 +160,8 @@ async function move(row: Row, toIndex: number): Promise<void> {
 
 /** Opens the create dialog on the subtask; saving it there converts it (one Undo). */
 async function convert(row: Row): Promise<void> {
-  await props.whenSaved(() => {
-    createDialog.open({ kind: 'fromSubtask', taskId: props.taskId, subtaskId: row.id });
+  await props.whenSaved((taskId) => {
+    createDialog.open({ kind: 'fromSubtask', taskId, subtaskId: row.id });
   });
 }
 

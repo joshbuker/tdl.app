@@ -15,19 +15,16 @@ import { useCreateDialog } from './useCreateDialog.ts';
  * through the create dialog, linked to the task (a new task or an existing one), unlinking,
  * switching one between hard and soft, and editing a link's reason in a small dialog. It owns that
  * dialog's open, error and saving state; the others report to `error`, task detail's own error
- * line, when they fail.
+ * line, when they fail. Those that wait for the title take the task they were pressed on, as another
+ * may be shown by then.
  */
-export function useLinkEditing(
-  ready: ComputedRef<ReadyState | null>,
-  taskId: Ref<Id | null>,
-  error: Ref<string | null>,
-) {
+export function useLinkEditing(ready: ComputedRef<ReadyState | null>, error: Ref<string | null>) {
   const createDialog = useCreateDialog();
   const { now, timeZone } = useClock();
 
   /** "+ Add prerequisite" or "+ Add postrequisite": the create dialog, linked to the task. */
-  function openAddLink(side: LinkSide): void {
-    if (taskId.value !== null) createDialog.open({ kind: 'linked', taskId: taskId.value, side });
+  function openAddLink(taskId: Id, side: LinkSide): void {
+    createDialog.open({ kind: 'linked', taskId, side });
   }
 
   async function removeLink(linkId: Id): Promise<void> {
@@ -48,20 +45,21 @@ export function useLinkEditing(
   }
 
   /** The flag on a repeating task with links: "Remove links", one held action. */
-  async function removeAllLinks(): Promise<void> {
+  async function removeAllLinks(taskId: Id): Promise<void> {
     const current = ready.value;
-    if (current === null || taskId.value === null) return;
+    if (current === null) return;
     error.value = failureKey(
-      await removeLinksOf(current.undo, current.replica, current.me.userId, taskId.value),
+      await removeLinksOf(current.undo, current.replica, current.me.userId, taskId),
     );
   }
 
   /** The flag's "Stop repeating": clears the recurrence, held. */
-  async function stopRepeating(title: string): Promise<void> {
+  async function stopRepeating(taskId: Id): Promise<void> {
     const current = ready.value;
-    if (current === null || taskId.value === null) return;
+    if (current === null) return;
+    const title = current.replica.state().tasks.get(taskId)?.title ?? '';
     error.value = failureKey(
-      await stopRepeatingTask(current.undo, current.replica, taskId.value, title, {
+      await stopRepeatingTask(current.undo, current.replica, taskId, title, {
         now: now.value,
         timeZone: timeZone.value,
       }),

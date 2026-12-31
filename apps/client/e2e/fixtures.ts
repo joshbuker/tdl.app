@@ -183,7 +183,7 @@ export async function openNewTask(page: Page, title: string): Promise<string> {
 export async function setTaskFields(
   page: Page,
   taskId: string,
-  fields: Record<string, string>,
+  fields: Record<string, unknown>,
 ): Promise<void> {
   const origin = new URL(page.url()).origin;
   // Ahead of the task's own operations, which the app made a moment ago.

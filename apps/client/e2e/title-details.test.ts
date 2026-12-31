@@ -23,6 +23,7 @@ import {
   setTaskFields,
   shareTask,
   tagOption,
+  tagPicker,
   taskDialog,
   test,
   trashRow,
@@ -1662,6 +1663,110 @@ test.describe('In task detail', () => {
       });
     });
   }
+
+  test.describe('Pressed while a slow save runs, before moving to a linked task', () => {
+    const inDialog = (page: Page, name: string): Locator =>
+      taskDialog(page).getByRole('button', { name, exact: true });
+    const checkbox = (page: Page): Locator =>
+      taskDialog(page).getByRole('checkbox', { name: 'Completed' });
+
+    /** First is open: it comes before Second, which comes before Third. Returns First's ID. */
+    async function openFirst(
+      page: Page,
+      kind: 'Required' | 'Preferred' = 'Required',
+    ): Promise<string> {
+      for (const title of ['Third', 'Second']) {
+        await openNewTask(page, title);
+        if (title === 'Second') await addLink(page, 'Third', 'postrequisite');
+        await closeTask(page);
+      }
+      const first = await openQuietTask(page, 'First');
+      await addLink(page, 'Second', 'postrequisite', kind);
+      await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
+      return first;
+    }
+
+    /** Presses something on First with its title still to be saved, then moves to Second. */
+    async function pressThenLeave(page: Page, press: () => Promise<void>): Promise<void> {
+      await page.evaluate(() => {
+        const send = Reflect.get(Worker.prototype, 'postMessage') as (
+          this: Worker,
+          message: unknown,
+        ) => void;
+        Worker.prototype.postMessage = function (message: unknown) {
+          setTimeout(() => {
+            send.call(this, message);
+          }, 400);
+        };
+      });
+      await typeOn(page, ' tomorrow');
+      await press();
+      await taskDialog(page).getByRole('link', { name: 'Second' }).click();
+      await expectOpenTitle(page, 'Second', []);
+    }
+
+    async function repeatFirst(
+      page: Page,
+      first: string,
+      contentChanges: (id: string) => Promise<unknown[]>,
+    ): Promise<void> {
+      await untilOnServer(contentChanges, first);
+      // As changes from two devices can leave it: the app doesn't let a linked task repeat.
+      const recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
+      await setTaskFields(page, first, { schedule: '2026-12-24', recurrence });
+      await expect(inDialog(page, 'Remove links')).toBeVisible({ timeout: 10_000 });
+    }
+
+    test("Remove links removes the first task's", async ({ page, signUp, contentChanges }) => {
+      await signUp(page, 'left-remove-links');
+      await repeatFirst(page, await openFirst(page), contentChanges);
+      await pressThenLeave(page, () => inDialog(page, 'Remove links').click());
+      await expect(undoNotice(page)).toContainText('Removed 1 link', { timeout: 10_000 });
+      await expect(taskDialog(page).getByRole('link', { name: 'First' })).toHaveCount(0);
+      await expect(taskDialog(page).getByRole('link', { name: 'Third' })).toBeVisible();
+    });
+
+    test('Stop repeating stops the first task', async ({ page, signUp, contentChanges }) => {
+      await signUp(page, 'left-stop-repeating');
+      await repeatFirst(page, await openFirst(page), contentChanges);
+      await pressThenLeave(page, () => inDialog(page, 'Stop repeating').click());
+      await expect(undoNotice(page)).toContainText('“First” stopped repeating', {
+        timeout: 10_000,
+      });
+    });
+
+    test('both tasks can be completed', async ({ page, signUp }) => {
+      await signUp(page, 'left-complete');
+      // Completing Second warns of nothing.
+      await openFirst(page, 'Preferred');
+      await pressThenLeave(page, () => checkbox(page).click());
+      await checkbox(page).click();
+      await expect(checkbox(page)).toBeChecked({ timeout: 10_000 });
+      await taskDialog(page).getByRole('link', { name: 'First' }).click();
+      await expectOpenTitle(page, 'First', []);
+      await expect(checkbox(page)).toBeChecked();
+    });
+
+    test('a list picked moves the first task, and a picker never opens over the second', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, 'left-pickers');
+      await createList(page, 'Garage');
+      await openInbox(page);
+      await openFirst(page);
+      await pressThenLeave(page, async () => {
+        await inList(page, 'Inbox').click();
+        await page.getByRole('menuitem', { name: 'Garage' }).click();
+        await inDialog(page, 'Tags: not set').click();
+        await inDialog(page, 'Schedule: not set').click();
+      });
+      await expect(undoNotice(page)).toContainText('Moved “First” to', { timeout: 10_000 });
+      await expect(inList(page, 'Inbox')).toBeVisible();
+      await expect(tagPicker(page)).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: 'Schedule', exact: true })).toHaveCount(0);
+    });
+  });
 
   test.describe('on a touch screen', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });

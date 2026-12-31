@@ -272,7 +272,7 @@
                 flat
                 no-caps
                 :label="$t('task.removeLinks')"
-                @click="titleSaves.whenSaved('removeLinks', removeAllLinks)"
+                @click="removeTaskLinks"
               />
               <q-btn flat no-caps :label="$t('task.stopRepeating')" @click="stopRepeatingTask" />
             </template>
@@ -663,15 +663,20 @@ const {
 /** Runs `action` for the task shown when it was asked for, once its title is saved. */
 async function onTask(name: string, action: (taskId: Id) => void | Promise<void>): Promise<void> {
   const taskId = view.value?.id;
-  if (taskId !== undefined) await titleSaves.whenSaved(name, () => action(taskId));
+  // By task too: the same press on another task meanwhile is no repeat.
+  if (taskId !== undefined) await titleSaves.whenSaved(`${name} ${taskId}`, () => action(taskId));
 }
 const isShown = (taskId: Id): boolean => open.value && view.value?.id === taskId;
 /**
  * As `onTask`, for what opens over the dialog: not once it has closed or shows another task, and
  * only the first of those asked for meanwhile.
  */
-function openOnTask(show: () => void | Promise<void>): Promise<void> {
-  return onTask('open', (taskId) => (isShown(taskId) ? show() : undefined));
+function openOnTask(
+  show: (taskId: Id, isStillShown: () => boolean) => void | Promise<void>,
+): Promise<void> {
+  return onTask('open', (taskId) =>
+    isShown(taskId) ? show(taskId, () => isShown(taskId)) : undefined,
+  );
 }
 const setDone = (done: boolean) => onTask('complete', (taskId) => setCompleted(taskId, done));
 const skipOccurrence = () => onTask('skip', skip);
@@ -782,13 +787,14 @@ const {
   savingReason,
   openEditReason,
   saveReason,
-} = useLinkEditing(ready, shownTaskId, error);
+} = useLinkEditing(ready, error);
 /** Not once the task repeats: it can't have links then. */
 const addLink = (side: LinkSide) =>
-  openOnTask(() => {
-    if (view.value?.canAddLinks === true) openAddLink(side);
+  openOnTask((taskId) => {
+    if (view.value?.canAddLinks === true) openAddLink(taskId, side);
   });
-const stopRepeatingTask = () => openOnTask(() => stopRepeating(view.value?.title ?? ''));
+const removeTaskLinks = () => onTask('removeLinks', removeAllLinks);
+const stopRepeatingTask = () => onTask('stopRepeating', stopRepeating);
 
 // Search shows recently opened tasks: each task opened here (one the user can see) is noted.
 watch(
