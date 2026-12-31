@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Dates, repeats, deadlines, lists and tags typed in a title are highlighted, shown as chips, and saved as the task's details, for new tasks and title edits.
+**Goal:** Dates, repeats, deadlines, prioritize dates, lists and tags typed in a title are highlighted, shown as chips, and saved as the task's details, for new tasks and title edits.
 
 **Architecture:** One pure function in `packages/domain` finds the parts of a title, using the date fields' own parser. A client class (`TitleDraft`) keeps the text, which of its characters are new, and its own undo list, across every change to the box; dismissing and picking by chip only mark characters as no longer new. The box is our own: an editable element holding plain text, in which the recognized parts are `<mark>`s with real padding (the author's choice, in place of a text box with a copy behind it, or a library). One component draws it and the menu, for the create dialog and task detail. Saving reuses `createTask`, and one new function for title edits. The server only gains the new setting's validation, which it shares; in sync, `Replica.createList` accepts an ID, as `createTask` and `createTag` do. Nothing changes in the protocol.
 
@@ -43,12 +43,12 @@
 
 ```ts
 // title-details.ts
-export type TitlePartKind = 'schedule' | 'deadline' | 'list' | 'tag';
+export type TitlePartKind = 'schedule' | 'deadline' | 'prioritize' | 'list' | 'tag';
 export type TitleDate = Extract<ParsedDateInput, { kind: 'date' | 'recurrence' }>;
 /** `start` and `end` are string indexes, as a text box's selection is. */
 export type TitlePart = { start: number; end: number } & (
   | { kind: 'schedule'; date: TitleDate }
-  | { kind: 'deadline'; value: string }
+  | { kind: 'deadline' | 'prioritize'; value: string }
   | { kind: 'list' | 'tag'; name: { id: Id } | { create: string } }
 );
 /** Something with a title: a list the task may go to, or a tag. */
@@ -76,11 +76,13 @@ export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; sta
 // settings.ts: Settings gains `recognizeInTitles: boolean`, default true, parsed as `keepCreateOpen`.
 ```
 
-- **Order of the steps:** find the candidates; drop those without a character that is fresh for their kind; then of schedules, deadlines and lists take the last. So in "friday Meet tomorrow", where only "friday" is new, "friday" counts; and once the last date is dismissed, the one before it counts again. Every tag left counts.
-- **Order of the kinds:** picked names, `{…}`, `#` and `@`, "by" and "due", then dates; no overlaps. `{…}`, and "by" or "due" with a date or repeat, are never read as schedules, whether they count or not: with "by friday" dismissed in "Draft by monday, final by friday", "monday" isn't a schedule either.
+- **Order of the steps:** find the candidates; drop those without a character that is fresh for their kind; then of schedules, deadlines, prioritize dates and lists take the last. So in "friday Meet tomorrow", where only "friday" is new, "friday" counts; and once the last date is dismissed, the one before it counts again. Every tag left counts.
+- **Order of the kinds:** picked names, `{…}`, `#` and `@`, the deadline and prioritize words, then dates; no overlaps. Below, "by" and "due" stand for all of those words: "by", "due" and "deadline" give a deadline, "prioritize" and "prioritise" a prioritize date. `{…}`, and one of those words with a date or repeat, are never read as schedules, whether they count or not: with "by friday" dismissed in "Draft by monday, final by friday", "monday" isn't a schedule either.
 - Names compare by `titleKey` and take the longest that fits. They end at a space or the text's end, or at punctuation followed by one of those. Two with that title: no part, but an entry in `ambiguous`.
 - A symbol followed by a space is text.
 - **"By" and "due":** an optional "by", "on" or "the" after them is skipped before the date, and leaves the title with it: "by the end of the month", "by the 5th of may", "by the weekend", "due by friday".
+- **"Start" and "starting"** right before a one-off schedule date, with an optional "on", are part of it. Repeats are found first, so "every week starting jan 11" stays one phrase; before anything else ("start every monday") they are text.
+- **As the title's first word,** "start", "starting" and "prioritize" need the "on"; without it the word is text, and the date after it is read as if it weren't there: "Start Monday report" is "Start report" on Monday, and "Prioritize friday tasks" is "Prioritize tasks" on Friday.
 - **Dates:** runs of whole words, longest first, at most 12 words, trailing punctuation left out ("tomorrow." reads "tomorrow"). Runs that are a repeat are tried before one-offs, and a one-off right after "every" is text, so "Gym every monday for 1h" repeats. Skip runs whose first word can't start a date; "from", "for" and "about" can't.
 - **A bare `d/d` fraction** doesn't count outside `{}`, "by" and "due".
 - **A length alone** never counts, after "by" and "due" too ("Delay launch by 2 weeks" stays whole). It is its own test here, as `parseLength` knows no weeks and the duration field needs it as it is: an amount, then a unit from minutes to years. The amount is a number in digits or words, a, an, the, few, a few, several, half a, half an, couple of or a couple (of). "For", "about", "last", "past" or "next" before it changes nothing ("Rent car for 3 days", "Review the last 3 days"); "in", "from now", "later" or "ago" makes it a date.
@@ -88,7 +90,7 @@ export function nameAt(text: string, caret: number): { kind: 'list' | 'tag'; sta
 - `typed-dates.ts`, so that titles and date fields agree: "last" or "past" with a weekday is the latest one before today, with an optional time, as `next` is handled; "on may 5" is accepted, as "on 5 may" is; a lone "a" or "p" after a number and a space ("2 a", "5 p") isn't a time; after "night" or "evening" a bare hour is in the evening in repeats too ("every night at 9" is 21:00), as it is in one-offs.
 - **Spaces** are tidied only where a part was taken out: "Buy  milk" with nothing recognized keeps both.
 
-- [ ] **Step 1: Failing unit tests:** every rule above and in the spec; Review Focus 1; "Read Tomorrow and Tomorrow" old, partly new and dismissed; "Send Monday report tomorrow"; Review Focus 7, also with two deadlines and two lists; "tomorrow by friday" sets both; "by every friday" and `{every monday}` stay text; an unclosed `{`; "#Home Garage" with and without that list; "#Home" twice named; tabs, emoji and combining characters before a part (indexes still right); "last monday" on a Monday, and "past monday"; every phrase that `typed-dates.test.ts` accepts also counts in a title, except lengths and fractions; `ambiguous` for two called "Home", and not once picked or dismissed; repeats off; "2 weeks", "a week", "the week", "a few days", "couple of days" and "the day" stay text while "in 2 weeks" and "2 weeks from now" count; the title when everything is a part is `''`; `nameAt` inside, before and after a name, and after a dismissed one; a 500-character title of ordinary words calls the date parser at most 200 times (all 1,374 runs took 54 to 68 ms here), and finishes in a loose 500 ms; the setting's default and parsing.
+- [ ] **Step 1: Failing unit tests:** every rule above and in the spec; Review Focus 1; each deadline, prioritize and start word with and without "on", with a time, as the first word, dismissed, and with no date after it ("Start the car", "Deadline list", "Kids start school monday"); all three dates in one title; "Read Tomorrow and Tomorrow" old, partly new and dismissed; "Send Monday report tomorrow"; Review Focus 7, also with two deadlines and two lists; "tomorrow by friday" sets both; "by every friday" and `{every monday}` stay text; an unclosed `{`; "#Home Garage" with and without that list; "#Home" twice named; tabs, emoji and combining characters before a part (indexes still right); "last monday" on a Monday, and "past monday"; every phrase that `typed-dates.test.ts` accepts also counts in a title, except lengths and fractions; `ambiguous` for two called "Home", and not once picked or dismissed; repeats off; "2 weeks", "a week", "the week", "a few days", "couple of days" and "the day" stay text while "in 2 weeks" and "2 weeks from now" count; the title when everything is a part is `''`; `nameAt` inside, before and after a name, and after a dismissed one; a 500-character title of ordinary words calls the date parser at most 200 times (all 1,374 runs took 54 to 68 ms here), and finishes in a loose 500 ms; the setting's default and parsing.
 - [ ] **Step 2: Run them.** Expected: fail.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the domain tests (all three projects), typecheck and lint together. Expected: pass.
@@ -119,7 +121,7 @@ export class TitleDraft {
   /** The part, or the shared name, becomes text for every kind. */
   dismiss(part: { start: number; end: number }, caret: number | null): void;
   /** A chip picked this kind: all text so far becomes text for it, in the undo list too, so undoing never brings back a value the chip replaced. */
-  overrule(kind: 'schedule' | 'deadline' | 'list'): void;
+  overrule(kind: 'schedule' | 'deadline' | 'prioritize' | 'list'): void;
   /** Puts a name picked from the menu into the text, with a space after it unless one follows. */
   pick(at: { start: number; end: number; kind: 'list' | 'tag' }, name: { id: Id; title: string } | { create: string }): void;
   /** One step back or forward: text, caret, marks and picked names. False when there is none. */
@@ -183,7 +185,7 @@ export function titleRuns(text: string, parts: readonly TitlePart[]): { text: st
 
 - [ ] **Step 1: Docs first:** [Create a task](../../features/tasks/create-task.md) says what a title takes, and what the chips' ✕ does; [Dialogs in the address](../../design-decisions/dialogs-in-the-address.md) says that Android's Back closes the menu of names first.
 - [ ] **Step 2: Failing unit tests** for `createTask` with a new list (one Undo takes back both; refused, neither stays), a failed add restoring text and dismissals, typed values over picked ones, and back, a chip picked while a typed date shows, "every week" with a date picked, and the Back layer.
-- [ ] **Step 3: Failing acceptance tests:** "Parse a new task's title", "Recurrence in a new task's title", "New list needs confirmation", "Dismiss a recognized part", "The last date in a title counts", "Dismissing the last date brings back the earlier one", "The longest matching name is used", "Lists with the same title are picked from the menu", "Deadline in the title", "Deadline in words", "Lengths and fractions stay in the title", "Picking a date after typing one", "Typing a date after picking one", "Recognition turned off"; and in `lists.acceptance.test.ts`, "Pick between lists with the same title".
+- [ ] **Step 3: Failing acceptance tests:** "Parse a new task's title", "Recurrence in a new task's title", "New list needs confirmation", "Dismiss a recognized part", "The last date in a title counts", "Dismissing the last date brings back the earlier one", "The longest matching name is used", "Lists with the same title are picked from the menu", "Deadline in the title", "Deadline in words", "Deadline with a time", "Start date in words", "Prioritize date in words", "Three dates in one title", "A task that begins with "Start"", "Lengths and fractions stay in the title", "Picking a date after typing one", "Typing a date after picking one", "Recognition turned off"; and in `lists.acceptance.test.ts`, "Pick between lists with the same title".
 - [ ] **Step 4: Failing browser tests** in `title-details.test.ts`, desktop and phone: Review Focus 3 and 7; the cells wireframe's 27 checks, which are in `.superpowers/sdd/2026-12-30-plan-11-natural-language-entry/wireframe-checks.mjs`; Review Focus 6, with composition driven through the browser's input events, and a word selected, deleted and typed anew as Android's keyboard does; ↑ pressed while composing; clicks on the first and last letter of "sat", and on the blank space after it; cells wrapped over three lines and scrolled; pasting text with formatting and line breaks; Ctrl+Z after typing, dismissing and picking from the menu, which never undoes a held change of the app; the menu by keyboard and by touch, and Enter and Tab as the design says; Escape closes the menu, then the dialog; a new tag and list with one Undo; a chip's ✕ by keyboard, with focus going to the box; "tomorrow" alone says a title is required; rapid entry clears everything, the undo list too; 320 px with 1.5 times text scrolls nothing sideways; contrast in both themes.
 - [ ] **Step 5: Implement.**
 - [ ] **Step 6: Run** unit tests, typecheck and lint together, then `title-details`, `create-task`, `link-tasks`, `lists`, `subtasks`, `tag-picker`, `date-picker`, `settings`, `reload`, `login-pages` and their acceptance files. Expected: pass.
@@ -199,7 +201,7 @@ export function titleRuns(text: string, parts: readonly TitlePart[]): { text: st
 // title-save.ts
 /** Saves a title and what was typed in it as one held edit: all or nothing, with one Undo. Returns the title as stored. */
 export function saveTitle(undo: UndoController, replica: Replica, task: { id: Id; title: string }, change: TitleChange, ctx: OccurrenceContext, basedOn: PickerBasis & { title: Id | null }): Promise<Validated<string>>;
-export interface TitleChange { title: string; listId?: Id; newList?: string; tags?: TagChanges; schedule?: TitleDate; deadline?: string }
+export interface TitleChange { title: string; listId?: Id; newList?: string; tags?: TagChanges; schedule?: TitleDate; deadline?: string; prioritize?: string }
 ```
 
 - **What can be refused is checked first,** from `replica.state()`: the title's length, a repeat on a linked task, a list the task can't move to, a task gone or read-only. Nothing is written then.

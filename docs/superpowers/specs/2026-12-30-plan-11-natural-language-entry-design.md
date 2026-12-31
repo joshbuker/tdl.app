@@ -45,10 +45,11 @@ See [the wireframe](wireframes/2026-12-30-natural-language-entry.html) for the l
 
 One function takes the title, the lists and tags, what has been dismissed or picked, and which characters are new. It returns the parts found (their place, kind and value) and the title without them.
 
-- **Order:** `{…}` first, then `#` and `@`, then "by" and "due", then dates in what is left. Parts never overlap.
+- **Order:** `{…}` first, then `#` and `@`, then the words that name a deadline or prioritize date, then dates in what is left. Parts never overlap.
 - **`#` and `@`** count at the start of the title or after a space, so "C#" and "a@b.com" don't.
-- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") never counts, and a bare fraction ("1/2") only inside `{}`, or after "by" or "due". Of several, the last one that isn't dismissed counts, and likewise for deadlines and lists. All tags count.
-- **"by" and "due"** need a date right after them. `{…}` and these take one-off dates only: with a recurrence inside, the text stays in the title.
+- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") never counts, and a bare fraction ("1/2") only inside `{}`, or after "by" or "due". Of several, the last one that isn't dismissed counts, and likewise for deadlines, prioritize dates and lists. All tags count.
+- **"start"** and **"starting"** before a schedule date go with it (author, 2026-12-30). As a title's first word, "start" and "prioritize" need an "on", else they are the task (builder's call).
+- **"by", "due", "deadline" and "prioritize"** need a date right after them, with or without "on". `{…}` and these take one-off dates only: with a recurrence inside, the text stays in the title.
 - **A duration** counts with a date ("tomorrow for 30m"), not alone, as in the Schedule field.
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.
 - **The 500-character limit** is checked on what is left.

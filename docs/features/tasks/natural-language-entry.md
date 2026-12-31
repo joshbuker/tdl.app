@@ -2,7 +2,7 @@
 
 Status: Specified
 Release: v1
-Related: [Create a task](create-task.md), [Schedule](../scheduling/schedule.md), [Deadlines](../scheduling/deadlines.md), [Recurring tasks](../scheduling/recurring-tasks.md), [Reminders](../scheduling/reminders.md)
+Related: [Create a task](create-task.md), [Schedule](../scheduling/schedule.md), [Deadlines](../scheduling/deadlines.md), [Prioritize date](../scheduling/prioritize-date.md), [Recurring tasks](../scheduling/recurring-tasks.md), [Reminders](../scheduling/reminders.md)
 
 ## Summary
 
@@ -19,15 +19,20 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - recurrence (e.g. "every Monday"), which sets [Recurring tasks](../scheduling/recurring-tasks.md);
   - a list, written `#List`;
   - tags, written `@tag`;
-  - a deadline, written `{date}`, `by date` or `due date`;
+  - a deadline, written `{date}`, or with "by", "due" or "deadline" before the date ("due on Saturday at 5pm", "deadline next week");
+  - a [prioritize date](../scheduling/prioritize-date.md), written with "prioritize" before the date ("prioritize on Friday");
   - reminders, written `!time`;
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
 - A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
-- When a title has several separate dates, only the last one is used and highlighted: an earlier one loses its highlight as soon as a later one is typed, and stays in the title. Dismissing or deleting the last one gives the highlight back to the one before it, which can be dismissed too. Deadlines and lists work the same way, each among themselves (decided 2026-12-30).
+- When a title has several separate dates, only the last one is used and highlighted: an earlier one loses its highlight as soon as a later one is typed, and stays in the title. Dismissing or deleting the last one gives the highlight back to the one before it, which can be dismissed too. Deadlines, prioritize dates and lists work the same way, each among themselves (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
 - `#`, `@` and `{}` are final, as in Todoist (decided 2026-12-30). `!` is a placeholder until [Reminders](../scheduling/reminders.md) is built.
-- "by" or "due" before a date always means a deadline, never the schedule: "Finish report by friday" (decided 2026-12-30).
+- A date on its own sets the schedule. The words before it can say which date it is, and leave the title with it, along with an "on" between them (decided 2026-12-30):
+  - "start" or "starting" means the schedule, said outright: "Paint fence start on thursday". It counts like any other schedule date, so the last one is used;
+  - "by", "due" or "deadline" always means a deadline, never the schedule: "Finish report by friday";
+  - "prioritize" (or "prioritise") always means the prioritize date.
+- When a title begins with "start" or "prioritize", that word is the task itself unless "on" follows it: "Start Monday report" keeps "Start" and is scheduled for Monday, and "Prioritize next week goals" keeps "Prioritize".
 - Of a value typed in the title and one picked with a chip or picker, the last one counts. Typing "tomorrow" after picking Friday changes the date to tomorrow; picking Friday after typing "tomorrow" uses Friday, and "tomorrow" loses its highlight and stays in the title. Tags add up instead (decided 2026-12-30).
 - When editing a title, what is recognized is saved together with the title, and one Undo takes back all of it. A `#List` moves the task just as picking the list by hand does, with the same checks, and the same message about who gains or loses access once [Sharing](../app/sharing.md) has it (decided 2026-12-30).
 - A setting turns off all recognition in titles, symbols included. It is on by default. Date fields accept typed dates either way (decided 2026-12-30; see [Personalization](../app/personalization.md)).
@@ -123,6 +128,31 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 - When the user creates "Finish report by friday"
 - Then the task is titled "Finish report" with a deadline of the coming Friday and no schedule
+
+### Deadline with a time
+
+- When the user creates "Submit form due on Saturday at 5pm"
+- Then the task is titled "Submit form" with a deadline of the coming Saturday at 17:00 and no schedule
+
+### Start date in words
+
+- When the user creates "Paint fence start on thursday"
+- Then the task is titled "Paint fence" and scheduled for the coming Thursday
+
+### Prioritize date in words
+
+- When the user creates "Renew passport prioritize on Friday"
+- Then the task is titled "Renew passport" with a prioritize date of the coming Friday and no schedule
+
+### Three dates in one title
+
+- When the user creates "Paint fence start on thursday prioritize on friday deadline next week"
+- Then the task is titled "Paint fence", with each date set to what was typed for it
+
+### A task that begins with "Start"
+
+- When the user creates "Start Monday report"
+- Then the task is titled "Start report" and scheduled for the coming Monday
 
 ### Picking a date after typing one
 
