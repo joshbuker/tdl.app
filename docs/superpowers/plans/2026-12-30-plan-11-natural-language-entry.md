@@ -125,12 +125,14 @@ export class TitleDraft {
   constructor(now?: () => number);
   /** `old`: text from before (an existing title, a converted subtask's), where nothing counts. Empties the undo list. */
   reset(text: string, old: boolean): void;
-  /** The box's new text, its line breaks made spaces. What changed is found by comparing both; `caret` settles a repeated letter. Typed characters become fresh, deleting makes nothing fresh, and picked names a change touches are dropped. */
+  /** The box's new text, its line breaks made spaces. What changed is found by comparing both; `caret` settles a repeated letter. Typed characters become fresh, except spaces, deleting makes nothing fresh, and picked names a change touches are dropped. */
   type(text: string, caret: number | null, kind: TypingKind): void;
   /** The name being typed at the caret, for the menu. Null for one that was picked or dismissed, or closed with `closeMenu`, or that has no fresh character. */
   nameAt(caret: number): { kind: 'list' | 'tag'; start: number; end: number; query: string } | null;
   /** Escape or Back on a name that isn't shared: the menu stays closed until a character of that name is typed. The name still counts. */
   closeMenu(caret: number): void;
+  /** Opens it again on a name that waits for a choice, whatever closed it. Not an undo step. */
+  openMenu(at: { start: number; end: number }): void;
   read(ctx: TitleReadContext): { parts: TitlePart[]; ambiguous: AmbiguousName[]; title: string };
   /** The next `'compose'` starts a new undo step. */
   endComposition(): void;
@@ -152,14 +154,14 @@ export function partToDismiss(parts: readonly TitlePart[], caret: number, back: 
 export interface NameOption { id: Id; title: string; icon: string; color: string | undefined; owner: string | null }
 export type NameRow = { kind: 'existing'; id: Id; title: string; icon: string; color: string | undefined; owner: string | null } | { kind: 'create'; title: string };
 export function nameRows(options: readonly NameOption[], query: string): NameRow[];
-/** The row chosen to start with, or null: none for a full unique name, for several with that name, or when only "create" is left. */
+/** The row chosen to start with, or null: none for a full unique name, when another row has the first row's name (also with only part of it typed), or when only "create" is left. */
 export function initialRow(rows: readonly NameRow[], query: string): number | null;
-/** What Enter does: picks the row, adds the task (a full unique name, or only "create" left), or waits for a choice (several with that name). */
+/** What Enter does: picks the row, adds the task (a full unique name, or only "create" left), or waits for a choice (several with the first row's name, and none chosen). */
 export function enterAction(rows: readonly NameRow[], query: string, row: number | null): 'pick' | 'submit' | 'wait';
 /** Whether the menu shows: not once the caret is past a recognized name and no longer name matches, nor when a space was typed and no name matches. */
 export function menuOpen(rows: readonly NameRow[], query: string): boolean;
 export function moveRow(rows: readonly NameRow[], from: number | null, by: 1 | -1): number;
-// title-parts.ts: the text cut into plain and highlighted runs, and each part's chip label and ✕ label. A deadline's and a prioritize date's label name the field ("Deadline Fri", "Prioritize Fri").
+// title-parts.ts: the text cut into plain and highlighted runs, and each part's chip label and ✕ label. A deadline's and a prioritize date's label name the field ("Deadline Friday", "Prioritize Friday"), with the picker's chips' date labels; a repeat's gives its first date and the rule, as the create dialog's chip does.
 export function titleRuns(text: string, parts: readonly TitlePart[]): { text: string; part: TitlePart | null }[];
 ```
 
@@ -195,7 +197,7 @@ export function titleRuns(text: string, parts: readonly TitlePart[]): { text: st
 
 - **Escape** closes only the menu. It must stop the `keydown`: Quasar notes Escape there and acts on `keyup`.
 - **Android's Back** closes the menu first: `shell/back-button.ts` gains the layer `'name-menu'` and the action `'close-name-menu'`, which calls the menu's own close: the menu's element has `data-back-layer="name-menu"`, which `openLayers`' query and `LayerElement` take in, and Back sends it a `close-name-menu` event, handled as its Escape. It isn't sent as Escape itself, which `boot/back-button.ts` dispatches on `window`, where the box wouldn't see it.
-- **Several with the name typed:** while `read` returns `ambiguous`, Enter, Add and ↑ put the caret at the end of that name, which opens the menu, and add nothing, until one is picked, or Escape or Back dismisses the name, which leaves it in the title.
+- **Several with the name typed:** while `read` returns `ambiguous`, Enter, Add and ↑ put the caret at the end of that name, open the menu there with `openMenu`, and add nothing, until one is picked, or Escape or Back dismisses the name, which leaves it in the title.
 
 **Saving:** `CreateEntry` validates the title without the parts and keeps the text as typed for a failure, with the draft's snapshot. `CreateTarget` gains `newList?: string`: `createTask` makes that list in the same action, giving `createList` an ID so that the list, task, tags, link, dates and repeat all start before the first `await` (each edit is checked against those still being stored). Today the dates and the repeat wait for the task, so a page closed right after ↑ could keep the title without the date typed in it. Values read from the title go over those picked by chip, through `pickCreate`, so a typed repeat and its first occurrence are handled as from the picker; tags are added to the chosen ones. The picked values are kept as picked, and what shows is worked out from both, so dismissing gives a chip back. A chip picked changes the values showing, not only those picked before. `repeats` is false only where the dialog links or converts (`repeatable`): a repeat stays text there. A typed date without a length keeps a length picked before, as the date field does. The date picker opens on the value showing, typed or picked. For the prioritize date, `quickChoices` gives today, tomorrow, `nextWeek` and none, so that its button means what typing "next week" does; only the deadline keeps `endOfNextWeek`. Duplicates are looked up by the title without the parts.
 
