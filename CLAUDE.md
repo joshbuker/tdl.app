@@ -37,6 +37,21 @@ When resolving open questions with the user, ask in small batches of multiple-ch
   - When gathering ideas from a source, capture all of them in the docs before triaging any.
   - Commit at natural checkpoints, so nothing is lost between sessions.
 
+When planning and building a larger piece of work:
+
+- **Before asking about a plan:** search all of `docs/features/` and `docs/design-decisions/` for its topic, not only the specs the build order lists for it. Check each question against what they already settle.
+- **Before a plan's first task:** have a fresh, read-only reviewer check the plan against the current code and installed libraries. Verify the blockers it finds, fold every finding into the plan, then have the revision reviewed again.
+- **Agents:** never run them on Fable unless the user asks, because it costs extra and its warning prompt can stall unattended work. Name another model explicitly, and use Opus for final reviews.
+- **Commits:** name the files to commit, and have subagents do the same. Never use `git add -A`, which once committed a 1 GB core dump.
+- **Merging:** run `pnpm check:audit` with the other checks first. Once the final review of a plan's branch is clean, merge it into `main` locally and delete the branch, without asking. Don't push: the user does that, or asks for it.
+- **CI:** check it with `gh run list` at the start of a session and after each push, and report any failure.
+
+When designing or building screens:
+
+- Use a dark theme for mock-ups, wireframes and other visual examples, unless asked for light. This doesn't decide the app's default theme.
+- Show every screen and state for desktop or tablet and for phones, side by side. Design the phone version properly: thumb reach, limited height, and the on-screen keyboard wherever there's typing.
+- Before calling UI work done, compare headless screenshots of the real screens with the approved wireframes in `docs/superpowers/specs/wireframes/`. Give implementers and reviewers those wireframes as binding for layout. Show the user pictures instead of describing layout in words.
+
 When evaluating libraries, tools or services:
 
 - Research the current state fresh: look for the latest and best-regarded options, rather than anchoring on names already mentioned. Consider categories beyond the obvious one (e.g. graph and document databases, not just SQL).
@@ -48,6 +63,7 @@ When evaluating libraries, tools or services:
   - **Security:** known vulnerabilities (GitHub advisories, OSV), install scripts and native code, how many dependencies it pulls in, and signs of a sketchy package: very new with few users, a name close to a popular package, a recent change of owner, or code that's minified or obfuscated for no reason. For anything that handles secrets, authentication or encryption, read how it does it.
 - Avoid options that are barely used (roughly under 1,000 weekly downloads, or under a year old), unmaintained, or sketchy, even when they otherwise fit. If nothing better exists, say so and name the risk.
 - Show every candidate side by side in one table before recommending. Anything named as the choice or as an alternative, in conversation or in the docs, comes from that table. For npm packages, `pnpm stats:packages <package>...` prints it, with warnings (see `docs/design-decisions/dependency-safety.md`).
+- Don't install or run a package that hasn't been chosen yet on the user's machine, even in a scratch folder or with `--ignore-scripts`. Evaluate from registry data, advisories and source code. If only running it would answer a question, ask first and say where it would run (e.g. a container or VM).
 
 ## Historical versions
 
