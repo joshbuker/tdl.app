@@ -24,7 +24,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
 - A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
-- When a title has several separate dates, the last one is used and the others stay in the title. Dismissing it doesn't put another in its place (decided 2026-12-30).
+- When a title has several separate dates, only the last one is used and highlighted: an earlier one loses its highlight as soon as a later one is typed, and stays in the title. Dismissing or deleting the last one gives the highlight back to the one before it, which can be dismissed too. Deadlines and lists work the same way, each among themselves (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
 - `#`, `@` and `{}` are final, as in Todoist (decided 2026-12-30). `!` is a placeholder until [Reminders](../scheduling/reminders.md) is built.
 - "by" or "due" before a date always means a deadline, never the schedule: "Finish report by friday" (decided 2026-12-30).
@@ -70,13 +70,20 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 ### Dismiss a recognized part
 
-- When the user types "Read Tomorrow and Tomorrow" and clicks the highlighted "Tomorrow"
-- Then the task is titled "Read Tomorrow and Tomorrow" with no schedule
+- When the user types "Read Tomorrow" and clicks the highlighted "Tomorrow"
+- Then the task is titled "Read Tomorrow" with no schedule
 
 ### The last date in a title counts
 
 - When the user creates "Send Monday report tomorrow"
 - Then the task is titled "Send Monday report" and scheduled for tomorrow
+
+### Dismissing the last date brings back the earlier one
+
+- Given the user has typed "Call doctor about Tuesday appointment tomorrow" in a new task's title, and only "tomorrow" is highlighted
+- When they click "tomorrow"
+- Then only "Tuesday" is highlighted
+- And clicking that too leaves the whole title as typed, with no schedule
 
 ### The longest matching name is used
 

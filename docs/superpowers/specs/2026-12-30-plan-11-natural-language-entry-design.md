@@ -47,7 +47,7 @@ One function takes the title, the lists and tags, what has been dismissed or pic
 
 - **Order:** `{…}` first, then `#` and `@`, then "by" and "due", then dates in what is left. Parts never overlap.
 - **`#` and `@`** count at the start of the title or after a space, so "C#" and "a@b.com" don't.
-- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") never counts, and a bare fraction ("1/2") only inside `{}`, or after "by" or "due". Of several, the last counts, and likewise for deadlines and lists. All tags count.
+- **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") never counts, and a bare fraction ("1/2") only inside `{}`, or after "by" or "due". Of several, the last one that isn't dismissed counts, and likewise for deadlines and lists. All tags count.
 - **"by" and "due"** need a date right after them. `{…}` and these take one-off dates only: with a recurrence inside, the text stays in the title.
 - **A duration** counts with a date ("tomorrow for 30m"), not alone, as in the Schedule field.
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.
@@ -60,7 +60,7 @@ Each change to the box marks what was typed or pasted as new. A part counts when
 
 ### Dismissing
 
-- Clicking a highlighted part dismisses it. No other date takes its place, until a new one is typed.
+- Clicking a highlighted part dismisses it. The date before it, if there is one, then counts again, and can be dismissed too (author, 2026-12-30).
 - Typing in a dismissed word makes it count again; deleting from it doesn't.
 - **From the keyboard and for screen readers,** each value read from the title has a ✕ on its chip, "Keep "tomorrow" in the title" (builder's call).
 
