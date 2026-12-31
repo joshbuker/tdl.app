@@ -49,7 +49,7 @@ One function takes the title, the lists and tags, what has been dismissed or pic
 - **`#` and `@`** count at the start of the title or after a space, so "C#" and "a@b.com" don't.
 - **A date** is the longest run of whole words a date field accepts. A length alone ("2 weeks", "a day") never counts, and a bare fraction ("1/2") only inside `{}`, or after "by" or "due". Of several, the last one that isn't dismissed counts, and likewise for deadlines, prioritize dates and lists. All tags count.
 - **"start"** and **"starting"** before a schedule date go with it (author, 2026-12-30). As a title's first word, "start" and "prioritize" need an "on", else they are the task; after "to", "and" or "or" they always are (builder's call).
-- **"by", "due", "deadline" and "prioritize"** need a date right after them, with or without "on". `{…}` and these take one-off dates only: with a recurrence inside, the text stays in the title.
+- **"by", "due", "deadline" and "prioritize"** need a date right after them, with or without "on". They and `{…}` take one-off dates only: `{…}`, "by" and "due" with a recurrence stay in the title, and after "deadline" or "prioritize" the recurrence counts.
 - **A duration** counts with a date ("tomorrow for 30m"), not alone, as in the Schedule field.
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.
 - **The 500-character limit** is checked on what is left.

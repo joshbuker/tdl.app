@@ -30,8 +30,9 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - `#`, `@` and `{}` are final, as in Todoist (decided 2026-12-30). `!` is a placeholder until [Reminders](../scheduling/reminders.md) is built.
 - A date on its own sets the schedule. The words before it can say which date it is, and leave the title with it, along with an "on" between them (decided 2026-12-30):
   - "start" or "starting" means the schedule, said outright: "Paint fence start on thursday". It counts like any other schedule date, so the last one is used;
-  - "by", "due" or "deadline" always means a deadline, never the schedule: "Finish report by friday";
-  - "prioritize" (or "prioritise") always means the prioritize date.
+  - "by", "due" or "deadline" means a deadline, never the schedule: "Finish report by friday";
+  - "prioritize" (or "prioritise") means the prioritize date.
+- Before a repeat, "deadline" and "prioritize" are ordinary words, and the repeat counts: "Review deadline every Friday". When editing a title, "start", "deadline" and "prioritize" that were already in it are ordinary words too.
 - "Start" and "prioritize" can also be the task itself, and then stay in the title, with the date after them setting the schedule:
   - as the first word, unless "on" follows: "Start Monday report" keeps "Start" and is scheduled for Monday;
   - after "to", "and" or "or": "Decide what to prioritize next week" keeps "prioritize".
