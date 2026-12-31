@@ -66,7 +66,8 @@
     "Filter by list",
     "Delete a list with tasks",
     "Cannot delete the default list",
-    "Restoring a task restores its list"
+    "Restoring a task restores its list",
+    "Pick between lists with the same title"
   ],
   "organization/tags.md": [
     "Create a tag",
@@ -138,8 +139,7 @@
     "Leave a shared list",
     "Hidden blocker",
     "Loop only another user can see",
-    "Remove a collaborator",
-    "Pick between lists with the same title"
+    "Remove a collaborator"
   ],
   "tasks/natural-language-entry.md": [
     "Parse a new task's title",
