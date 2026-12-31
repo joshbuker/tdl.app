@@ -27,6 +27,7 @@ const readAll = (text: string, { local, weekStart, schedule, ...rest }: Options 
     tags: [PHONE],
     picked: [],
     fresh: () => true,
+    old: () => false,
     repeats: true,
     dates: {
       now: Temporal.ZonedDateTime.from(`${local ?? '2026-12-24T15:00'}[${ZONE}]`).toInstant(),
@@ -63,10 +64,10 @@ const readEdited = (marked: string, options?: Options): unknown[] => {
       fresh.push(isNew);
     }
   }
-  return read(text, { ...freshWhere(fresh), ...options });
+  return read(text, { ...freshWhere(fresh), old: (index) => fresh[index] !== true, ...options });
 };
 
-/** A new title in which each of these was dismissed. */
+/** A new title in which each of these was dismissed, so it isn't fresh, but isn't old either. */
 const dismissing = (text: string, ...dismissed: string[]): Options =>
   freshWhere([...text.split('').keys()].map((i) => !dismissed.some((d) => i >= text.indexOf(d) && i < text.indexOf(d) + d.length)));
 
@@ -126,6 +127,45 @@ describe('ordinary titles stay whole', () => {
     '   ',
   ])('%j', (title) => {
     expect(read(title)).toEqual([title]);
+  });
+
+  test.each([
+    ['Vitamins twice a day at 9', 'Vitamins twice a day', 'at 9', '2026-12-25T09:00'],
+    ['Vitamins twice a day 9am', 'Vitamins twice a day', '9am', '2026-12-25T09:00'],
+    ['Take pills 3 times a day at 8am', 'Take pills 3 times a day', 'at 8am', '2026-12-25T08:00'],
+    ['Team sync once a week at 5pm', 'Team sync once a week', 'at 5pm', '2026-12-24T17:00'],
+    ['Walk twice a day after 5pm', 'Walk twice a day after', '5pm', '2026-12-24T17:00'],
+    ['Rent car for 3 days at 9am', 'Rent car for 3 days', 'at 9am', '2026-12-25T09:00'],
+    ['Review the last 3 days at noon', 'Review the last 3 days', 'at noon', '2026-12-25T12:00'],
+    ['Yoga 5pm for 2 weeks', 'Yoga for 2 weeks', '5pm', '2026-12-24T17:00'],
+    ['Yoga at 5pm for two days', 'Yoga for two days', 'at 5pm', '2026-12-24T17:00'],
+    ['Submit by 2 weeks at 5pm', 'Submit by 2 weeks', 'at 5pm', '2026-12-24T17:00'],
+  ])('in %j only the time counts', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, paris(value)]]);
+  });
+
+  test('a length and a time in braces are text', () => {
+    expect(read('Submit {2 weeks at 5pm}')).toEqual(['Submit {2 weeks at 5pm}']);
+  });
+
+  test.each([
+    ['in 2 weeks at 5pm', '2027-01-07T17:00'],
+    ['2 weeks from now at 5pm', '2027-01-07T17:00'],
+    ['2 weeks later at 5pm', '2027-01-07T17:00'],
+    ['2 weeks ago at 5pm', '2026-12-10T17:00'],
+    ['5pm in 2 weeks', '2027-01-07T17:00'],
+    ['the day after tomorrow at 5pm', '2026-12-26T17:00'],
+  ])('%s is one date', (text, value) => {
+    expect(read(`Pay ${text}`)).toEqual(['Pay', ['schedule', text, paris(value)]]);
+  });
+
+  test.each([
+    ['2 weeks and 3 days from now', '2027-01-10'],
+    ['2 weeks after 5 jan', '2027-01-19'],
+    ['the day before yesterday', '2026-12-22'],
+    ['end of the month', '2026-12-31'],
+  ])('%s still counts', (text, value) => {
+    expect(read(`Pay ${text}`)).toEqual(['Pay', ['schedule', text, value]]);
   });
 
   test('"@ noon" is no tag, but noon counts', () => {
@@ -194,8 +234,22 @@ describe('dates', () => {
     ['Take pills every night at 9', 'Take pills', 'every night at 9', `repeats from ${paris('2026-12-24T21:00')}`],
     ['Water plants every week starting jan 11', 'Water plants', 'every week starting jan 11', 'repeats from 2027-01-11'],
     ['Water every 2 weeks on monday and friday at 9am starting jan 11', 'Water', 'every 2 weeks on monday and friday at 9am starting jan 11', `repeats from ${paris('2027-01-11T09:00')}`],
+    ['Gym every friday 5pm', 'Gym', 'every friday 5pm', `repeats from ${paris('2026-12-25T17:00')}`],
+    ['Gym every weekday 9:30 for 1h', 'Gym for 1h', 'every weekday 9:30', `repeats from ${paris('2026-12-25T09:30')}`],
+    ['Gym every friday 5 p.m.', 'Gym', 'every friday 5 p.m.', `repeats from ${paris('2026-12-25T17:00')}`],
+    ['Gym every friday 5 times', 'Gym 5 times', 'every friday', 'repeats from 2026-12-25'],
+    ['Take pills every night at 12', 'Take pills', 'every night at 12', `repeats from ${paris('2026-12-25T00:00')}`],
+    ['Pay on the 1st of every month', 'Pay', 'on the 1st of every month', 'repeats from 2027-01-01'],
+    ['Pay the 1st of every month at 9am', 'Pay', 'the 1st of every month at 9am', `repeats from ${paris('2027-01-01T09:00')}`],
+    ['Pay on the first of every month', 'Pay', 'on the first of every month', 'repeats from 2027-01-01'],
+    ['Pay on the last day of every month', 'Pay', 'on the last day of every month', 'repeats from 2026-12-31'],
+    ['Meet the 3rd friday of every month', 'Meet', 'the 3rd friday of every month', 'repeats from 2027-01-15'],
   ])('%s repeats', (text, title, part, value) => {
     expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+
+  test('a day of every month that isn\'t understood is text, not a repeat on another day', () => {
+    for (const text of ['Pay on the 40th of every month', 'Pay at the middle of every month']) expect(read(text)).toEqual([text]);
   });
 
   test('a one-off right after "every" is text', () => {
@@ -212,7 +266,7 @@ describe('dates', () => {
 
   test('where a repeat can\'t be set, it is text, and so are its words', () => {
     const repeats = false;
-    for (const text of ['Gym every monday at 9am', 'Gym 2 weeks after I finish it', 'Gym by every friday', 'Gym deadline every friday']) {
+    for (const text of ['Gym every monday at 9am', 'Gym 2 weeks after I finish it', 'Gym by every friday', 'Gym deadline every friday', 'Pay on the 1st of every month']) {
       expect(read(text, { repeats })).toEqual([text]);
     }
     expect(read('Gym every monday tomorrow', { repeats })).toEqual(['Gym every monday', ['schedule', 'tomorrow', '2026-12-25']]);
@@ -302,7 +356,7 @@ describe('deadlines and prioritize dates', () => {
   });
 
   test('a repeat is no deadline', () => {
-    for (const text of ['Report by every friday', 'Report due every friday', 'Report due: on every friday', 'Report {every monday}']) {
+    for (const text of ['Report by every friday', 'Report due every friday', 'Report due: on every friday', 'Report by the 1st of every month', 'Report {every monday}']) {
       expect(read(text)).toEqual([text]);
     }
     const repeat = ['schedule', 'every friday', 'repeats from 2026-12-25'];
@@ -511,6 +565,18 @@ describe('editing a title', () => {
     expect(readEdited(`Extend ${word}‹ on friday›`)).toEqual([`Extend ${word}`, ['schedule', 'on friday', '2026-12-25']]);
   });
 
+  test.each([
+    ['deadline', 'deadline'],
+    ['prioritize', 'prioritize'],
+    ['start', 'schedule'],
+  ])('a dismissed "%s" isn\'t old: typing in its date gives it back', (word, kind) => {
+    const text = `Report ${word} friday`;
+    const fresh = (_kind: TitlePartKind, index: number) => index === text.length - 1;
+    expect(read(text, { fresh })).toEqual(['Report', [kind, `${word} friday`, '2026-12-25']]);
+    // The same letter typed in a title that was there before.
+    expect(read(text, { fresh, old: (index) => index < text.length - 1 })).toEqual([`Report ${word}`, ['schedule', 'friday', '2026-12-25']]);
+  });
+
   test('a new one takes an old date', () => {
     expect(readEdited('Report ‹deadline› friday')).toEqual(['Report', ['deadline', 'deadline friday', '2026-12-25']]);
     expect(readEdited('Report ‹start› friday')).toEqual(['Report', ['schedule', 'start friday', '2026-12-25']]);
@@ -626,6 +692,25 @@ describe('what is left', () => {
   test('nothing, when everything is a part', () => {
     expect(readAll('tomorrow #Home @phone by friday').title).toBe('');
     expect(readAll(' tomorrow ').title).toBe('');
+  });
+
+  test.each([
+    ['Tomorrow, call Bob', 'call Bob'],
+    ['Tomorrow: call Bob', 'call Bob'],
+    ['Tomorrow; call Bob', 'call Bob'],
+    ['Tomorrow. Call Bob', 'Call Bob'],
+    ['#Home: sweep floor', 'sweep floor'],
+    ['By friday, finish report', 'finish report'],
+    ['Tomorrow, #Home: sweep floor', 'sweep floor'],
+    ['Tomorrow.', ''],
+    ['Tomorrow, .gitignore', '.gitignore'],
+    ['Tomorrow .gitignore', '.gitignore'],
+    ['Tomorrow! Call Bob', '! Call Bob'],
+    ['Tomorrow... call Bob', '... call Bob'],
+    ['Call Bob tomorrow, then Ann', 'Call Bob, then Ann'],
+    ['🚀 tomorrow, launch', '🚀, launch'],
+  ])('what is left of %j starts with a word', (text, title) => {
+    expect(readAll(text).title).toBe(title);
   });
 
   test('spaces are tidied only where a part was', () => {

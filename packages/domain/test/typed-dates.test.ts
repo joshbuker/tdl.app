@@ -164,10 +164,51 @@ describe('parseDateInput, recurrences', () => {
     ['every night at 9pm', { kind: 'fixed', unit: 'day', every: 1, time: '21:00', anchor: '2026-12-24' }, '2026-12-24T21:00'],
     ['every other night at 9', { kind: 'fixed', unit: 'day', every: 2, time: '21:00', anchor: '2026-12-24' }, '2026-12-24T21:00'],
     ['every monday night at 9', { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], time: '21:00', anchor: '2026-12-28' }, '2026-12-28T21:00'],
+    ['every night at 12', { kind: 'fixed', unit: 'day', every: 1, time: '00:00', anchor: '2026-12-25' }, '2026-12-25T00:00'],
+    ['every night at 12:30', { kind: 'fixed', unit: 'day', every: 1, time: '00:30', anchor: '2026-12-25' }, '2026-12-25T00:30'],
+    ['every night at midnight', { kind: 'fixed', unit: 'day', every: 1, time: '00:00', anchor: '2026-12-25' }, '2026-12-25T00:00'],
+    ['every night 9:30', { kind: 'fixed', unit: 'day', every: 1, time: '21:30', anchor: '2026-12-24' }, '2026-12-24T21:30'],
     ['every! night at 9', { kind: 'afterCompletion', unit: 'day', every: 1, time: '21:00' }, '2026-12-24T21:00'],
   ])('%s is in the evening', (text, rule, at) => {
     expect(parse(text)).toEqual(repeats(rule, paris(at)));
   });
+
+  test('twelve at night is noon only when it says so', () => {
+    expect(parse('every night at 12pm')).toMatchObject({ rule: { time: '12:00' } });
+    // One-offs are chrono's.
+    expect(parse('tomorrow night at 12')).toEqual(date(paris('2026-12-25T12:00')));
+  });
+
+  test.each([
+    ['every friday 5pm', 'every friday at 5pm'],
+    ['every friday 5 pm', 'every friday at 5pm'],
+    ['every friday 5 p.m.', 'every friday at 5pm'],
+    ['every weekday 9:30', 'every weekday at 9:30'],
+    ['every day noon', 'every day at noon'],
+    ['every day midnight', 'every day at midnight'],
+    ['every dec 26 5pm', 'every dec 26 at 5pm'],
+    ['every! 2 weeks 5pm', 'every! 2 weeks at 5pm'],
+    ['2 weeks after I finish it 5pm', '2 weeks after I finish it at 5pm'],
+    ['every friday 5pm starting jan 11', 'every friday at 5pm starting jan 11'],
+    ['the 1st of every month', 'every 1st'],
+    ['1st of every month', 'every 1st'],
+    ['on the 1st of every month', 'every 1st'],
+    ['the first of every month', 'every 1st'],
+    ['on the 15th of every month at 9', 'every 15th at 9'],
+    ['the 15th of every month 5pm', 'every 15th at 5pm'],
+    ['the last day of every month', 'every last day'],
+    ['the 3rd friday of every month', 'every 3rd friday'],
+  ])('%s is %s', (text, same) => {
+    expect(parse(same)).toMatchObject({ kind: 'recurrence' });
+    expect(parse(text)).toEqual(parse(same));
+  });
+
+  test.each(['every friday 5', 'every friday 5 to 6pm', 'every friday 25:00', 'every 5pm', 'every second', 'the 40th of every month', 'monday of every month'])(
+    '%j is not understood',
+    (text) => {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    },
+  );
 
   test.each(['every week start on monday', 'every week starting on monday', 'every week start monday'])('%s', (text) => {
     expect(parse(text)).toEqual(

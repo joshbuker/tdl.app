@@ -34,6 +34,8 @@ export interface TitleContext {
   picked: readonly PickedName[];
   /** Whether the character at an index may count for a kind: false for old and dismissed text. */
   fresh: (kind: TitlePartKind, index: number) => boolean;
+  /** Whether the character at an index was in the title before this edit; dismissed text isn't old. */
+  old: (index: number) => boolean;
   /** Its `schedule` is the one "every week" takes its day and time from, as in the date field. */
   dates: DateInputContext;
   /** False where a repeat can't be set: a repeat phrase is then text, and none of its words is read as a one-off. */
@@ -109,7 +111,8 @@ const KNOWN = new Set([
 ]);
 /** The words a one-off date can start with, beside those with a digit. "From", "for" and "about" can't. */
 const STARTING = new Set([...DAYS, ...MONTHS.split(' '), ...words(`${AMOUNTS} ${ORDINALS} this last past next end on in`)]);
-const COMPLETION = /\bafter\s+(?:i\s+finish|i\s+complete|completi)/i;
+/** What a repeat that doesn't start with "every" holds: "2 weeks after I finish it", "the 1st of every month". */
+const OTHER_REPEAT = /\bafter\s+(?:i\s+finish|i\s+complete|completi)|\bof\s+every\s+month/i;
 
 /** Text up to a space on both sides. */
 interface Word {
@@ -153,18 +156,28 @@ function wordsOf(text: string): Word[] {
 // ---- Dates that are no dates in a title.
 
 const AMOUNT = `(?:\\d+(?:\\.\\d+)?|${NUMBERS.replaceAll(' ', '|')}|(?:an? )?few|several|half(?: an?)?|(?:a )?couple(?: of)?|an?|the)`;
-const TIME = `${AMOUNT} ?(?:${UNITS.replaceAll(' ', '|')})`;
-/** A length of time, whatever is before it but "in" or after it but "ago", "later" and "from now", which make it a date. */
-const LENGTH = new RegExp(
-  `^(?:(?:at|about|around|roughly|approximately|just|this|last|past|next) )*${TIME}(?:,? (?:and )?${TIME})*(?: (?:before|after|earlier|out|forward|henceforth))?$`,
-);
+const TIME = `${AMOUNT} ?(?:${UNITS.replaceAll(' ', '|')})\\b`;
+/** A length of time, with the words before it that change nothing. */
+const LENGTH = `(?:(?:for|at|about|around|roughly|approximately|just|this|last|past|next) )*${TIME}(?:,? (?:and )?${TIME})*`;
+const CLOCK = '(?:at |noon|midday|midnight|\\d{1,2}(?: ?[ap]\\.?m|[:.]\\d{2}))';
+/** It makes a date only with "ago", "later" or "from now", or counted from a day ("2 days after friday"), not from a time of day. */
+const STARTS_WITH_LENGTH = new RegExp(`^${LENGTH}(?!,? (?:and )?${TIME}| (?:ago|later|from now)\\b| (?:before|after|from) (?!${CLOCK})\\S)`);
+/** After something else it's a date only with "in" ("5pm in 2 weeks"); the "of" is for "end of the month". */
+const ENDS_WITH_LENGTH = new RegExp(` (in |of )?${LENGTH}$`);
+/** The length a schedule can have, as the date parser reads it. */
+const FOR_LENGTH = / for (?:\d{1,4}|an?|one) ?(?:minutes?|mins?|m|hours?|hrs?|h|days?|d)$/;
 const FRACTION = /^(?:at )?\d{1,2}\/\d{1,2}$/;
 /** What "on the", "at the" and "over the" go with: a weekend, the end of something, or a day of a month. */
 const AFTER_THE = new RegExp(
   `^(?:weekend\\b|end of |last day of |(?:\\d{1,2}(?:st|nd|rd|th)?|(?:(?:twenty|thirty) )?[a-z-]+(?:st|nd|rd|th)) (?:of )?(?:${MONTHS.replaceAll(' ', '|')})\\b)`,
 );
 
-const FOR_LENGTH = new RegExp(` for ${TIME}$`);
+/** Whether a run is a length of time, whatever else is with it but what makes it a date. */
+function isLength(run: string): boolean {
+  if (STARTS_WITH_LENGTH.test(run)) return true;
+  const end = ENDS_WITH_LENGTH.exec(run);
+  return end !== null && end[1] === undefined && !run.startsWith('in ');
+}
 
 /** A run as the rules above read it: in lower case, with single spaces. */
 const plain = (run: string): string => run.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -181,7 +194,6 @@ const DATE_NAMES: ReadonlyMap<string, DateInputField> = new Map([
   ['start', 'schedule'],
   ['starting', 'schedule'],
 ]);
-const KINDS: readonly TitlePartKind[] = ['schedule', 'deadline', 'prioritize', 'list', 'tag'];
 
 /** Something found from one word up to, not including, another. */
 interface Run<T> {
@@ -304,17 +316,19 @@ class TitleReader {
   /** Repeats, by the word they start at. */
   #readRepeats(): Map<number, Run<TitleDate>> {
     const repeats = new Map<number, Run<TitleDate>>();
-    const afterCompletion = COMPLETION.test(this.#text);
+    const others = OTHER_REPEAT.test(this.#text);
     for (let i = 0; i < this.#words.length; i++) {
       const word = this.#words[i] as Word;
-      if (word.first !== 'every' && !(afterCompletion && (word.telling || STARTING.has(word.first)))) continue;
+      if (word.first !== 'every' && !(others && (word.telling || STARTING.has(word.first)))) continue;
       const run = this.#longest(i, (text) => {
         const parsed = parseDateInput(text, 'schedule', this.#ctx.dates);
         return parsed.kind === 'recurrence' ? parsed : null;
       });
       if (run === null) continue;
       repeats.set(i, run);
-      if (this.#ctx.repeats && word.quote === 0) this.#addDate(run, 'schedule');
+      // What comes before "of every month" says which day, so without it the repeat would be on another.
+      const isText = word.quote > 0 || this.#words[i - 1]?.text === 'of';
+      if (this.#ctx.repeats && !isText) this.#addDate(run, 'schedule');
       else this.#takeRun(run);
       i = run.to - 1;
     }
@@ -377,10 +391,11 @@ class TitleReader {
     return starts;
   }
 
-  /** Whether any of a word was typed now, for any kind: one that a chip overruled for one kind is still no ordinary word. */
+  /** Whether any of a word was typed in this edit, dismissed since or not. */
   #isTyped(i: number): boolean {
     const { start, end } = this.#words[i] as Word;
-    return KINDS.some((kind) => this.#isFresh({ start, end, kind }));
+    for (let at = start; at < end; at++) if (!this.#ctx.old(at)) return true;
+    return false;
   }
 
   /** Whether "start" or "prioritize" there is what the task is: after "to" and the like, or first in the title with no "on". */
@@ -421,7 +436,7 @@ class TitleReader {
   /** The one-off date a run of words is in a title: a date field's, unless it's a length alone or, mostly, a fraction. */
   #oneOff(run: string, field: DateInputField, fractions: boolean): TitleDate | null {
     const date = plain(run).replace(FOR_LENGTH, '');
-    if (LENGTH.test(date) || (!fractions && FRACTION.test(date))) return null;
+    if (isLength(date) || (!fractions && FRACTION.test(date))) return null;
     const parsed = parseDateInput(run, field, this.#ctx.dates);
     // Only a schedule has a length.
     return parsed.kind === 'date' && (field === 'schedule' || parsed.duration === null) ? parsed : null;
@@ -485,15 +500,16 @@ function byTitle(named: readonly Named[]): { byKey: Map<string, Id[]>; longest: 
   return { byKey, longest };
 }
 
-/** The text without its parts; spaces are tidied only where one was. */
+/** The text without its parts; spaces are tidied only where one was, and punctuation that followed one doesn't start what is left. */
 function withoutParts(text: string, parts: readonly TitlePart[]): string {
   let left = '';
   let from = 0;
   for (const { start, end } of parts.toSorted((a, b) => a.start - b.start)) {
     const before = left + text.slice(from, start);
-    const after = text.slice(end);
     left = before.trimEnd();
-    from = end + (after.length - after.trimStart().length);
+    const leading = left === '' && /^[,:;.](?=\s|$)/.test(text.slice(end));
+    const after = text.slice(leading ? end + 1 : end);
+    from = text.length - after.trimStart().length;
     const spaced = left !== before || from > end;
     // A full stop or comma stays with the word before the part.
     if (left !== '' && from < text.length && spaced && !(from === end && /^\p{P}/u.test(after))) left += ' ';

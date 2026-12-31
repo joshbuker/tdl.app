@@ -161,16 +161,21 @@ function looksRecurring(input: string): boolean {
     input === 'every' ||
     input.startsWith('every ') ||
     input.startsWith('every!') ||
-    / after (?:i finish it|i complete it|completion|completing it)(?: |$)/.test(input)
+    / after (?:i finish it|i complete it|completion|completing it)(?: |$)/.test(input) ||
+    / of every month(?: |$)/.test(input)
   );
 }
+
+/** A time that can be nothing else, so it needs no "at": "every friday 5pm" and "every day 9:30", but not "every friday 5". */
+const PLAIN_TIME = / (\d{1,2}(?::\d{2})? ?(?:[ap]m|[ap]\.m\.)|\d{1,2}:\d{2}|noon|midday|midnight)$/;
 
 /** A rule at every 1; a weekly, monthly or yearly rule that names no day takes the given date's. Anchored later. */
 type Shape = (dayFrom: Temporal.PlainDate) => Recurrence;
 
 function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDateInput, { kind: 'recurrence' }> | null {
   // "… starting jan 11" or "… start on monday", then "… at 9am".
-  let rest = input;
+  // "The 1st of every month" is "every 1st of every month".
+  let rest = input.startsWith('every') ? input : input.replace(/^(?:on )?(?:the )?(?=.+ of every month(?: |$))/, 'every ');
   let startText: string | null = null;
   const starting = / (?:start(?:ing)?(?: on)?|beginning|from) (.+)$/.exec(rest);
   if (starting) {
@@ -178,11 +183,11 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
     rest = rest.slice(0, starting.index);
   }
   let time: string | undefined;
-  const at = / at (.+)$/.exec(rest);
+  const at = / at (.+)$/.exec(rest) ?? PLAIN_TIME.exec(rest);
   if (at) {
     rest = rest.slice(0, at.index);
     const day = withoutNight(rest);
-    const parsed = parseTime(at[1] as string, day !== null);
+    const parsed = day === null ? parseTime(at[1] as string) : parseNightTime(at[1] as string);
     if (parsed === null) return null;
     time = parsed;
     rest = day ?? rest;
@@ -322,6 +327,9 @@ function monthlyOn(text: string): MonthlyOn | null {
     const day = lookup(WEEKDAY_WORDS, nth[2] as string);
     if (n !== undefined && day !== undefined) return { nth: n, weekday: day };
   }
+  // Only with its month: "every second" is a length of time.
+  const inWords = /^(first|second|third|fourth) of (?:the|every|each) month$/.exec(text);
+  if (inWords) return { day: NTH_WORDS[inWords[1] as string] as number };
   const number = new RegExp(`^(?:the )?(\\d{1,2})(?:st|nd|rd|th)${OF_MONTH}$`).exec(text);
   if (number) {
     const day = Number(number[1]);
@@ -475,9 +483,16 @@ function chronoDate(text: string, ctx: DateInputContext): Found | null {
   return duration === null ? null : { value, duration };
 }
 
-/** A time of day typed after "at": "9", "9am", "15:30", "noon". At night, a bare "9" is 21:00. */
-function parseTime(text: string, atNight = false): string | null {
-  const result = chronoWhole(`${atNight ? 'night ' : ''}at ${text}`, null);
+/** A time of day typed after "every night at": a bare "9" is 21:00, and "12" is midnight, which chrono takes for noon. */
+function parseNightTime(text: string): string | null {
+  const time = parseTime(text, 'night ');
+  const atTwelve = text === 'midnight' || /^12(?::\d{2})?$/.test(text);
+  return time !== null && atTwelve ? time.replace(/^12/, '00') : time;
+}
+
+/** A time of day typed after "at": "9", "9am", "15:30", "noon". `before` is a word that changes what a bare hour means. */
+function parseTime(text: string, before = ''): string | null {
+  const result = chronoWhole(`${before}at ${text}`, null);
   if (result === null) return null;
   const { start, end } = result;
   if (end != null || !start.isCertain('hour')) return null;
