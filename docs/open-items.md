@@ -82,7 +82,7 @@ Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document 
   - **Feed IDs that never repeat across restores**, e.g. starting each server start above the highest ID ever issued, kept outside the database. Devices still need to detect the gap to re-send lost changes.
   - **Document it only:** after a restore, every device signs out, clears its local data and signs in again. Changes made after the backup are lost.
 
-- **Automated tests for the Android app**, decided before plan 15 (Reminders and notifications), when the Android-only code grows: notifications, quick add, the widget and tile. Today the web build (`pnpm test:e2e`, with phone-sized viewports for the phone layout) and the desktop app (`pnpm test:electron`) have suites, but Android was only checked by hand with the emulator in plan 4. The shared client is covered through the browser; what no test reaches is the Android layer: native SQLite, the Keystore session token, the back gesture, and later notifications, the quick settings tile, the widget, the app-icon shortcut and Share to TDL App. Evaluate fresh, per `CLAUDE.md`, before choosing. Options to start from:
+- **Automated tests for the Android app**, decided before plan 15 (Reminders and notifications), when the Android-only code grows: notifications, quick add, the widget and tile. Today the web build (`pnpm test:e2e`, with phone-sized viewports for the phone layout) and the desktop app (`pnpm test:electron`) have suites, but Android was only checked by hand with the emulator in plan 4. The shared client is covered through the browser; what no test reaches is the Android layer: native SQLite, the Keystore session token, the back gesture, and later notifications, the quick settings tile, the widget, the app-icon shortcut and Share to TDL App. Browser tests also click with a mouse unless they use Playwright's `tap()`, so a fault that only touch has needs `tap()` or the emulator. Evaluate fresh, per `CLAUDE.md`, before choosing. Options to start from:
   - **Playwright's Android support:** drives the app's WebView over `adb`, reusing the existing Playwright tests and fixtures. Experimental, and it can't touch native UI (notifications, tiles, widgets).
   - **Appium with WebdriverIO (UiAutomator2):** switches between the WebView and native UI in one test, so it reaches notifications and widgets. A heavier setup and a second test stack.
   - **Maestro:** short YAML flows over the emulator, with native UI and WebViews. Simple, but a separate test language from the rest of the suite.
@@ -174,10 +174,14 @@ Choices made while building, for the author to confirm or change:
 
 Phrases not understood, or only in part. Where a part still makes sense alone, that part counts:
 
-- **A time range on a day of next week:** "Meet next friday 3pm to 5pm" is today at 17:00, titled "Meet next friday 3pm to". "Meet friday 3pm to 5pm next week" is the first day of next week. Restructure the range code in `typed-dates.ts` before adding another special case.
+- **A time range before "next week":** "Meet friday 3pm to 5pm next week" is the first day of next week, titled "Meet friday 3pm to 5pm". "Next friday 3pm to 5pm" is right. Restructure the range code in `typed-dates.ts` before adding another special case.
 - **A range of days:** "Trip dec 28 to dec 30" is December 30, and "Trip dec 28 to 30 3pm" is today at 15:00.
 - **A range that ends on a date with a year:** "Trip 3pm to 2027-01-02 5pm" is only January 2 at 17:00.
-- **A repeat with a comma before its time:** "Gym every monday, 5pm" is once, at 17:00.
+- **A repeat with a comma or a part of the day before its time:** "Gym every monday, 5pm" repeats on Mondays without the time, titled "Gym, 5pm". "Gym every tuesday morning at 9" is titled "Gym morning at 9".
+- **A repeat with a time range:** "Standup every weekday 9:30 to 9:45" repeats at 9:30, titled "Standup to 9:45", as the repeat's rule holds no length. With "9:30-9:45" it has no time either.
+- **"9 in the evening":** "Dinner tomorrow at 9 in the evening" is at 9:00 in the morning, titled "Dinner in the evening". "Tomorrow evening at 9" and "9 in the morning" are right.
+- **"This morning" and "this evening"** set nothing, in date fields either.
+- **A bracket between two dates:** "Pay (by friday) tomorrow" sets nothing, and "Pay (see friday) tomorrow" is tomorrow but titled "Pay (see", without its ")". chrono reads "friday) tomorrow" as one date.
 - **Days of the month:**
   - "Pay rent 15th of each month" sets nothing. With "every", it repeats.
   - "Pay on the twenty first of every month" repeats on the 1st.
@@ -189,9 +193,13 @@ Phrases not understood, or only in part. Where a part still makes sense alone, t
 Readings that may surprise:
 
 - **"Deadline" before a date is always the word for one:** "Check project deadline tomorrow" is titled "Check project", due tomorrow.
-- **A number beside a day, or after "at", is a time:** "Buy 10 tomorrow" is tomorrow at 10:00, titled "Buy", "Room 12 friday" is Friday at 12:00, and "Look at 2 houses" is at 2:00, titled "Look houses". "Call at 5 p" is at 5:00, titled "Call p".
+- **A number after a day, or after "at", is a time:** "Tomorrow 10 eggs" is tomorrow at 10:00, titled "eggs", and "Look at 2 houses" is at 2:00, titled "Look houses". "Call at 5 p" is at 5:00, titled "Call p". A bare number before a day is the title's, so "Lunch around 12 tomorrow" has no time.
+- **Numbers that read as a range, a time or a date:** "Read chapters 10 to 12 tomorrow" is tomorrow from 10:00 to 12:00, "Pay 5.50 tomorrow" is at 5:50, and "Version 12 dec 25" is December 12, 2025.
+- **"Now" is a date:** "Buy now pay later" is scheduled for this minute, titled "Buy pay later".
 - **Names and sayings with a day in them:** "Buy sun cream" is Sunday, titled "Buy cream", and "Last day of school" is yesterday, titled "of school". "Next day delivery" is tomorrow, titled "delivery".
-- **Words left behind, or taken along:** "Plan the weekend" leaves "Plan the", "Movie night at 9" leaves "Movie", and "Call Bob, friday, about rent" leaves two commas.
+- **Words left behind, or taken along:** "Plan the weekend" leaves "Plan the", "Trip (from friday)" leaves "Trip (from)", "Movie night at 9" leaves "Movie", and "Call Bob, friday, about rent" leaves two commas. "Tomorrow morning, call Bob" is titled "morning, call Bob".
+- **"Movie night friday at 8" is Friday at 8:00 in the morning,** titled "Movie night". "Friday night at 8" is 20:00.
+- **A part of the day inside `{}` is dropped:** "File taxes {friday evening}" is due Friday, and "evening" is gone.
 - **"In the week" is a week from today.**
 - **"Every night at 1" is 13:00.** "Every night at 1am" is right.
 - **"Last" with something other than a weekday's name can be a day to come:** "monday last week", "last weekend" and "last weekday".
@@ -206,9 +214,19 @@ Readings that may surprise:
   - "2 days after thursday 5pm", typed on a Thursday morning, counts from next week's Thursday, though "thursday 5pm" alone is today.
 - **A device in a time zone that skips 23:00 to 24:00** when summer time starts (Nuuk) can give a day too late for "today" and "tomorrow" in that hour, if the account is in another time zone.
 
+Should morning, afternoon, evening and tonight set a time? Now they set none: "tomorrow morning" is only tomorrow, with "morning" left in the title, and "tonight" is today.
+
+- **No time, as now.** Nothing is guessed, and the words stay readable in the title.
+- **Fixed times,** such as 9:00, 13:00, 18:00 and 20:00. Quick, but wrong for people with other hours.
+- **Times set in settings,** with those as defaults. It fits everyone, for one more setting.
+- **A part of the day as a kind of schedule of its own,** without a clock time, that sorts between timed tasks. The most exact, and the most work: every view would have to show and sort it.
+
 Deferred review findings:
 
-- **Two lists called "Garage", one typed and not picked, and then the task is put in the Trash elsewhere:** leaving the title says to pick one from the menu, but a trashed task's title has no menu. If the page is hidden instead, "#Garage" is saved in the title. Fix: say that the task is in the Trash before asking which list.
+- **Typing on while an edit's title is being saved:** " tomorrow", Enter, " friday" and Enter within about 50 ms keeps the word being saved as text in the title.
+- **At a 200% font size on Android,** task detail's section headings run into their "+ Add" buttons, and the tab bar's labels overlap.
+- **Pressing with a pen** (stylus) on Android isn't checked. A finger's press is held until its click, which can come late; a pen's still ends as a mouse's does (`shell/press.ts`).
+- **The Gradle wrapper pins no checksum.** Set `distributionSha256Sum` in `apps/client/src-capacitor/android/gradle/wrapper/gradle-wrapper.properties` to the one published for `gradle-8.14.3-all`; the download matched it on 2026-12-31.
 - **A task moved elsewhere to a list it can't leave** still offers its earlier lists in the title's menu until the typing is saved or dropped. Picking one is refused, with a reason.
 - **A list whose own title has " #" in it:** after typing "#Fix #Home" for the list "Fix #Home", the menu goes by the second "#", so picking a row there replaces only "#Home". Typed in full without picking, the list is recognized.
 
@@ -220,7 +238,6 @@ Code to tidy:
 Tests:
 
 - **"next month" in "next friday, in 1 week and next month are the same for a deadline"** (`typed-dates.test.ts`) checks nothing, as no field understands it.
-- **`TitleBase.save` without typing before it** (its `??= titleStart(…)` in `title-save.ts`) has no test.
 - **Titles were only tried in Chromium,** not in Safari or Firefox.
 
 ## Follow-ups from plan 10 (Advanced filter and saved presets)

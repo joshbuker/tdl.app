@@ -25,6 +25,10 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
 - When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
 - A date counts in a title when a date field would accept the same words, "sat" and "sun" included, except a length of time alone ("2 weeks", "a day") and a bare fraction ("1/2"): "Book 2 weeks holiday" stays whole, while "in 2 weeks" counts. "Within 2 weeks" and "after 2 weeks" stay whole too, though a date field takes them. Inside `{}`, or after "by" or "due", a fraction is a date. A false match is dismissed with a click (decided 2026-12-30).
+- A number of one or two digits directly before a day stays in the title, though a date field takes it for a time: "Finish chapter 12 tomorrow at 5pm" is titled "Finish chapter 12" and scheduled for tomorrow at 17:00. What shows that it is a time makes it one: "at 12 tomorrow", "12:00 tomorrow" and "3pm tomorrow", and so does a word like "by" or "due" before it ("by 12 tomorrow"). "12 May" and "12 days from now" are dates.
+- "Morning", "afternoon", "evening" and "night" set no time of their own, so they stay in the title: "Call mom tomorrow morning" is titled "Call mom morning" and scheduled for tomorrow. They go with the date when they say which time is meant ("tomorrow night at 9"). "Tonight" means today. Date fields accept all of these.
+- "From" goes with a date that has a length: "Meeting from 3pm to 5pm" is titled "Meeting". Before any other date it stays: "Leave from 5pm" is titled "Leave from".
+- A time typed after a day or a repeat that can't take it stays in the title, and never moves the day. A repeat has no length, so "Standup every weekday 9:30-9:45" repeats every weekday, titled "Standup 9:30-9:45".
 - A date directly after an opening quote or bracket stays text, along with the word before it that says what it's for: "Pay (by friday)" sets nothing. One further inside counts: "Trip (see bob by friday)" has a deadline. `{date}` is still a deadline.
 - When a title has several separate dates, only the last one is used and highlighted: an earlier one loses its highlight as soon as a later one is typed, and stays in the title. Dismissing or deleting the last one gives the highlight back to the one before it, which can be dismissed too. Deadlines, prioritize dates and lists work the same way, each among themselves (decided 2026-12-30).
 - List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
@@ -50,7 +54,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 - A new list or tag typed in a title is one word. A longer name can be made with the tag picker, or with New list.
 - Clicking a highlighted part dismisses it, leaving that text in the title as typed.
 - Backspace in a highlighted part, or right after it, dismisses it first and deletes nothing; the next Backspace deletes a letter. Delete in one, or right before it, does the same. Deleting a selection or a whole word at once deletes straight away.
-- Typing in a dismissed word makes it count again: after dismissing "tomorrow", deleting the "w" and typing it back highlights it again. Only deleting from it, or typing elsewhere in the title, doesn't.
+- Typing in a dismissed word makes it count again: after dismissing "tomorrow", deleting the "w" and typing it back highlights it again. Only deleting from it, or typing elsewhere in the title, doesn't. Words typed after it make it count again only if they go with the date: " 3pm" after a dismissed "tomorrow" does, " Night Lights" after a dismissed "Friday" doesn't.
 - Undo and redo bring back dismissed and highlighted parts as they were, except that a typed date or list replaced by a chip or picker stays text.
 - Parsing supports English.
 - Parsing supports Japanese and other languages (v2).
@@ -126,6 +130,26 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 - When the user creates "Book 2 weeks holiday"
 - Then the task is titled "Book 2 weeks holiday" with no schedule
+
+### A number before a day stays in the title
+
+- When the user creates "Finish chapter 12 tomorrow at 5pm"
+- Then the task is titled "Finish chapter 12" and scheduled for tomorrow at 17:00
+
+### A part of the day stays in the title
+
+- When the user creates "Call mom tomorrow morning"
+- Then the task is titled "Call mom morning" and scheduled for tomorrow
+
+### From one time to another
+
+- When the user creates "Meeting from 3pm to 5pm"
+- Then the task is titled "Meeting" and scheduled for 15:00 for 2 hours
+
+### A time that a repeat can't take
+
+- When the user creates "Standup every weekday 9:30-9:45"
+- Then the task is titled "Standup 9:30-9:45" and recurs every weekday
 
 ### Deadline in the title
 
