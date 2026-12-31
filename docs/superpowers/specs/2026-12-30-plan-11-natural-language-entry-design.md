@@ -52,7 +52,7 @@ One function takes the title, the lists and tags, what has been dismissed or pic
 - **A duration** counts with a date ("tomorrow for 30m"), not alone, as in the Schedule field.
 - **What is left** has its spaces tidied. If nothing is left, the task isn't saved and the user is told a title is required.
 - **The 500-character limit** is checked on what is left.
-- **Fix in the date parser:** "last monday" gives the coming Monday. It will give the one that has passed, as "yesterday" does (builder's call).
+- **Fixes in the date parser,** for date fields too (builder's calls): "last monday" gives the coming Monday, and will give the one that has passed, as "yesterday" does; "on may 5" will be understood; "2 a" and "5 p" will no longer be times, so "Take 2 a day" stays whole.
 
 ### What is new, when editing
 
@@ -61,7 +61,7 @@ Each change to the box marks what was typed or pasted as new. A part counts when
 ### Dismissing
 
 - Clicking a highlighted part dismisses it. No other date takes its place, until a new one is typed.
-- Editing a dismissed word makes it count again.
+- Typing in a dismissed word makes it count again; deleting from it doesn't.
 - **From the keyboard and for screen readers,** each value read from the title has a ✕ on its chip, "Keep "tomorrow" in the title" (builder's call).
 
 ### The menu
@@ -70,9 +70,10 @@ Each change to the box marks what was typed or pasted as new. A part counts when
 - Lists the matching names with their icon, color and owner. The last row offers to create the name typed, unless there is one.
 - The arrow keys move through it, Enter or Tab picks, Escape closes only the menu.
 - **Enter adds the task instead** when the full name of one list or tag has been typed, or when only "Create" is offered: a new list or tag is never made by accident (builder's call).
-- For several with the same name, none is chosen until the user moves to one.
+- For several with the same name, none is chosen until the user moves to one. Enter, Add and ↑ then add nothing and keep the menu open, until one is picked or Escape leaves the name as text (builder's call).
+- It closes once a name is complete and the text goes on, unless a longer name still fits. Android's Back closes it first.
 - A new list or tag is made together with the task, so one Undo takes back both.
-- When editing a title, only lists the task can be moved to are offered.
+- When editing a title, only lists the task can be moved to are offered, and a new one only to the task's owner.
 
 ### Create dialog
 
@@ -83,6 +84,8 @@ Each change to the box marks what was typed or pasted as new. A part counts when
 
 ### Editing a title in task detail
 
+- **Escape** first closes the menu, then drops unsaved typing, then closes the dialog. Today it closes the dialog and saves the typing (builder's call).
+- If a title is refused as the dialog closes, a notice says it wasn't saved.
 - A line under the title shows what saving will change, such as "Tomorrow ✕ · Move to Garage ✕", only while something is recognized.
 - Enter, or leaving the field, saves the title and the details as one action, with one Undo. If any part is refused, such as a recurrence on a linked task, nothing is saved and the reason shows under the title.
 - A new date replaces the old one, and a one-off date replaces a recurrence, as in the Schedule field. Tags are added; none are removed.
