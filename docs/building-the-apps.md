@@ -29,6 +29,14 @@ emulator -avd tdl
 
 `adb devices` lists `emulator-5554 device` once it has booted. Add `-no-window -no-audio` to run it without a screen.
 
+If the window is slow, or the desktop keeps saying it isn't responding, the emulator may be drawing the screen on the processor (its log says "Switching to software rendering"). Start it on the graphics card, with more memory and cores:
+
+```sh
+emulator -avd tdl -gpu host -cores 6 -memory 4096
+```
+
+If the desktop still offers to quit it, choose to wait: the emulator's window doesn't answer GNOME's check even when it's running well.
+
 ### Building and installing
 
 The emulator reaches your computer through `adb reverse`, so the app can use `localhost`. With the server running on port 3000:
