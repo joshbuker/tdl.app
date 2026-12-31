@@ -59,7 +59,7 @@ A throwaway trial whose result decides one thing in Task 6. Nothing from it is k
   - scrolled sideways, the position holds while rows come and go, and the page itself never scrolls sideways;
   - elbow lines meet between one-line and two-line rows;
   - the row with focus, scrolled off the screen: where focus goes, and whether keeping it needs more than focusing the tree's first drawn row or the tree itself;
-  - with the page scrolled halfway, three rows of mixed heights added above the screen, then removed: whether the rows on screen stay where they were, on their own or after `scrollTo` and a correction of ours;
+  - with the page scrolled halfway, three rows of mixed heights added above the screen, then removed: whether the rows on screen stay where they were, on their own or after `scrollTo` and a correction of ours. Try it with `virtual-scroll` on and off, and once with the keys of every row on screen changing too, as when their root goes under another task;
   - whether titles keep their full width (Quasar's row-by-row headers set `min-width: 0`), and what CSS that takes;
   - folding a branch of 1,000 rows, and the time until the next frame; the same with `virtual-scroll` off.
 - [ ] **Step 3: Decide by this rule:** use `virtual-scroll` if the first three hold, titles can keep their width, the rows on screen stay put within a row's height, and focus can be kept with code of ours that doesn't reach into Quasar's internals. Otherwise leave it off, and set `MAX_TREE_ROWS` to the largest number of rows, in steps of 500, that folds and unfolds within 200 ms on this machine.
@@ -96,17 +96,18 @@ Use the types `Undo`, `Replica` and the result type by the names `forms/complete
 - [ ] **Step 3: Failing browser tests** in `row-menu.test.ts`:
   - desktop: the ⋮ is named "More for Buy milk"; by keyboard, Enter opens the menu, arrows move, Escape returns focus to the ⋮;
   - after Delete and after Complete forever, focus is on the next row's checkbox, or the one before for the last row. When none is left it is on the empty page's button, or where that has none (deleting the last task of All tasks), on its message;
+  - on Upcoming, after the only task of a day goes (completed, deleted or skipped), focus is on the next day's first row, or the last row of the day before;
   - phone (touch): holding a row for 800 ms (in a context with `hasTouch`; the directive fires at 600) opens a sheet named after the task, the address doesn't change, nothing is selected, and a `contextmenu` event on the row is prevented; moving 30 px within the hold opens nothing; a tap on the title still opens the task;
   - in a desktop window too narrow for the ⋮, a right click on the row opens the menu;
   - at 320 px with 1.5 times text, the row's icons and list chip don't overlap the title.
 - [ ] **Step 4: Run them.** Expected: fail.
-- [ ] **Step 5: Implement.** After the title: a notes icon (`role="img"`, "Has notes") and an arrow icon with the number ("Blocks 4 tasks", plural forms). Labels in the menu are task detail's keys (`task.skipOccurrence`, `task.completeForever`, `task.delete`), and "Open". Long press is `v-touch-hold`, as on the Trash page, and only on phones. The click that ends a hold is swallowed. On phones and narrow windows a `contextmenu` event on the row is prevented and opens the menu, unless the hold already has; rows there have `-webkit-touch-callout: none` and `user-select: none`, as iPhones send no such event. `EmptyState.focus()` falls back to its message, which gets `tabindex="-1"`, and `PresetPage` calls it whenever the last row goes and takes focus with it. Task detail's menu items call `deleteTask` and keep their own closing and title-saving around it. `TaskListView`'s focus code treats the menu's actions as it does its checkbox (`leaving`).
+- [ ] **Step 5: Implement.** After the title: a notes icon (`role="img"`, "Has notes") and an arrow icon with the number ("Blocks 4 tasks", plural forms). Labels in the menu are task detail's keys (`task.skipOccurrence`, `task.completeForever`, `task.delete`), and "Open". Long press is `v-touch-hold`, as on the Trash page, and only on phones. The click that ends a hold is swallowed. On phones and narrow windows a `contextmenu` event on the row is prevented and opens the menu, unless the hold already has; rows there have `-webkit-touch-callout: none` and `user-select: none`, as iPhones send no such event. `EmptyState.focus()` falls back to its message, which gets `tabindex="-1"`, and `PresetPage` calls it whenever the last row goes and takes focus with it. On Upcoming each day is a list of its own, which goes with its last task before its focus code runs, so `PresetPage` moves focus then, by `focusAfterRemoval` over the rows of all days. Before building the right click, add it to the menu's rule in `docs/features/views/list-view.md`: "in a desktop window as narrow as a phone, a right click does too". Task detail's menu items call `deleteTask` and keep their own closing and title-saving around it. `TaskListView`'s focus code treats the menu's actions as it does its checkbox (`leaving`).
 - [ ] **Step 6: Run** the unit tests, typecheck and lint together, then the new browser files, `complete-task`, `delete-task`, `recurring-tasks`, `task-pages`, `login`, `login-pages` and `presets`. Expected: pass.
 - [ ] **Step 7: Commit** — "List rows show notes and what they block, and have a menu".
 
 ### Task 3: Which tasks a tree holds, and how they nest
 
-**Files:** Create `packages/domain/src/tree.ts`, `packages/domain/test/tree.test.ts`; Modify `packages/domain/src/{presets,index}.ts`, `packages/domain/test/{presets,filters,advanced-filter}.test.ts` (their calls of `isHiddenHere`), `apps/client/src/display/preset-display.ts` and its test, `apps/client/src/components/CreateTaskDialog.vue`. `index.ts` exports `presets.ts` by name from now on, as it does `filter-group.ts`, so what `tree.ts` shares stays inside the package.
+**Files:** Create `packages/domain/src/tree.ts`, `packages/domain/test/tree.test.ts`; Modify `packages/domain/src/{presets,index}.ts`, `packages/domain/test/{filters,advanced-filter}.test.ts` (their calls of `isHiddenHere`), `apps/client/src/display/preset-display.ts` and its test, `apps/client/src/components/CreateTaskDialog.vue`. `index.ts` exports `presets.ts` by name from now on, as it does `filter-group.ts`, so what `tree.ts` shares stays inside the package.
 
 **Interfaces — produces:**
 
@@ -132,7 +133,7 @@ export interface TreeShape {
   parents: ReadonlyMap<Id, readonly Id[]>;
 }
 export function treeShape(held: TreeTasks, direction: TreeDirection): TreeShape;
-// presets.ts: `page` decides what counts as hidden; every page but 'tree' is as now
+// Moved here from presets.ts, so the two files don't import each other. `page` decides what counts as hidden; every page but 'tree' is as now
 export function isHiddenHere(input: PresetInput, preset: BasePreset, view: PresetView, taskId: Id, page: Page): boolean;
 // apps/client preset-display.ts; CreateTaskDialog passes the page of the route
 export function hiddenOnPreset(/* as now */, taskId: Id, page: Page): boolean;
@@ -302,21 +303,24 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
 - [ ] **Step 1: Failing unit tests:** nodes, stand-ins and `expanded` for the wireframe's example; keys are unique for a repeated task; the list chip shows when the tasks held span lists, connecting ones included; `nothingNested`; the empty view for Review Focus 5 is `filtered` with its count; loading and not found as on List; `focusAfterChange`, before → after with the focused key first (`A/B` is "B" under "A"):
   - `A`: `A, A/B` → `B` gives `B`; `A, A/B, Z` → `B, Z` gives `B`; `Y, A, A/B` → `Y, B` gives `B`;
   - `A/B`: `A, A/B` → `B` gives `B`; with "P" now above "A" and folded, `A, A/B, Z` → `P, Z` gives `P`;
-  - the last row gone gives the one before; no rows give null.
+  - the last row gone gives the one before; no rows give null; a repeated task with one parent completed gives its other place.
+
+  And the row's name with every part in it, "Repeats" and "Ideally after …" included (`aria-label` replaces what is in the row).
 - [ ] **Step 2: Failing routing tests:** `presetContent('today', 'tree')` is a preset; no placeholder and no `PLACEHOLDER_PAGES` entry for `tree`.
-- [ ] **Step 3: Failing acceptance tests:** every scenario of Tree view, except "Reverse the tree" and "Reversing is remembered" (Task 7); and "Presets work on every page" in Filtering and sorting. The loop's second link goes straight to the server with a new fixture, `linkOnServer(page, prerequisiteId, postrequisiteId)`, made as `trashOnServer` is: the server takes what a second device would have sent.
+- [ ] **Step 3: Failing acceptance tests:** every scenario of Tree view, except "Reverse the tree" and "Reversing is remembered" (Task 7); and "Presets work on every page" in Filtering and sorting. The loop's second link goes straight to the server with a new fixture, `linkOnServer(page, prerequisiteId, postrequisiteId)`, made as `trashOnServer` is: the server takes what a second device would have sent, loops included. Both tasks must be there first (`untilOnServer`), as new ones are held for Undo.
 - [ ] **Step 4: Failing browser tests** in `tree.test.ts`, on desktop and phone unless said:
   - keyboard (desktop): Tab reaches one row; Down, Up, Home, End, Right, Left; Space folds and unfolds; Enter opens the task, and closing it returns focus to the row; Tab from a row goes to its checkbox, title, "also under" and ⋮, then out of the tree;
   - ticking a root with an open branch: the branch is at the top level, open, focus is on a row, and Undo restores it (Review Focus 1);
-  - while a row deep in a scrolled tree has focus, `linkOnServer` puts its root under "P", an open root with another child, and `trashOnServer` trashes another task above the screen: focus, the rows on screen (within a row's height) and open branches stay (Review Focus 2). The same with "P" folded: focus goes to "P", and unfolding it shows the branch still open;
+  - while a row deep in a scrolled tree has focus, `linkOnServer` puts its root under "P", an open root with another child, directly before it so the branch hardly moves, and `trashOnServer` trashes another task above the screen: focus, the rows on screen (within a row's height) and open branches stay (Review Focus 2). The same with "P" folded: focus goes to "P", and unfolding it shows the branch still open;
   - pressing a title, "also under" or ⋮, and a long press, leave the branch as it was, and Ctrl+click on a title opens a new tab; pressing the rest of the row folds it;
-  - a row's name, exactly: "Paint fence, waiting, 4 after, Deadline Jan 9, House, also under Fix gate latch";
+  - a root ticked while completed tasks show, and a title renamed elsewhere on a tree sorted by title: the row moves, and the control in it that had focus still has it, without the page scrolling;
+  - a row's name, exactly: "Paint fence, waiting, 4 after, Deadline Fri, Jan 9, 2099, House, also under Fix gate latch";
   - Show them puts focus on the first row, and Dismiss on the tree's current row;
   - a blocked task's checkbox opens the warning, as on List;
   - "also under" opens the list of places, with "(here)" on this one, and Escape returns focus;
   - a tree wider than the screen scrolls sideways inside itself, and the page doesn't; no title is cut off;
   - the menu from Task 2, by ⋮ and by long press;
-  - rows are at least 24 px tall, 44 px on phones; the tree's roles, levels and expanded states are right in an accessibility snapshot; in both themes `lowestContrast` of a dimmed title is at least 4.5; a viewer's row has the circle and no checkbox.
+  - rows are at least 24 px tall, 44 px on phones; the tree's roles and expanded states are right in an accessibility snapshot, and a row's level is (from `aria-level` with `virtual-scroll`, from nested groups without); in both themes `lowestContrast` of a dimmed title is at least 4.5; a viewer's row has the circle and no checkbox.
 - [ ] **Step 5: Run them.** Expected: fail.
 - [ ] **Step 6: Implement.**
   - `PresetPage` shows `TaskTreeView` for `tree`, with its own empty states, headings and errors as now.
@@ -324,10 +328,10 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
   - Enter is caught in the capture phase on the tree's element, before Quasar folds the row, when the row itself has focus.
   - Every control in a row stops its click (`@click.stop`), as Quasar folds the row on any click that reaches it.
   - Quasar draws the `treeitem` and gives no way to name it, so `TreeRow` sets `aria-label` on its closest `[role="treeitem"]` when mounted and when the name changes. The name is worked out in `tree-display.ts`.
-  - Focus: after each change of rows, if the focused row has gone, `focusAfterChange` says which gets it, with `preventScroll`. Focusing a row is ours too: find it by its key in the page, scrolling it into view first with `scrollTo` if it isn't drawn.
+  - Focus: after each change of rows, a focused row that is still there but was moved gets focus back on the same element, checkbox and all, as `keepFocus` does in `TaskListView`. If it has gone, `focusAfterChange` says which row gets it. Both with `preventScroll`. Focusing a row is ours too: find it by its key in the page, scrolling it into view first with `scrollTo` if it isn't drawn.
   - The rows on screen stay put when rows above change, in the way Task 1 found.
   - Controls in a row have `tabindex="-1"` unless the row holds the tree's Tab stop, which `focusin` tells.
-  - The circle: `radio_button_unchecked` in green for next up, a dashed circle in grey otherwise (an icon already in the app's icon set, or a small SVG in the repository), `check_circle` when done. The row's name, comma-separated: title, "next up", "waiting" or "completed", the count, the badges, the dates, the list, "outside the filter", where else it is.
+  - The circle: `radio_button_unchecked` in green for next up, a dashed circle in grey otherwise (an icon already in the app's icon set, or a small SVG in the repository), `check_circle` when done. The row's name, comma-separated: title, "next up", "waiting" or "completed", the count, the badges, the dates, "Repeats", "Ideally after …", the list, "outside the filter", where else it is.
   - The dates reuse `rowDateLines`; "ideally after" reuses `IdealAfterHint`; the badges reuse `TaskBadges`.
   - The limit's line above the tree has `role="status"`: "Too many branches are open to show them all. Fold some to see the rest."
   - `PageHint`: "None of these tasks wait on each other. Link tasks in a task's detail, and they branch here.", with Dismiss.
