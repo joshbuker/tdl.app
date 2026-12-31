@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Recognized words, as Todoist does</title>
+<style>
+body{background:#14161b;color:#e6e8ee;font:14px/1.4 system-ui;margin:24px;width:1010px}
+h2{margin:0 0 4px}h3{font-size:15px;margin:26px 0 8px}p{color:#aab;margin:4px 0;max-width:960px}
+.g{display:flex;gap:28px;align-items:flex-start}.g img{height:170px;border-radius:8px}
+.w{background:#1d2027;border:1px solid #333845;border-radius:10px;padding:14px;box-sizing:border-box}
+.desk{width:640px}.phone{width:320px;border-radius:20px}
+.light .w{background:#fff;border-color:#ccd}
+.box{position:relative;background:#272b35;border-radius:6px;border-bottom:2px solid #8fb0ff}
+.light .box{background:#f3f4f7;border-color:#2f5fd0}
+/* The same slightly wider spaces in both layers, so cells side by side keep a gap */
+.copy,textarea{font:600 19px/1.6 system-ui;word-spacing:3px;padding:9px 12px;margin:0;border:0;box-sizing:border-box;width:100%;white-space:pre-wrap;overflow-wrap:break-word}
+.copy{position:absolute;inset:0;color:transparent;pointer-events:none}
+textarea{position:relative;display:block;background:none;color:#e6e8ee;caret-color:#fff;resize:none;overflow:hidden;outline:0;field-sizing:content;min-height:48px}
+.light textarea{color:#1d2027;caret-color:#000}
+/* Padding is cancelled by an equal negative margin, so no letter moves when a cell appears */
+.cell mark{color:transparent;background:#3b4d7c;border-radius:4px;padding:2px;margin:0 -2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.light.cell mark{background:#d3e0ff}
+.line textarea{color:transparent}.line .copy{color:#e6e8ee}
+.line mark{background:none;color:#8fb0ff;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+</style>
+<h2>Recognized words, as Todoist does</h2>
+<p>The boxes are live: type, select all, copy, paste, undo, and click a cell to turn it back into text. This page only knows <b>today, tomorrow, monday to sunday</b>, times such as <b>at 3pm</b>, <b>#word</b> and <b>@word</b>.</p>
+<h3>Todoist, for comparison</h3><p>Pale filled cells, slightly rounded, with ordinary text and no border: see the recordings in <a style="color:#8fb0ff" href="https://www.todoist.com/help/articles/turn-smart-date-recognition-on-or-off-63WfIr">its help page</a>.</p>
+<h3>A · Todoist's cells in our colors (recommended)</h3><div class="g cell try"></div>
+<h3>A in the light theme</h3><div class="g cell light try"></div>
+<h3>B · Underlined blue words, as in the current wireframe</h3><div class="g line try"></div>
+<script>
+const START = 'Call plumber tomorrow at 3pm #Home @phone';
+const WORDS = /(?<!\S)(?:(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at \d{1,2}(?::\d\d)?(?: ?[ap]m)?)?|[#@][^\s#@]+)(?!\S)/gi;
+for (const row of document.querySelectorAll('.try')) for (const size of ['desk', 'phone']) {
+  const w = document.createElement('div'); w.className = 'w ' + size;
+  w.innerHTML = '<div class="box"><div class="copy" aria-hidden="true"></div><textarea rows="1" aria-label="Title" spellcheck="false"></textarea></div>';
+  row.append(w);
+  const copy = w.querySelector('.copy'), box = w.querySelector('textarea'), kept = new Set();
+  const draw = () => {
+    copy.replaceChildren(); let at = 0;
+    for (const m of box.value.matchAll(WORDS)) {
+      if (kept.has(m[0])) continue;
+      copy.append(box.value.slice(at, m.index)); const k = document.createElement('mark'); k.textContent = m[0]; copy.append(k); at = m.index + m[0].length;
+    }
+    copy.append(box.value.slice(at) + '\u200b');
+  };
+  box.addEventListener('click', (e) => {
+    if (box.selectionStart !== box.selectionEnd) return;
+    for (const k of copy.querySelectorAll('mark')) for (const r of k.getClientRects())
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { kept.add(k.textContent); draw(); return; }
+  });
+  box.value = START; box.addEventListener('input', draw); draw();
+}
+</script>
+</html>
