@@ -149,6 +149,35 @@ describe('parseDateInput, a time range on a day of next or last week', () => {
     expect(parse('next sunday, 5pm', { weekStart: 7 })).toEqual(date(paris('2026-12-27T17:00')));
   });
 
+  test.each([
+    ['next friday, jan 1', date('2027-01-01')],
+    ['next tuesday, dec 29', date('2026-12-29')],
+    ['next tuesday, 5 jan', date('2027-01-05')],
+    ['next friday, 1 jan at 3pm', date(paris('2027-01-01T15:00'))],
+    ['next friday, before 5pm', date(paris('2027-01-01T17:00'))],
+  ])('a comma can come before a date too: %s', (text, expected) => {
+    expect(parse(text)).toEqual(expected);
+  });
+
+  // chrono has days of its own for these: a Friday to come, and the week after with weeks from Sunday.
+  test('what follows a comma never moves the day', () => {
+    expect(parse('last friday, morning')).toEqual({ kind: 'none' });
+    expect(parse('next sunday, before 5pm', { weekStart: 7 })).toEqual({ kind: 'none' });
+    expect(parse('next sunday, before 5pm')).toEqual(date(paris('2027-01-03T17:00')));
+  });
+
+  test('a bare number after a comma is not a time', () => {
+    expect(parse('next friday, 9')).toEqual({ kind: 'none' });
+    expect(parse('next friday, at 9')).toEqual(date(paris('2027-01-01T09:00')));
+  });
+
+  // chrono takes "next week" for a week from today.
+  test('"next week" and a comma are never handed to chrono', () => {
+    for (const text of ['next week, morning', 'next week, jan 5', 'end of next week, jan 1', 'next week, blah']) {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    }
+  });
+
   test('"10-11" is times only after "at", as on any other day', () => {
     for (const day of ['monday', 'next monday']) {
       expect(parse(`${day} 10-11`)).toEqual({ kind: 'none' });
@@ -160,6 +189,27 @@ describe('parseDateInput, a time range on a day of next or last week', () => {
     for (const text of ['every weekday 9:30-9:45', 'every weekday from 9:30 to 9:45', 'every monday starting next friday 3pm to 5pm']) {
       expect(parse(text)).toEqual({ kind: 'none' });
     }
+  });
+});
+
+describe('parseDateInput, "around" and "about"', () => {
+  test.each([
+    ['friday around 7pm', date(paris('2026-12-25T19:00'))],
+    ['friday, about 7pm', date(paris('2026-12-25T19:00'))],
+    ['tomorrow at around 17:30', date(paris('2026-12-25T17:30'))],
+    ['next friday around noon', date(paris('2027-01-01T12:00'))],
+    ['friday around 3pm to 5pm', date(paris('2026-12-25T15:00'), 'PT2H')],
+  ])('go with a time after a day: %s', (text, expected) => {
+    expect(parse(text)).toEqual(expected);
+  });
+
+  test('in a repeat too', () => {
+    expect(parse('every monday around 5pm')).toEqual(parse('every monday 5pm'));
+    expect(parse('every monday 5pm').kind).toBe('recurrence');
+  });
+
+  test.each(['around 7pm', 'friday around', 'friday around 7', 'friday about 12', 'friday around monday'])('%j is not understood', (text) => {
+    expect(parse(text)).toEqual({ kind: 'none' });
   });
 });
 

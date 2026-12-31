@@ -404,6 +404,42 @@ describe('a time that its day or repeat can\'t take', () => {
   });
 });
 
+describe('what is between a day and what follows it', () => {
+  test.each([
+    ['Dentist next tuesday, 5 jan', 'Dentist', 'next tuesday, 5 jan', '2027-01-05'],
+    ['Dentist next friday, 1 jan at 3pm', 'Dentist', 'next friday, 1 jan at 3pm', paris('2027-01-01T15:00')],
+    ['Call mom next friday, before 5pm', 'Call mom', 'next friday, before 5pm', paris('2027-01-01T17:00')],
+    ['Meet Bob next friday, jan 1', 'Meet Bob', 'next friday, jan 1', '2027-01-01'],
+    ['Call mom next week, 5pm', 'Call mom', 'next week, 5pm', paris('2026-12-28T17:00')],
+    ['Dinner next friday, 9 people', 'Dinner, 9 people', 'next friday', '2027-01-01'],
+    ['Call mom last friday, morning', 'Call mom, morning', 'last friday', '2026-12-18'],
+  ])('a comma: %s', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+
+  test.each([
+    ['Dinner friday around 7pm', 'Dinner', 'friday around 7pm', paris('2026-12-25T19:00')],
+    ['Dinner friday about 7pm', 'Dinner', 'friday about 7pm', paris('2026-12-25T19:00')],
+    ['Meet tomorrow around 5pm', 'Meet', 'tomorrow around 5pm', paris('2026-12-25T17:00')],
+    ['Dinner next friday, around 7pm', 'Dinner', 'next friday, around 7pm', paris('2027-01-01T19:00')],
+    ['Gym every monday around 5pm', 'Gym', 'every monday around 5pm', `repeats from ${paris('2026-12-28T17:00')}`],
+    // Not said to be times.
+    ['Ask Bob tomorrow about 12 invoices', 'Ask Bob about 12 invoices', 'tomorrow', '2026-12-25'],
+  ])('"around" and "about": %s', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+
+  test.each([
+    ['Call mom next friday before 5pm', 'Call mom before 5pm', 'next friday', '2027-01-01'],
+    ['Call mom next friday after 5pm', 'Call mom after 5pm', 'next friday', '2027-01-01'],
+    ['Dinner friday around 7 or 8pm', 'Dinner around 7 or 8pm', 'friday', '2026-12-25'],
+    ['Call mom every monday before 5pm', 'Call mom before 5pm', 'every monday', 'repeats from 2026-12-28'],
+    ['Call mom every monday at 9 or after 5pm', 'Call mom or after 5pm', 'every monday at 9', `repeats from ${paris('2026-12-28T09:00')}`],
+  ])('where the day can\'t take the time, it stands: %s', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+});
+
 describe('"from"', () => {
   test.each([
     ['Meeting from 3pm to 5pm', 'from 3pm to 5pm', '2026-12-24T15:00'],
@@ -436,6 +472,11 @@ describe('a part of the day', () => {
     ['Call mom tomorrow in the morning', 'Call mom in the morning', 'tomorrow', '2026-12-25'],
     ['Gym every monday starting friday morning', 'Gym morning', 'every monday starting friday', 'repeats from 2026-12-28'],
     ['Call mom morning tomorrow', 'Call mom morning', 'tomorrow', '2026-12-25'],
+    ['Call mom tomorrow, morning', 'Call mom, morning', 'tomorrow', '2026-12-25'],
+    ['Call mom tomorrow - morning', 'Call mom - morning', 'tomorrow', '2026-12-25'],
+    ['Call mom friday, evening', 'Call mom, evening', 'friday', '2026-12-25'],
+    ['Call mom next friday, morning', 'Call mom, morning', 'next friday', '2027-01-01'],
+    ['Call mom next week, morning', 'Call mom, morning', 'next week', '2026-12-28'],
     ['Call mom may 5 evening', 'Call mom evening', 'may 5', '2027-05-05'],
     ['Take out trash every tuesday night', 'Take out trash night', 'every tuesday', 'repeats from 2026-12-29'],
   ])('that sets no time stays: %s', (text, title, part, value) => {

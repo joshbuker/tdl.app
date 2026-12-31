@@ -35,7 +35,7 @@ const NONE: ParsedDateInput = { kind: 'none' };
  * ("march on", "sat down") never becomes a date.
  */
 export function parseDateInput(text: string, field: DateInputField, ctx: DateInputContext): ParsedDateInput {
-  const input = normalized(text);
+  const input = normalized(text).replace(ABOUT, ' ');
   if (input === '') return NONE;
   if (looksRecurring(input)) {
     const parsed = parseRecurrence(input, ctx);
@@ -360,7 +360,7 @@ const RELATIVE = new RegExp(`^(?:in ${AMOUNT} ?${RELATIVE_UNIT}|${AMOUNT} ?${REL
 const REFUSED = Symbol('refused');
 /** "next week", "next friday", "last friday" and "end of next week", with a time after or before it. */
 const NAMED = '(end of next week|(?:on )?(?:next|last|past) \\w+)';
-const NAMED_THEN_TIME = new RegExp(`^${NAMED}(?:,? (.+))?$`);
+const NAMED_THEN_TIME = new RegExp(`^${NAMED}(?:(,?) (.+))?$`);
 const TIME_THEN_NAMED = new RegExp(`^(.+) ${NAMED}$`);
 /** "2 a" or "5 p", as in "Take 2 a day": chrono reads a time of day, but only "2 am" is one. */
 const LONE_LETTER = /\d [ap](?![\w.])/;
@@ -369,6 +369,8 @@ const RANGE = /^(.*\S) *(?:\bto\b|\buntil\b|\btill\b|\bthrough\b|[-–~〜]) *(.
 /** The weekday that "2 days after thursday" counts from. Those of a next or a last week are chrono's. */
 const FROM_WEEKDAY = /(?<=\b(?:after|before) )(?:this )?([a-z]+)(?: this week)?\b(?! (?:of )?(?:next|last|past) )/;
 const BARE_DAY = /(?<!\b(?:the|an?|one|\d+) )\bday (?:after tomorrow|before yesterday)\b/;
+/** "Around" and "about" before what is clearly a time: "friday around 7pm" is at 7pm. "About 12" may be anything. */
+const ABOUT = /(?<=\S) (?:at )?(?:around|about) (?=\d{1,2}(?::\d{2}| ?[ap]\.?m\b)|(?:noon|midday|midnight)\b)/;
 const LENGTH = '(\\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)';
 const FOR = new RegExp(` for ${LENGTH}$`);
 const WHOLE_LENGTH = new RegExp(`^${LENGTH}$`);
@@ -429,14 +431,27 @@ function named(text: string, field: DateInputField, ctx: DateInputContext): Foun
   const after = NAMED_THEN_TIME.exec(text);
   const date = after === null ? null : namedDay(after[1] as string, field, ctx);
   if (after !== null && date !== null) {
-    if (after[2] === undefined) return { value: date.toString(), duration: null };
-    // Not understood rather than handed to chrono, whose weeks start on Sunday.
-    return onDay(date, after[2], ctx.timeZone) ?? REFUSED;
+    if (after[3] === undefined) return { value: date.toString(), duration: null };
+    const isAfterComma = after[2] === ',';
+    // "Next friday, 9 people": chrono takes a number alone for a time only from 10 on, as in "friday, 12".
+    const found = isAfterComma && /^\d{1,2}$/.test(after[3]) ? null : onDay(date, after[3], ctx.timeZone);
+    if (found !== null) return found;
+    // Not understood rather than handed to chrono, whose weeks start on Sunday, except "next friday, jan 1".
+    return (isAfterComma ? dayWithDate(text, date, after[3], ctx) : null) ?? REFUSED;
   }
   const before = TIME_THEN_NAMED.exec(text);
   if (before === null) return null;
   const day = namedDay(before[2] as string, field, ctx);
   return day === null ? null : onDay(day, before[1] as string, ctx.timeZone);
+}
+
+/** "Next friday, jan 1", as chrono reads it, if it's on the day named before the comma or on that after it. */
+function dayWithDate(text: string, day: Temporal.PlainDate, rest: string, ctx: DateInputContext): Found | null {
+  const found = chronoDate(withoutOn(text), ctx);
+  const dayOf = (value: string | undefined): string | undefined => value?.slice(0, 10);
+  if (found === null) return null;
+  const isOnDay = dayOf(found.value) === day.toString() || dayOf(found.value) === dayOf(chronoDate(rest, ctx)?.value);
+  return isOnDay ? found : null;
 }
 
 /** A day at a time, or for a range of times ("3pm to 5pm"), as they were typed; null if they're neither. */

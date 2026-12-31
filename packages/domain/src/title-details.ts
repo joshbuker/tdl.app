@@ -189,9 +189,9 @@ const DAY_START =
  * chapter 12 tomorrow" and "Movie night friday at 8" the first word is the title's.
  */
 const WORD_THEN_DAY = new RegExp(`^(?:\\d{1,2}|(?:morning|afternoon|evening|night)s?)(?: ?\\p{P}+)* (?:${DAY_START})`, 'u');
-const PART_OF_DAY = /(?:(?:in|at|during) (?:the )?)?\b(?:morning|afternoon|evening|night)s?\b/;
+const PART_OF_DAY = /[\p{P}\s]*(?:(?:in|at|during) (?:the )?)?\b(?:morning|afternoon|evening|night)s?\b/u;
 /** What can be between a day and a time that it can't take, beside punctuation. */
-const BEFORE_TIME = /^(?:to|until|till|through|and|or|from|in|the|(?:morning|afternoon|evening|night)s?|[\p{P}\p{S}]*)$/u;
+const BEFORE_TIME = /^(?:to|until|till|through|and|or|from|in|the|at|around|about|before|after|(?:morning|afternoon|evening|night)s?|\d{1,2}|[\p{P}\p{S}]*)$/u;
 
 /** A run as the rules above read it: in lower case, with single spaces. */
 const plain = (run: string): string => run.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -410,14 +410,15 @@ class TitleReader {
   #takeTimesAfter(day: Run<TitleDate>): number {
     let { to } = day;
     if (isTimeAlone(this.#textOf(day))) return to;
-    for (;;) {
-      let from = to;
-      while (this.#words[from] !== undefined && BEFORE_TIME.test((this.#words[from] as Word).text)) from++;
+    for (let from = to; from < this.#words.length; from++) {
       const time = this.#oneOffFrom(from, 'schedule', false);
-      if (time === null || !isTimeAlone(this.#textOf(time))) return to;
-      this.#takeRun(time);
-      ({ to } = time);
+      if (time !== null && isTimeAlone(this.#textOf(time))) {
+        this.#takeRun(time);
+        ({ to } = time);
+        from = to - 1;
+      } else if (time !== null || !BEFORE_TIME.test((this.#words[from] as Word).text)) break;
     }
+    return to;
   }
 
   /** The word there if it says which date the next one is, a colon after it and quotes and brackets before it aside. */
