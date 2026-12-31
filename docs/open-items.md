@@ -10,6 +10,8 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
+**Now:** build [plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) from Task 1, on the local branch `plan-11-natural-language-entry`. Planning is finished and approved. Read "START HERE" in `.superpowers/sdd/2026-12-30-plan-11-natural-language-entry/progress.md` first (git-ignored; without it, start from the plan).
+
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
