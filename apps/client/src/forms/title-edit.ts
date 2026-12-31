@@ -1,20 +1,27 @@
 import type { Id, Validated } from '@tdl/domain';
-import { errorKey } from './account-forms.ts';
+import { failureKey } from './account-forms.ts';
 import { EditBase } from './edit-base.ts';
 import type { TitleDraft, TitleDraftState } from './title-draft.ts';
 
-/**
- * Saves a title; `basedOn` is the operation whose title the typing started from. With details typed
- * in it (`TitleTyping`), it returns the title as stored, without them.
- */
-export type SaveTitle = (title: string, basedOn: Id | null) => Promise<Validated<unknown>>;
+/** Saves a title; `basedOn` is the operation whose title the typing started from. */
+export type SaveTitle<Saved = unknown> = (
+  title: string,
+  basedOn: Id | null,
+) => Promise<Validated<Saved>>;
 
-/** The box of a title that details can be typed in: a `TitleDraft`, read where the task is. */
-export interface TitleTyping extends Pick<TitleDraft, 'text' | 'snapshot' | 'reset'> {
+/** How a save ended: the title as stored, or the translation key of why it was refused. */
+export type TitleOutcome = { saved: string } | { refused: string };
+
+/**
+ * The box of a title that details can be typed in: a `TitleDraft`, read where the task is. What was
+ * typed isn't the title that is stored, so its save returns something (`Saved`) that says what is.
+ */
+export interface TitleTyping<Saved> extends Pick<TitleDraft, 'text' | 'snapshot' | 'reset'> {
   /** Something in the text is a detail, so the title to save isn't the text. */
   readonly hasDetails: boolean;
   /** A name in it that several lists or tags have waits for the user to pick one. */
   readonly isWaiting: boolean;
+  outcome: (result: Validated<Saved>) => TitleOutcome;
 }
 
 /** Why a title wasn't saved while `isWaiting`. */
@@ -30,7 +37,7 @@ export const CHOOSE_NAME_KEY = 'titleParts.chooseName';
  * its box's `TitleTyping`, and `changed` says when it changes. A title shown there is old text, which
  * nothing is recognized in, with nothing to undo.
  */
-export class TitleEdit {
+export class TitleEdit<Saved = unknown> {
   /** What the field shows. */
   typed: string;
   /** The translation key of the last save's error, or null. */
@@ -47,12 +54,12 @@ export class TitleEdit {
   private followed: string | null = null;
   private readonly base = new EditBase();
   private readonly writer: () => Id | null;
-  private readonly typing: TitleTyping | null;
+  private readonly typing: TitleTyping<Saved> | null;
   /** The title is being shown in the box, which isn't the user typing. */
   private showing = false;
 
   /** `writer`: the operation behind the stored title now, or null (`Replica.writer`). */
-  constructor(title: string, writer: () => Id | null, typing: TitleTyping | null = null) {
+  constructor(title: string, writer: () => Id | null, typing: TitleTyping<Saved> | null = null) {
     this.title = title;
     this.writer = writer;
     this.typing = typing;
@@ -103,7 +110,7 @@ export class TitleEdit {
    * trashed elsewhere meanwhile): it's still saved, so a refusal shows rather than the typing
    * going silently.
    */
-  async commit(save: SaveTitle): Promise<void> {
+  async commit(save: SaveTitle<Saved>): Promise<void> {
     if (!this.unsaved) return;
     const typed = this.snapshot();
     if (this.saving !== null && isSame(typed, this.saving)) {
@@ -124,18 +131,18 @@ export class TitleEdit {
   }
 
   /** Commits, and rejects with the error's key if the title was refused, so it's only in the field. */
-  async commitOrFail(save: SaveTitle): Promise<void> {
+  async commitOrFail(save: SaveTitle<Saved>): Promise<void> {
     await this.commit(save);
     if (this.error !== null) throw new Error(this.error);
   }
 
-  private async store(typed: TitleDraftState, save: SaveTitle): Promise<void> {
+  private async store(typed: TitleDraftState, save: SaveTitle<Saved>): Promise<void> {
     try {
       const result = await save(typed.text, this.base.current);
-      this.error = result.ok ? null : errorKey(result.errors[0]?.code ?? 'unknown');
-      if (!result.ok) return;
-      const stored = this.typing === null ? typed.text : (result.value as string);
-      this.title = this.followed ?? stored;
+      const outcome = this.typing?.outcome(result) ?? asTyped(result, typed.text);
+      this.error = 'refused' in outcome ? outcome.refused : null;
+      if ('refused' in outcome) return;
+      this.title = this.followed ?? outcome.saved;
       // Typing on while it saved stays unsaved.
       if (!isSame(this.snapshot(), typed)) return;
       this.unsaved = false;
@@ -149,7 +156,7 @@ export class TitleEdit {
    * Leaving the field commits it; with nothing unsaved, it shows the stored title. With a name still
    * to choose it saves nothing, as nothing is guessed, and says so.
    */
-  async blur(save: SaveTitle): Promise<void> {
+  async blur(save: SaveTitle<Saved>): Promise<void> {
     if (this.unsaved && this.typing?.isWaiting === true) {
       this.error = CHOOSE_NAME_KEY;
       return;
@@ -162,7 +169,7 @@ export class TitleEdit {
    * The field is going, with its dialog or for another task's: as `blur`, but returns the key of why
    * the typing wasn't saved, to say where it still shows, or null.
    */
-  async close(save: SaveTitle): Promise<string | null> {
+  async close(save: SaveTitle<Saved>): Promise<string | null> {
     await this.blur(save);
     return this.unsaved ? this.error : null;
   }
@@ -177,6 +184,12 @@ export class TitleEdit {
   private snapshot(): TitleDraftState {
     return this.typing?.snapshot() ?? { text: this.typed, marks: [], picked: [] };
   }
+}
+
+/** How saving a plain text box ended: what is stored is what was typed. */
+function asTyped(result: Validated<unknown>, typed: string): TitleOutcome {
+  const why = failureKey(result);
+  return why === null ? { saved: typed } : { refused: why };
 }
 
 /** Whether the same was typed: the text, what counts in it, and which of several a name is. */

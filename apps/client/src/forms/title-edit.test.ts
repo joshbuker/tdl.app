@@ -337,8 +337,8 @@ describe('TitleEdit with details typed in the title', () => {
         dates,
         repeats: true,
       });
-    const told: { edit?: TitleEdit } = {};
-    const typing: TitleTyping = {
+    const told: { edit?: TitleEdit<string> } = {};
+    const typing: TitleTyping<string> = {
       get text() {
         return draft.text;
       },
@@ -348,6 +348,7 @@ describe('TitleEdit with details typed in the title', () => {
       get isWaiting() {
         return read().ambiguous.length > 0;
       },
+      outcome: (result) => (result.ok ? { saved: result.value } : { refused: 'why' }),
       snapshot: () => draft.snapshot(),
       reset(text, old) {
         draft.reset(text, old);
@@ -487,11 +488,19 @@ describe('TitleEdit with details typed in the title', () => {
     expect(edit.typed).toBe('Call plumber');
   });
 
+  test('a save that does not say what title it stored does not compile', () => {
+    const { edit } = setUp('Call plumber');
+    // @ts-expect-error -- the box would have no title to show
+    void edit.commit(() => Promise.resolve(ok));
+    // A plain text box shows what was typed.
+    void new TitleEdit('Call plumber', unset).commit(() => Promise.resolve(ok));
+  });
+
   test('Escape drops the typing, its details and its error, with nothing to undo', async () => {
     const { edit, draft, type, cells, save, saves } = setUp('Call plumber');
     type('Call plumber every monday');
     await edit.commit(() => refuse('linked'));
-    expect(edit.error).toBe('errors.linked');
+    expect(edit.error).toBe('why');
     edit.cancel();
     expect([draft.text, edit.typed, edit.error, edit.dirty]).toEqual([
       'Call plumber',
@@ -528,7 +537,7 @@ describe('TitleEdit with details typed in the title', () => {
     await edit.blur(() => refuse('linked'));
     expect([edit.typed, edit.error, edit.dirty]).toEqual([
       'Call plumber every monday',
-      'errors.linked',
+      'why',
       true,
     ]);
     expect(cells()).toEqual(['every monday']);
@@ -577,9 +586,9 @@ describe('TitleEdit with details typed in the title', () => {
   test('closing says why the title was not saved, or nothing when it was', async () => {
     const refused = setUp('Sweep');
     refused.type('Sweep every monday');
-    expect(await refused.edit.close(() => refuse('linked'))).toBe('errors.linked');
+    expect(await refused.edit.close(() => refuse('linked'))).toBe('why');
     // Told on leaving the field already; the dialog closing says it where it still shows.
-    expect(await refused.edit.close(() => refuse('linked'))).toBe('errors.linked');
+    expect(await refused.edit.close(() => refuse('linked'))).toBe('why');
 
     const shared = setUp('Sweep');
     shared.type('Sweep #Home');

@@ -5,23 +5,28 @@ import {
   createDialog,
   createList,
   createTag,
+  deleteOpenTask,
   expect,
   expectTitle,
   hidePage,
+  logIn,
   lowestContrast,
   openCreateDialog,
   openInbox,
   openNewTask,
   openTask,
   openTaskId,
+  openTrash,
   searchField,
   searchResults,
   setTaskFields,
   shareTask,
   taskDialog,
   test,
+  trashRow,
   undoNotice,
   untilOnServer,
+  waitForApplied,
 } from './fixtures.ts';
 
 // The title's box in the create dialog beyond the scenarios (see
@@ -1304,10 +1309,15 @@ test.describe('In task detail', () => {
         await expect(inList(page, 'Inbox')).toBeVisible();
       });
 
-      test('Ctrl+Z never brings back a cell for old words', async ({ page, signUp }) => {
+      test('Ctrl+Z never brings back a cell for old words', async ({
+        page,
+        signUp,
+        contentChanges,
+      }) => {
         await signUp(page, `detail-undo-${device}`);
         await openInbox(page);
-        await openQuietTask(page, 'Sweep floor');
+        const id = await openQuietTask(page, 'Sweep floor');
+        await untilOnServer(contentChanges, id);
         await typeOn(page, ' tomorrow');
         await page.keyboard.press('Enter');
         await expectOpenTitle(page, 'Sweep floor', []);
@@ -1315,11 +1325,24 @@ test.describe('In task detail', () => {
         await expectOpenTitle(page, 'Sweep floor', []);
         await expect(saving(page)).toHaveCount(0);
 
-        // An old word that is typed in and undone, pasted over and undone, is still an old one.
-        await typeOn(page, ' on');
-        await keys(page, 'Control+a');
+        // An old word that is typed in and undone, or pasted over and undone, is still an old one.
+        await setTaskFields(page, id, { title: 'Read Tomorrow' });
+        await expectOpenTitle(page, 'Read Tomorrow', []);
+        await keys(page, 'End', 'ArrowLeft', 'x');
+        await expectTitle(openTitle(page), 'Read Tomorroxw');
+        await keys(page, 'Control+z');
+        await expectOpenTitle(page, 'Read Tomorrow', []);
+        await page.evaluate(() => navigator.clipboard.writeText('Read Friday'));
+        await keys(page, 'Control+a', 'Control+v');
+        await expectOpenTitle(page, 'Read Friday', ['Friday']);
+        await keys(page, 'Control+z');
+        await expectOpenTitle(page, 'Read Tomorrow', []);
+
+        // Nor does it bring back a cell that was saved.
         await page.evaluate(() => navigator.clipboard.writeText('Read Tomorrow'));
-        await keys(page, 'Control+v', 'End', 'Enter');
+        await keys(page, 'Control+a', 'Delete', 'Control+v');
+        await expectOpenTitle(page, 'Read Tomorrow', ['Tomorrow']);
+        await keys(page, 'Enter');
         await expectOpenTitle(page, 'Read', []);
         await expect(scheduled(page, 'Tomorrow')).toBeVisible();
         await keys(page, 'Control+z');
@@ -1343,6 +1366,13 @@ test.describe('In task detail', () => {
         await page.keyboard.type('ea');
         await expectOpenTitle(page, 'Read Tomorrow and Tomorrow', []);
         await keys(page, 'Control+z', 'Control+z', 'Control+z', 'Control+Shift+z');
+        await expect(openTitle(page).locator('mark')).toHaveCount(0);
+
+        // Pasted over all of it: only what differs is new.
+        await page.evaluate(() => navigator.clipboard.writeText('Red Tomorrow and Tomorrow'));
+        await keys(page, 'Control+a', 'Control+v');
+        await expectOpenTitle(page, 'Red Tomorrow and Tomorrow', []);
+        await keys(page, 'Control+z');
         await expect(openTitle(page).locator('mark')).toHaveCount(0);
         await keys(page, 'Escape');
         await expectOpenTitle(page, 'Raed Tomorrow and Tomorrow', []);
@@ -1383,6 +1413,47 @@ test.describe('In task detail', () => {
       });
     });
   }
+
+  test('a list typed before the task is trashed on another device is refused, saying why', async ({
+    browser,
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    test.slow();
+    await signUp(page, 'detail-trashed');
+    await createList(page, 'Garage');
+    await openInbox(page);
+    const id = await openQuietTask(page, 'Sweep floor');
+    await untilOnServer(contentChanges, id);
+    // Typed, not picked from the menu.
+    await typeOn(page, ' #Garage');
+    await expectOpenTitle(page, 'Sweep floor #Garage', ['#Garage']);
+
+    const other = await browser.newContext({ timezoneId: 'Europe/London' });
+    const otherPage = await other.newPage();
+    await logIn(otherPage, 'detail-trashed');
+    await openTask(otherPage, 'Sweep floor');
+    await deleteOpenTask(otherPage);
+    await waitForApplied(otherPage);
+    const inTrash = taskDialog(page).getByRole('status').filter({ hasText: 'In the Trash' });
+    await expect(inTrash).toBeVisible({ timeout: 10_000 });
+
+    await page.keyboard.press('Tab');
+    const reason = 'This task is in the Trash';
+    await expect(taskDialog(page).getByRole('alert')).toContainText(reason);
+    await expectOpenTitle(page, 'Sweep floor #Garage', ['#Garage']);
+    await expectNotSavedYet(page);
+    await closeTask(page);
+    await expect(notSaved(page)).toContainText(reason);
+
+    for (const device of [page, otherPage]) {
+      await openTrash(device);
+      await expect(trashRow(device, 'Sweep floor')).toHaveCount(1);
+      await expect(trashRow(device, 'Sweep floor #Garage')).toHaveCount(0);
+    }
+    await other.close();
+  });
 
   test('a task the user can only read recognizes nothing, and its title can be copied', async ({
     browser,

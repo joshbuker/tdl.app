@@ -18,6 +18,7 @@ export const TITLE_PART_KEYS = [
   'create.deadline',
   'task.prioritize',
   'titleParts.chooseName',
+  'titleParts.inTrash',
   'titleParts.keep',
   'titleParts.moveTo',
   'titleParts.moveToNew',

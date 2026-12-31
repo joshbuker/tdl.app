@@ -1,5 +1,12 @@
 import { MemoryKeyValue, ServerApi, UndoController, type Timers } from '@tdl/app-core';
-import { newId, readTitle, type Id, type Recurrence, type TitlePart } from '@tdl/domain';
+import {
+  newId,
+  readTitle,
+  type Id,
+  type Person,
+  type Recurrence,
+  type TitlePart,
+} from '@tdl/domain';
 import { MemoryStore, Replica, tagIdsOf } from '@tdl/sync';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createFakeServer } from '../../../../packages/sync/test/fake-transport.ts';
@@ -11,7 +18,17 @@ import {
   moveTask,
   setField,
 } from '../../../../packages/sync/test/ops.ts';
-import { saveTitle, titleChange, titleStart, type TitleChange } from './title-save.ts';
+import { titleLists } from '../display/task-detail-display.ts';
+import { TitleDraft } from './title-draft.ts';
+import {
+  IN_TRASH_KEY,
+  saveTitle,
+  TitleBase,
+  titleChange,
+  titleOutcome,
+  titleStart,
+  type TitleChange,
+} from './title-save.ts';
 
 const neverExpire: Timers = { set: () => 0, clear: () => undefined };
 // Thursday 24 December 2026, 12:00 in London.
@@ -385,6 +402,136 @@ describe('saveTitle', () => {
     await save({ listId: garage }, start);
     expect(task()?.listId).toBe(garage);
   });
+});
+
+describe('TitleBase', () => {
+  /** A title being edited, read as the app does; `text` is typed over it, and isn't saved yet. */
+  function typed(text: string) {
+    const draft = new TitleDraft();
+    draft.reset('Sweep floor', true);
+    const base = new TitleBase(taskId);
+    base.typing(replica, false);
+    draft.type(text, text.length, 'other');
+    const lists = (isUnsaved: boolean) =>
+      titleLists(
+        replica.state(),
+        { userId },
+        taskId,
+        new Map<Id, Person>(),
+        base.listIds(isUnsaved),
+      );
+    const read = () =>
+      draft.read({
+        lists: lists(true),
+        tags: [],
+        dates: { ...ctx, weekStart: 1, schedule: null },
+        repeats: true,
+      });
+    return {
+      base,
+      lists,
+      read,
+      save: () => {
+        const { title, parts } = read();
+        const writer = replica.writer({ type: 'task', id: taskId }, 'title');
+        return base.save(undo, replica, titleChange(title, parts), ctx, writer);
+      },
+    };
+  }
+
+  test('a list typed before the task went to the Trash elsewhere is refused, not saved as text', async () => {
+    const { read, save } = typed('Sweep floor #Garage');
+    await replica.trashTask(taskId);
+
+    expect(read()).toMatchObject({ title: 'Sweep floor', parts: [{ kind: 'list' }] });
+    expect(titleOutcome(await save())).toEqual({ refused: IN_TRASH_KEY });
+    expect(replica.state().trash.tasks.get(taskId)?.title).toBe('Sweep floor');
+  });
+
+  test('so is one typed before the task moved to a list it cannot leave', async () => {
+    const [bob, bobs] = [newId(), newId()];
+    await arrives(
+      createList(bobs, at(made, 'b'), bob),
+      setField('list', bobs, 'title', 'Bob’s', at(made + 1, 'b'), bob),
+      grant(newId(), userId, { kind: 'list', id: bobs }, 'editor', at(made + 2, 'b'), bob),
+    );
+    const { read, save } = typed('Sweep floor #Garage');
+    value(await replica.moveTask(taskId, bobs));
+
+    expect(read()).toMatchObject({ title: 'Sweep floor', parts: [{ kind: 'list' }] });
+    expect(titleOutcome(await save())).toEqual({ refused: 'errors.forbidden' });
+    expect(task()).toMatchObject({ title: 'Sweep floor', listId: bobs });
+  });
+
+  test('a list made meanwhile can be named, one renamed goes by its new name, one gone is text', async () => {
+    const named = typed('Sweep floor #Shed');
+    expect(named.read().parts).toEqual([]);
+    await replica.createList('Shed');
+    expect(named.read().parts).toHaveLength(1);
+
+    const renamed = typed('Sweep floor #Barn');
+    await replica.setListField(garage, 'title', 'Barn');
+    await replica.trashTask(taskId);
+    expect(renamed.read().parts).toMatchObject([{ kind: 'list', name: { id: garage } }]);
+    await replica.trashList(garage);
+    expect(renamed.read()).toMatchObject({ title: 'Sweep floor #Barn', parts: [] });
+  });
+
+  test('once the typing is saved or dropped, only the lists it can go to now count', async () => {
+    const { lists } = typed('Sweep floor #Garage');
+    await replica.trashTask(taskId);
+    expect(
+      lists(true)
+        .map((list) => list.id)
+        .sort(),
+    ).toEqual([home, garage].sort());
+    expect(lists(false)).toEqual([]);
+  });
+
+  test('the typing starts from the task at its first change, not at a later one', async () => {
+    const base = new TitleBase(taskId);
+    base.typing(replica, false);
+    await replica.setTaskField(taskId, 'title', 'Mop floor');
+    base.typing(replica, true);
+    // As it was typed: only "friday".
+    await base.save(undo, replica, { title: 'Sweep floor', schedule: friday }, ctx, null);
+    expect(task()).toMatchObject({ title: 'Mop floor', schedule: FRIDAY });
+
+    // Typing again once that is saved starts from the task as it is then.
+    base.typing(replica, false);
+    await base.save(undo, replica, { title: 'Sweep floor' }, ctx, null);
+    expect(task()?.title).toBe('Sweep floor');
+  });
+
+  test('typing that went on during a save goes on from the title saved', async () => {
+    const base = new TitleBase(taskId);
+    base.typing(replica, false);
+    await base.save(undo, replica, { title: 'Sweep floors' }, ctx, null);
+    base.typing(replica, true);
+    await replica.setTaskField(taskId, 'title', 'Mop floors');
+    await base.save(undo, replica, { title: 'Sweep floors', schedule: friday }, ctx, null);
+    expect(task()).toMatchObject({ title: 'Mop floors', schedule: FRIDAY });
+  });
+
+  test('a refused save leaves what the typing started from', async () => {
+    const base = new TitleBase(taskId);
+    base.typing(replica, false);
+    const long = { title: 'x'.repeat(501) };
+    expect(await base.save(undo, replica, long, ctx, null)).toMatchObject({ ok: false });
+    await replica.setTaskField(taskId, 'title', 'Mop floor');
+    await base.save(undo, replica, { title: 'Sweep floor', schedule: friday }, ctx, null);
+    expect(task()?.title).toBe('Mop floor');
+  });
+});
+
+test('what a save tells the box: the title to show, or why it was refused', () => {
+  const refused = (field: string, code: 'invalid' | 'linked') =>
+    titleOutcome({ ok: false, errors: [{ field, code }] });
+  expect(titleOutcome({ ok: true, value: 'Sweep' })).toEqual({ saved: 'Sweep' });
+  expect(refused('recurrence', 'linked')).toEqual({ refused: 'errors.linked' });
+  expect(refused('schedule', 'invalid')).toEqual({ refused: 'errors.invalid' });
+  // A task in the Trash.
+  expect(refused('taskId', 'invalid')).toEqual({ refused: IN_TRASH_KEY });
 });
 
 test('what the parts of a title change', () => {

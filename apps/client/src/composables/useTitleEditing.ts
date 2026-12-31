@@ -6,15 +6,15 @@ import { canMoveToNewList, titleLists } from '../display/task-detail-display.ts'
 import { savingLabel } from '../display/title-parts.ts';
 import { TitleDraft } from '../forms/title-draft.ts';
 import { TitleEdit, type SaveTitle } from '../forms/title-edit.ts';
-import { saveTitle, titleChange, titleStart, type TitleStart } from '../forms/title-save.ts';
+import { TitleBase, titleChange, titleOutcome } from '../forms/title-save.ts';
 import { useApp, useDevice, useSettings } from './useApp.ts';
 import { useClock } from './useClock.ts';
 import { useTitleDetails, type TitleDetails } from './useTitleDetails.ts';
 
 export interface TitleEditing {
-  edit: Reactive<TitleEdit>;
+  edit: Reactive<TitleEdit<string>>;
   details: TitleDetails;
-  save: SaveTitle;
+  save: SaveTitle<string>;
   /** What saving will change, for each part of the title that isn't text. */
   labels: ComputedRef<Text[]>;
 }
@@ -34,11 +34,12 @@ export function useTitleEditing(
   const { now, today, timeZone } = useClock();
   const { locale } = useI18n();
   const ready = computed(() => (state.value.kind === 'ready' ? state.value : null));
+  const base = reactive(new TitleBase(taskId));
   const task = computed(() => device.value?.tasks.get(taskId) ?? null);
   const lists = computed(() =>
     ready.value === null || device.value === null
       ? []
-      : titleLists(device.value, ready.value.me, taskId, people()),
+      : titleLists(device.value, ready.value.me, taskId, people(), base.listIds(edit.dirty)),
   );
 
   const details = useTitleDetails({
@@ -64,6 +65,7 @@ export function useTitleEditing(
     get isWaiting() {
       return details.reading.value.ambiguous.length > 0;
     },
+    outcome: titleOutcome,
     snapshot: details.snapshot,
     reset: details.reset,
   });
@@ -71,34 +73,24 @@ export function useTitleEditing(
     ready.value?.replica.writer({ type: 'task', id: taskId }, 'title') ?? null;
   const edit = reactive(new TitleEdit(title, writer, typing));
 
-  /** What the typing not saved yet started from. */
-  let start: TitleStart | null = null;
   // At once, so that nothing arrives between the first letter and noting what it started from.
   watch(
     details.change,
     () => {
-      if (!edit.dirty && ready.value !== null) start = titleStart(ready.value.replica, taskId);
+      if (ready.value !== null) base.typing(ready.value.replica, edit.dirty);
       edit.changed();
     },
     { flush: 'sync' },
   );
 
-  const save: SaveTitle = async (_text, basedOn) => {
+  // The text still has the details in it, so what it was read as is saved instead.
+  const save: SaveTitle<string> = async (_text, basedOn) => {
     const current = ready.value;
-    const read = details.reading.value;
+    const { title: typed, parts } = details.reading.value;
     // Logged out: there is nothing to save it to.
-    if (current === null || start === null) return { ok: true, value: read.title };
-    const result = await saveTitle(
-      current.undo,
-      current.replica,
-      start,
-      titleChange(read.title, read.parts),
-      { now: now.value, timeZone: timeZone.value },
-      { ...start.basedOn, title: basedOn },
-    );
-    // Typing that went on meanwhile goes on from the title just saved.
-    if (result.ok) start = { ...start, title: result.value };
-    return result;
+    if (current === null) return { ok: true, value: typed };
+    const ctx = { now: now.value, timeZone: timeZone.value };
+    return base.save(current.undo, current.replica, titleChange(typed, parts), ctx, basedOn);
   };
 
   const labels = computed(() => {

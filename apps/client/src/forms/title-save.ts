@@ -21,8 +21,9 @@ import {
   type EditOptions,
   type Replica,
 } from '@tdl/sync';
-import { canMoveToNewList } from '../display/task-detail-display.ts';
+import { canMoveToNewList, titleLists } from '../display/task-detail-display.ts';
 import { notices } from '../shell/notices.ts';
+import { errorKey } from './account-forms.ts';
 import { typedList } from './create-task.ts';
 import {
   pickerChange,
@@ -36,6 +37,7 @@ import {
 import { PickerBase, type PickerBasis } from './edit-base.ts';
 import { sameRule } from './repeat-picker.ts';
 import { applyTagChanges, withTypedTags, type TagChanges } from './tag-picker.ts';
+import type { TitleOutcome } from './title-edit.ts';
 
 // Saving a title edited in task detail, with the details typed in it (Natural-language entry spec).
 
@@ -67,17 +69,77 @@ export function titleChange(title: string, parts: readonly TitlePart[]): TitleCh
   return change;
 }
 
-/** What typing in a title starts from: the task's title then, and the operation behind each date. */
+/**
+ * What typing in a title starts from: the task's title then, the lists it could name, and the
+ * operation behind each date.
+ */
 export interface TitleStart {
   id: Id;
   title: string;
+  listIds: readonly Id[];
   basedOn: PickerBasis;
 }
 
 export function titleStart(replica: Replica, id: Id): TitleStart {
   const dates = new PickerBase((field) => replica.writer({ type: 'task', id }, field));
-  const title = recordTitle(replica.state(), { type: 'task', id }) ?? '';
-  return { id, title, basedOn: dates.picking(false) };
+  const state = replica.state();
+  const title = recordTitle(state, { type: 'task', id }) ?? '';
+  // Only their IDs matter here, so not whose they are.
+  const lists = titleLists(state, { userId: replica.userId }, id, new Map());
+  return { id, title, listIds: lists.map((list) => list.id), basedOn: dates.picking(false) };
+}
+
+/** Why a title with details isn't saved for a task in the Trash. */
+export const IN_TRASH_KEY = 'titleParts.inTrash';
+
+/** How a save by `saveTitle` ended, for the title's box. */
+export function titleOutcome(result: Validated<string>): TitleOutcome {
+  if (result.ok) return { saved: result.value };
+  const [error] = result.errors;
+  // "This isn't valid" would seem to be about what was typed.
+  const isInTrash = error?.field === 'taskId' && error.code === 'invalid';
+  return { refused: isInTrash ? IN_TRASH_KEY : errorKey(error?.code ?? 'unknown') };
+}
+
+/**
+ * What typing in a task's title that isn't saved yet started from, as `EditBase` is for a text
+ * editor. It's for that task alone.
+ */
+export class TitleBase {
+  private start: TitleStart | null = null;
+  private readonly taskId: Id;
+
+  constructor(taskId: Id) {
+    this.taskId = taskId;
+  }
+
+  /** Call before each change to the text; `isUnsaved`: there was typing not saved yet before it. */
+  typing(replica: Replica, isUnsaved: boolean): void {
+    if (!isUnsaved) this.start = titleStart(replica, this.taskId);
+  }
+
+  /** The lists the title could name when the typing started, or none once it's saved or dropped. */
+  listIds(isUnsaved: boolean): readonly Id[] {
+    return isUnsaved ? (this.start?.listIds ?? []) : [];
+  }
+
+  /** `saveTitle`, from what the typing started from; `basedOn` is the operation behind its title. */
+  async save(
+    undo: UndoController,
+    replica: Replica,
+    change: TitleChange,
+    ctx: OccurrenceContext,
+    basedOn: Id | null,
+  ): Promise<Validated<string>> {
+    const start = (this.start ??= titleStart(replica, this.taskId));
+    const result = await saveTitle(undo, replica, start, change, ctx, {
+      ...start.basedOn,
+      title: basedOn,
+    });
+    // Typing that went on meanwhile goes on from the title just saved.
+    if (result.ok) this.start = { ...this.start, title: result.value };
+    return result;
+  }
 }
 
 /** What is left to write of a change: only what the task doesn't have already. */

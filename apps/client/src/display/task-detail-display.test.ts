@@ -502,6 +502,30 @@ describe('the lists a title being edited can name', () => {
     expect(canMoveToNewList(state, me, 'fence')).toBe(false);
   });
 
+  test('those it could go to before too, as they are now, while they are on the device', () => {
+    const state = syncedState();
+    for (const id of ['work', 'garage', 'gone']) addList(state, id, id);
+    addTask(state, 'fence', 'Paint fence');
+    const before = titled(state, 'fence');
+    const after = (): [Id, string][] =>
+      titleLists(state, me, 'fence', noPeople, before).map((list) => [list.id, list.title]);
+    // Each once, while it can still go there.
+    expect(
+      after()
+        .map(([id]) => id)
+        .sort(),
+    ).toEqual(['garage', 'gone', 'inbox', 'work']);
+
+    trashTask(state, 'fence', { at: '2026-12-24T12:00:00Z', by: me.userId });
+    addList(state, 'garage', 'Shed');
+    state.lists.delete('gone');
+    expect(after().sort()).toEqual([
+      ['garage', 'Shed'],
+      ['inbox', 'Inbox'],
+      ['work', 'work'],
+    ]);
+  });
+
   test('none for a task that has gone or is in the Trash', () => {
     const state = syncedState();
     addTask(state, 'fence', 'Paint fence');

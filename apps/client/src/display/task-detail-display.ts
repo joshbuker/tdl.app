@@ -185,7 +185,11 @@ export const NOT_SAVED_IN_TRASH_KEY = 'task.notSavedInTrash';
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** A list as pickers show it: its chip, and who owns it when it isn't the user. */
-export function detailListOf(list: List, me: Me, people: ReadonlyMap<Id, Person>): DetailList {
+export function detailListOf(
+  list: List,
+  me: Pick<Me, 'userId'>,
+  people: ReadonlyMap<Id, Person>,
+): DetailList {
   return {
     ...listChip(list),
     owner:
@@ -203,7 +207,7 @@ export function canEditTask(state: DeviceState, me: Me, taskId: Id): boolean {
 /** The other lists the user may move a task to, by title: none for one in the Trash. */
 function moveTargets(
   state: DeviceState,
-  me: Me,
+  me: Pick<Me, 'userId'>,
   taskId: Id,
   people: ReadonlyMap<Id, Person>,
 ): DetailList[] {
@@ -217,16 +221,27 @@ function moveTargets(
     .map((list) => detailListOf(list, me, people));
 }
 
-/** The lists a title being edited can name: those the task can move to, and its own. */
+/**
+ * The lists a title being edited can name: those the task can move to, and its own. And those in
+ * `before`, which it could name when the typing started, while they are on the device: saving then
+ * says that the task can't move there any more, rather than leaving their names in the title.
+ */
 export function titleLists(
   state: DeviceState,
-  me: Me,
+  me: Pick<Me, 'userId'>,
   taskId: Id,
   people: ReadonlyMap<Id, Person>,
+  before: readonly Id[] = [],
 ): DetailList[] {
   const own = state.lists.get(state.tasks.get(taskId)?.listId ?? '');
   const others = moveTargets(state, me, taskId, people);
-  return own === undefined ? others : [detailListOf(own, me, people), ...others];
+  const now = own === undefined ? others : [detailListOf(own, me, people), ...others];
+  const given = new Set(now.map(({ id }) => id));
+  const earlier = before
+    .filter((id) => !given.has(id))
+    .flatMap((id) => state.lists.get(id) ?? [])
+    .map((list) => detailListOf(list, me, people));
+  return [...now, ...earlier];
 }
 
 /** Whether the task can go to a list made for it: the user's own, so only from one of theirs. */

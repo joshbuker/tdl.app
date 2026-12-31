@@ -1020,6 +1020,7 @@
     "chooseName": "Several lists or tags have the name you typed: pick one from the menu.",
     "createList": "Create list “{title}”",
     "createTag": "Create tag “{title}”",
+    "inTrash": "This task is in the Trash, so its list, tags and dates can't change.",
     "keep": "Keep “{text}” in the title",
     "listMatches": "{count} list to choose from | {count} lists to choose from",
     "lists": "Lists",
