@@ -11,8 +11,8 @@ The goal is "mind like water": always knowing what to work on now, and trusting 
 ## Core features
 
 - **Next up, automatically.** Tasks link as prerequisites and postrequisites, and the app shows what can be done now and what is blocked.
-- **Low friction.** Capturing a task and finding what to do next take as little effort as possible.
-- **Private.** Data is end-to-end encrypted, and the server can be self-hosted.
+- **Low friction.** Capturing a task and finding what to do next take as little effort as possible. Dates, tags and lists can be typed right in the title: "Call plumber tomorrow at 3pm #Home @phone".
+- **Private.** The server can be self-hosted. End-to-end encryption is planned for version 2; until then, whoever runs the server can read what's on it.
 - **Works with assistants.** Voice and AI assistants can manage tasks through an MCP server.
 - **Scheduling.** Tasks are planned by date, time and duration, with auto-scheduling and time blocking (e.g. work tasks only in work hours) planned right after launch.
 
@@ -41,6 +41,24 @@ There is a light theme too:
 ![Today, in the light theme](docs/screenshots/today-light.png)
 
 The app is still being built: the Calendar, Tree and Graph pages aren't there yet. `pnpm screenshots` takes these pictures again, from made-up tasks.
+
+## Run it locally
+
+With Docker, create a file named `.env` in this folder:
+
+```sh
+POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
+AUTH_SECRET=<output of: openssl rand -base64 32>
+ORIGIN=http://localhost:3000
+```
+
+Then start it, and open <http://localhost:3000>:
+
+```sh
+docker compose up -d --build
+```
+
+The first build takes a few minutes. Run the same command again after changing the code. `docker compose down` stops it and keeps the data. [Self-hosting](docs/self-hosting.md) covers running a real server.
 
 ## How it's built
 
