@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Recognized words: dismissing by letter</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Recognized words: Backspace dismisses first</title>
 <style>
 body{background:#14161b;color:#e6e8ee;font:14px/1.4 system-ui;margin:24px;width:1010px}
 h2{margin:0 0 4px}h3{font-size:15px;margin:26px 0 8px}p{color:#aab;margin:4px 0;max-width:960px}
@@ -28,7 +28,7 @@ textarea{position:relative;display:block;background:none;color:#e6e8ee;caret-col
 .near mark{padding:4px var(--pad)}.near{--pad:4px;--space:7px}
 </style>
 <h2>Recognized words: roomier cells that are easy to press</h2>
-<p>The boxes are live: type, select all, copy, and click a cell to turn it back into text. Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, dismissed cells included. Typing in a dismissed word makes it a cell again; only deleting from it does not. This page only knows <b>today, tomorrow, monday to sunday</b>, times such as <b>at 3pm</b>, <b>#word</b> and <b>@word</b>.</p>
+<p>The boxes are live: type, select all, copy, and click a cell, or press Backspace in it or right after it, to turn it back into text. Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, dismissed cells included. Typing in a dismissed word makes it a cell again; only deleting from it does not. This page only knows <b>today, tomorrow, monday to sunday</b>, times such as <b>at 3pm</b>, <b>#word</b> and <b>@word</b>.</p>
 <h3>Chosen by the author (2026-12-30). Real spacing: 7 px inside each end, 7 px between, 31 px tall. Our own code, no library</h3><div class="g real"></div><div class="g light real" style="margin-top:14px"></div>
 <h3>Todoist, for comparison</h3><p>Pale filled cells, slightly rounded, with ordinary text and no border: see the recordings in <a style="color:#8fb0ff" href="https://www.todoist.com/help/articles/turn-smart-date-recognition-on-or-off-63WfIr">its help page</a>.</p>
 <script>
@@ -82,9 +82,13 @@ for (const row of document.querySelectorAll('.real')) for (const size of ['desk'
   };
   const travel = (from, to) => { if (!from.length) return; to.push(now); now = from.pop(); last = { kind: '', time: 0 }; kept = [...now.kept]; box.textContent = now.text; draw(now.at); };
   const undo = () => travel(past, future), redo = () => travel(future, past);
+  const dismiss = (k) => { const at = caret(); kept.fill(SKIP, +k.dataset.at, +k.dataset.at + k.textContent.length); step('dismiss'); draw(at); };
+  // The first Backspace or Delete that would take one letter from a cell only dismisses it.
+  const cellAt = (at, back) => [...box.querySelectorAll('mark')].find((k) => { const a = +k.dataset.at, b = a + k.textContent.length; return back ? a < at && at <= b : a <= at && at < b; });
   const kindOf = (e) => (/^insert(Text|CompositionText)$/.test(e.inputType) ? 'insert' : /^delete/.test(e.inputType) ? 'delete' : 'other');
   box.addEventListener('beforeinput', (e) => {
     if (e.inputType === 'historyUndo') { e.preventDefault(); undo(); } else if (e.inputType === 'historyRedo') { e.preventDefault(); redo(); }
+    else if (/^deleteContent(Backward|Forward)$/.test(e.inputType) && e.cancelable && getSelection().isCollapsed) { const k = cellAt(caret(), e.inputType === 'deleteContentBackward'); if (k) { e.preventDefault(); dismiss(k); } }
     else if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) e.preventDefault();
   });
   box.addEventListener('keydown', (e) => {
@@ -93,7 +97,7 @@ for (const row of document.querySelectorAll('.real')) for (const size of ['desk'
   });
   box.addEventListener('input', (e) => { if (e.isComposing) return; step(kindOf(e)); draw(caret()); });
   box.addEventListener('compositionend', () => { if (box.textContent === now.text) return; step('insert'); draw(caret()); });
-  box.addEventListener('click', (e) => { const k = e.target.closest('mark'); if (k && getSelection().isCollapsed) { const at = caret(); kept.fill(SKIP, +k.dataset.at, +k.dataset.at + k.textContent.length); step('dismiss'); draw(at); } });
+  box.addEventListener('click', (e) => { const k = e.target.closest('mark'); if (k && getSelection().isCollapsed) dismiss(k); });
   box.textContent = START; draw(null);
 }
 </script>
