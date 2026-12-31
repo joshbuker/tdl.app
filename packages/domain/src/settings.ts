@@ -88,6 +88,8 @@ export interface Settings {
   savedOrder: Id[];
   /** Whether the create dialog stays open after a task is added. */
   keepCreateOpen: boolean;
+  /** Whether dates, lists, tags and other details typed in a title are recognized (Natural-language entry). */
+  recognizeInTitles: boolean;
   /** The account's time zone, which decides what "today" is. Never overridden on a device. */
   timeZone: string;
   /** The first day of the week: 'region' follows the device's region, or an ISO weekday (1 = Monday). */
@@ -195,6 +197,7 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   tagOrder: [],
   savedOrder: [],
   keepCreateOpen: true,
+  recognizeInTitles: true,
   timeZone: 'UTC',
   weekStart: 'region',
   showChanges: false,
@@ -343,6 +346,7 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets' | 'saved'>, (v: un
   tagOrder: parseIdOrder,
   savedOrder: parseIdOrder,
   keepCreateOpen: parseBoolean,
+  recognizeInTitles: parseBoolean,
   timeZone: parseTimeZone,
   weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),
   showChanges: parseBoolean,

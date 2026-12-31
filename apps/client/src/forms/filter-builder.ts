@@ -21,6 +21,7 @@ import {
   type PresetView,
   defaultPresetView,
 } from '@tdl/domain';
+import type { PickerKind } from './date-picker.ts';
 
 // The advanced filter's builder (Filtering and sorting): the filter as it is being built, with
 // conditions that aren't finished yet, and what each change makes of it. Pure functions: every
@@ -111,6 +112,11 @@ export function valueKind(field: FilterField, op: string): DraftValue['kind'] {
   if (field === 'list' || field === 'tags') return 'ids';
   if (field === 'title' || field === 'notes') return 'text';
   return field === 'duration' ? 'length' : 'day';
+}
+
+/** The picker for a condition's date: "next week" there means what it does in the field compared, a Friday only for a deadline. */
+export function pickerKindOf(field: FilterField): PickerKind {
+  return field === 'deadline' || field === 'effectiveDeadline' ? 'deadline' : 'prioritize';
 }
 
 /** What a comparison starts with: nothing filled in, but a day is today. */

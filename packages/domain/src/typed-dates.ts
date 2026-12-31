@@ -42,7 +42,7 @@ export function parseDateInput(text: string, field: DateInputField, ctx: DateInp
     if (parsed === null) return NONE;
     return field === 'schedule' ? parsed : { kind: 'rejected', code: 'recurrence-not-allowed' };
   }
-  return parseOneOff(input, ctx) ?? NONE;
+  return parseOneOff(input, field, ctx) ?? NONE;
 }
 
 /** A length of time typed on its own ("45m", "2 h", "1 day", "an hour") as tasks store it (`PT45M`), or null when not understood. */
@@ -169,10 +169,10 @@ function looksRecurring(input: string): boolean {
 type Shape = (dayFrom: Temporal.PlainDate) => Recurrence;
 
 function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDateInput, { kind: 'recurrence' }> | null {
-  // "… starting jan 11", then "… at 9am".
+  // "… starting jan 11" or "… start on monday", then "… at 9am".
   let rest = input;
   let startText: string | null = null;
-  const starting = / (?:starting|beginning|from) (.+)$/.exec(rest);
+  const starting = / (?:start(?:ing)?(?: on)?|beginning|from) (.+)$/.exec(rest);
   if (starting) {
     startText = starting[1] as string;
     rest = rest.slice(0, starting.index);
@@ -180,10 +180,12 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
   let time: string | undefined;
   const at = / at (.+)$/.exec(rest);
   if (at) {
-    const parsed = parseTime(at[1] as string);
+    rest = rest.slice(0, at.index);
+    const day = withoutNight(rest);
+    const parsed = parseTime(at[1] as string, day !== null);
     if (parsed === null) return null;
     time = parsed;
-    rest = rest.slice(0, at.index);
+    rest = day ?? rest;
   }
 
   const after = afterCompletion(rest);
@@ -205,7 +207,7 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
   let startCtx: OccurrenceContext = ctx;
   let schedule = ctx.schedule;
   if (startText !== null) {
-    const start = parseOneOff(startText, { ...ctx, schedule: null });
+    const start = parseOneOff(startText, 'schedule', { ...ctx, schedule: null });
     const value = start === null || start.duration !== null ? null : parseDateValue(start.value);
     if (value === null) return null;
     startDate = value.kind === 'date' ? value.date : value.at.withTimeZone(ctx.timeZone).toPlainDate();
@@ -227,6 +229,14 @@ function parseRecurrence(input: string, ctx: DateInputContext): Extract<ParsedDa
   const anchor = (first.kind === 'date' ? first.date : first.at.toPlainDate()).toString();
   const rule = { ...timed, every: parsedShape.every, anchor } as Recurrence;
   return { kind: 'recurrence', rule, schedule: firstOccurrence(rule, schedule, startCtx) };
+}
+
+/** "every monday night" as "every monday", "every night" as "every day"; null when it names no night or evening. */
+function withoutNight(text: string): string | null {
+  const m = / (?:night|evening)s?$/.exec(text);
+  if (!m) return null;
+  const before = text.slice(0, m.index);
+  return /^every!?(?: (?:other|\d{1,3}))?$/.test(before) ? `${before} day` : before;
 }
 
 /** The schedule's time of day in its own zone, 'HH:MM', or none for a date. */
@@ -340,12 +350,17 @@ const RELATIVE_UNIT = '(minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|months?|ye
 const RELATIVE = new RegExp(`^(?:in ${AMOUNT} ?${RELATIVE_UNIT}|${AMOUNT} ?${RELATIVE_UNIT} (?:from now|later))$`);
 /** A phrase that is ours but doesn't hold together: not understood, and not handed to chrono either. */
 const REFUSED = Symbol('refused');
-const NEXT = /^next (\w+)(?: (?:at )?(.+))?$/;
+/** "next week", "next friday", "last friday" and "end of next week", with a time after or before it. */
+const NAMED = '(end of next week|(?:on )?(?:next|last|past) \\w+)';
+const NAMED_THEN_TIME = new RegExp(`^${NAMED}(?: (?:at )?(.+))?$`);
+const TIME_THEN_NAMED = new RegExp(`^(?:at )?(.+) ${NAMED}$`);
+/** "2 a" or "5 p", as in "Take 2 a day": chrono reads a time of day, but only "2 am" is one. */
+const LONE_LETTER = /\d [ap](?![\w.])/;
 const LENGTH = '(\\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)';
 const FOR = new RegExp(` for ${LENGTH}$`);
 const WHOLE_LENGTH = new RegExp(`^${LENGTH}$`);
 
-function parseOneOff(input: string, ctx: DateInputContext): OneOff | null {
+function parseOneOff(input: string, field: DateInputField, ctx: DateInputContext): OneOff | null {
   let text = input;
   let duration: string | null = null;
   const forPart = FOR.exec(text);
@@ -354,7 +369,7 @@ function parseOneOff(input: string, ctx: DateInputContext): OneOff | null {
     if (duration === null) return null;
     text = text.slice(0, forPart.index);
   }
-  const value = relative(text, ctx) ?? next(text, ctx) ?? chronoDate(text, ctx);
+  const value = relative(text, ctx) ?? named(text, field, ctx) ?? chronoDate(withoutOn(text), ctx);
   if (value === null || value === REFUSED) return null;
   if (value.duration !== null && duration !== null) return null;
   return { kind: 'date', value: value.value, duration: value.duration ?? duration };
@@ -395,21 +410,45 @@ function relative(text: string, ctx: DateInputContext): Found | typeof REFUSED |
   return { value: date.toString(), duration: null };
 }
 
-/** "next week" (its first day) and "next friday" (the Friday of next week), by the week start setting. */
-function next(text: string, ctx: DateInputContext): Found | typeof REFUSED | null {
-  const m = NEXT.exec(text);
-  if (!m) return null;
-  const word = m[1] as string;
-  const day = word === 'week' ? null : lookup(WEEKDAY_WORDS, word);
-  if (day === undefined) return null; // "next month" and the like are chrono's
+/** A day that `namedDay` knows, alone or with a time. */
+function named(text: string, field: DateInputField, ctx: DateInputContext): Found | typeof REFUSED | null {
+  const after = NAMED_THEN_TIME.exec(text);
+  const date = after === null ? null : namedDay(after[1] as string, field, ctx);
+  if (after !== null && date !== null) {
+    if (after[2] === undefined) return { value: date.toString(), duration: null };
+    // Not understood rather than handed to chrono, whose weeks start on Sunday.
+    const time = parseTime(after[2]);
+    return time === null ? REFUSED : { value: dateTimeText(date, time, ctx.timeZone), duration: null };
+  }
+  const before = TIME_THEN_NAMED.exec(text);
+  if (before === null) return null;
+  const day = namedDay(before[2] as string, field, ctx);
+  const time = parseTime(before[1] as string);
+  return day === null || time === null ? null : { value: dateTimeText(day, time, ctx.timeZone), duration: null };
+}
 
+/**
+ * "next friday", the Friday of next week by the week start setting; "last friday", the latest one
+ * before today; "end of next week", its Friday, as the picker's button; and "next week", which is
+ * when something starts, its first day, or must be done by, its Friday. Null for any other phrase.
+ */
+function namedDay(phrase: string, field: DateInputField, ctx: DateInputContext): Temporal.PlainDate | null {
   const today = todayIn(ctx.timeZone, ctx.now);
   const nextWeek = today.add({ days: mod(ctx.weekStart - today.dayOfWeek - 1, 7) + 1 });
-  const date = day === null ? nextWeek : nextWeek.add({ days: mod(WEEKDAYS.indexOf(day) + 1 - ctx.weekStart, 7) });
-  if (m[2] === undefined) return { value: date.toString(), duration: null };
-  // Not understood rather than handed to chrono, whose weeks start on Sunday.
-  const time = parseTime(m[2]);
-  return time === null ? REFUSED : { value: dateTimeText(date, time, ctx.timeZone), duration: null };
+  const ofNextWeek = (day: Weekday) => nextWeek.add({ days: mod(WEEKDAYS.indexOf(day) + 1 - ctx.weekStart, 7) });
+  if (phrase === 'end of next week') return ofNextWeek('fri');
+  if (phrase === 'next week') return field === 'deadline' ? ofNextWeek('fri') : nextWeek;
+  const [which, word] = phrase.replace(/^on /, '').split(' ') as [string, string];
+  const day = lookup(WEEKDAY_WORDS, word);
+  if (day === undefined) return null; // "next month", "last week" and the like are chrono's
+  if (which === 'next') return ofNextWeek(day);
+  return today.subtract({ days: mod(today.dayOfWeek - WEEKDAYS.indexOf(day) - 2, 7) + 1 });
+}
+
+/** "on may 5" without its "on", which chrono takes only before a weekday or a day ("on 5 may"). */
+function withoutOn(text: string): string {
+  const month = /^on ([a-z]+)\b/.exec(text)?.[1];
+  return month !== undefined && lookup(MONTH_WORDS, month) !== undefined ? text.slice('on '.length) : text;
 }
 
 /** chrono-node, for everything else. Only its components are read, never its `Date`s. */
@@ -436,9 +475,9 @@ function chronoDate(text: string, ctx: DateInputContext): Found | null {
   return duration === null ? null : { value, duration };
 }
 
-/** A time of day typed after "at": "9", "9am", "15:30", "noon". */
-function parseTime(text: string): string | null {
-  const result = chronoWhole(`at ${text}`, null);
+/** A time of day typed after "at": "9", "9am", "15:30", "noon". At night, a bare "9" is 21:00. */
+function parseTime(text: string, atNight = false): string | null {
+  const result = chronoWhole(`${atNight ? 'night ' : ''}at ${text}`, null);
   if (result === null) return null;
   const { start, end } = result;
   if (end != null || !start.isCertain('hour')) return null;
@@ -451,6 +490,7 @@ function parseTime(text: string): string | null {
  * wall-clock now in the account's zone, written as a UTC `Date` with a zero offset.
  */
 function chronoWhole(text: string, ctx: DateInputContext | null) {
+  if (LONE_LETTER.test(text)) return null;
   const wall = (ctx === null ? Temporal.Instant.fromEpochMilliseconds(0) : ctx.now).toZonedDateTimeISO(ctx?.timeZone ?? 'UTC');
   const instant = new Date(Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute));
   const results = casual.parse(text, { instant, timezone: 0 }, { forwardDate: true });

@@ -237,6 +237,13 @@ describe('list order and keep-create-open settings', () => {
     expect(resolve([['listOrder', [B, A]], ['keepCreateOpen', false]])).toMatchObject({ listOrder: [B, A], keepCreateOpen: false });
   });
 
+  test('details in titles are recognized unless turned off, and each device can differ', () => {
+    expect(DEFAULT_SETTINGS.recognizeInTitles).toBe(true);
+    expect(resolve([['recognizeInTitles', false]]).recognizeInTitles).toBe(false);
+    expect(resolve([['recognizeInTitles', 'no']]).recognizeInTitles).toBe(true);
+    expect(resolve([['recognizeInTitles', true]], [['recognizeInTitles', false]]).recognizeInTitles).toBe(false);
+  });
+
   test('timeZone is an account-only setting: a device override is ignored', () => {
     expect(ACCOUNT_ONLY_SETTINGS).toEqual(['timeZone']);
     expect(resolve().timeZone).toBe('UTC');

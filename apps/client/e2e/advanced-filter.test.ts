@@ -526,6 +526,35 @@ test('every kind of value can be given', async ({ page, signUp }) => {
   await expect(one).toBeVisible();
 });
 
+test('"next week" is its first day, or its Friday for a deadline, as in the field compared', async ({
+  page,
+  signUp,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-11-18T13:00:00Z'));
+  await signUp(page, 'advanced-next-week');
+  await page.goto('/presets/all/list');
+  await openBuilder(page);
+  await outermost(page).getByRole('button', { name: 'Add condition' }).click();
+  const condition = box(page, 'Condition 1 of 1');
+  const picker = page.getByRole('dialog', { name: 'Pick a date' });
+
+  // Weeks start on Sunday in the browser's region.
+  for (const [field, date] of [
+    ['Schedule', /^Date:.*Nov 22/],
+    ['Own deadline', /^Date:.*Nov 27/],
+    ['Deadline or implied', /^Date:.*Nov 27/],
+  ] as const) {
+    await chooseIn(page, 'Condition 1 of 1', 'Field', field);
+    await chooseIn(page, 'Condition 1 of 1', 'Comparison', 'is before');
+    await chooseIn(page, 'Condition 1 of 1', 'Day', 'exact date');
+    await condition.getByRole('button', { name: /^(Pick a date|Date:)/ }).click();
+    await picker.getByRole('textbox').fill('next week');
+    await picker.getByRole('textbox').press('Enter');
+    await expect(picker).toBeHidden();
+    await expect(condition.getByRole('button', { name: date })).toBeVisible();
+  }
+});
+
 test("another device's change shows in the open builder, unless this one is in the middle of something", async ({
   page,
   browser,

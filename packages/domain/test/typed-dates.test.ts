@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { parseDateInput, parseLength, type DateInputField, type ParsedDateInput, type Recurrence, type Weekday } from '../src/index.ts';
+import { date, ONE_OFFS, paris, REPEATS, repeats } from './typed-date-phrases.ts';
 
 // Also run under TZ=America/New_York (the `domain-new-york` project): the machine's zone must not leak in.
 
@@ -17,41 +18,8 @@ const parse = (
     schedule: options.schedule ?? null,
   });
 
-const date = (value: string, duration: string | null = null): ParsedDateInput => ({ kind: 'date', value, duration });
-const repeats = (rule: Recurrence, schedule: string): ParsedDateInput => ({ kind: 'recurrence', rule, schedule });
-const paris = (local: string) => `${local}+01:00[Europe/Paris]`;
-
 describe('parseDateInput, one-off dates', () => {
-  test.each([
-    ['monday', date('2026-12-28')], // the coming Monday, though last Monday is closer
-    ['dec 1', date('2027-12-01')],
-    ['monday 3pm', date(paris('2026-12-28T15:00'))],
-    ['tomorrow', date('2026-12-25')],
-    ['in 2 weeks', date('2027-01-07')],
-    ['25 dec', date('2026-12-25')],
-    ['dec 25', date('2026-12-25')],
-    ['next friday', date('2027-01-01')],
-    ['Monday', date('2026-12-28')],
-    ['  tomorrow  ', date('2026-12-25')],
-    ['tomorrow at 9am', date(paris('2026-12-25T09:00'))],
-    ['in 2 hours', date(paris('2026-12-24T17:00'))],
-    ['in 30 minutes', date(paris('2026-12-24T15:30'))],
-    ['in 3 days', date('2026-12-27')],
-    ['next week', date('2026-12-28')],
-    ['in 2h', date(paris('2026-12-24T17:00'))],
-    ['2 hours from now', date(paris('2026-12-24T17:00'))],
-    ['2 hours later', date(paris('2026-12-24T17:00'))],
-    ['in 1.5 hours', date(paris('2026-12-24T16:30'))],
-    ['half an hour from now', date(paris('2026-12-24T15:30'))],
-    ['in half an hour', date(paris('2026-12-24T15:30'))],
-    ['an hour from now', date(paris('2026-12-24T16:00'))],
-    ['30 mins later', date(paris('2026-12-24T15:30'))],
-    ['2 weeks from now', date('2027-01-07')],
-    ['3 days later', date('2026-12-27')],
-    ['in 1 month', date('2027-01-24')],
-    ['monday 3pm for 2 hours', date(paris('2026-12-28T15:00'), 'PT2H')],
-    ['monday 3pm to 4:30pm', date(paris('2026-12-28T15:00'), 'PT90M')],
-  ])('%s', (text, expected) => {
+  test.each(ONE_OFFS)('%s', (text, expected) => {
     expect(parse(text)).toEqual(expected);
   });
 
@@ -77,138 +45,140 @@ describe('parseDateInput, one-off dates', () => {
   });
 });
 
+/** Every start of the week, from every day of one. */
+const WEEKS = [1, 2, 3, 4, 5, 6, 7].flatMap((weekStart) =>
+  ['21', '22', '23', '24', '25', '26', '27'].map((day) => [weekStart, `2026-12-${day}`] as const),
+);
+const dayOfResult = (parsed: ParsedDateInput): Temporal.PlainDate =>
+  Temporal.PlainDate.from((parsed.kind === 'date' ? parsed.value : '').replace(/T.*/, ''));
+
+describe('parseDateInput, next week', () => {
+  // Thursday, December 24th.
+  test.each<[number, string, string]>([
+    [1, '2026-12-28', '2027-01-01'],
+    [7, '2026-12-27', '2027-01-01'],
+    [6, '2026-12-26', '2027-01-01'],
+  ])('with weeks starting on day %i, it starts on %s and is due on %s', (weekStart, first, friday) => {
+    expect(parse('next week', { weekStart })).toEqual(date(first));
+    expect(parse('next week', { weekStart, field: 'prioritize' })).toEqual(date(first));
+    expect(parse('next week', { weekStart, field: 'deadline' })).toEqual(date(friday));
+  });
+
+  test.each(WEEKS)('with weeks starting on day %i, on %s, a deadline is the Friday of the week it is for the others', (weekStart, today) => {
+    const at = { weekStart, local: `${today}T15:00` };
+    const first = dayOfResult(parse('next week', at));
+    const due = dayOfResult(parse('next week', { ...at, field: 'deadline' }));
+    expect(first.dayOfWeek).toBe(weekStart);
+    expect(Temporal.PlainDate.from(today).until(first).days).toBeGreaterThan(0);
+    expect(Temporal.PlainDate.from(today).until(first).days).toBeLessThan(8);
+    expect(due.dayOfWeek).toBe(5);
+    expect(first.until(due).days).toBeGreaterThanOrEqual(0);
+    expect(first.until(due).days).toBeLessThan(7);
+    // That Friday has a name of its own, the same in every field.
+    for (const field of ['schedule', 'deadline', 'prioritize'] as const) {
+      expect(parse('end of next week', { ...at, field })).toEqual(date(due.toString()));
+    }
+  });
+
+  test.each(['next week at 5pm', 'next week 5pm', '5pm next week', 'at 5pm next week'])('%s keeps its time', (text) => {
+    expect(parse(text)).toEqual(date(paris('2026-12-28T17:00')));
+    expect(parse(text, { field: 'deadline' })).toEqual(date(paris('2027-01-01T17:00')));
+  });
+
+  test('the end of it keeps its time too', () => {
+    expect(parse('end of next week at 5pm')).toEqual(date(paris('2027-01-01T17:00')));
+    expect(parse('end of next week at blah')).toEqual({ kind: 'none' });
+  });
+
+  test('next friday, in 1 week and next month are the same for a deadline', () => {
+    for (const text of ['next friday', 'in 1 week', 'next month']) {
+      expect(parse(text, { field: 'deadline' })).toEqual(parse(text));
+    }
+  });
+
+  test('a repeat that starts next week starts on its first day', () => {
+    expect(parse('every day starting next week')).toMatchObject({ schedule: '2026-12-28' });
+  });
+});
+
+describe('parseDateInput, a weekday that has passed', () => {
+  test.each([
+    ['last monday', date('2026-12-21')],
+    ['past monday', date('2026-12-21')],
+    ['on last monday', date('2026-12-21')],
+    ['last thursday', date('2026-12-17')], // today is one
+    ['last fri', date('2026-12-18')],
+    ['last monday at 3pm', date(paris('2026-12-21T15:00'))],
+    ['last monday 3pm', date(paris('2026-12-21T15:00'))],
+    ['3pm last monday', date(paris('2026-12-21T15:00'))],
+    ['last monday at 3pm for 2 hours', date(paris('2026-12-21T15:00'), 'PT2H')],
+  ])('%s', (text, expected) => {
+    expect(parse(text)).toEqual(expected);
+    expect(parse(text, { weekStart: 7 })).toEqual(expected);
+  });
+
+  test('last monday on a Monday is a week ago', () => {
+    expect(parse('last monday', { local: '2026-12-28T15:00' })).toEqual(date('2026-12-21'));
+  });
+
+  test('with a time that makes no sense it is not understood', () => {
+    expect(parse('last monday at blah')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('parseDateInput, small words', () => {
+  test.each(['on may 5', 'on 5 may', 'on may 5th', 'on 5th of may'])('%s', (text) => {
+    expect(parse(text)).toEqual(date('2027-05-05'));
+  });
+
+  test('on, with a time or a year', () => {
+    expect(parse('on dec 28 at 5pm')).toEqual(date(paris('2026-12-28T17:00')));
+    expect(parse('on may 5 2028')).toEqual(date('2028-05-05'));
+  });
+
+  test.each(['on may', 'on 5', 'on'])('%j is not understood', (text) => {
+    expect(parse(text)).toEqual({ kind: 'none' });
+  });
+
+  test.each(['2 a', '5 p', 'at 5 p', 'tomorrow 5 p', 'tomorrow at 2 a', '10:30 p', '5 p to 6 p', 'every day at 5 p'])(
+    'a lone letter is not a time: %s',
+    (text) => {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    },
+  );
+
+  test.each(['5 pm', '5pm', '5 p.m.', '5 PM'])('%s is', (text) => {
+    expect(parse(text)).toEqual(date(paris('2026-12-24T17:00')));
+  });
+});
+
 describe('parseDateInput, recurrences', () => {
-  test.each<[string, string | null, ParsedDateInput]>([
-    [
-      'every monday',
-      null,
-      repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2026-12-28' }, '2026-12-28'),
-    ],
-    [
-      'every saturday',
-      '2027-01-02', // kept: it's an occurrence
-      repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['sat'], anchor: '2027-01-02' }, '2027-01-02'),
-    ],
-    [
-      'every monday at 9am',
-      null,
-      repeats(
-        { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], time: '09:00', anchor: '2026-12-28' },
-        paris('2026-12-28T09:00'),
-      ),
-    ],
-    [
-      'every day at 9',
-      null,
-      repeats({ kind: 'fixed', unit: 'day', every: 1, time: '09:00', anchor: '2026-12-25' }, paris('2026-12-25T09:00')),
-    ],
-    [
-      'every weekday',
-      null,
-      repeats(
-        { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], anchor: '2026-12-24' },
-        '2026-12-24',
-      ),
-    ],
-    [
-      'every other week',
-      null,
-      repeats({ kind: 'fixed', unit: 'week', every: 2, weekdays: ['thu'], anchor: '2026-12-24' }, '2026-12-24'),
-    ],
-    [
-      'every 3rd friday',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { nth: 3, weekday: 'fri' }, anchor: '2027-01-15' }, '2027-01-15'),
-    ],
-    [
-      'every last day',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { last: true }, anchor: '2026-12-31' }, '2026-12-31'),
-    ],
-    [
-      'every 31st',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { day: 31 }, anchor: '2026-12-31' }, '2026-12-31'),
-    ],
-    [
-      'every year on 26 dec',
-      null,
-      repeats({ kind: 'fixed', unit: 'year', every: 1, month: 12, day: 26, anchor: '2026-12-26' }, '2026-12-26'),
-    ],
-    ['every! 2 weeks', null, repeats({ kind: 'afterCompletion', unit: 'week', every: 2 }, '2026-12-24')],
-    ['2 weeks after I finish it', null, repeats({ kind: 'afterCompletion', unit: 'week', every: 2 }, '2026-12-24')],
-    ['every 2 weeks after completion', null, repeats({ kind: 'afterCompletion', unit: 'week', every: 2 }, '2026-12-24')],
-    [
-      '4 weeks after I finish it at 10am',
-      null,
-      repeats({ kind: 'afterCompletion', unit: 'week', every: 4, time: '10:00' }, paris('2026-12-24T10:00')),
-    ],
-    [
-      'every! day at 10',
-      null,
-      repeats({ kind: 'afterCompletion', unit: 'day', every: 1, time: '10:00' }, paris('2026-12-24T10:00')),
-    ],
-    [
-      'every other monday',
-      null,
-      repeats({ kind: 'fixed', unit: 'week', every: 2, weekdays: ['mon'], anchor: '2026-12-28' }, '2026-12-28'),
-    ],
-    [
-      'every mon and thu',
-      null,
-      repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon', 'thu'], anchor: '2026-12-24' }, '2026-12-24'),
-    ],
-    [
-      'every 2 weeks on monday, friday',
-      null,
-      repeats({ kind: 'fixed', unit: 'week', every: 2, weekdays: ['mon', 'fri'], anchor: '2026-12-25' }, '2026-12-25'),
-    ],
-    [
-      'every 2nd tuesday',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { nth: 2, weekday: 'tue' }, anchor: '2027-01-12' }, '2027-01-12'),
-    ],
-    [
-      'every last friday',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { nth: -1, weekday: 'fri' }, anchor: '2026-12-25' }, '2026-12-25'),
-    ],
-    [
-      'every 3 months',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 3, on: { day: 24 }, anchor: '2026-12-24' }, '2026-12-24'),
-    ],
-    [
-      'every month on the 15th',
-      null,
-      repeats({ kind: 'fixed', unit: 'month', every: 1, on: { day: 15 }, anchor: '2027-01-15' }, '2027-01-15'),
-    ],
-    [
-      'every dec 26',
-      null,
-      repeats({ kind: 'fixed', unit: 'year', every: 1, month: 12, day: 26, anchor: '2026-12-26' }, '2026-12-26'),
-    ],
-    [
-      'every monday starting jan 11',
-      null,
-      repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2027-01-11' }, '2027-01-11'),
-    ],
-    [
-      // A start date already passed this year means next year's (chrono's forwardDate), like any typed date.
-      'every day starting dec 20',
-      null,
-      repeats({ kind: 'fixed', unit: 'day', every: 1, anchor: '2027-12-20' }, '2027-12-20'),
-    ],
-    [
-      'Every Monday at 9am',
-      null,
-      repeats(
-        { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], time: '09:00', anchor: '2026-12-28' },
-        paris('2026-12-28T09:00'),
-      ),
-    ],
-  ])('%s (schedule %s)', (text, schedule, expected) => {
+  test.each(REPEATS)('%s (schedule %s)', (text, schedule, expected) => {
     expect(parse(text, { schedule })).toEqual(expected);
+  });
+
+  // As in one-offs: "tomorrow night at 9" is 21:00.
+  test.each<[string, Recurrence, string]>([
+    ['every night at 9', { kind: 'fixed', unit: 'day', every: 1, time: '21:00', anchor: '2026-12-24' }, '2026-12-24T21:00'],
+    ['every evening at 7:30', { kind: 'fixed', unit: 'day', every: 1, time: '19:30', anchor: '2026-12-24' }, '2026-12-24T19:30'],
+    ['every night at 9pm', { kind: 'fixed', unit: 'day', every: 1, time: '21:00', anchor: '2026-12-24' }, '2026-12-24T21:00'],
+    ['every other night at 9', { kind: 'fixed', unit: 'day', every: 2, time: '21:00', anchor: '2026-12-24' }, '2026-12-24T21:00'],
+    ['every monday night at 9', { kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], time: '21:00', anchor: '2026-12-28' }, '2026-12-28T21:00'],
+    ['every! night at 9', { kind: 'afterCompletion', unit: 'day', every: 1, time: '21:00' }, '2026-12-24T21:00'],
+  ])('%s is in the evening', (text, rule, at) => {
+    expect(parse(text)).toEqual(repeats(rule, paris(at)));
+  });
+
+  test.each(['every week start on monday', 'every week starting on monday', 'every week start monday'])('%s', (text) => {
+    expect(parse(text)).toEqual(
+      repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2026-12-28' }, '2026-12-28'),
+    );
+  });
+
+  test.each(['every week starting on jan 11', 'every week start on jan 11', 'every week start jan 11'])('%s', (text) => {
+    expect(parse(text)).toEqual(
+      repeats({ kind: 'fixed', unit: 'week', every: 1, weekdays: ['mon'], anchor: '2027-01-11' }, '2027-01-11'),
+    );
   });
 
   test.each<DateInputField>(['deadline', 'prioritize'])('every monday in %s is rejected', (field) => {

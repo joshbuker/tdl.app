@@ -133,7 +133,7 @@
             />
             <DatePicker
               ref="picker"
-              kind="deadline"
+              :kind="pickerKindOf(condition.field)"
               day-only
               :heading="$t('advancedFilter.pickDate')"
               :model-value="pickerValue"
@@ -185,6 +185,7 @@ import type { FilterText } from '@/display/filter-display.ts';
 import type { PickerResult } from '@/forms/date-picker.ts';
 import {
   lengthValue,
+  pickerKindOf,
   problemOf,
   toggleIds,
   type BuilderAction,

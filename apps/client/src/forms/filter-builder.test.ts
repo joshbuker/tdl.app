@@ -26,6 +26,7 @@ import {
   lengthValue,
   offersMore,
   opsOf,
+  pickerKindOf,
   problemOf,
   removeItem,
   sameFilter,
@@ -177,6 +178,14 @@ describe('draftOf and filterOf', () => {
     expect(typed('  oat milk ')).toEqual(all({ ...milk, text: 'oat milk' }));
     expect(typed('   ')).toBeNull();
   });
+});
+
+test("a picked day is read as its field's own dates are: only a deadline's next week is a Friday", () => {
+  expect(pickerKindOf('deadline')).toBe('deadline');
+  expect(pickerKindOf('effectiveDeadline')).toBe('deadline');
+  for (const field of ['schedule', 'prioritizeDate', 'createdAt', 'completedAt'] as const) {
+    expect(pickerKindOf(field)).toBe('prioritize');
+  }
 });
 
 describe('sameFilter', () => {

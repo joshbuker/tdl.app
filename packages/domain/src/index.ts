@@ -45,3 +45,4 @@ export * from './recurrence.ts';
 export * from './subtasks.ts';
 export * from './trash.ts';
 export * from './typed-dates.ts';
+export * from './title-details.ts';

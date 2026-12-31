@@ -15,13 +15,13 @@ export default defineConfig({
           exclude: [...configDefaults.exclude, 'test/**/*.acceptance.test.ts'],
         },
       },
-      // Typed dates again on a machine in another zone: chrono-node reads its reference with the
-      // system's own `Date` getters, and that zone must never leak into the result.
+      // Typed dates, and titles that hold them, again on a machine in another zone: chrono-node reads
+      // its reference with the system's own `Date` getters, and that zone must never leak into the result.
       {
         extends: true,
         test: {
           name: 'domain-new-york',
-          include: ['test/typed-dates.test.ts'],
+          include: ['test/typed-dates.test.ts', 'test/title-details.test.ts'],
           env: { TZ: 'America/New_York' },
         },
       },
