@@ -10,7 +10,7 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
-**Now:** [plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles), on the local branch `plan-11-natural-language-entry`. Building started on 2026-12-30; the ledger says which tasks are done. Notes for picking it up are under "START HERE" in `.superpowers/sdd/2026-12-30-plan-11-natural-language-entry/progress.md` (git-ignored; the plan has all that's essential).
+**Now:** nothing is being built. [Plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) was finished on 2026-12-31 and merged into local `main`, not pushed yet. Its choices to confirm, and the question whether "morning" and "evening" should set a time, are under "Follow-ups from plan 11". **Next:** design plan 12, List and Tree.
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
@@ -233,6 +233,9 @@ Deferred review findings:
 - **Buttons in task detail wait for the title being saved,** up to 2 seconds. On a device slow enough for the dialog to show another task by then:
   - The first task's error, or its warning about open prerequisites, shows over the second. It names the right task.
   - Completing two blocked tasks in a row shows only the second's warning, and the first stays open without a word.
+- **On Android, the dialog's ✕ can miss a tap right after a scroll:** in one build, 4 of 30 times after typing in the title and 1 of 79 without. The page got the press but no click, and nothing was lost. The next build had none in 63 tries, with no change that explains it. The cause isn't known.
+- **A notice covers the last row of a list too long for the page,** so a tap on that task lands on the notice until it goes, after about 5 seconds.
+- **"Error injecting safe area CSS"** sometimes shows in the console as the Android app starts. It comes from Capacitor's own `SystemBars.java`, and the layout was right each time.
 - **The Gradle wrapper pins no checksum.** Set `distributionSha256Sum` in `apps/client/src-capacitor/android/gradle/wrapper/gradle-wrapper.properties` to the one published for `gradle-8.14.3-all`; the download matched it on 2026-12-31.
 - **A task moved elsewhere to a list it can't leave** still offers its earlier lists in the title's menu until the typing is saved or dropped. Picking one is refused, with a reason.
 - **A list whose own title has " #" in it:** after typing "#Fix #Home" for the list "Fix #Home", the menu goes by the second "#", so picking a row there replaces only "#Home". Typed in full without picking, the list is recognized.
