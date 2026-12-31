@@ -6,7 +6,7 @@ Related: [Create a task](create-task.md), [Schedule](../scheduling/schedule.md),
 
 ## Summary
 
-The user can type details in plain language instead of using pickers, both in a new task's title ("Call plumber tomorrow at 3pm #Home @phone") and in any date field ("every Monday at 9", "in 2 weeks").
+The user can type details in plain language instead of using pickers, both in a task's title ("Call plumber tomorrow at 3pm #Home @phone") and in any date field ("every Monday at 9", "in 2 weeks").
 
 ## Design intent
 
@@ -14,7 +14,7 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 
 ## Rules
 
-- When creating a task, these are recognized in the title and removed from it:
+- When creating a task or editing its title, these are recognized in the title and removed from it:
   - dates, times and durations, which set the [Schedule](../scheduling/schedule.md);
   - recurrence (e.g. "every Monday"), which sets [Recurring tasks](../scheduling/recurring-tasks.md);
   - a list, written `#List`;
@@ -22,7 +22,10 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
   - a deadline, written `{date}`;
   - reminders, written `!time`;
   - a priority, written `p1` to `p4` (see [Priority](../organization/priority.md)) (v2).
-- List and tag names can contain spaces, so a typed `#List` or `@tag` can't simply end at the first one. How it ends is settled in plan 11: picking from suggestions, or the longest matching name.
+- When editing a title, only what is newly typed is recognized. Words that were already in the title stay as they are, so correcting "Raed" in "Raed Tomorrow and Tomorrow" doesn't schedule it (decided 2026-12-30).
+- A date counts in a title when a date field would accept the same words, "sat" and "sun" included. A false match is dismissed with a click (decided 2026-12-30).
+- When a title has several separate dates, the last one is used and the others stay in the title. Dismissing it doesn't put another in its place (decided 2026-12-30).
+- List and tag names can contain spaces. A menu of matching names opens while typing after `#` or `@`, and picking one fills it in. Without picking, the longest existing name that fits the text is used: "#Home Garage" is the list "Home Garage" if there is one, else "Home". If several have that name, the user picks from the menu; nothing is guessed (see [IDs, not titles](../../design-decisions/ids-not-titles.md); decided 2026-12-30).
 - The symbols above (`#`, `@`, `{}`, `!`) are placeholders, to be finalized during implementation.
 - Recognized parts are highlighted while typing, before the task is saved.
 - Every date field (schedule, deadline, prioritize date, reminders) accepts the same natural-language dates when edited. Only the schedule accepts a recurrence (see [Recurring tasks](../scheduling/recurring-tasks.md)).
@@ -61,6 +64,35 @@ Modeled on Todoist's quick add, so capture stays a single line of typing. #3 had
 ### Dismiss a recognized part
 
 - When the user types "Read Tomorrow and Tomorrow" and clicks the highlighted "Tomorrow"
+- Then the task is titled "Read Tomorrow and Tomorrow" with no schedule
+
+### The last date in a title counts
+
+- When the user creates "Send Monday report tomorrow"
+- Then the task is titled "Send Monday report" and scheduled for tomorrow
+
+### The longest matching name is used
+
+- Given the user has the lists "Home" and "Home Garage"
+- When the user creates "Sweep floor #Home Garage today" without picking from the menu
+- Then the task is titled "Sweep floor", scheduled for today, in "Home Garage"
+
+### Lists with the same title are picked from the menu
+
+- Given the user has two lists "Home"
+- When the user types "Sweep floor #Home" without picking from the menu
+- Then neither list is chosen, and both are offered
+
+### Type a date while editing a title
+
+- Given a task "Call plumber"
+- When the user changes its title to "Call plumber tomorrow"
+- Then the task is titled "Call plumber" and scheduled for tomorrow
+
+### Words already in a title are left alone
+
+- Given a task titled "Raed Tomorrow and Tomorrow" with no schedule
+- When the user corrects "Raed" to "Read"
 - Then the task is titled "Read Tomorrow and Tomorrow" with no schedule
 
 ### Deadline in the title
