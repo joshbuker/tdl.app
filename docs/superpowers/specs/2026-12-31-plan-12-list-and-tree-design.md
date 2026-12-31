@@ -1,6 +1,6 @@
 # Plan 12: List and Tree
 
-Date: 2026-12-31. Not approved yet. The author answered the questions about behavior and looks on 2026-12-31. Calls the author didn't make are marked "builder's call".
+Date: 2026-12-31. Approved by the author on 2026-12-31. The author answered the questions about behavior and looks on 2026-12-31. Calls the author didn't make are marked "builder's call".
 
 ## Intent
 

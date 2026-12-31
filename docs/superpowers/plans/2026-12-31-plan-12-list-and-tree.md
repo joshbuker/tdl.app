@@ -1,0 +1,334 @@
+# Plan 12: List and Tree — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** List rows show notes, how many tasks they block and a menu, and the Tree page shows what each task unlocks, or reversed, what each goal still needs.
+
+**Architecture:** `packages/domain/src/tree.ts` works out which tasks a preset's tree holds, how they nest, and the rows of its open branches, all from the tasks and a list of open places, on every change. `packages/app-core` keeps the open places, the direction and dismissed hints on the device. The client turns rows into nodes for Quasar's tree, which only draws them. The row menu and its actions are shared by List, Tree and task detail.
+
+**Tech Stack:** TypeScript, Vue 3 + Quasar 2.37 (`QTree`), Temporal, Vitest, Playwright, pnpm. No new dependencies.
+
+**Spec:** [Plan 12 design](../specs/2026-12-31-plan-12-list-and-tree-design.md); behaviour from [List view](../../features/views/list-view.md) and [Tree view](../../features/views/tree-view.md); layout from the [wireframe](../specs/wireframes/2026-12-31-tree-and-list-rows.html), binding. Where they differ, the feature spec wins, then the design.
+
+## Global Constraints
+
+- **Branch:** `plan-12-list-and-tree`. Never push. Merging follows `CLAUDE.md`, "Merging a finished plan".
+- **Commands:** when `IN_NIX_SHELL` is set, run `pnpm …` directly, otherwise `nix-shell --run '<command>'`. Install nothing.
+- **Tests per task:** the test files for what the task touched, plus `pnpm typecheck` and `pnpm lint`, all at the same time. Browser tests run on their own, after `node apps/client/tools/build-if-changed.ts`. Each test signs up its own username, so `--repeat-each` fails by design. Full suites run in Task 8.
+- No `PROTOCOL_VERSION` bump, no migration, no new dependencies.
+- Domain code returns codes, IDs and values, never English. Every visible string is a key in `apps/client/src/i18n/en-US.json`, and `keys.test.ts` keeps passing.
+- Logic goes in `packages/*` or `apps/client/src/{display,forms,shell}/*.ts` with unit tests, never in `.vue` files.
+- WCAG 2.2 AA: targets at least 24 px, 44 px on phones; 4.5:1 text contrast in both themes; nothing told by colour alone; everything reachable by keyboard. "Phones" are Quasar's `lt.sm`, as elsewhere.
+- Acceptance tests: `describe` is the spec's title, the test name is the scenario's title, only scenarios go in `*.acceptance.test.ts`. A task adds its scenarios to `scenario-scope.json`.
+- Commits name their files, never `git add -A`, and end with the attribution lines the session gives.
+- Agents run on a named model, never Fable; the final review on Opus.
+
+## Review Focus
+
+1. **Ticking a root that has an open branch:** the branch moves to the top level still open, focus lands on a row that is there, and Undo puts all of it back. Tests in Tasks 4 and 6.
+2. **A change from another device while the tree is open** (a link added above an open root, a task trashed, a list unshared): the open branches, the scroll position and focus stay, and nothing throws. Tests in Tasks 4 and 6.
+3. **Tasks that split and rejoin many times, with "everywhere" on:** the page stays usable and says it stopped, rather than freezing. Test in Task 4.
+4. **A long press on a phone** opens the menu once: it doesn't also open the task, select text, bring up the browser's link menu, or fire while scrolling. Tests in Task 2, and the emulator in Task 8.
+5. **A preset whose tasks are all blocked from outside, with Next up on:** the page says a filter hides them, with Show them, never a blank tree. Tests in Tasks 3 and 6.
+
+## Files
+
+| File | Holds |
+| --- | --- |
+| `packages/domain/src/tree.ts` | which tasks are held, nesting, rows, open places |
+| `packages/domain/src/presets.ts` | exports (not from `index.ts`) the preset matching that `tree.ts` shares |
+| `packages/app-core/src/page-memory.ts` | open places, direction, dismissed hints, per device |
+| `apps/client/src/display/tree-display.ts` | rows and nodes for the page |
+| `apps/client/src/display/row-actions.ts` | which menu items a task's row has |
+| `apps/client/src/composables/useTaskActions.ts` | what the menu items do, shared with task detail |
+| `apps/client/src/components/TaskRowMenu.vue` | the menu, or its sheet on phones |
+| `apps/client/src/components/TaskTreeView.vue`, `TreeRow.vue` | the tree, and one row's content |
+| `apps/client/src/components/PageHint.vue` | the dismissible hint |
+
+---
+
+### Task 1: Try Quasar's tree with only the rows on screen
+
+A throwaway trial whose result decides one thing in Task 6. Nothing from it is kept but the findings.
+
+**Files:** a temporary page and route in `apps/client/src`, removed before the commit; Modify the design ("The Tree page") and this plan's Task 6 with the result.
+
+- [ ] **Step 1: Build the page:** a `QTree` with `virtual-scroll`, `no-connectors` off, 3,000 rows in open branches up to 12 deep, controlled `expanded`, a `default-header` slot with a checkbox, a link and a button; two-line rows on phones; the tree inside an element with `overflow-x: auto`, and the page itself as `virtual-scroll-target`.
+- [ ] **Step 2: Check with a Playwright script,** at 1280×720 and 390×844, and note each result with its numbers:
+  - scrolling to the end and back by wheel and by `End`/`Home` reaches the first and last row, with no jump of more than a row's height;
+  - scrolled sideways, the position holds while rows come and go, and the page itself never scrolls sideways;
+  - elbow lines meet between one-line and two-line rows;
+  - the row with focus, scrolled off the screen: where focus goes, and whether keeping it needs more than focusing the tree's first drawn row or the tree itself;
+  - folding a branch of 1,000 rows, and the time until the next frame; the same with `virtual-scroll` off.
+- [ ] **Step 3: Decide by this rule:** use `virtual-scroll` if all of the first three hold, and focus can be kept with code of ours that doesn't reach into Quasar's internals. Otherwise leave it off, and set `MAX_TREE_ROWS` to the largest number of rows, in steps of 500, that folds and unfolds within 200 ms on this machine.
+- [ ] **Step 4: Remove the page and route,** write the findings and the decision into the design and Task 6, and commit those two documents: "Plan 12: what Quasar's tree does with only the rows on screen".
+
+### Task 2: List rows, and the menu on them
+
+**Files:** Create `display/row-actions.ts` and its test, `composables/useTaskActions.ts`, `forms/delete-task.ts` and its test, `components/TaskRowMenu.vue`, `e2e/list-view.acceptance.test.ts`, `e2e/row-menu.test.ts`; Modify `packages/domain/src/{sorting,index}.ts` and `sorting.test.ts`, `display/{task-display,preset-display}.ts` and their tests, `components/{TaskListView,TaskDetailDialog}.vue`, `e2e/recurring-tasks.acceptance.test.ts`, `en-US.json`, `scenario-scope.json`. Client paths are under `apps/client`.
+
+**Interfaces — produces:**
+
+```ts
+// sorting.ts: what the "Blocks in total" sort counts, for one task; the sort uses it too
+export function blockedInTotal(g: Graph): (id: Id) => number;
+// task-display.ts
+export interface TaskRow { /* as now */ hasNotes: boolean; /** 0 when completed. */ blocks: number }
+// row-actions.ts
+export type RowAction = 'open' | 'skip' | 'completeForever' | 'delete';
+/** In the menu's order, by task detail's rules on who may do what. */
+export function rowActions(state: DeviceState, userId: Id, taskId: Id): RowAction[];
+// forms/delete-task.ts: to the Trash, held with Undo; what task detail's Delete does now
+export function deleteTask(undo: Undo, replica: Replica, taskId: Id): Promise<ReplicaResult>;
+// useTaskActions.ts
+export function useTaskActions(complete: Pick<ReturnType<typeof useCompleteTask>, 'skip' | 'completeForever'>):
+  { run(action: Exclude<RowAction, 'open'>, taskId: Id): Promise<void> };
+// TaskRowMenu.vue: props { taskId: Id; title: string; to: RouteLocationRaw }; exposes open(); emits 'leaving' before an
+// action that can take the row away. One instance per row draws the ⋮; on phones it draws nothing until open().
+```
+
+Use the types `Undo`, `Replica` and the result type by the names `forms/complete-task.ts` imports.
+
+- [ ] **Step 1: Failing unit tests.** `blockedInTotal`: the cases `sorting.test.ts` has for the sort, read directly. Rows: `hasNotes` is false for `''` and `'  \n'`; `blocks` is 2 for "A" before "B" before "C", 0 for a completed "A", and doesn't count a preferred link. `rowActions`: owner of an ordinary task `['open', 'delete']`; of a recurring one `['open', 'skip', 'completeForever', 'delete']`; a completed recurring one has no skip or complete forever; a viewer `['open']`; an editor the same as task detail gives them. `deleteTask`: holds one change with the `taskDeleted` notice, and gives back a refusal.
+- [ ] **Step 2: Failing acceptance tests:** all of List view: "Complete from the list", "Delete from a row's menu", "Skip from a row's menu", "A long press opens the menu on phones", "Empty state", "Row details". In Recurring tasks, add the scenario "Complete forever from a row's menu" to the spec and test it.
+- [ ] **Step 3: Failing browser tests** in `row-menu.test.ts`:
+  - desktop: the ⋮ is named "More for Buy milk"; by keyboard, Enter opens the menu, arrows move, Escape returns focus to the ⋮;
+  - after Delete and after Complete forever, focus is on the next row's checkbox, or the one before for the last row, or the list when none is left;
+  - phone (touch): holding a row for 600 ms opens a sheet named after the task, the address doesn't change, nothing is selected, and a `contextmenu` event on the row is prevented; moving 30 px within the hold opens nothing; a tap on the title still opens the task;
+  - at 320 px with 1.5 times text, the row's icons and list chip don't overlap the title.
+- [ ] **Step 4: Run them.** Expected: fail.
+- [ ] **Step 5: Implement.** After the title: a notes icon (`role="img"`, "Has notes") and an arrow icon with the number ("Blocks 4 tasks", plural forms). Labels in the menu are task detail's keys (`task.skipOccurrence`, `task.completeForever`, `task.delete`), and "Open". Long press is `v-touch-hold`, as on the Trash page, and only on phones. The click that ends a hold is swallowed. Task detail's menu items call `deleteTask` and keep their own closing and title-saving around it. `TaskListView`'s focus code treats the menu's actions as it does its checkbox (`leaving`).
+- [ ] **Step 6: Run** the unit tests, typecheck and lint together, then the new browser files, `complete-task`, `delete-task` and `recurring-tasks`. Expected: pass.
+- [ ] **Step 7: Commit** — "List rows show notes and what they block, and have a menu".
+
+### Task 3: Which tasks a tree holds, and how they nest
+
+**Files:** Create `packages/domain/src/tree.ts`, `packages/domain/test/tree.test.ts`; Modify `packages/domain/src/{presets,index}.ts`, `packages/domain/test/presets.test.ts`.
+
+**Interfaces — produces:**
+
+```ts
+/** `after`: under each task, what waits on it. `before`: the tree reversed, with what each task waits on. */
+export type TreeDirection = 'after' | 'before';
+export interface TreeTasks extends Omit<PresetResult, 'tasks'> {
+  /** Every task held, in the order each level lists them. `dates` covers them all. */
+  tasks: CreatedTask[];
+  /** Those outside the filter, held because they connect two that match. */
+  connecting: ReadonlySet<Id>;
+  /** Upcoming's tasks that are listed by their own deadline. */
+  asDeadline: ReadonlySet<Id>;
+  /** Tasks in a flagged loop, among those held. */
+  inLoop: ReadonlySet<Id>;
+  /** Those of `inLoop` that are roots wherever else they are: matching ones, while Next up is off. */
+  alwaysRoots: ReadonlySet<Id>;
+}
+export function treeTasks(input: PresetInput, preset: BasePreset, view: PresetView): TreeTasks;
+export interface TreeShape {
+  roots: readonly Id[];
+  children: ReadonlyMap<Id, readonly Id[]>;
+  parents: ReadonlyMap<Id, readonly Id[]>;
+}
+export function treeShape(held: TreeTasks, direction: TreeDirection): TreeShape;
+// presets.ts: `page` decides what counts as hidden; every page but 'tree' is as now
+export function isHiddenHere(input: PresetInput, preset: BasePreset, view: PresetView, taskId: Id, page: Page): boolean;
+```
+
+The rules, from the design:
+
+1. A link counts if it is `hard` and not among a loop's links. `matching` is the preset's tasks that pass its toggles and filters, with `showBlocked` read as true.
+2. If `view.showBlocked` is false and `view.filterAdvanced` is null, keep of the incomplete `matching` those in `nextUp`, and those reachable from one of them that is itself in `matching`, along counting links between incomplete tasks the user can see. Completed ones stay.
+3. `connecting`: incomplete tasks not kept that are both reachable from an incomplete kept task and lead to one, along the same links. Two walks over the graph, not one for each pair.
+4. A child goes under a parent when a counting link joins them, both are held, and not (the parent is completed and the child isn't). Each pair once, however many links it has.
+5. Roots: tasks with no parent, and `alwaysRoots`.
+6. Order: the preset's own order, then `taskSorter(view.sorts)` over all tasks held at once. Upcoming: by day, then as `upcomingTasks` orders within a day; connecting tasks last. `roots`, `children` and `parents` all follow it.
+7. `hiddenCount`: the preset's tasks that aren't held.
+
+- [ ] **Step 1: Failing unit tests:**
+  - held: Today with "Buy paint" before "Paint fence", both due today, holds both; with only "Paint fence" scheduled today it holds neither, and `hiddenCount` is 1 (Review Focus 5); A (matches) before X (doesn't) before B (matches) holds X as connecting, with Next up on and off; X completed isn't held; A completed and shown doesn't pull X in; X in a list the user can't see isn't held; a preferred link connects nothing; a condition for next up in the advanced filter leaves blocked tasks out; Any and All; `showLater` off can leave a later task as connecting;
+  - nesting, both directions: "Several prerequisites"; a completed parent with an open child gives two roots after, and the child over the parent before; a completed task under an open one after, and two roots before; two links between one pair nest once;
+  - loops: "A" and "B" in a loop are both roots; "P" before "A" too gives "A" under "P" and as a root; with Next up on, "A" only under "P" and "B" isn't held;
+  - order: "Sorts order each level"; dependency order; completed last at each level; Upcoming by day, connecting last;
+  - `isHiddenHere`: "Paint fence" under "Buy paint" on Today is hidden on `list` and not on `tree`.
+- [ ] **Step 2: Failing property test:** 200 seeded random graphs (loops, both link kinds, completed tasks, half of them matching, Next up on in half): every held task is reachable from a root; no incomplete task has a completed parent; `after` and `before` hold the same tasks; the incomplete tasks held, and their parents, are the same with `showCompleted` on and off.
+- [ ] **Step 3: Run them.** Expected: fail.
+- [ ] **Step 4: Implement.**
+- [ ] **Step 5: Run** the domain tests, typecheck and lint together. Expected: pass.
+- [ ] **Step 6: Commit** — "Which tasks a preset's tree holds, and how they nest".
+
+### Task 4: Rows from open places
+
+**Files:** Modify `packages/domain/src/tree.ts`, `packages/domain/test/tree.test.ts`, `packages/domain/src/index.ts`.
+
+**Interfaces — consumes:** `TreeTasks`, `TreeShape`, `openHardPrerequisites`. **Produces:**
+
+```ts
+/** The way down to a task: its root first, the task itself last. */
+export type TreePlace = readonly Id[];
+export interface OpenBranches { places: readonly TreePlace[]; /** The setting: open anywhere is open everywhere. */ everywhere: boolean }
+export interface TreeRow {
+  taskId: Id;
+  place: TreePlace;
+  state: 'leaf' | 'folded' | 'open';
+  /** While folded: how many different tasks are anywhere inside. Otherwise 0. */
+  inside: number;
+  /** For the badge: its open required prerequisites, if the tree shows none of them; otherwise 0. */
+  openPrerequisites: number;
+  /** The other tasks it is directly under, in the tree's order. */
+  elsewhere: readonly Id[];
+  /** It is here under a task, and is also a root. */
+  alsoRoot: boolean;
+}
+export const MAX_TREE_ROWS = 5000;
+export const MAX_OPEN_PLACES = 500;
+/** `limited`: branches that should be open are folded, as the rows from open branches reached `maxRows`. Roots don't count. */
+export function treeRows(held: TreeTasks, shape: TreeShape, open: OpenBranches, maxRows?: number): { rows: TreeRow[]; limited: boolean };
+export function openPlace(places: readonly TreePlace[], place: TreePlace): TreePlace[];
+export function foldPlace(shape: TreeShape, open: OpenBranches, place: TreePlace): TreePlace[];
+/** Without places holding a task not in `known`, and at most MAX_OPEN_PLACES, newest first. */
+export function trimPlaces(places: readonly TreePlace[], known: ReadonlySet<Id>): TreePlace[];
+```
+
+How a stored place is read (one function, which rows and `foldPlace` both use):
+
+```ts
+// The longest end of the place in which each task is still directly above the next.
+let start = place.length - 1;
+while (start > 0 && shape.children.get(place[start - 1])?.includes(place[start])) start--;
+const rest = place.slice(start);
+```
+
+- `everywhere`: a row is open if some stored place ends in its task.
+- Otherwise, if `rest[0]` is a root, it opens the row whose place is exactly `rest`.
+- Otherwise it opens every row whose place ends with `rest`.
+
+`foldPlace` removes every stored place that opens that row. `openPlace` puts the place first, once. Rows are built depth first; a branch that would pass `maxRows` stays folded whole. Work each task's `inside` out once per call.
+
+- [ ] **Step 1: Failing unit tests:** "Expand a task", "Reverse the tree", "Expanding a repeated task expands only that place by default" and "Expanding a repeated task everywhere" as unit cases; and
+  - `inside`: "A" before "B" and "C", both before "D", is 3 folded; connecting tasks count;
+  - the badge: "B" alone in the preset, after "A", has 1; under a shown "A" it has 0; with "A" shown and "X" not, 0; a leaf when reversed that waits on a task outside has 1; a loop's tasks have 0, as they have their own badge;
+  - `elsewhere` for "C" under "A" and "B"; "D", only under "C", has none though it has two places;
+  - reading places: `[A, B]` with "A" completed opens root "B", with completed tasks hidden and shown, and `[A, B]` again once "A" is incomplete (Review Focus 1); `[B]` once "P" before "B" is added opens "B" under "P" (Review Focus 2); `[P, A]` opens root "A" in a preset without "P"; `[A, C]` doesn't open "C" under "B" while "A" is above "C";
+  - folding: what was open inside is still open when unfolded; with `everywhere`, folding one closes all; folding a row opened through an outdated place closes it;
+  - `trimPlaces`: both rules.
+- [ ] **Step 2: Failing tests of the limits:** 20 diamonds in a row, all open everywhere, gives at most `MAX_TREE_ROWS` rows plus roots, `limited` true, in under 500 ms (Review Focus 3); 6,000 unlinked tasks give 6,000 rows, not limited. 2,000 tasks and 3,000 links with 500 rows open: `treeTasks`, `treeShape` and `treeRows` together in under 500 ms (report the real time, meant to be well under 100 ms).
+- [ ] **Step 3: Run them.** Expected: fail.
+- [ ] **Step 4: Implement.**
+- [ ] **Step 5: Run** the domain tests, typecheck and lint together. Expected: pass.
+- [ ] **Step 6: Commit** — "The rows of a tree's open branches".
+
+### Task 5: What the device remembers, and the setting
+
+**Files:** Create `packages/app-core/src/page-memory.ts`, `packages/app-core/test/page-memory.test.ts`; Modify `packages/app-core/src/{app-controller,index}.ts`, `packages/app-core/test/app-controller.test.ts`, `packages/domain/src/settings.ts` and `settings.test.ts`, `apps/client/src/components/settings/TasksSettings.vue`, `en-US.json`, `apps/client/e2e/settings.test.ts`, `docs/features/app/personalization.md`.
+
+**Interfaces — produces:**
+
+```ts
+// settings.ts: default false; a device can override it
+export interface Settings { /* as now */ expandEverywhere: boolean }
+// page-memory.ts; KeyValue keys 'tree.open.after', 'tree.open.before', 'tree.reversed', 'hints.dismissed'
+export interface PageMemoryView {
+  open: Readonly<Record<TreeDirection, readonly TreePlace[]>>;
+  reversed: boolean;
+  dismissedHints: readonly Page[];
+}
+// AppController
+pageMemory(): PageMemoryView;
+/** `change` gets the places as they are by then. Shown at once, then stored, trimmed to the tasks on the device. */
+changeOpenPlaces(direction: TreeDirection, change: (places: readonly TreePlace[]) => TreePlace[]): Promise<void>;
+setTreeReversed(reversed: boolean): Promise<void>;
+dismissHint(page: Page): Promise<void>;
+```
+
+Follow `RecentItems` for loading, resetting, generations and ordered writes, with one difference: a change shows before it is stored, so folding never waits for storage. A failed write is logged and what is shown stays.
+
+- [ ] **Step 1: Failing unit tests:** what is stored comes back after a restart, each direction on its own; anything malformed in storage reads as nothing remembered (a string, a list of numbers, 600 places read as 500); two changes in one turn both count; logging out clears all four, and a write from the earlier session doesn't land in the next; each change notifies once. `expandEverywhere`: default false, a boolean only, overridable on a device.
+- [ ] **Step 2: Failing browser test** in `settings.test.ts`: the setting "Expand repeated tasks everywhere" under Tasks, on the account and on this device.
+- [ ] **Step 3: Run them.** Expected: fail.
+- [ ] **Step 4: Implement.** Note under the setting: "In Tree, a task that comes after several others is listed under each. Expanding or folding it in one place does it in all of them."
+- [ ] **Step 5: Run** both packages' tests, typecheck and lint together, then `settings.test.ts`. Expected: pass.
+- [ ] **Step 6: Commit** — "The device remembers a tree's open branches and direction".
+
+### Task 6: The Tree page
+
+**Files:** Create `display/tree-display.ts` and its test, `components/{TaskTreeView,TreeRow,PageHint}.vue`, `e2e/tree-view.acceptance.test.ts`, `e2e/tree.test.ts`; Modify `pages/PresetPage.vue`, `shell/{navigation,placeholders,commands}.ts` and their tests, `display/preset-display.ts` and its test, `components/CreateTaskDialog.vue`, `e2e/filtering-and-sorting.acceptance.test.ts`, `en-US.json`, `scenario-scope.json`.
+
+**Interfaces — consumes:** Tasks 2 to 5. **Produces:**
+
+```ts
+// navigation.ts
+export type PresetContent = { kind: 'preset'; preset: PresetId; page: 'list' | 'tree' } | /* the rest as now */;
+// preset-display.ts
+export function hiddenOnPreset(/* as now */, taskId: Id, page: Page): boolean;
+// tree-display.ts
+export interface TreeRowView {
+  /** Its place, joined with '/'. */
+  key: string;
+  task: TaskRow;
+  row: TreeRow;
+  dimmed: boolean;
+  inLoop: boolean;
+  /** The tasks of `row.elsewhere`, for "also under Fix gate latch +1". */
+  elsewhere: { id: Id; title: string }[];
+  /** The task directly above it here; null for a root. */
+  under: { id: Id; title: string } | null;
+}
+/** What Quasar's tree is given. A folded row with something inside has one stand-in child, so it gets an arrow. */
+export interface TreeNode { key: string; children?: TreeNode[] }
+export interface TreePageView extends Omit<PresetPageView, 'rows' | 'days'> {
+  rows: ReadonlyMap<string, TreeRowView>;
+  nodes: TreeNode[];
+  expanded: string[];
+  limited: boolean;
+  /** There are tasks, and none is under another. */
+  nothingNested: boolean;
+}
+export function treePageView(state: DeviceState, me: Me, settings: Settings, preset: PresetId, ctx: ViewContext,
+  tree: { direction: TreeDirection; places: readonly TreePlace[] }): TreePageView;
+/** Where focus goes when the rows change under it: its key if still there, else the same task's first row, else as `focusAfterRemoval`. */
+export function focusAfterChange(before: readonly string[], after: readonly string[], focused: string): string | null;
+```
+
+- [ ] **Step 1: Failing unit tests:** nodes, stand-ins and `expanded` for the wireframe's example; keys are unique for a repeated task; the list chip shows when the tasks held span lists, connecting ones included; `nothingNested`; the empty view for Review Focus 5 is `filtered` with its count; loading and not found as on List; `focusAfterChange`: kept, `A/B` to `B`, next, previous, none. `presetContent('today', 'tree')` is a preset; no placeholder and no `PLACEHOLDER_PAGES` entry for `tree`.
+- [ ] **Step 2: Failing acceptance tests:** every scenario of Tree view, except "Reverse the tree" and "Reversing is remembered" (Task 7); and "Presets work on every page" in Filtering and sorting. For the loop, two pages of one user each add one link while offline (`context.setOffline`), then reconnect.
+- [ ] **Step 3: Failing browser tests** in `tree.test.ts`, on desktop and phone unless said:
+  - keyboard (desktop): Tab reaches one row; Down, Up, Home, End, Right, Left; Space folds and unfolds; Enter opens the task, and closing it returns focus to the row; Tab from a row goes to its checkbox, title, "also under" and ⋮, then out of the tree;
+  - ticking a root with an open branch: the branch is at the top level, open, focus is on a row, and Undo restores it (Review Focus 1);
+  - while a row deep in a scrolled tree has focus, a second page of the same user adds a prerequisite above its root and trashes another task: focus, scroll position (within a row) and open branches stay (Review Focus 2);
+  - a blocked task's checkbox opens the warning, as on List;
+  - "also under" opens the list of places, with "(here)" on this one, and Escape returns focus;
+  - a tree wider than the screen scrolls sideways inside itself, and the page doesn't; no title is cut off;
+  - the menu from Task 2, by ⋮ and by long press;
+  - rows are at least 24 px tall, 44 px on phones; axe has no violations; in both themes `lowestContrast` of a dimmed title is at least 4.5; a viewer's row has the circle and no checkbox.
+- [ ] **Step 4: Run them.** Expected: fail.
+- [ ] **Step 5: Implement.**
+  - `PresetPage` shows `TaskTreeView` for `tree`, with its own empty states, headings and errors as now.
+  - `QTree`: `node-key="key"`, controlled `expanded`, `no-transition`, and `virtual-scroll` as Task 1 decided. `update:expanded` only tells which key was pressed; the change goes through `changeOpenPlaces` with `openPlace` or `foldPlace`.
+  - Enter is caught in the capture phase on the tree's element, before Quasar folds the row, when the row itself has focus.
+  - Controls in a row have `tabindex="-1"` unless the row holds the tree's Tab stop, which `focusin` tells.
+  - The circle: `radio_button_unchecked` in green for next up, a dashed circle in grey otherwise (an icon already in the app's icon set, or a small SVG in the repository), `check_circle` when done. The row's accessible name says "next up" or "waiting" after the title, then the count, the badges, "outside the filter" and where else it is.
+  - The dates reuse `rowDateLines`; "ideally after" reuses `IdealAfterHint`; the badges reuse `TaskBadges`.
+  - The limit's line above the tree has `role="status"`: "Too many branches are open to show them all. Fold some to see the rest."
+  - `PageHint`: "None of these tasks wait on each other. Link tasks in a task's detail, and they branch here.", with Dismiss.
+- [ ] **Step 6: Run** the unit tests, typecheck and lint together, then the new browser files, `presets`, `quick-filters`, `search` and `shell`. Expected: pass.
+- [ ] **Step 7: Commit** — "The Tree page".
+
+### Task 7: Reverse
+
+**Files:** Modify `components/shell/AppHeader.vue`, `pages/PresetPage.vue`, `en-US.json`, `e2e/{tree-view.acceptance,tree,shell}.test.ts`, `scenario-scope.json`.
+
+**Interfaces — consumes:** `pageMemory().reversed`, `setTreeReversed`.
+
+- [ ] **Step 1: Failing acceptance tests:** "Reverse the tree" and "Reversing is remembered".
+- [ ] **Step 2: Failing browser tests:** the button is only on Tree; it has `aria-pressed`; on phones and at 700 px wide it is a `menuitemcheckbox` "Reverse tree" in ⋯; folded counts read "4 before"; each direction keeps its own open branches; a reload keeps the direction; focus stays on the button. In `shell.test.ts`, the header keeps to one line at each width it checks, on Tree too, with its longest text.
+- [ ] **Step 3: Run them.** Expected: fail.
+- [ ] **Step 4: Implement.** The label shows where Sort's does (`compact`), otherwise an icon with a tooltip.
+- [ ] **Step 5: Run** typecheck and lint together, then the three files. Expected: pass.
+- [ ] **Step 6: Commit** — "The tree can be reversed".
+
+### Task 8: Docs, screens, Android and full suites
+
+- [ ] **Step 1: Docs:** List view and Tree view are Implemented; Recurring tasks says rows have the menu; the "still to come" notes that name plan 12 in Filtering and sorting and Delete a task; plan 12 done in the build order; Open items: the Now line, "Notes for plan 12" removed, the follow-ups this settles (Delete from a row; "A filter hides it here." on Tree), and "Follow-ups from plan 12" with what reviews deferred. README: the Tree page is there, and a picture of it, desktop, from `readme-screenshots.ts` (`pnpm screenshots`).
+- [ ] **Step 2: Screens:** List and Tree, both directions, folded and open, with a dimmed task, a repeated task, the limit's line and the hint, on desktop and phone, dark and light, against the wireframe; fix differences. Show the user the pictures.
+- [ ] **Step 3: Android emulator** (see [Building the apps](../../building-the-apps.md)): the long press on List and Tree opens only the menu (Review Focus 4); a tree of 500 open rows scrolls both ways without sticking; Back closes the sheet.
+- [ ] **Step 4: Full suites:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:audit` and `pnpm check:licences` together; then `pnpm test:e2e`; then `pnpm test:electron`; then `pnpm check:scenarios`. Expected: all pass.
+- [ ] **Step 5: Commit** — "Plan 12: docs".
