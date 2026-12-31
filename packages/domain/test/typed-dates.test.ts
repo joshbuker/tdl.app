@@ -127,6 +127,42 @@ describe('parseDateInput, a weekday that has passed', () => {
   });
 });
 
+describe('parseDateInput, a time range on a day of next or last week', () => {
+  test('on that day in every field, by the week start setting', () => {
+    for (const field of ['schedule', 'deadline', 'prioritize'] as const) {
+      expect(parse('next sunday 3pm to 5pm', { field })).toEqual(date(paris('2027-01-03T15:00'), 'PT2H'));
+      expect(parse('next sunday 3pm to 5pm', { field, weekStart: 7 })).toEqual(date(paris('2026-12-27T15:00'), 'PT2H'));
+    }
+    expect(parse('next week 3pm to 5pm', { field: 'deadline' })).toEqual(date(paris('2027-01-01T15:00'), 'PT2H'));
+  });
+
+  test.each(['next friday 3pm to', 'next friday 3pm to blah', 'next friday 3pm to 5pm for 2h', 'next friday 3pm to 3pm', 'next friday 3pm to monday 5pm'])(
+    '%j is not understood',
+    (text) => {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    },
+  );
+
+  test('after a comma, as after a space', () => {
+    expect(parse('next week, 5pm')).toEqual(date(paris('2026-12-28T17:00')));
+    expect(parse('next week, 3pm to 5pm')).toEqual(date(paris('2026-12-28T15:00'), 'PT2H'));
+    expect(parse('next sunday, 5pm', { weekStart: 7 })).toEqual(date(paris('2026-12-27T17:00')));
+  });
+
+  test('"10-11" is times only after "at", as on any other day', () => {
+    for (const day of ['monday', 'next monday']) {
+      expect(parse(`${day} 10-11`)).toEqual({ kind: 'none' });
+      expect(parse(`${day} at 10-11`)).toEqual(date(paris('2026-12-28T10:00'), 'PT1H'));
+    }
+  });
+
+  test('a repeat has no length', () => {
+    for (const text of ['every weekday 9:30-9:45', 'every weekday from 9:30 to 9:45', 'every monday starting next friday 3pm to 5pm']) {
+      expect(parse(text)).toEqual({ kind: 'none' });
+    }
+  });
+});
+
 describe('parseDateInput, small words', () => {
   test.each(['on may 5', 'on 5 may', 'on may 5th', 'on 5th of may'])('%s', (text) => {
     expect(parse(text)).toEqual(date('2027-05-05'));
@@ -135,6 +171,12 @@ describe('parseDateInput, small words', () => {
   test('on, with a time or a year', () => {
     expect(parse('on dec 28 at 5pm')).toEqual(date(paris('2026-12-28T17:00')));
     expect(parse('on may 5 2028')).toEqual(date('2028-05-05'));
+  });
+
+  test('a part of the day is accepted, and sets no time of its own', () => {
+    expect(parse('tomorrow morning')).toEqual(date('2026-12-25'));
+    expect(parse('friday evening', { field: 'deadline' })).toEqual(date('2026-12-25'));
+    expect(parse('12 tomorrow')).toEqual(date(paris('2026-12-25T12:00')));
   });
 
   test.each(['on may', 'on 5', 'on'])('%j is not understood', (text) => {

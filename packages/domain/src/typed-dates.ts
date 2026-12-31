@@ -360,20 +360,22 @@ const RELATIVE = new RegExp(`^(?:in ${AMOUNT} ?${RELATIVE_UNIT}|${AMOUNT} ?${REL
 const REFUSED = Symbol('refused');
 /** "next week", "next friday", "last friday" and "end of next week", with a time after or before it. */
 const NAMED = '(end of next week|(?:on )?(?:next|last|past) \\w+)';
-const NAMED_THEN_TIME = new RegExp(`^${NAMED}(?: (?:at )?(.+))?$`);
-const TIME_THEN_NAMED = new RegExp(`^(?:at )?(.+) ${NAMED}$`);
+const NAMED_THEN_TIME = new RegExp(`^${NAMED}(?:,? (.+))?$`);
+const TIME_THEN_NAMED = new RegExp(`^(.+) ${NAMED}$`);
 /** "2 a" or "5 p", as in "Take 2 a day": chrono reads a time of day, but only "2 am" is one. */
 const LONE_LETTER = /\d [ap](?![\w.])/;
 /** What a time range starts and ends with: "thursday 3pm" and "5pm" in "thursday 3pm to 5pm". */
 const RANGE = /^(.*\S) *(?:\bto\b|\buntil\b|\btill\b|\bthrough\b|[-–~〜]) *(.+)$/;
 /** The weekday that "2 days after thursday" counts from. Those of a next or a last week are chrono's. */
 const FROM_WEEKDAY = /(?<=\b(?:after|before) )(?:this )?([a-z]+)(?: this week)?\b(?! (?:of )?(?:next|last|past) )/;
+const BARE_DAY = /(?<!\b(?:the|an?|one|\d+) )\bday (?:after tomorrow|before yesterday)\b/;
 const LENGTH = '(\\d{1,4}|a|an|one) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)';
 const FOR = new RegExp(` for ${LENGTH}$`);
 const WHOLE_LENGTH = new RegExp(`^${LENGTH}$`);
 
 function parseOneOff(input: string, field: DateInputField, ctx: DateInputContext): OneOff | null {
-  let text = input;
+  // "Day after tomorrow", which chrono takes only with "the".
+  let text = input.replace(BARE_DAY, 'the $&');
   let duration: string | null = null;
   const forPart = FOR.exec(text);
   if (forPart) {
@@ -422,21 +424,27 @@ function relative(text: string, ctx: DateInputContext): Found | typeof REFUSED |
   return { value: date.toString(), duration: null };
 }
 
-/** A day that `namedDay` knows, alone or with a time. */
+/** A day that `namedDay` knows, alone or with a time or a time range. */
 function named(text: string, field: DateInputField, ctx: DateInputContext): Found | typeof REFUSED | null {
   const after = NAMED_THEN_TIME.exec(text);
   const date = after === null ? null : namedDay(after[1] as string, field, ctx);
   if (after !== null && date !== null) {
     if (after[2] === undefined) return { value: date.toString(), duration: null };
     // Not understood rather than handed to chrono, whose weeks start on Sunday.
-    const time = parseTime(after[2]);
-    return time === null ? REFUSED : { value: dateTimeText(date, time, ctx.timeZone), duration: null };
+    return onDay(date, after[2], ctx.timeZone) ?? REFUSED;
   }
   const before = TIME_THEN_NAMED.exec(text);
   if (before === null) return null;
   const day = namedDay(before[2] as string, field, ctx);
-  const time = parseTime(before[1] as string);
-  return day === null || time === null ? null : { value: dateTimeText(day, time, ctx.timeZone), duration: null };
+  return day === null ? null : onDay(day, before[1] as string, ctx.timeZone);
+}
+
+/** A day at a time, or for a range of times ("3pm to 5pm"), as they were typed; null if they're neither. */
+function onDay(date: Temporal.PlainDate, text: string, zone: string): Found | null {
+  const time = parseTime(text.replace(/^at /, ''));
+  if (time !== null) return { value: dateTimeText(date, time, zone), duration: null };
+  const range = parseTimeRange(text);
+  return range === null ? null : timeRange(date, range.start, rangeEnd(date, range.start, range.end), range.end, zone);
 }
 
 /**
@@ -504,13 +512,19 @@ function chronoDate(text: string, ctx: DateInputContext): Found | null {
   }
   // "3pm to today 5pm", typed in the evening: not tomorrow's 3pm.
   if (until !== '' && onlyTime(start) && `${endDate.toString()}T${endTime}` <= `${date.toString()}T${startTime}`) date = today;
-  const value = dateTimeText(date, startTime, ctx.timeZone);
-  const minutes = zoned(endDate, endTime, ctx.timeZone)
-    .since(zoned(date, startTime, ctx.timeZone))
-    .total('minutes');
-  const duration = minutes % 60 === 0 ? durationText(minutes / 60, 'H') : durationText(minutes, 'M');
-  return duration === null ? null : { value, duration };
+  return timeRange(date, startTime, endDate, endTime, ctx.timeZone);
 }
+
+/** From a time on one day to a time on another, or null if that is no length a task can have. */
+function timeRange(date: Temporal.PlainDate, startTime: string, endDate: Temporal.PlainDate, endTime: string, zone: string): Found | null {
+  const minutes = zoned(endDate, endTime, zone).since(zoned(date, startTime, zone)).total('minutes');
+  const duration = minutes % 60 === 0 ? durationText(minutes / 60, 'H') : durationText(minutes, 'M');
+  return duration === null ? null : { value: dateTimeText(date, startTime, zone), duration };
+}
+
+/** The day a range ends that has no day of its own: its start's, or the next one past midnight. */
+const rangeEnd = (date: Temporal.PlainDate, startTime: string, endTime: string): Temporal.PlainDate =>
+  date.add({ days: endTime < startTime ? 1 : 0 });
 
 type Components = ParsedResult['start'];
 
@@ -607,8 +621,7 @@ function chronoEndDay(
   today: Temporal.PlainDate,
 ): Temporal.PlainDate | null {
   const endTime = clock(end.get('hour'), end.get('minute'));
-  // The same day, or the next past midnight.
-  if (text === '') return date.add({ days: endTime < startTime ? 1 : 0 });
+  if (text === '') return rangeEnd(date, startTime, endTime);
   if (onlyWeekday(end)) {
     const weekday = (end.get('weekday') as number) || 7; // chrono's Sunday is 0
     const next = inNextWeek(weekday, today);
@@ -631,11 +644,25 @@ function parseNightTime(text: string): string | null {
 /** A time of day typed after "at": "9", "9am", "15:30", "noon". `before` is a word that changes what a bare hour means. */
 function parseTime(text: string, before = ''): string | null {
   const result = chronoWhole(`${before}at ${text}`, Temporal.PlainDateTime.from('1970-01-01'));
-  if (result === null) return null;
-  const { start, end } = result;
-  if (end != null || !start.isCertain('hour')) return null;
-  if (start.isCertain('day') || start.isCertain('weekday') || start.isCertain('month')) return null;
-  return clock(start.get('hour'), start.get('minute'));
+  return result === null || result.end != null ? null : timeOfComponents(result.start);
+}
+
+/** "3pm to 5pm", "3 to 5pm", "from 10am-11am": two times of day, neither with a day of its own. */
+function parseTimeRange(text: string): { start: string; end: string } | null {
+  const result = chronoWhole(text.replace(/^from /, ''), Temporal.PlainDateTime.from('1970-01-01'));
+  if (result?.end == null) return null;
+  const [start, end] = [timeOfComponents(result.start), timeOfComponents(result.end)];
+  return start === null || end === null ? null : { start, end };
+}
+
+/** Whether text is only a time of day, or a range of them, with no day: "at 5pm", "9:30-9:45". */
+export function isTimeAlone(text: string): boolean {
+  const times = normalized(text).replace(FOR, '');
+  return parseTime(times.replace(/^(?:at|from) /, '')) !== null || parseTimeRange(times) !== null;
+}
+
+function timeOfComponents(c: Components): string | null {
+  return onlyTime(c) && c.isCertain('hour') ? clock(c.get('hour'), c.get('minute')) : null;
 }
 
 /**

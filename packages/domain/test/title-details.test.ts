@@ -163,6 +163,8 @@ describe('ordinary titles stay whole', () => {
     ['2 weeks and 3 days from now', '2027-01-10'],
     ['2 weeks after 5 jan', '2027-01-19'],
     ['the day before yesterday', '2026-12-22'],
+    ['day after tomorrow', '2026-12-26'],
+    ['day before yesterday', '2026-12-22'],
     ['end of the month', '2026-12-31'],
   ])('%s still counts', (text, value) => {
     expect(read(`Pay ${text}`)).toEqual(['Pay', ['schedule', text, value]]);
@@ -302,6 +304,166 @@ describe('dates', () => {
     expect(read('Paint fence this thursday', { local })).toEqual(['Paint fence', ['schedule', 'this thursday', '2026-12-24']]);
     expect(read('Wrap presents dec 24 at 9am', { local })).toEqual(['Wrap presents', ['schedule', 'dec 24 at 9am', paris('2026-12-24T09:00')]]);
     expect(read('Leap day party feb 29', { local })).toEqual(['Leap day party', ['schedule', 'feb 29', '2028-02-29']]);
+  });
+});
+
+describe('a bare number before a day', () => {
+  test.each([
+    ['Finish chapter 12 tomorrow at 5pm', 'Finish chapter 12', 'tomorrow at 5pm', paris('2026-12-25T17:00')],
+    ['Take bus 12 on friday 3pm', 'Take bus 12', 'on friday 3pm', paris('2026-12-25T15:00')],
+    ['Order iPhone 17 next week', 'Order iPhone 17', 'next week', '2026-12-28'],
+    ['Buy 10 tomorrow', 'Buy 10', 'tomorrow', '2026-12-25'],
+    ['Buy 10, tomorrow', 'Buy 10,', 'tomorrow', '2026-12-25'],
+    ['Buy 10 - tomorrow', 'Buy 10 -', 'tomorrow', '2026-12-25'],
+    ['Buy 10 before friday', 'Buy 10 before', 'friday', '2026-12-25'],
+    ['Room 12 friday', 'Room 12', 'friday', '2026-12-25'],
+    ['Read chapter 7 this weekend', 'Read chapter 7', 'this weekend', '2026-12-26'],
+    ['Buy 10 in 2 weeks', 'Buy 10', 'in 2 weeks', '2027-01-07'],
+    ['Buy 10 day after tomorrow', 'Buy 10', 'day after tomorrow', '2026-12-26'],
+    ['Buy 10 the day after tomorrow', 'Buy 10', 'the day after tomorrow', '2026-12-26'],
+    ['Buy 10 on may 5', 'Buy 10', 'on may 5', '2027-05-05'],
+    ['Buy 10 on 5 may', 'Buy 10', 'on 5 may', '2027-05-05'],
+    ['Buy 10 on the 5th of may', 'Buy 10', 'on the 5th of may', '2027-05-05'],
+    ['Buy 10 2027-01-05', 'Buy 10', '2027-01-05', '2027-01-05'],
+    ['Buy 10 over the weekend', 'Buy 10', 'over the weekend', '2026-12-26'],
+    ['10 tomorrow', '10', 'tomorrow', '2026-12-25'],
+  ])('%s', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+
+  test.each([
+    ['Lunch at 12 tomorrow', 'at 12 tomorrow', paris('2026-12-25T12:00')],
+    ['Lunch 12:00 tomorrow', '12:00 tomorrow', paris('2026-12-25T12:00')],
+    ['Lunch 3pm tomorrow', '3pm tomorrow', paris('2026-12-25T15:00')],
+    ['Lunch 3 pm tomorrow', '3 pm tomorrow', paris('2026-12-25T15:00')],
+    ['Lunch 9 in the morning tomorrow', '9 in the morning tomorrow', paris('2026-12-25T09:00')],
+    ['Lunch 12 may', '12 may', '2027-05-12'],
+    ['Lunch 12 of may', '12 of may', '2027-05-12'],
+    ['Lunch 12 days from now', '12 days from now', '2027-01-05'],
+    ['Lunch tomorrow at 12', 'tomorrow at 12', paris('2026-12-25T12:00')],
+  ])('still counts in %j', (text, part, value) => {
+    expect(read(text)).toEqual(['Lunch', ['schedule', part, value]]);
+  });
+
+  test('after "by" and the like it isn\'t the title\'s, and is a time', () => {
+    expect(read('Submit by 12 tomorrow')).toEqual(['Submit', ['deadline', 'by 12 tomorrow', paris('2026-12-25T12:00')]]);
+    expect(read('Submit {12 tomorrow}')).toEqual(['Submit', ['deadline', '{12 tomorrow}', paris('2026-12-25T12:00')]]);
+    expect(read('Paint start 10 tomorrow')).toEqual(['Paint', ['schedule', 'start 10 tomorrow', paris('2026-12-25T10:00')]]);
+  });
+
+  test('after an opening bracket, all of it is text', () => {
+    expect(read('Version (12 friday)')).toEqual(['Version (12 friday)']);
+  });
+
+  test('that ends an old title stays there', () => {
+    const tomorrow = ['schedule', 'tomorrow', '2026-12-25'];
+    expect(readEdited('Order iPhone 17‹ tomorrow›')).toEqual(['Order iPhone 17', tomorrow]);
+    expect(readEdited('Install Windows 11‹ tomorrow›')).toEqual(['Install Windows 11', tomorrow]);
+    expect(readEdited('Review PR 18‹ next friday›')).toEqual(['Review PR 18', ['schedule', 'next friday', '2027-01-01']]);
+    expect(readEdited('Review PR 18‹ by friday›')).toEqual(['Review PR 18', ['deadline', 'by friday', '2026-12-25']]);
+  });
+});
+
+describe('a time that its day or repeat can\'t take', () => {
+  test('a time range goes with "next friday"', () => {
+    expect(readAll('Meeting next friday 3pm to 5pm')).toMatchObject({
+      title: 'Meeting',
+      parts: [{ kind: 'schedule', date: { value: paris('2027-01-01T15:00'), duration: 'PT2H' } }],
+    });
+    expect(readAll('Meeting next monday 10am-11am')).toMatchObject({
+      title: 'Meeting',
+      parts: [{ kind: 'schedule', date: { value: paris('2026-12-28T10:00'), duration: 'PT1H' } }],
+    });
+  });
+
+  test.each([
+    ['Standup every weekday 9:30-9:45', 'Standup 9:30-9:45', 'every weekday', 'repeats from 2026-12-24'],
+    ['Standup every weekday 9:30 to 9:45', 'Standup to 9:45', 'every weekday 9:30', `repeats from ${paris('2026-12-25T09:30')}`],
+    ['Gym every monday, 5pm', 'Gym, 5pm', 'every monday', 'repeats from 2026-12-28'],
+    ['Gym every tuesday morning at 9', 'Gym morning at 9', 'every tuesday', 'repeats from 2026-12-29'],
+    ['Call Bob 3pm tomorrow 5pm', 'Call Bob 5pm', '3pm tomorrow', paris('2026-12-25T15:00')],
+    ['Call Bob next friday 3pm at 5pm', 'Call Bob at 5pm', 'next friday 3pm', paris('2027-01-01T15:00')],
+  ])('%s', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+
+  test('nor does what is left of a range set the schedule beside a deadline', () => {
+    const deadline = ['deadline', 'by friday 3pm', paris('2026-12-25T15:00')];
+    expect(read('Submit by friday 3pm to 5pm')).toEqual(['Submit to 5pm', deadline]);
+    expect(read('Submit by friday 3pm - 5pm')).toEqual(['Submit - 5pm', deadline]);
+  });
+
+  test('where a repeat can\'t be set, its range is text as well', () => {
+    expect(read('Standup every weekday 9:30-9:45', { repeats: false })).toEqual(['Standup every weekday 9:30-9:45']);
+  });
+
+  test('another day after it still counts, and so does a time after other words', () => {
+    expect(read('Report every monday tomorrow 3pm')).toEqual(['Report every monday', ['schedule', 'tomorrow 3pm', paris('2026-12-25T15:00')]]);
+    expect(read('Prepare friday demo at 5pm')).toEqual(['Prepare friday demo', ['schedule', 'at 5pm', paris('2026-12-24T17:00')]]);
+    expect(read('Call at 3pm 5pm')).toEqual(['Call at 3pm', ['schedule', '5pm', paris('2026-12-24T17:00')]]);
+  });
+});
+
+describe('"from"', () => {
+  test.each([
+    ['Meeting from 3pm to 5pm', 'from 3pm to 5pm', '2026-12-24T15:00'],
+    ['Meeting from friday 3pm to 5pm', 'from friday 3pm to 5pm', '2026-12-25T15:00'],
+    ['Meeting friday from 3pm to 5pm', 'friday from 3pm to 5pm', '2026-12-25T15:00'],
+    ['Meeting from next friday 3pm to 5pm', 'from next friday 3pm to 5pm', '2027-01-01T15:00'],
+    ['Meeting from 3pm for 2h', 'from 3pm for 2h', '2026-12-24T15:00'],
+  ])('goes with a date that has a length: %s', (text, part, value) => {
+    expect(readAll(text)).toMatchObject({ title: 'Meeting', parts: [{ date: { value: paris(value), duration: 'PT2H' } }] });
+    expect(read(text)).toEqual(['Meeting', ['schedule', part, paris(value)]]);
+  });
+
+  test('stays with any other', () => {
+    expect(read('Leave from 5pm')).toEqual(['Leave from', ['schedule', '5pm', paris('2026-12-24T17:00')]]);
+    expect(read('Away from monday')).toEqual(['Away from', ['schedule', 'monday', '2026-12-28']]);
+    expect(read('Trip (from friday)')).toEqual(['Trip (from)', ['schedule', 'friday', '2026-12-25']]);
+  });
+
+  test('after an opening bracket, all of it is text', () => {
+    expect(read('Trip (from friday 3pm to 5pm)')).toEqual(['Trip (from friday 3pm to 5pm)']);
+  });
+});
+
+describe('a part of the day', () => {
+  test.each([
+    ['Call mom tomorrow morning', 'Call mom morning', 'tomorrow', '2026-12-25'],
+    ['Call mom friday afternoon', 'Call mom afternoon', 'friday', '2026-12-25'],
+    ['Call mom on friday night', 'Call mom night', 'on friday', '2026-12-25'],
+    ['Call mom next friday evening', 'Call mom evening', 'next friday', '2027-01-01'],
+    ['Call mom tomorrow in the morning', 'Call mom in the morning', 'tomorrow', '2026-12-25'],
+    ['Gym every monday starting friday morning', 'Gym morning', 'every monday starting friday', 'repeats from 2026-12-28'],
+    ['Call mom morning tomorrow', 'Call mom morning', 'tomorrow', '2026-12-25'],
+    ['Call mom may 5 evening', 'Call mom evening', 'may 5', '2027-05-05'],
+    ['Take out trash every tuesday night', 'Take out trash night', 'every tuesday', 'repeats from 2026-12-29'],
+  ])('that sets no time stays: %s', (text, title, part, value) => {
+    expect(read(text)).toEqual([title, ['schedule', part, value]]);
+  });
+
+  test('with a deadline and a prioritize date too', () => {
+    expect(read('Call mom by friday evening')).toEqual(['Call mom evening', ['deadline', 'by friday', '2026-12-25']]);
+    expect(read('Call mom prioritize friday morning')).toEqual(['Call mom morning', ['prioritize', 'prioritize friday', '2026-12-25']]);
+  });
+
+  test.each([
+    ['Call mom tomorrow night at 9', 'tomorrow night at 9', '2026-12-25T21:00'],
+    ['Call mom friday morning at 9', 'friday morning at 9', '2026-12-25T09:00'],
+    ['Call mom tonight at 9', 'tonight at 9', '2026-12-24T21:00'],
+  ])('that says which time goes with it: %s', (text, part, value) => {
+    expect(read(text)).toEqual(['Call mom', ['schedule', part, paris(value)]]);
+  });
+
+  // The parser would take the time and not the day: 20:00 today.
+  test('before a day, it is the title\'s', () => {
+    expect(read('Movie night friday at 8pm')).toEqual(['Movie night', ['schedule', 'friday at 8pm', paris('2026-12-25T20:00')]]);
+    expect(read('Movie night tomorrow at 9')).toEqual(['Movie night', ['schedule', 'tomorrow at 9', paris('2026-12-25T09:00')]]);
+    expect(read('Movie night at 9')).toEqual(['Movie', ['schedule', 'night at 9', paris('2026-12-24T21:00')]]);
+  });
+
+  test('"tonight" is today', () => {
+    expect(read('Call mom tonight')).toEqual(['Call mom', ['schedule', 'tonight', '2026-12-24']]);
   });
 });
 

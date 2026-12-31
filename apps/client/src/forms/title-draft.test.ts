@@ -312,6 +312,20 @@ describe('dismissing', () => {
     expect(read().title).toBe('Please Read Tomorrow if you can');
   });
 
+  test('only words that go with the date make it count again', () => {
+    type('Watch Friday');
+    dismiss('Friday');
+    type(' Night Lights');
+    expect(counted()).toEqual([]);
+    expect(read().title).toBe('Watch Friday Night Lights');
+
+    draft.reset('', false);
+    type('Call tomorrow');
+    dismiss('tomorrow');
+    type(' 3pm');
+    expect(counted()).toEqual(['schedule: tomorrow 3pm']);
+  });
+
   test('the date before it counts then, and can be dismissed too', () => {
     type('Call doctor about Tuesday appointment');
     expect(counted()).toEqual(['schedule: Tuesday']);

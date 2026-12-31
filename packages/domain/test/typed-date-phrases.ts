@@ -39,6 +39,20 @@ export const ONE_OFFS: [string, Date][] = [
   ['in 1 month', date('2027-01-24')],
   ['monday 3pm for 2 hours', date(paris('2026-12-28T15:00'), 'PT2H')],
   ['monday 3pm to 4:30pm', date(paris('2026-12-28T15:00'), 'PT90M')],
+  ['the day after tomorrow', date('2026-12-26')],
+  ['day after tomorrow', date('2026-12-26')],
+  ['day after tomorrow at 5pm', date(paris('2026-12-26T17:00'))],
+  ['3pm day after tomorrow', date(paris('2026-12-26T15:00'))],
+  ['day after tomorrow 3pm to 5pm', date(paris('2026-12-26T15:00'), 'PT2H')],
+  ['day before yesterday', date('2026-12-22')],
+  ['next friday 3pm to 5pm', date(paris('2027-01-01T15:00'), 'PT2H')],
+  ['next friday 3 to 5pm', date(paris('2027-01-01T15:00'), 'PT2H')],
+  ['next friday from 3pm to 4:30pm', date(paris('2027-01-01T15:00'), 'PT90M')],
+  ['on next monday 10am-11am', date(paris('2026-12-28T10:00'), 'PT1H')],
+  ['next friday 10pm to 1am', date(paris('2027-01-01T22:00'), 'PT3H')],
+  ['3pm to 5pm next friday', date(paris('2027-01-01T15:00'), 'PT2H')],
+  ['last friday 3pm to 5pm', date(paris('2026-12-18T15:00'), 'PT2H')],
+  ['next week 3pm to 5pm', date(paris('2026-12-28T15:00'), 'PT2H')],
 ];
 
 /** With the schedule the repeat is read against. */

@@ -3,7 +3,7 @@
 // the date fields' own parser, longest first, so a title and a date field can't disagree.
 import type { Id } from './model.ts';
 import { titleKey } from './tags.ts';
-import { parseDateInput, type DateInputContext, type DateInputField, type ParsedDateInput } from './typed-dates.ts';
+import { isTimeAlone, parseDateInput, type DateInputContext, type DateInputField, type ParsedDateInput } from './typed-dates.ts';
 
 export type TitlePartKind = 'schedule' | 'deadline' | 'prioritize' | 'list' | 'tag';
 export type TitleDate = Extract<ParsedDateInput, { kind: 'date' | 'recurrence' }>;
@@ -83,9 +83,10 @@ function symbolAt(text: string, index: number): 'list' | 'tag' | null {
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(/\s+/));
 
-const DAY_WORDS =
+const NAMED_DAYS =
   'monday mon tuesday tues tue wednesday wed thursday thurs thur thu friday fri saturday sat sunday sun weekday workday weekend ' +
-  'today tonight tomorrow tmr tmrw overmorrow yesterday now noon midday midnight morning afternoon evening night';
+  'today tonight tomorrow tmr tmrw overmorrow yesterday';
+const DAY_WORDS = `${NAMED_DAYS} now noon midday midnight morning afternoon evening night`;
 const MONTHS =
   'january jan february feb march mar april apr may june jun july jul august aug september sept sep october oct november nov december dec';
 const UNITS =
@@ -178,6 +179,19 @@ function isLength(run: string): boolean {
   const end = ENDS_WITH_LENGTH.exec(run);
   return end !== null && end[1] === undefined && !run.startsWith('in ');
 }
+
+/** What a day can start with: "tomorrow", "on friday", "next week", "in 2 weeks", "2027-01-05", "5 may". Not a part of one. */
+const DAY_START =
+  `(?:${NAMED_DAYS.replaceAll(' ', '|')}|on|over|before|after|at the|the|this|next|last|past|end of|in(?! the)|day (?:after|before))(?![\\p{L}\\p{N}])` +
+  `|\\d{4}-\\d|\\d{1,2}/\\d{1,2}/\\d|\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:${MONTHS.replaceAll(' ', '|')})\\b`;
+/**
+ * "12 tomorrow", a time in a date field, and "night friday at 8", which is read as today: in "Finish
+ * chapter 12 tomorrow" and "Movie night friday at 8" the first word is the title's.
+ */
+const WORD_THEN_DAY = new RegExp(`^(?:\\d{1,2}|(?:morning|afternoon|evening|night)s?)(?: ?\\p{P}+)* (?:${DAY_START})`, 'u');
+const PART_OF_DAY = /(?:(?:in|at|during) (?:the )?)?\b(?:morning|afternoon|evening|night)s?\b/;
+/** What can be between a day and a time that it can't take, beside punctuation. */
+const BEFORE_TIME = /^(?:to|until|till|through|and|or|from|in|the|(?:morning|afternoon|evening|night)s?|[\p{P}\p{S}]*)$/u;
 
 /** A run as the rules above read it: in lower case, with single spaces. */
 const plain = (run: string): string => run.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -322,7 +336,7 @@ class TitleReader {
       if (word.first !== 'every' && !(others && (word.telling || STARTING.has(word.first)))) continue;
       const run = this.#longest(i, (text) => {
         const parsed = parseDateInput(text, 'schedule', this.#ctx.dates);
-        return parsed.kind === 'recurrence' ? parsed : null;
+        return parsed.kind !== 'recurrence' || this.#losesPart(text, parsed, 'schedule') ? null : parsed;
       });
       if (run === null) continue;
       repeats.set(i, run);
@@ -330,7 +344,7 @@ class TitleReader {
       const isText = word.quote > 0 || this.#words[i - 1]?.text === 'of';
       if (this.#ctx.repeats && !isText) this.#addDate(run, 'schedule');
       else this.#takeRun(run);
-      i = run.to - 1;
+      i = this.#takeTimesAfter(run) - 1;
     }
     return repeats;
   }
@@ -353,9 +367,10 @@ class TitleReader {
       const run = this.#oneOffAfter(starts, kind, always);
       if (run === null) continue;
       const named = { ...run, from: i };
-      if ((this.#words[i] as Word).quote > 0) this.#takeRun(named);
+      const isText = (this.#words[i] as Word).quote > 0;
+      if (isText) this.#takeRun(named);
       else this.#addDate(named, kind);
-      i = run.to - 1;
+      i = (isText ? run.to : this.#takeTimesAfter(run)) - 1;
     }
   }
 
@@ -365,14 +380,43 @@ class TitleReader {
       const name = this.#dateNameAt(i);
       const joins = name === 'starting' || (name === 'start' && !this.#isTaskItself(i, names));
       const started = joins && this.#isTyped(i) ? this.#oneOffAfter(this.#datesStartAt(i), 'schedule', false) : null;
-      const run = started === null ? this.#oneOffFrom(i, 'schedule', false) : { ...started, from: i };
+      const run = started === null ? this.#scheduleFrom(i) : { ...started, from: i };
       if (run === null) continue;
       // "Every morning at 9" isn't understood as a repeat, and isn't one morning either. A date in
       // brackets or quotes would leave them behind.
       const isText = this.#words[i - 1]?.first === 'every' || (this.#words[i] as Word).quote > 0;
       if (isText) this.#takeRun(run);
       else this.#addDate(run, 'schedule');
-      i = run.to - 1;
+      i = (isText ? run.to : this.#takeTimesAfter(started ?? run)) - 1;
+    }
+  }
+
+  /** A one-off with nothing before it that says it's one: "from" goes with a date that has a length, and the words of `WORD_THEN_DAY` don't. */
+  #scheduleFrom(i: number): Run<TitleDate> | null {
+    const { text, quote, start, end } = this.#words[i] as Word;
+    if (text.slice(quote) === 'from' && this.#isFree(start, end)) {
+      const run = this.#words[i + 1]?.quote === 0 ? this.#oneOffFrom(i + 1, 'schedule', false) : null;
+      return run?.value.kind === 'date' && run.value.duration !== null ? { ...run, from: i } : null;
+    }
+    // In "(12 friday)" the whole date stays text, as in "(friday)".
+    return quote === 0 && WORD_THEN_DAY.test(this.#plainFrom(i)) ? null : this.#oneOffFrom(i, 'schedule', false);
+  }
+
+  /**
+   * Takes the times right after a day or a repeat, which are those it can't have ("every weekday
+   * 9:30-9:45"): they stay in the title, or they would be a date of their own, on another day.
+   * Returns the word after them.
+   */
+  #takeTimesAfter(day: Run<TitleDate>): number {
+    let { to } = day;
+    if (isTimeAlone(this.#textOf(day))) return to;
+    for (;;) {
+      let from = to;
+      while (this.#words[from] !== undefined && BEFORE_TIME.test((this.#words[from] as Word).text)) from++;
+      const time = this.#oneOffFrom(from, 'schedule', false);
+      if (time === null || !isTimeAlone(this.#textOf(time))) return to;
+      this.#takeRun(time);
+      ({ to } = time);
     }
   }
 
@@ -420,18 +464,30 @@ class TitleReader {
   #oneOffFrom(i: number, field: DateInputField, fractions: boolean): Run<TitleDate> | null {
     const word = this.#words[i];
     if (word === undefined) return null;
+    const read = (text: string): TitleDate | null => {
+      const date = this.#oneOff(text, field, fractions);
+      return date === null || this.#losesPart(text, date, field) ? null : date;
+    };
     if (['on', 'at', 'over'].includes(word.text.slice(word.quote)) && this.#words[i + 1]?.text === 'the') {
-      const run = this.#longest(i + 2, (text) => (AFTER_THE.test(plain(text)) ? this.#oneOff(text, field, fractions) : null));
+      const run = this.#longest(i + 2, (text) => (AFTER_THE.test(plain(text)) ? read(text) : null));
       return run === null || !this.#isFree(word.start, word.end) ? null : { ...run, from: i };
     }
-    if (!this.#canStart(i)) return null;
-    return this.#longest(i, (text) => this.#oneOff(text, field, fractions));
+    return this.#canStart(i) ? this.#longest(i, read) : null;
+  }
+
+  /** Whether a part of the day in a run changes nothing, as in "tomorrow morning", so that it would go from the title unsaid. */
+  #losesPart(run: string, date: TitleDate, field: DateInputField): boolean {
+    const hasTime = (date.kind === 'date' ? date.value : date.schedule).includes('T');
+    if (hasTime || !PART_OF_DAY.test(plain(run))) return false;
+    const without = parseDateInput(plain(run).replace(PART_OF_DAY, ' '), field, this.#ctx.dates);
+    return JSON.stringify(without) === JSON.stringify(date);
   }
 
   #canStart(i: number): boolean {
     const { first } = this.#words[i] as Word;
     // "At 5pm", but not "at tomorrow": the date in "Look at tomorrow report" is "tomorrow".
     if (first === 'at') return /^(?:\d|noon|midday|midnight)/.test(this.#words[i + 1]?.text ?? '');
+    if (first === 'day') return /^day (?:after tomorrow|before yesterday)\b/.test(this.#plainFrom(i));
     return /^\d/.test(first) || STARTING.has(first);
   }
 
@@ -466,6 +522,20 @@ class TitleReader {
   }
 
   // ---- Runs as parts.
+
+  /** The few words from one on that tell what it starts, as the rules above read them. */
+  #plainFrom(i: number): string {
+    return this.#words
+      .slice(i, i + 4)
+      .map(({ text, quote }, at) => (at === 0 ? text.slice(quote) : text))
+      .join(' ');
+  }
+
+  #textOf({ from, to }: { from: number; to: number }): string {
+    const { quote } = this.#words[from] as Word;
+    const { start, end } = this.#spanOf({ from, to });
+    return this.#text.slice(start + quote, end);
+  }
 
   #spanOf({ from, to }: { from: number; to: number }): { start: number; end: number } {
     return { start: (this.#words[from] as Word).start, end: (this.#words[to - 1] as Word).end };
