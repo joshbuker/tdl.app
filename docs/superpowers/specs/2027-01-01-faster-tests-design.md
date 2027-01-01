@@ -28,7 +28,7 @@ On the author's computer, 2027-01-01, on the branch `plan-12-list-and-tree`. All
 
 - While building, a change is checked in seconds, by the tests for what was changed.
 - Finishing plan 12 doesn't wait for Tree's tests again: those of `tree.test.ts` and `row-menu.test.ts` that move run in about a minute together (8.5 minutes of test time today).
-- A full browser run takes 12 minutes or less after this work, and about 7 once the other files have moved too. Both are estimates, not conditions for going on.
+- A full browser run takes 12 minutes or less after this work, and about 7 once the other files have moved too. Both are estimates, not conditions for going on. The limit is 15 minutes: a run that takes longer fails.
 - The browser suite is the spec scenarios, and the few checks that need the whole app.
 
 ## Not goals
@@ -101,12 +101,22 @@ These go into [Test-driven development](../../design-decisions/test-driven-devel
 
 "Only what no other level can show" means: what is stored survives a reload, working offline, two real devices or users, signing in and sessions, several tabs, and the real server's refusals. A new browser test that isn't a scenario says in a comment which of these it is for.
 
-When to run what:
+When to run what, and how long it may take on the author's computer (limits asked for by the author, 2027-01-01):
 
-- **While building:** the unit and component tests for what was changed, and the one scenario being built, by name.
-- **At the end of a task:** type check, lint, all unit tests, and the component tests of the files it touched. Browser tests only for the specs it touched.
-- **Once per plan, before merging:** everything. Again only for what the last fixes touched.
+| Suite | When | Limit |
+| --- | --- | --- |
+| Unit and component tests of what is being changed | All the time, while building | 10 seconds |
+| All unit and server tests | At the end of a task | 2 minutes |
+| All component tests | At the end of a task | 3 minutes |
+| Browser tests of the specs a task touched | At the end of a task | 2 minutes |
+| All browser tests | Once per plan, before merging, and in CI | 15 minutes, aiming for 10 |
+
+- **Browser tests aren't for iterating.** They check that a finished step does what its spec says. A new scenario's test also runs once before the work, to see it fail.
+- **The limits of the full suites are enforced:** a run that takes longer stops and fails. So a suite that grows too slow is noticed, and made faster, before it holds up the work. CI has three times as long, as its machines take two to three times as long.
 - **No repeating to be sure:** a test is run again only when it failed, or when it is new and depends on timing.
+- After the last fixes of a plan, only what they touched runs again.
+
+Where the numbers come from: Kent Beck's rule that what runs before a commit takes ten minutes at most, and a few seconds for what runs while working ([Martin Fowler](https://martinfowler.com/bliki/UnitTest.html)); and DORA's, that developers hear from automated tests in under ten minutes ([test automation](https://dora.dev/capabilities/test-automation/)). No common limit was found for end-to-end suites alone, so 15 minutes is a judgement.
 
 ## Order
 
