@@ -159,7 +159,7 @@ Each failed once on `main` on 2026-12-30 and passed in the runs around it. Not l
 ## Follow-ups from the faster tests
 
 - **An invitation can be refused when it is sent at once:** a person who creates a list, invites someone right away and dismisses the Undo notice quickly may have the invitation refused, because it can reach the server before the list does. Found in the review of the ✕ on the Undo notice. Options: hold the invitation until the list has synced; try again after a "not found" while changes are waiting to sync; leave it, as the error notice says so.
-- **The Undo notice looks out of place in the light theme** (the author, 2027-01-01): it is dark grey in both themes, with a light blue Undo and a grey ✕ chosen for the dark one. Options: a light notice in the light theme, with its own blue and grey; keep it dark, and tune its colours; settle it with the visual style (see [Visual style](design-decisions/visual-style.md)). Whichever it is, the contrast is measured again: 4.5:1 for Undo's word, 3:1 for its outline and the ✕.
+- **The Undo notice doesn't follow the light theme** (the author, 2027-01-01): it looks as if the dark theme got stuck on for it. Quasar's notices are dark grey in both themes by default, and nothing in the app changes that, so the light blue Undo and the grey ✕ were chosen for dark grey too. Give it a light look in the light theme, with its own blue and grey, and measure the contrast: 4.5:1 for the text and for Undo's word, 3:1 for its outline and the ✕. The short notice after copying something (`useCopy.ts`) has the same default. It's all in `NoticeHost.vue`, apart from that one.
 
 ## Follow-ups from plan 12 (List and Tree)
 
