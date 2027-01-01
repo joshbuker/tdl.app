@@ -65,7 +65,7 @@ export interface TreePageView extends Omit<PresetPageView, 'rows' | 'days'>, Tre
   expanded: string[];
   /** Branches that should be open are folded, as too many are (see `treeRows`). */
   limited: boolean;
-  /** There are tasks, and none is under another. */
+  /** There are tasks, none is under another, and none is in a loop. */
   nothingNested: boolean;
   /** The rows in order, for where focus goes when they change. */
   order: readonly RowPosition[];
@@ -159,7 +159,8 @@ export function treePageView(
     nodes: treeNodes(views),
     expanded: views.filter(({ row }) => row.state === 'open').map(({ key }) => key),
     limited,
-    nothingNested: held.tasks.length > 0 && shape.parents.size === 0,
+    // Tasks in a loop wait on each other, though none of them may be under another.
+    nothingNested: held.tasks.length > 0 && shape.parents.size === 0 && held.inLoop.size === 0,
     order: views.map(({ key, row }) => ({ key, taskId: row.taskId })),
   };
 }

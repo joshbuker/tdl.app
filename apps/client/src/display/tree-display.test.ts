@@ -304,6 +304,14 @@ describe('treePageView', () => {
     expect(page(state).nothingNested).toBe(false);
   });
 
+  test('tasks in a loop wait on each other, so nothing is not nested, though both are roots', () => {
+    const state = deviceWith();
+    addTasks(state, ['A', 'B', 'C']);
+    chain(state, 'A', 'B', 'A');
+    const view = page(state);
+    expect([view.parents.size, view.nothingNested]).toEqual([0, false]);
+  });
+
   test('says when too many branches are open', () => {
     const state = deviceWith();
     const many = Array.from({ length: 5001 }, (_, i) => `t${String(i)}`);

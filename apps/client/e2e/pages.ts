@@ -566,7 +566,12 @@ export async function lowestContrast(
     }
     const color = {
       text: () => getComputedStyle(element).color,
-      edge: () => getComputedStyle(element, '::before').borderTopColor,
+      edge: () => {
+        const border = getComputedStyle(element, '::before');
+        // Without a line there is no edge, whatever colour it would have.
+        if (border.borderTopStyle !== 'solid') throw new Error('The element has no solid edge');
+        return border.borderTopColor;
+      },
       fill: () => getComputedStyle(element).backgroundColor,
     }[part]();
     return { color, layers, photo };

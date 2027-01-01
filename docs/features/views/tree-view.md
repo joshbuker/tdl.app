@@ -38,7 +38,7 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - A task directly under more than one task says where else it is (e.g. "also under Fix gate +1", or "also at the top level" for a task in a loop), and pressing that lists the places. On phones it shows only how many there are, and a tap lists them (decided 2026-12-31). A task that is repeated only because one above it is says nothing. This replaces #3's toggle that coloured each row by its task.
 - Completed tasks are hidden by default, with a toggle to show them.
 - By keyboard, the tree is one Tab stop: arrows, Home and End move between rows and fold them, Enter opens the task, Space folds or unfolds, and Tab reaches the controls of the current row.
-- When none of the tasks shown wait on each other, a hint above the tree says so. It can be dismissed, which the device remembers for every preset.
+- When none of the tasks shown wait on each other, a hint above the tree says so. Tasks in a loop do wait on each other, so there is no hint when one of them is shown. The hint can be dismissed, which the device remembers for every preset.
 
 ## Scenarios
 

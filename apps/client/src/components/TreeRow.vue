@@ -237,8 +237,9 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
 }
 
-/* Small and grey as List's, by the same Quasar caption, which the row's `q-item--dark` lightens in
-   the dark theme. They stay parts of the line. */
+/* Small and grey as List's, by the same Quasar caption. In the dark theme the row's `q-item--dark`
+   lightens it: a caption has no `dark` prop, and the row is no QItem or QList, which would set the
+   class. They stay parts of the line. */
 .dates {
   display: contents;
 }
