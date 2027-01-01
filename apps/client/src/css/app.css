@@ -29,6 +29,13 @@ html body .q-notifications__list.q-notifications__list--bottom {
   color: #bdbdbd;
 }
 
+/* A row whose menu a long press opens (useRowMenus): a press neither selects text nor opens the
+   iPhone's menu for links. */
+.holdable-row {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 /* What marks a preset that differs from its defaults: its dots, and "Changed". */
 .text-changed {
   color: #8a5a00;

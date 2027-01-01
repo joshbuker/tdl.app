@@ -13,6 +13,7 @@ import {
   taskDialog,
   taskRow,
   test,
+  trashOnServer,
   untilOnServer,
 } from './fixtures.ts';
 
@@ -217,6 +218,108 @@ test.describe('Focus when what the menu does takes the row away', () => {
     await warning.getByRole('button', { name: 'Complete “Blocked”' }).click();
     await expect(titles).toHaveText(['Second', 'First']);
     await expect(checkbox(page, 'First')).toBeFocused();
+  });
+
+  /** The user clicks away and scrolls down: nothing has focus, and the page isn't at its top. */
+  async function lookElsewhere(page: Page): Promise<number> {
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled).toBeGreaterThan(50);
+    return scrolled;
+  }
+
+  /** Nothing has taken focus, and the page is still scrolled to `scrolled` or as far as it goes. */
+  async function expectUntouched(page: Page, scrolled: number): Promise<void> {
+    // Focus moves a moment after the row goes.
+    await page.waitForTimeout(300);
+    await expect(page.locator(':focus')).toHaveCount(0);
+    const { at, most } = await page.evaluate(() => ({
+      at: window.scrollY,
+      most: document.documentElement.scrollHeight - window.innerHeight,
+    }));
+    expect(at).toBeGreaterThanOrEqual(Math.min(scrolled, most) - 1);
+  }
+
+  test('is not moved when the row goes later, by another device: after a Skip', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 320 });
+    await signUp(page, 'row-menu-later');
+    await addRepeating(page, contentChanges, 'A', TODAY);
+    await expect(repeats(page, 'A')).toBeVisible();
+    for (const title of ['B', 'C', 'D', 'E', 'F', 'G', 'H']) await addTask(page, title);
+    const id = (await taskRow(page, 'A').getAttribute('data-task-id')) ?? '';
+
+    await chooseInRow(page, 'A', 'Skip this occurrence');
+    await expect(taskRow(page, 'A')).toContainText('Tomorrow');
+    await expect(rowMore(page, 'A')).toBeFocused();
+    const scrolled = await lookElsewhere(page);
+    await trashOnServer(page, id);
+    await expect(taskRow(page, 'A')).toHaveCount(0);
+    await expectUntouched(page, scrolled);
+  });
+
+  test('is not moved when the row goes later, by another device: after a refusal', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 320 });
+    await signUp(page, 'row-menu-refused');
+    await addRepeating(page, contentChanges, 'A', TODAY);
+    await expect(repeats(page, 'A')).toBeVisible();
+    for (const title of ['B', 'C', 'D', 'E', 'F', 'G', 'H']) await addTask(page, title);
+    const id = (await taskRow(page, 'A').getAttribute('data-task-id')) ?? '';
+
+    // It stops repeating elsewhere while the menu is open, which still offers Skip.
+    await rowMore(page, 'A').click();
+    await expect(item(page, 'Skip this occurrence')).toBeVisible();
+    await setTaskFields(page, id, { recurrence: null });
+    await expect(repeats(page, 'A')).toHaveCount(0);
+    await item(page, 'Skip this occurrence').click();
+    const refusal = page.locator('.q-notification').getByRole('button', { name: 'Dismiss' });
+    await refusal.click();
+    await expect(rowMore(page, 'A')).toBeVisible();
+    const scrolled = await lookElsewhere(page);
+    await trashOnServer(page, id);
+    await expect(taskRow(page, 'A')).toHaveCount(0);
+    await expectUntouched(page, scrolled);
+  });
+
+  test('is not moved when the row goes later, by another device: on Upcoming', async ({
+    page,
+    signUp,
+    contentChanges,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 240 });
+    await signUp(page, 'row-menu-later-days');
+    for (const [title, schedule] of [
+      ['Second', '2099-06-01'],
+      ['Third', '2099-06-04'],
+    ] as const) {
+      const id = await openNewTask(page, title);
+      await closeTask(page);
+      await untilOnServer(contentChanges, id);
+      await setTaskFields(page, id, { schedule });
+    }
+    await addRepeating(page, contentChanges, 'First', '2099-06-01');
+    await page.goto('/presets/upcoming/list');
+    const titles = page.getByRole('main').locator('[data-task-id]').getByRole('link');
+    await expect(titles).toHaveCount(3);
+    const id = (await taskRow(page, 'First').getAttribute('data-task-id')) ?? '';
+
+    // "Second" keeps its day, and "First" has the next to itself.
+    await chooseInRow(page, 'First', 'Skip this occurrence');
+    await expect(titles).toHaveText(['Second', 'First', 'Third']);
+    const scrolled = await lookElsewhere(page);
+    await trashOnServer(page, id);
+    await expect(titles).toHaveText(['Second', 'Third']);
+    await expectUntouched(page, scrolled);
   });
 
   test('stays on a row that stays, and is never taken from elsewhere later', async ({

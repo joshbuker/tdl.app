@@ -437,12 +437,12 @@ import { useNotesEditing } from '@/composables/useNotesEditing.ts';
 import { taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTagEditing } from '@/composables/useTagEditing.ts';
+import { useTaskActions } from '@/composables/useTaskActions.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import type { LinkSide } from '@/display/create-display.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { errorKey, failureKey } from '@/forms/account-forms.ts';
-import { deleteTask } from '@/forms/delete-task.ts';
 import { EditBase } from '@/forms/edit-base.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { TitleSaves } from '@/forms/title-saves.ts';
@@ -661,6 +661,7 @@ const {
   choosing,
   choose,
 } = useCompleteTask(error);
+const taskActions = useTaskActions({ skip, completeForever });
 /** Runs `action` for the task shown when it was asked for, once its title is saved. */
 async function onTask(name: string, action: (taskId: Id) => void | Promise<void>): Promise<void> {
   const taskId = view.value?.id;
@@ -707,11 +708,8 @@ async function moveTo(list: DetailList): Promise<void> {
  */
 async function deleteShownTask(): Promise<void> {
   await onTask('delete', async (taskId) => {
-    const current = ready.value;
-    if (current === null) return;
     if (isShown(taskId)) await close();
-    const result = await deleteTask(current.undo, current.replica, taskId);
-    if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+    await taskActions.run('delete', taskId);
   });
 }
 

@@ -1,13 +1,13 @@
 import type { Id } from '@tdl/domain';
 import type { RowAction } from '../display/row-actions.ts';
-import { errorKey } from '../forms/account-forms.ts';
+import { failureKey } from '../forms/account-forms.ts';
 import { deleteTask } from '../forms/delete-task.ts';
 import { useApp } from './useApp.ts';
 import type { useCompleteTask } from './useCompleteTask.ts';
 import { useNotices } from './useNotices.ts';
 
 /**
- * What a task row's menu does, as task detail's does, each held with an Undo notice. Skip and
+ * What the menus of a task's row and of task detail do, each held with an Undo notice. Skip and
  * Complete forever are the caller's `useCompleteTask`, which says why one failed where the caller
  * has it say so; a refused Delete shows as an error notice.
  */
@@ -20,8 +20,8 @@ export function useTaskActions(
   async function moveToTrash(taskId: Id): Promise<void> {
     const current = state.value;
     if (current.kind !== 'ready') return;
-    const result = await deleteTask(current.undo, current.replica, taskId);
-    if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+    const key = failureKey(await deleteTask(current.undo, current.replica, taskId));
+    if (key !== null) showNotice.error({ key });
   }
 
   return {

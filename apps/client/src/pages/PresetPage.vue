@@ -28,7 +28,12 @@
           {{ headingText(day.date) }}
           <span class="visually-hidden"> {{ fullDate(day.date) }}</span>
         </h2>
-        <TaskListView :rows="day.rows" :today="today" @leaving="(id) => (leaving = id)" />
+        <TaskListView
+          :rows="day.rows"
+          :today="today"
+          @leaving="(id) => (leaving = id)"
+          @settled="settle"
+        />
       </section>
     </template>
     <TaskListView v-else :rows="view.rows" :today="today" />
@@ -154,8 +159,12 @@ watch([() => props.presetId, holds], async ([preset, now], [presetBefore, before
 
 const root = (): HTMLElement | undefined => content.value?.$el as HTMLElement | undefined;
 
-/** The task last completed, skipped or deleted from its row on Upcoming. */
+/** The task being completed, skipped or deleted from its row on Upcoming, until that settles. */
 let leaving: Id | null = null;
+
+function settle(taskId: Id): void {
+  if (leaving === taskId) leaving = null;
+}
 
 // On Upcoming each day is a list of its own. When its only task goes, so does the list, before it
 // can move focus on: focus then moves to the next day, or else the one before.
@@ -166,11 +175,15 @@ watch(
       ids: day.rows.map((row) => row.id),
     })),
   async (after, before) => {
-    const next = leaving === null ? null : focusAfterGroupRemoval(before, after, leaving);
-    if (next === null) return;
+    const id = leaving;
+    if (id === null) return;
+    const dayOf = (days: typeof after) => days.find(({ ids }) => ids.includes(id))?.key;
+    if (dayOf(after) === dayOf(before)) return;
+    // Its row has gone from its day, so no list is left to say that it settled.
     leaving = null;
+    const next = focusAfterGroupRemoval(before, after, id);
     await nextTick();
-    if (focusIsLost()) focusTaskRow(root(), next);
+    if (next !== null && focusIsLost()) focusTaskRow(root(), next);
   },
 );
 

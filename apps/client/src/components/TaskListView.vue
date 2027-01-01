@@ -2,14 +2,13 @@
   <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
   <!-- Focusable, for when a completed row leaves and no other row is left to take focus. -->
   <q-list ref="list" separator tabindex="-1">
-    <!-- On phones the row's menu has no ⋮: a long press opens it. Quasar stops the click that ends one. -->
     <q-item
       v-for="task in rows"
       :key="task.id"
-      v-touch-hold="phone ? () => openMenu(task.id) : undefined"
+      v-touch-hold="onHold(task.id)"
       dense
       :data-task-id="task.id"
-      :class="{ holdable: phone }"
+      :class="{ 'holdable-row': phone }"
       @contextmenu="onContextMenu($event, task.id)"
     >
       <q-item-section v-if="editable.has(task.id)" side>
@@ -131,13 +130,14 @@
         </span>
       </q-item-section>
       <TaskRowMenu
-        :ref="(menu) => keepMenu(task.id, menu as RowMenu | null)"
+        :ref="menuRef(task.id)"
         :task-id="task.id"
         :title="task.title"
         :to="taskLink(task.id)"
         class="self-center"
         :class="{ 'q-ml-sm': !phone }"
         @leaving="leave(task.id)"
+        @settled="settle(task.id)"
       />
     </q-item>
   </q-list>
@@ -153,7 +153,7 @@
 
 <script setup lang="ts">
 import type { Id } from '@tdl/domain';
-import { useQuasar, type QList } from 'quasar';
+import type { QList } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
@@ -163,6 +163,7 @@ import TagChips from '@/components/TagChips.vue';
 import TaskRowMenu from '@/components/TaskRowMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useRowMenus } from '@/composables/useRowMenus.ts';
 import { dateTime } from '@/display/date-display.ts';
 import { hour12Of, renderText, type Text } from '@/display/date-text.ts';
 import { rowDateLines } from '@/display/row-dates.ts';
@@ -179,13 +180,14 @@ const props = defineProps<{ rows: TaskRow[]; today: Temporal.PlainDate }>();
 const emit = defineEmits<{
   /** The user completes, skips or deletes this task here, which may take its row away. */
   leaving: [taskId: Id];
+  /** That is done, or didn't happen, and the page shows it: if its row goes now, something else took it. */
+  settled: [taskId: Id];
 }>();
 const { state } = useApp();
 const { locale, t } = useI18n();
 const settings = useSettings();
 const device = useDevice();
-const $q = useQuasar();
-const phone = computed(() => $q.screen.lt.sm);
+const { phone, menuRef, onHold, onContextMenu } = useRowMenus();
 /** Phones show two of a task's tags, then "+N". */
 const tagLimit = computed(() => (phone.value ? 2 : null));
 
@@ -226,8 +228,8 @@ const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
 // (WCAG 2.2: focus isn't lost). Through the warning, it moves once the warning has closed.
 const list = ref<QList | null>(null);
 /**
- * The row last completed from its checkbox, or acted on from its menu, until it leaves or the
- * warning closes.
+ * The row being completed from its checkbox, or acted on from its menu, until it leaves or that
+ * settles: what takes a row later (another device) mustn't move focus, nor scroll the page to it.
  */
 let leaving: Id | null = null;
 /** Where focus goes once the warning has closed: a row, or null for the list. */
@@ -238,10 +240,17 @@ function leave(taskId: Id): void {
   emit('leaving', taskId);
 }
 
-function complete(taskId: Id, done: boolean): void {
+function settle(taskId: Id): void {
+  if (leaving === taskId) leaving = null;
+  emit('settled', taskId);
+}
+
+async function complete(taskId: Id, done: boolean): Promise<void> {
   if (done) leave(taskId);
-  else leaving = null;
-  void setCompleted(taskId, done);
+  await setCompleted(taskId, done);
+  await nextTick();
+  // Otherwise the warning is asking about it, and it settles as that closes.
+  if (!warningOpen.value) settle(taskId);
 }
 
 function focusRow(id: Id | null): void {
@@ -281,7 +290,7 @@ watch(
       return;
     }
     await nextTick();
-    // It may have left later, with the user elsewhere.
+    // The user may have moved on meanwhile.
     if (focusIsLost()) focusRow(target);
   },
 );
@@ -289,36 +298,8 @@ watch(
 function warningHidden(): void {
   const pending = focusOnHide;
   focusOnHide = null;
-  leaving = null;
+  if (warning.value !== null) settle(warning.value.taskId);
   if (pending !== null) focusRow(pending.id);
-}
-
-type RowMenu = InstanceType<typeof TaskRowMenu>;
-const menus = new Map<Id, RowMenu>();
-
-function keepMenu(taskId: Id, menu: RowMenu | null): void {
-  if (menu === null) menus.delete(taskId);
-  else menus.set(taskId, menu);
-}
-
-/** Opens a row's menu where it has no ⋮, if it isn't open yet: a long press can ask twice. */
-function openMenu(taskId: Id): void {
-  const row = (list.value?.$el as HTMLElement | undefined)?.querySelector(
-    `[data-task-id="${CSS.escape(taskId)}"]`,
-  );
-  // A press on the row may not have given it focus: then its title gets it when the menu closes.
-  const held = row?.contains(document.activeElement) === true;
-  menus.get(taskId)?.open(held ? undefined : (row?.querySelector('a') ?? undefined));
-}
-
-/**
- * A right click, or a long press where the browser says so itself (Android): on phones and in
- * windows as narrow, it opens the row's menu in place of the browser's for the link.
- */
-function onContextMenu(event: Event, taskId: Id): void {
-  if (!phone.value) return;
-  event.preventDefault();
-  openMenu(taskId);
 }
 
 const route = useRoute();
@@ -330,12 +311,6 @@ function taskLink(taskId: string): RouteLocationRaw {
 </script>
 
 <style scoped>
-/* A long press is for the row's menu: not for selecting text, nor the iPhone's menu for links. */
-.holdable {
-  -webkit-touch-callout: none;
-  user-select: none;
-}
-
 .row-dates {
   row-gap: 0;
 }
