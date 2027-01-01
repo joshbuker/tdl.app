@@ -85,6 +85,24 @@ describe('PageMemory', () => {
     expect(await keyValue.get(OPEN_AFTER_KEY)).toEqual([['b'], ['a']]);
   });
 
+  test('a write that storage is slow to finish does not replace a newer one', async () => {
+    const { memory, keyValue } = await loaded();
+    const store = keyValue.set.bind(keyValue);
+    let finish = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    vi.spyOn(keyValue, 'set').mockImplementationOnce(async (key, value) => {
+      await slow;
+      await store(key, value);
+    });
+    const first = memory.changeOpenPlaces('after', open('a'), KNOWN);
+    const second = memory.changeOpenPlaces('after', open('b'), KNOWN);
+    // Time for the second to be stored, if it didn't wait for the first.
+    await new Promise((resolve) => setTimeout(resolve));
+    finish();
+    await Promise.all([first, second]);
+    expect(await keyValue.get(OPEN_AFTER_KEY)).toEqual([['b'], ['a']]);
+  });
+
   test('a failed write is reported, what is shown stays, and the next one is stored', async () => {
     const { memory, keyValue, onError } = await loaded();
     const failure = new Error('full');
@@ -109,6 +127,25 @@ describe('PageMemory', () => {
     expect(memory.view()).toEqual(NOTHING);
     expect(await keyValue.get(REVERSED_KEY)).toBe(true);
     expect(await keyValue.get(OPEN_AFTER_KEY)).toEqual([['a']]);
+  });
+
+  test('a load that storage finishes after a reset leaves nothing remembered', async () => {
+    const keyValue = new MemoryKeyValue();
+    await keyValue.set(OPEN_AFTER_KEY, [['a']]);
+    await keyValue.set(REVERSED_KEY, true);
+    const read = keyValue.get.bind(keyValue);
+    let finish = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    vi.spyOn(keyValue, 'get').mockImplementation(async (key) => {
+      await slow;
+      return read(key);
+    });
+    const memory = new PageMemory(vi.fn());
+    const loading = memory.load(keyValue);
+    memory.reset();
+    finish();
+    await loading;
+    expect(memory.view()).toEqual(NOTHING);
   });
 
   test('a write from an earlier session does not land in the next', async () => {
