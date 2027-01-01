@@ -22,8 +22,16 @@
       @show="showHidden"
       @add="addTask.open"
     />
-    <template v-else-if="view.days !== null">
-      <section v-for="day in view.days" :key="day.date.toString()" :aria-labelledby="dayId(day)">
+    <TaskTreeView
+      v-else-if="tree !== null"
+      :key="presetId"
+      ref="taskTree"
+      :view="tree"
+      :direction="direction"
+      :today="today"
+    />
+    <template v-else-if="list?.days">
+      <section v-for="day in list.days" :key="day.date.toString()" :aria-labelledby="dayId(day)">
         <h2 :id="dayId(day)" class="day-heading text-subtitle2 q-px-md q-pt-md q-pb-xs q-my-none">
           {{ headingText(day.date) }}
           <span class="visually-hidden"> {{ fullDate(day.date) }}</span>
@@ -36,33 +44,35 @@
         />
       </section>
     </template>
-    <TaskListView v-else :rows="view.rows" :today="today" />
+    <TaskListView v-else-if="list !== null" :rows="list.rows" :today="today" />
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { isSavedPreset, type Id } from '@tdl/domain';
+import { isSavedPreset, type Id, type TreeDirection } from '@tdl/domain';
 import type { QPage } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import EmptyState from '@/components/EmptyState.vue';
 import TaskListView from '@/components/TaskListView.vue';
-import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
+import TaskTreeView from '@/components/TaskTreeView.vue';
+import { useApp, useDevice, usePageMemory, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { hour12Of } from '@/display/date-text.ts';
 import { dayHeading } from '@/display/row-dates.ts';
 import { presetPageView } from '@/display/preset-display.ts';
 import { focusAfterGroupRemoval } from '@/display/row-focus.ts';
+import { treePageView } from '@/display/tree-display.ts';
 import { queueSettings, showHiddenChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { dialogOf } from '@/shell/dialogs.ts';
 import { focusIsLost, focusTaskRow } from '@/shell/focus.ts';
 import { parsePresetRoute, presetContent } from '@/shell/navigation.ts';
 
-// A preset on a page: its tasks on List (Upcoming by day), and a placeholder on the pages not
-// built yet.
+// A preset on a page: its tasks on List (Upcoming by day) and Tree, and a placeholder on the pages
+// not built yet.
 const props = defineProps<{ presetId: string; page: string }>();
 const { state, controller } = useApp();
 const device = useDevice();
@@ -79,15 +89,34 @@ const preset = computed(() => {
   return id !== undefined && isSavedPreset(id) ? id : null;
 });
 
-const view = computed(() => {
-  if (preset.value === null) return null;
+const onTree = computed(() => shown.value.kind === 'preset' && shown.value.page === 'tree');
+const memory = usePageMemory();
+const direction = computed((): TreeDirection => (memory.value.reversed ? 'before' : 'after'));
+
+const viewContext = computed(() => ({
+  timeZone: timeZone.value,
+  now: now.value,
+  tagOrder: settings.value.tagOrder,
+}));
+/** What List shows. */
+const list = computed(() => {
+  if (preset.value === null || onTree.value) return null;
   if (state.value.kind !== 'ready' || device.value === null) return null;
-  return presetPageView(device.value, state.value.me, settings.value, preset.value, {
-    timeZone: timeZone.value,
-    now: now.value,
-    tagOrder: settings.value.tagOrder,
+  const { me } = state.value;
+  return presetPageView(device.value, me, settings.value, preset.value, viewContext.value);
+});
+/** What Tree shows. */
+const tree = computed(() => {
+  if (preset.value === null || !onTree.value) return null;
+  if (state.value.kind !== 'ready' || device.value === null) return null;
+  const { me } = state.value;
+  return treePageView(device.value, me, settings.value, preset.value, viewContext.value, {
+    direction: direction.value,
+    places: memory.value.open[direction.value],
   });
 });
+/** What both say of the page: whether the preset is there, and why it is empty. */
+const view = computed(() => tree.value ?? list.value);
 
 function dayOptions() {
   return {
@@ -120,6 +149,7 @@ const addTask = useAddTaskHere();
 const createDialog = useCreateDialog();
 const content = ref<QPage | null>(null);
 const emptyState = ref<InstanceType<typeof EmptyState> | null>(null);
+const taskTree = ref<InstanceType<typeof TaskTreeView> | null>(null);
 
 // With nothing here, the next step is adding a task: on opening such a preset, or emptying one,
 // + Add task has focus; not while the create dialog is open over the page (an Undo there can empty it),
@@ -170,7 +200,7 @@ function settle(taskId: Id): void {
 // can move focus on: focus then moves to the next day, or else the one before.
 watch(
   () =>
-    (view.value?.days ?? []).map((day) => ({
+    (list.value?.days ?? []).map((day) => ({
       key: day.date.toString(),
       ids: day.rows.map((row) => row.id),
     })),
@@ -193,6 +223,8 @@ async function showHidden(): Promise<void> {
   const { preset: here } = shown.value;
   settingError.value = await queueSettings(controller, (stored) => showHiddenChanges(stored, here));
   await nextTick();
-  if (focusIsLost()) focusTaskRow(root(), null);
+  if (!focusIsLost()) return;
+  if (taskTree.value !== null) taskTree.value.focusCurrent();
+  else focusTaskRow(root(), null);
 }
 </script>

@@ -155,7 +155,7 @@ export default defineConfigWithVueTs(
             '/^task\\.notSavedInTrash$/',
             '/^closeWarning\\./',
             '/^titleParts\\./',
-            '/^tree\\.(after|alsoTop|alsoUnder|alsoUnderMore|before|completed|idealAfterMore|nextUp|outside|waiting)$/',
+            '/^tree\\.(after|alsoTop|alsoUnder|alsoUnderMore|before|completed|idealAfterMore|nextUp|outside|scheduled|waiting)$/',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.(timeFormats|weekStarts))\\./',
           ],
         },

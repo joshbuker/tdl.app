@@ -180,5 +180,25 @@
     "Empty state",
     "Row details"
   ],
-  "views/filtering-and-sorting.md": ["Due today includes overdue tasks", "Next 7 days includes overdue tasks", "Inbox shows the default list", "Shared with me", "Hide completed tasks", "Show only next-up tasks", "Combine a list and a tag", "Match any of the filters", "Nest conditions in the advanced filter", "Is not", "Quick filters become conditions", "Removing the advanced filter", "A new task takes what every match must have", "Filter by several lists", "Any never brings back blocked tasks", "Reset a changed preset", "A new task takes the list and tags filtered for", "A new task hidden by a filter says so", "Fits in the time available", "Filter by deadline counts implied deadlines", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later", "Today shows tasks completed today", "Today doesn't offer hiding tasks scheduled later", "Dependency order puts prerequisites first", "Most-blocking first", "Tiebreak sorting", "Tasks without a date come last", "Today starts with the most urgent", "Sorts order each day of Upcoming", "Each preset remembers its sorts", "Rename and reorder saved presets", "Delete a saved preset", "Build a preset with the advanced filter", "Save a preset", "Reset a saved preset to what was saved", "Save changes to a saved preset"]
+  "views/tree-view.md": [
+    "Expand a task",
+    "Several prerequisites",
+    "Completed prerequisites don't hide a root",
+    "Loop tasks are roots",
+    "Tasks between matching tasks are shown dimmed",
+    "A blocked root shows its open prerequisites",
+    "Next up folds blocked tasks under what they wait on",
+    "Next up hides a task blocked from outside the preset",
+    "Preferred links don't nest",
+    "Sorts order each level",
+    "Expanding a repeated task expands only that place by default",
+    "Expanding a repeated task everywhere",
+    "A repeated task says where else it is",
+    "Expanded branches are remembered",
+    "An expanded branch stays open when the task above it is completed",
+    "Showing completed tasks moves no unfinished one",
+    "Nothing to nest",
+    "Completed tasks hidden by default"
+  ],
+  "views/filtering-and-sorting.md": ["Presets work on every page", "Due today includes overdue tasks", "Next 7 days includes overdue tasks", "Inbox shows the default list", "Shared with me", "Hide completed tasks", "Show only next-up tasks", "Combine a list and a tag", "Match any of the filters", "Nest conditions in the advanced filter", "Is not", "Quick filters become conditions", "Removing the advanced filter", "A new task takes what every match must have", "Filter by several lists", "Any never brings back blocked tasks", "Reset a changed preset", "A new task takes the list and tags filtered for", "A new task hidden by a filter says so", "Fits in the time available", "Filter by deadline counts implied deadlines", "Tasks show their list across lists", "Today shows missed plans", "Today hides blocked tasks", "Today shows tasks due today or overdue", "Today shows prerequisites of a task due today", "Upcoming shows later tasks in date order", "Upcoming shows deadlines", "Hide tasks scheduled later", "Today shows tasks completed today", "Today doesn't offer hiding tasks scheduled later", "Dependency order puts prerequisites first", "Most-blocking first", "Tiebreak sorting", "Tasks without a date come last", "Today starts with the most urgent", "Sorts order each day of Upcoming", "Each preset remembers its sorts", "Rename and reorder saved presets", "Delete a saved preset", "Build a preset with the advanced filter", "Save a preset", "Reset a saved preset to what was saved", "Save changes to a saved preset"]
 }

@@ -287,8 +287,8 @@ import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-c
 import {
   PAGE_ICONS,
   pageChange,
-  parsePresetRoute,
   presetLabel,
+  presetPageOfRoute,
   presetPath,
   type PresetNames,
 } from '@/shell/navigation.ts';
@@ -329,12 +329,7 @@ const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
 
 /** The preset and page open, on a preset's page. */
-const current = computed(() => {
-  const { presetId, page } = route.params;
-  return typeof presetId === 'string' && typeof page === 'string'
-    ? parsePresetRoute(presetId, page)
-    : null;
-});
+const current = computed(() => presetPageOfRoute(route.params));
 
 const name = computed(() => {
   if (current.value === null) return null;

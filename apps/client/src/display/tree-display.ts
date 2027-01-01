@@ -1,5 +1,7 @@
 import type { Me } from '@tdl/app-core';
 import {
+  foldPlace,
+  openPlace,
   presetView,
   treeRows,
   treeShape,
@@ -54,7 +56,8 @@ export interface TreeNode {
   children?: TreeNode[];
 }
 
-export interface TreePageView extends Omit<PresetPageView, 'rows' | 'days'> {
+/** With how the tasks held nest (`TreeShape`), which folding a branch and `focusAfterChange` read. */
+export interface TreePageView extends Omit<PresetPageView, 'rows' | 'days'>, TreeShape {
   /** By key, from the top down. */
   rows: ReadonlyMap<string, TreeRowView>;
   nodes: TreeNode[];
@@ -64,9 +67,8 @@ export interface TreePageView extends Omit<PresetPageView, 'rows' | 'days'> {
   limited: boolean;
   /** There are tasks, and none is under another. */
   nothingNested: boolean;
-  /** What `focusAfterChange` reads: the rows in order, and what is directly above each task held. */
+  /** The rows in order, for where focus goes when they change. */
   order: readonly RowPosition[];
-  parents: TreeShape['parents'];
 }
 
 const placeKey = (place: TreePlace): string => place.join('/');
@@ -108,6 +110,8 @@ export function treePageView(
       limited: false,
       nothingNested: false,
       order: [],
+      roots: [],
+      children: new Map(),
       parents: new Map(),
     };
   }
@@ -149,6 +153,7 @@ export function treePageView(
   const views = [...rows.values()];
   return {
     ...frame,
+    ...shape,
     empty: held.tasks.length === 0 ? emptyView(base, held.hiddenCount) : null,
     rows,
     nodes: treeNodes(views),
@@ -156,8 +161,43 @@ export function treePageView(
     limited,
     nothingNested: held.tasks.length > 0 && shape.parents.size === 0,
     order: views.map(({ key, row }) => ({ key, taskId: row.taskId })),
-    parents: shape.parents,
   };
+}
+
+/**
+ * How the open places stored change when a row is pressed. Quasar's tree doesn't say which was: it
+ * asks for the keys to be open from then on, `expanded`. Null if no row was. `everywhere`: the setting.
+ */
+export function pressedBranch(
+  view: TreePageView,
+  expanded: readonly string[],
+  everywhere: boolean,
+): ((places: readonly TreePlace[]) => TreePlace[]) | null {
+  const [before, after] = [new Set(view.expanded), new Set(expanded)];
+  const opened = expanded.find((key) => !before.has(key));
+  const pressed = opened ?? view.expanded.find((key) => !after.has(key));
+  const place = pressed === undefined ? undefined : view.rows.get(pressed)?.row.place;
+  if (place === undefined) return null;
+  return (places) =>
+    opened === undefined
+      ? foldPlace(view, { places, everywhere }, place)
+      : openPlace(places, place);
+}
+
+/**
+ * What a row's task is directly under, by title, the one it is under here first; null is the top
+ * level. Empty for a task in only one place.
+ */
+export function rowPlaces({
+  under,
+  elsewhere,
+  row,
+}: Pick<TreeRowView, 'under' | 'elsewhere'> & {
+  row: Pick<TreeRow, 'alsoRoot'>;
+}): (string | null)[] {
+  if (elsewhere.length === 0 && !row.alsoRoot) return [];
+  const others = elsewhere.map(({ title }) => title);
+  return [under?.title ?? null, ...others, ...(row.alsoRoot ? [null] : [])];
 }
 
 /** The keys a row's name uses, beside those List's rows do (checked by keys.test.ts). */
@@ -173,6 +213,7 @@ export const TREE_ROW_KEYS = [
   'tree.idealAfterMore',
   'tree.nextUp',
   'tree.outside',
+  'tree.scheduled',
   'tree.waiting',
 ] as const;
 
@@ -198,7 +239,8 @@ export function treeRowName(
   if (row.inside > 0) add(`tree.${direction}`, { count: row.inside });
   if (row.openPrerequisites > 0) add('task.openPrerequisites', { count: row.openPrerequisites });
   if (inLoop) add('task.inLoop');
-  if (schedule !== null) parts.push(words(schedule));
+  // The icon that tells it from the deadline isn't in the name.
+  if (schedule !== null) add('tree.scheduled', { when: words(schedule) });
   if (duration !== null) add('list.lasts', { duration: words(duration) });
   if (deadline !== null) add(deadline.labelKey, { when: words(deadline.when) });
   if (task.repeats) add('list.repeats');
@@ -353,8 +395,9 @@ function longestRun(
 ): Run {
   let longest: Run = { length: 0, first: null };
   // From the last row up, as each row's run is one longer than the longest that starts below it, on
-  // screen and after the change. `starts[n]`: the lowest position that a run of n + 1 starts at.
-  // Longer runs start higher, so the longest that starts below a position is found by halving.
+  // screen and after the change. `starts[n]`: of the runs of n + 1 rows, where the one that starts
+  // furthest down the page starts (the largest position). Longer runs start further up, so the
+  // longest that starts below a position is found by halving.
   const starts: number[] = [];
   for (const { key, top } of onScreen.toReversed()) {
     const found = find(key);
@@ -367,7 +410,7 @@ function longestRun(
       if ((starts[middle] as number) > position) from = middle + 1;
       else to = middle;
     }
-    // Either one longer than any before, or this one starts lower than the one it replaces.
+    // Either one longer than any before, or this one starts further down than the one it replaces.
     starts[from] = position;
     if (from + 1 >= longest.length) longest = { length: from + 1, first: { key: found, top } };
   }
@@ -381,7 +424,8 @@ function longestRun(
  * the rows that are new. Only the new ones are searched: a row that was there before is a copy
  * elsewhere, even if its place ends more alike. It is the first row of the longer run, the kept keys'
  * if equal; of equal runs of one kind, the one that starts highest on screen. If both are empty, the
- * same with `samePlace` among all rows. Null when none is left. `onScreen` is from the top down.
+ * same with `samePlace` among all rows. Null when none is left. `onScreen` is a screenful, from the
+ * top down: each of its rows may be compared with every copy of its task.
  */
 export function rowToHold(
   before: readonly RowPosition[],

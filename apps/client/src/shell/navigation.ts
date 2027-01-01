@@ -189,24 +189,38 @@ export function parsePresetRoute(
   return { preset: presetId, page: page as Page };
 }
 
-/** The preset whose page an address's parameters name, or null for any other page. */
-export function presetOfRoute(params: { presetId?: unknown; page?: unknown }): PresetId | null {
-  const { presetId, page } = params;
-  if (typeof presetId !== 'string' || typeof page !== 'string') return null;
-  return parsePresetRoute(presetId, page)?.preset ?? null;
+/** What an address's parameters may hold of a preset's page. */
+interface RouteParams {
+  presetId?: unknown;
+  page?: unknown;
 }
 
-/** What a preset's page shows: its tasks (List, for presets with a filter), or a placeholder. */
+/** The preset and page an address's parameters name, or null for any other page. */
+export function presetPageOfRoute({ presetId, page }: RouteParams): {
+  preset: PresetId;
+  page: Page;
+} | null {
+  if (typeof presetId !== 'string' || typeof page !== 'string') return null;
+  return parsePresetRoute(presetId, page);
+}
+
+/** The preset whose page an address's parameters name, or null for any other page. */
+export function presetOfRoute(params: RouteParams): PresetId | null {
+  return presetPageOfRoute(params)?.preset ?? null;
+}
+
+/** What a preset's page shows: its tasks (List and Tree), or a placeholder. */
 export type PresetContent =
-  | { kind: 'preset'; preset: PresetId }
+  | { kind: 'preset'; preset: PresetId; page: 'list' | 'tree' }
   | { kind: 'placeholder'; placeholder: Placeholder }
   | { kind: 'not-found' };
 
 export function presetContent(presetId: string, page: string): PresetContent {
   const route = parsePresetRoute(presetId, page);
   if (route === null) return { kind: 'not-found' };
-  if (route.page !== 'list') return { kind: 'placeholder', placeholder: PLACEHOLDERS[route.page] };
-  return { kind: 'preset', preset: route.preset };
+  const { preset, page: shown } = route;
+  if (shown === 'list' || shown === 'tree') return { kind: 'preset', preset, page: shown };
+  return { kind: 'placeholder', placeholder: PLACEHOLDERS[shown] };
 }
 
 /** The setting to write when the user switches a preset to `page`, or null if it already remembers that page. */

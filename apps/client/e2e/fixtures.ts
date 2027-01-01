@@ -1,5 +1,5 @@
 import { test as base, expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { defaultPresetView, type BasePreset, type PresetView } from '@tdl/domain';
+import { defaultPresetView, newId, type BasePreset, type PresetView } from '@tdl/domain';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   contentChangesOf,
@@ -185,17 +185,35 @@ export async function setTaskFields(
   taskId: string,
   fields: Record<string, unknown>,
 ): Promise<void> {
+  await pushChanges(page, contentOf({ type: 'task', id: taskId }, fields));
+}
+
+/** One change of a record: to what it is (`meta`), or to a field of it (`content`). */
+interface Change {
+  record: { type: string; id: string };
+  meta?: Record<string, unknown>;
+  content?: Record<string, unknown>;
+}
+
+const contentOf = (record: Change['record'], fields: Record<string, unknown>): Change[] =>
+  Object.entries(fields).map(([field, value]) => ({
+    record,
+    content: { field, value, replaces: null },
+  }));
+
+/** Makes changes straight on the server, as one action of another device would. */
+async function pushChanges(page: Page, changes: readonly Change[]): Promise<void> {
   const origin = new URL(page.url()).origin;
-  // Ahead of the task's own operations, which the app made a moment ago.
+  // Ahead of the records' own operations, which the app made a moment ago.
   const ms = Date.now() + 60_000;
   const action = crypto.randomUUID();
-  const ops = Object.entries(fields).map(([field, value], index) => ({
+  const ops = changes.map(({ record, meta = null, content = null }, index) => ({
     id: crypto.randomUUID(),
     action,
     hlc: `${String(ms).padStart(15, '0')}:${String(index).padStart(6, '0')}:e2e-device`,
-    record: { type: 'task', id: taskId },
-    meta: null,
-    content: { field, value, replaces: null },
+    record,
+    meta,
+    content,
   }));
   const reply = await page.request.post('/api/sync/push', {
     data: { ops },
@@ -204,6 +222,59 @@ export async function setTaskFields(
   expect(reply.ok()).toBe(true);
   const { results } = (await reply.json()) as { results: { status: string }[] };
   expect(results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
+}
+
+/** A task for `addOnServer`. */
+export interface ServerTask {
+  title: string;
+  /** The title of its list, which is made with it; by default the user's default list. */
+  list?: string;
+  /** The titles of its required prerequisites, which come before it in the array. */
+  after?: string[];
+  /** Its other fields, such as `{ deadline: '2099-01-09' }`. */
+  fields?: Record<string, unknown>;
+}
+
+/**
+ * Adds tasks, in this order, with the links between them, straight on the server, as another device
+ * would: for tests that need many, or what takes long to enter. The open page gets them through the
+ * live feed. Gives each task's ID by its title.
+ */
+export async function addOnServer(
+  page: Page,
+  tasks: readonly ServerTask[],
+): Promise<(title: string) => string> {
+  const me = (await (await page.request.get('/api/me')).json()) as { defaultListId: string };
+  const changes: Change[] = [];
+  const create = (type: string, meta: Record<string, unknown>, fields = {}): string => {
+    const record = { type, id: newId() };
+    changes.push({ record, meta }, ...contentOf(record, fields));
+    return record.id;
+  };
+  const lists = new Map<string, string>();
+  const ids = new Map<string, string>();
+  const idOf = (title: string): string => {
+    const id = ids.get(title);
+    if (id === undefined) throw new Error(`No task ${title}`);
+    return id;
+  };
+  for (const { title, list, after = [], fields } of tasks) {
+    if (list !== undefined && !lists.has(list)) {
+      lists.set(list, create('list', { kind: 'createList' }, { title: list }));
+    }
+    const listId = list === undefined ? me.defaultListId : lists.get(list);
+    const id = create('task', { kind: 'createTask', listId }, { title, ...fields });
+    ids.set(title, id);
+    for (const prerequisite of after) {
+      create('link', {
+        kind: 'createLink',
+        prerequisiteId: idOf(prerequisite),
+        postrequisiteId: id,
+      });
+    }
+  }
+  await pushChanges(page, changes);
+  return idOf;
 }
 
 /**
@@ -215,7 +286,7 @@ export async function trashOnServer(
   id: string,
   type: 'task' | 'list' = 'task',
 ): Promise<void> {
-  await pushMeta(page, { type, id }, { kind: 'trash', replaces: null });
+  await pushChanges(page, [{ record: { type, id }, meta: { kind: 'trash', replaces: null } }]);
 }
 
 /** Chooses Delete in task detail's ⋯ menu. */
@@ -365,30 +436,19 @@ export async function deleteByKeyboard(page: Page, title: string): Promise<void>
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).press('Enter');
 }
 
-/** Makes one record change straight on the server, as another device would. */
-async function pushMeta(
+/**
+ * Makes a required link straight on the server, as another device would, even one that closes a loop,
+ * which the app refuses. The server must have both tasks (see `untilOnServer`). The open page gets
+ * it through the live feed.
+ */
+export async function linkOnServer(
   page: Page,
-  record: { type: string; id: string },
-  meta: Record<string, unknown>,
+  prerequisiteId: string,
+  postrequisiteId: string,
 ): Promise<void> {
-  const origin = new URL(page.url()).origin;
-  // Ahead of the record's own operations, which the app made a moment ago.
-  const ms = Date.now() + 60_000;
-  const op = {
-    id: crypto.randomUUID(),
-    action: crypto.randomUUID(),
-    hlc: `${String(ms).padStart(15, '0')}:000000:e2e-device`,
-    record,
-    meta,
-    content: null,
-  };
-  const reply = await page.request.post('/api/sync/push', {
-    data: { ops: [op] },
-    headers: { origin, 'tdl-protocol': PROTOCOL_VERSION },
-  });
-  expect(reply.ok()).toBe(true);
-  const { results } = (await reply.json()) as { results: { status: string }[] };
-  expect(results.map((r) => r.status)).toEqual(['accepted']);
+  const record = { type: 'link', id: crypto.randomUUID() };
+  const meta = { kind: 'createLink', prerequisiteId, postrequisiteId };
+  await pushChanges(page, [{ record, meta }]);
 }
 
 /**
@@ -396,16 +456,13 @@ async function pushMeta(
  * both (see `untilOnServer`). The open page gets it through the live feed.
  */
 export async function tagTask(page: Page, taskId: string, tagId: string): Promise<void> {
-  await pushMeta(
-    page,
-    { type: 'tagging', id: crypto.randomUUID() },
-    { kind: 'createTagging', taskId, tagId },
-  );
+  const record = { type: 'tagging', id: crypto.randomUUID() };
+  await pushChanges(page, [{ record, meta: { kind: 'createTagging', taskId, tagId } }]);
 }
 
 /** Deletes a tag straight on the server, as another device would. */
 export async function deleteTagOnServer(page: Page, tagId: string): Promise<void> {
-  await pushMeta(page, { type: 'tag', id: tagId }, { kind: 'deleteTag' });
+  await pushChanges(page, [{ record: { type: 'tag', id: tagId }, meta: { kind: 'deleteTag' } }]);
 }
 
 /** The tag picker, a menu on wide screens and a sheet on phones. */
@@ -447,6 +504,33 @@ export function taskRow(page: Page, title: string): Locator {
     .getByRole('main')
     .locator('[data-task-id]')
     .filter({ has: page.getByRole('link', { name: title, exact: true }) });
+}
+
+/** A task's rows in the tree: one for each place it is in. */
+export function treeRow(page: Page, title: string): Locator {
+  return page.getByRole('treeitem').filter({
+    has: page.getByRole('link', { name: title, exact: true }),
+  });
+}
+
+/** Folds or unfolds a row of the tree by its arrow. */
+export async function pressArrow(row: Locator): Promise<void> {
+  await row.locator('.q-tree__arrow').click();
+}
+
+/** The titles of the tree's rows from the top down, each after two spaces for every level below the top. */
+export function treeOutline(page: Page): Promise<string[]> {
+  return page.getByRole('treeitem').evaluateAll((rows) =>
+    rows.map((row) => {
+      const level = Number(row.getAttribute('aria-level'));
+      return '  '.repeat(level - 1) + (row.querySelector('a')?.textContent ?? '').trim();
+    }),
+  );
+}
+
+/** Waits until the tree's rows are these (see `treeOutline`). */
+export async function expectTree(page: Page, rows: string[]): Promise<void> {
+  await expect.poll(() => treeOutline(page)).toEqual(rows);
 }
 
 /** The ⋮ of a task's row, on the page (not on phones). */

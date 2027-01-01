@@ -12,7 +12,7 @@ import {
   type CommandContext,
   type CommandRun,
 } from '../shell/commands.ts';
-import { parsePresetRoute } from '../shell/navigation.ts';
+import { presetPageOfRoute } from '../shell/navigation.ts';
 import {
   useApp,
   useDevice,
@@ -67,11 +67,7 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
   const { now, timeZone } = useClock();
 
   const context = computed((): CommandContext => {
-    const { presetId, page } = route.params;
-    const preset =
-      typeof presetId === 'string' && typeof page === 'string'
-        ? parsePresetRoute(presetId, page)
-        : null;
+    const open = presetPageOfRoute(route.params);
     const taskId = openTaskId.value;
     const view =
       taskId === null || state.value.kind !== 'ready' || device.value === null
@@ -83,8 +79,8 @@ export function useCommands(openTaskId: ComputedRef<Id | null>): Commands {
           });
     return {
       route: route.path,
-      presetId: preset?.preset ?? null,
-      page: preset?.page ?? null,
+      presetId: open?.preset ?? null,
+      page: open?.page ?? null,
       openTaskId: view === null ? null : taskId,
       lists: lists.value,
       tags: tags.value,

@@ -10,6 +10,8 @@
       :aria-label="$t('list.moreFor', { title })"
       aria-haspopup="menu"
       :aria-expanded="shown ? 'true' : 'false'"
+      :tabindex="tabindex"
+      data-control="menu"
       @click="toggle"
     />
     <!-- Made when first opened: all of it for each row would slow a long list. -->
@@ -36,8 +38,9 @@ import TaskRowMenuPopup from '@/components/TaskRowMenuPopup.vue';
 
 // The menu of a task's row (List view spec): a ⋮ with a menu, and on phones, where the row opens it
 // (`open`), a sheet named after the task, with nothing in the row. `to` is the task's own address.
-// Every row has one of these, so what the menu needs to work is the popup's.
-defineProps<{ taskId: Id; title: string; to: RouteLocationRaw }>();
+// Every row has one of these, so what the menu needs to work is the popup's. `tabindex` is the ⋮'s:
+// in the tree, only one row's controls are Tab stops.
+defineProps<{ taskId: Id; title: string; to: RouteLocationRaw; tabindex?: number }>();
 const emit = defineEmits<{
   /** What was chosen may take the row away, and the focus in it. */
   leaving: [];

@@ -28,6 +28,7 @@ import {
   navigationTags,
   parsePresetRoute,
   presetOfRoute,
+  presetPageOfRoute,
   presetLabel,
   pageChange,
   presetContent,
@@ -126,6 +127,21 @@ describe('parsePresetRoute', () => {
   });
 });
 
+describe('presetPageOfRoute', () => {
+  test("the preset and page an address's parameters name, or none", () => {
+    expect(presetPageOfRoute({ presetId: 'inbox', page: 'tree' })).toEqual({
+      preset: 'inbox',
+      page: 'tree',
+    });
+    expect(presetPageOfRoute({})).toBeNull();
+    expect(presetPageOfRoute({ presetId: 'inbox' })).toBeNull();
+    expect(presetPageOfRoute({ presetId: 'inbox', page: 'board' })).toBeNull();
+    expect(presetPageOfRoute({ presetId: 'list-house', page: 'list' })).toBeNull();
+    expect(presetPageOfRoute({ presetId: ['inbox'], page: 'list' })).toBeNull();
+    expect(presetPageOfRoute({ presetId: 'inbox', page: ['list'] })).toBeNull();
+  });
+});
+
 describe('presetOfRoute', () => {
   test("the preset whose page is showing, or none on any other page or a preset's bad address", () => {
     expect(presetOfRoute({ presetId: 'inbox', page: 'list' })).toBe('inbox');
@@ -137,15 +153,16 @@ describe('presetOfRoute', () => {
 });
 
 describe('presetContent', () => {
-  test('Inbox, Shared with me, All tasks and lists show their tasks on the List page', () => {
-    for (const preset of ['inbox', 'shared', 'all', `list-${HOUSE}`] as const) {
-      expect(presetContent(preset, 'list')).toEqual({ kind: 'preset', preset });
-    }
-  });
-
-  test('Today and Upcoming show their tasks on List', () => {
-    for (const preset of ['today', 'upcoming'] as const) {
-      expect(presetContent(preset, 'list')).toEqual({ kind: 'preset', preset });
+  test.each(['list', 'tree'] as const)('every preset shows its tasks on %s', (page) => {
+    for (const preset of [
+      'inbox',
+      'today',
+      'upcoming',
+      'shared',
+      'all',
+      `list-${HOUSE}`,
+    ] as const) {
+      expect(presetContent(preset, page)).toEqual({ kind: 'preset', preset, page });
     }
   });
 
@@ -153,10 +170,6 @@ describe('presetContent', () => {
     expect(presetContent('inbox', 'graph')).toEqual({
       kind: 'placeholder',
       placeholder: { labelKey: 'pages.graph', plan: '13' },
-    });
-    expect(presetContent('today', 'tree')).toEqual({
-      kind: 'placeholder',
-      placeholder: { labelKey: 'pages.tree', plan: '12' },
     });
     expect(presetContent('upcoming', 'calendar')).toEqual({
       kind: 'placeholder',
@@ -720,7 +733,7 @@ describe('a saved preset', () => {
 
   test('has an address of its own', () => {
     expect(parsePresetRoute(saved, 'list')).toEqual({ preset: saved, page: 'list' });
-    expect(presetContent(saved, 'list')).toEqual({ kind: 'preset', preset: saved });
+    expect(presetContent(saved, 'list')).toEqual({ kind: 'preset', preset: saved, page: 'list' });
     expect(parsePresetRoute('saved-calls', 'list')).toBeNull();
   });
 

@@ -20,6 +20,8 @@ import type { DateTextOptions } from './date-text.ts';
 import { presetPageView } from './preset-display.ts';
 import {
   focusAfterChange,
+  pressedBranch,
+  rowPlaces,
   rowToHold,
   samePlace,
   treePageView,
@@ -403,7 +405,7 @@ describe('treeRowName', () => {
       '4 before',
       '2 open prerequisites',
       'In a loop',
-      'Tomorrow',
+      'Scheduled Tomorrow',
       'Lasts 2 days',
       'Overdue: Yesterday',
       'Repeats',
@@ -459,6 +461,66 @@ const branch = (key: string, count: number): string[] => [
   key,
   ...Array.from({ length: count }, (_, i) => `${key}/c${String(i)}`),
 ];
+
+describe('pressedBranch', () => {
+  /** "A" before "C" before "D", and "B" before "C", with these places stored. */
+  function tree(places: readonly TreePlace[], everywhere = false) {
+    const state = deviceWith();
+    addTasks(state, ['A', 'B', 'C', 'D']);
+    chain(state, 'A', 'C', 'D');
+    chain(state, 'B', 'C');
+    return page(state, 'all', places, { ...DEFAULT_SETTINGS, expandEverywhere: everywhere });
+  }
+  /** The places stored once Quasar's tree asks for `expanded`. */
+  const press = (places: readonly TreePlace[], expanded: string[], everywhere = false) =>
+    pressedBranch(tree(places, everywhere), expanded, everywhere)?.(places);
+
+  test('a folded row opens, and its place comes first', () => {
+    expect(press([['A']], ['A', 'B'])).toEqual([['B'], ['A']]);
+    expect(press([['A']], ['A', 'A/C'])).toEqual([['A', 'C'], ['A']]);
+  });
+
+  test('an open row folds, and what is open inside it stays stored', () => {
+    expect(press([['A', 'C'], ['A']], ['A/C'])).toEqual([['A', 'C']]);
+  });
+
+  test('folding a task open everywhere closes all of its places', () => {
+    const places = [['B'], ['A'], ['A', 'C'], ['B', 'C']];
+    expect(press(places, ['A', 'B', 'B/C'], true)).toEqual([['B'], ['A']]);
+    expect(press(places, ['A', 'B', 'B/C'])).toEqual([['B'], ['A'], ['B', 'C']]);
+  });
+
+  test('the change goes by the places as they are by then', () => {
+    const change = pressedBranch(tree([]), ['A'], false);
+    expect(change?.([['B']])).toEqual([['A'], ['B']]);
+  });
+
+  test('nothing pressed, or a row that has gone, changes nothing', () => {
+    expect(press([['A']], ['A'])).toBeUndefined();
+    expect(press([['A']], ['A', 'X'])).toBeUndefined();
+  });
+});
+
+describe('rowPlaces', () => {
+  const named = (title: string) => ({ id: title, title });
+  const places = (view: Pick<TreeRowView, 'under' | 'elsewhere'>, alsoRoot = false) =>
+    rowPlaces({ ...view, row: { alsoRoot } });
+
+  test('the one here first, then the others', () => {
+    const view = { under: named('Sand fence'), elsewhere: ['Buy paint', 'Fix latch'].map(named) };
+    expect(places(view)).toEqual(['Sand fence', 'Buy paint', 'Fix latch']);
+  });
+
+  test('null is the top level', () => {
+    expect(places({ under: null, elsewhere: [named('A')] })).toEqual([null, 'A']);
+    expect(places({ under: named('A'), elsewhere: [] }, true)).toEqual(['A', null]);
+  });
+
+  test('none for a task in one place', () => {
+    expect(places({ under: named('A'), elsewhere: [] })).toEqual([]);
+    expect(places({ under: null, elsewhere: [] })).toEqual([]);
+  });
+});
 
 describe('samePlace', () => {
   test('the same key, or else the row whose place ends most like it', () => {
@@ -519,6 +581,15 @@ describe('focusAfterChange', () => {
     const before = ['Q', 'X', 'X/A', 'X/A/B', 'Y', 'Y/A'];
     const after = ['Q', 'Y', 'Y/A', 'X', 'X/A'];
     expect(focus('X/A/B', before, after, { A: ['X', 'Y'], B: ['Q', 'A'] })).toBe('X/A');
+  });
+
+  test('the nearest task above, shown only in a place the row was not under', () => {
+    // "B" was under "A" under "X". "X" has gone, and "A" is now only under "Q", itself under "P".
+    const before = ['P', 'X', 'X/A', 'X/A/B', 'Z'];
+    const after = ['P', 'P/Q', 'P/Q/A', 'Z'];
+    expect(focus('X/A/B', before, after, { Q: ['P'], A: ['Q'], B: ['A'] })).toBe('P/Q/A');
+    // The same with "A" folded away too: "Q", which the row was never under.
+    expect(focus('X/A/B', before, ['P', 'P/Q', 'Z'], { Q: ['P'], A: ['Q'], B: ['A'] })).toBe('P/Q');
   });
 
   test('the last row gone gives it to the one before', () => {

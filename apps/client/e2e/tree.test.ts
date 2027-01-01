@@ -1,0 +1,546 @@
+import type { Locator, Page } from '@playwright/test';
+import {
+  addOnServer,
+  closeTask,
+  expect,
+  expectTree,
+  holdRow,
+  lowestContrast,
+  pressArrow,
+  rowMore,
+  setTaskFields,
+  shareTask,
+  taskDialog,
+  test,
+  treeRow,
+  type ServerTask,
+} from './fixtures.ts';
+
+// The Tree page beyond its spec's scenarios: its keyboard, what a press on a row does, what a row
+// says, and its sizes.
+
+const DESKTOP = { width: 1280, height: 720 };
+const PHONE = { width: 390, height: 844 };
+
+/** Thursday 31 December 2026, noon in the account's zone. */
+const NOON = new Date('2026-12-31T12:00:00Z');
+
+test.use({ timezoneId: 'Europe/London' });
+
+test.beforeEach(async ({ page }) => {
+  // Running, not fixed: Vue drops a key press that bubbles up at the very time its listener was added.
+  await page.clock.install({ time: NOON });
+});
+
+/** "Paint fence" comes after two tasks, and four come after it; "Renew passport" stands alone. */
+const MOVING: ServerTask[] = [
+  { title: 'Buy paint', list: 'House' },
+  { title: 'Sand fence', list: 'House', after: ['Buy paint'] },
+  { title: 'Fix gate latch', list: 'House' },
+  {
+    title: 'Paint fence',
+    list: 'House',
+    after: ['Sand fence', 'Fix gate latch'],
+    fields: { deadline: '2099-01-09' },
+  },
+  { title: 'Take photos', list: 'Selling', after: ['Paint fence'] },
+  { title: 'List house', list: 'Selling', after: ['Take photos'] },
+  { title: 'Show house', list: 'Selling', after: ['List house'] },
+  { title: 'Sell house', list: 'Selling', after: ['Show house'] },
+  { title: 'Renew passport', list: 'Selling' },
+];
+
+/** Its tree, as it is once `openMoving` has opened it. */
+const OPENED = [
+  'Buy paint',
+  '  Sand fence',
+  '    Paint fence',
+  'Fix gate latch',
+  '  Paint fence',
+  'Renew passport',
+];
+
+/**
+ * When which rows are drawn changes, Quasar's tree takes the focus that leaves a row until its next
+ * timer, which comes at once but for the clock installed here. Call it before moving focus then.
+ */
+async function rowsSettled(page: Page): Promise<void> {
+  await page.waitForTimeout(100);
+}
+
+/** Opens the Tree page of All tasks with these tasks, and the branches of `open`, each by its first row. */
+async function openTree(page: Page, tasks: ServerTask[], open: string[] = []) {
+  const idOf = await addOnServer(page, tasks);
+  await page.goto('/presets/all/tree');
+  for (const title of open) await pressArrow(treeRow(page, title).first());
+  await rowsSettled(page);
+  return idOf;
+}
+
+async function openMoving(page: Page) {
+  const idOf = await openTree(page, MOVING, ['Buy paint', 'Sand fence', 'Fix gate latch']);
+  await expectTree(page, OPENED);
+  return idOf;
+}
+
+const title = (row: Locator, name: string) => row.getByRole('link', { name, exact: true });
+/** "also under …", or on phones the number of places. */
+const places = (row: Locator) => row.getByRole('button', { name: /^(also under|In \d+ places)/ });
+const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+
+/** Presses a row where nothing else is: near its right edge, before any ⋮. */
+async function pressRow(row: Locator): Promise<void> {
+  const box = await row.boundingBox();
+  if (box === null) throw new Error('no such row');
+  await row.click({ position: { x: box.width - 60, y: box.height - 5 } });
+}
+
+test.describe('by keyboard', () => {
+  /** What has focus, in the tree: a row by its task's title, a control in one by its name. */
+  const focused = (page: Page) =>
+    page.evaluate(() => {
+      const element = document.activeElement;
+      const row = element?.closest('[role="treeitem"]');
+      if (!(element instanceof HTMLElement) || row == null) return null;
+      const task = row.querySelector('a')?.textContent?.trim() ?? '';
+      if (element === row) return task;
+      return `${task}: ${element.getAttribute('aria-label') ?? element.innerText.trim()}`;
+    });
+
+  /** Presses Tab, or Shift+Tab, from `from` until focus has been in the tree and left it. Gives what had it there. */
+  async function tabThrough(page: Page, from: Locator, key: 'Tab' | 'Shift+Tab') {
+    await from.focus();
+    const stops: string[] = [];
+    for (let presses = 0; presses < 60; presses++) {
+      await page.keyboard.press(key);
+      const now = await focused(page);
+      if (now !== null) stops.push(now);
+      else if (stops.length > 0) return stops;
+    }
+    throw new Error(`Focus never left the tree: ${stops.join(', ')}`);
+  }
+
+  const lastInHeader = (page: Page) =>
+    page.getByRole('banner').getByRole('link', { name: 'Notifications' });
+
+  test('Tab reaches one row, then its controls, then leaves the tree', async ({ page, signUp }) => {
+    await signUp(page, 'tree-keys-tab');
+    await openMoving(page);
+    // At first, the first row.
+    await page.reload();
+    await expectTree(page, OPENED);
+    expect(await tabThrough(page, lastInHeader(page), 'Tab')).toEqual([
+      'Buy paint',
+      'Buy paint: Complete Buy paint',
+      'Buy paint: Buy paint',
+      'Buy paint: More for Buy paint',
+    ]);
+
+    // The row last in use is the one.
+    await treeRow(page, 'Buy paint').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const fence = [
+      'Paint fence',
+      'Paint fence: Complete Paint fence',
+      'Paint fence: Paint fence',
+      'Paint fence: also under Fix gate latch',
+      'Paint fence: More for Paint fence',
+    ];
+    expect(await tabThrough(page, lastInHeader(page), 'Tab')).toEqual(fence);
+  });
+
+  test('a control that was pressed makes its row the one Tab reaches', async ({ page, signUp }) => {
+    await signUp(page, 'tree-keys-pressed');
+    await openMoving(page);
+    const more = treeRow(page, 'Renew passport').getByRole('button', { name: /^More for/ });
+    await more.click();
+    await expect(item(page, 'Open')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    expect(await tabThrough(page, more, 'Shift+Tab')).toEqual([
+      'Renew passport: Renew passport',
+      'Renew passport: Complete Renew passport',
+      'Renew passport',
+    ]);
+  });
+
+  test('arrows, Home and End move between rows, and Right, Left and Space fold them', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'tree-keys-move');
+    await openMoving(page);
+    const press = async (key: string, now: string) => {
+      await page.keyboard.press(key);
+      await expect.poll(() => focused(page), key).toBe(now);
+      await rowsSettled(page);
+    };
+    await treeRow(page, 'Buy paint').focus();
+    await press('ArrowDown', 'Sand fence');
+    await press('ArrowUp', 'Buy paint');
+    await press('End', 'Renew passport');
+    await press('Home', 'Buy paint');
+
+    await press('ArrowRight', 'Sand fence');
+    await press('ArrowLeft', 'Sand fence');
+    await expectTree(page, ['Buy paint', '  Sand fence', ...OPENED.slice(3)]);
+    await press('ArrowLeft', 'Buy paint');
+    await press('Space', 'Buy paint');
+    await expectTree(page, ['Buy paint', ...OPENED.slice(3)]);
+    await expect(treeRow(page, 'Buy paint')).toHaveAttribute('aria-expanded', 'false');
+    await press('Space', 'Buy paint');
+    await expectTree(page, ['Buy paint', '  Sand fence', ...OPENED.slice(3)]);
+    await press('ArrowDown', 'Sand fence');
+    await press('ArrowRight', 'Sand fence');
+    await expectTree(page, OPENED);
+  });
+
+  test('Enter opens the task, and closing it returns to the row', async ({ page, signUp }) => {
+    await signUp(page, 'tree-keys-enter');
+    await openMoving(page);
+    const row = treeRow(page, 'Buy paint');
+    await row.focus();
+    await page.keyboard.press('Enter');
+    await expect(taskDialog(page).getByRole('textbox', { name: 'Title' })).toHaveText('Buy paint');
+    await closeTask(page);
+    await expect(row).toBeFocused();
+    await expectTree(page, OPENED);
+
+    // In a row, Enter is its control's.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(item(page, 'Open')).toBeFocused();
+  });
+});
+
+for (const [device, viewport] of [
+  ['a desktop', DESKTOP],
+  ['a phone', PHONE],
+] as const) {
+  const phone = viewport === PHONE;
+  const name = (test: string) => `tree-${test}-${phone ? 'phone' : 'desktop'}`;
+
+  test.describe(`on ${device}`, () => {
+    test.use({ viewport, hasTouch: phone, isMobile: phone });
+
+    test('pressing a row folds it, and pressing what is in it does not', async ({
+      page,
+      signUp,
+      context,
+    }) => {
+      await signUp(page, name('press'));
+      await openMoving(page);
+      const row = treeRow(page, 'Fix gate latch');
+      await pressRow(row);
+      await expectTree(page, [...OPENED.slice(0, 4), 'Renew passport']);
+      await pressRow(row);
+      await expectTree(page, OPENED);
+
+      await title(row, 'Fix gate latch').click();
+      await expect(taskDialog(page)).toBeVisible();
+      await closeTask(page);
+      await expectTree(page, OPENED);
+
+      // Folded, so a press would unfold it.
+      const fence = treeRow(page, 'Paint fence').last();
+      await places(fence).click();
+      await expect(page.getByRole('dialog', { name: 'Paint fence is under' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expectTree(page, OPENED);
+
+      if (phone) {
+        await holdRow(page, 'Fix gate latch');
+        await expect(page.getByRole('dialog', { name: 'Fix gate latch' })).toBeVisible();
+        await page.waitForTimeout(300);
+      } else {
+        await row.getByRole('button', { name: 'More for Fix gate latch' }).click();
+        await expect(item(page, 'Open')).toBeFocused();
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menuitem')).toHaveCount(0);
+      await expectTree(page, OPENED);
+
+      if (phone) return;
+      const opened = context.waitForEvent('page');
+      await title(row, 'Fix gate latch').click({ modifiers: ['ControlOrMeta'] });
+      // The app is open in one tab at a time, so the other only says so.
+      await expect(await opened).toHaveURL(/\/presets\/all\/tree\?task=/);
+      await expect(taskDialog(page)).toHaveCount(0);
+      await expectTree(page, OPENED);
+    });
+
+    test("a row's menu opens the task, and closing it returns to where it was", async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, name('menu'));
+      await openMoving(page);
+      const row = treeRow(page, 'Renew passport');
+      if (phone) await holdRow(page, 'Renew passport');
+      else await rowMore(page, 'Renew passport').click();
+      await expect(page.getByRole('menuitem')).toHaveText(['Open', 'Delete']);
+      // Once it has faded in: a choice made sooner loses focus, in List too.
+      await page.waitForTimeout(400);
+      await item(page, 'Open').click();
+      await expect(taskDialog(page)).toBeVisible();
+      await closeTask(page);
+      await expect(
+        phone ? title(row, 'Renew passport') : rowMore(page, 'Renew passport'),
+      ).toBeFocused();
+    });
+
+    test('a row and the tree are named for what they show', async ({ page, signUp }) => {
+      await signUp(page, name('names'));
+      const idOf = await openMoving(page);
+      await expect(page.getByRole('tree', { name: 'All tasks', exact: true })).toBeVisible();
+      const fence = treeRow(page, 'Paint fence').first();
+      await expect(fence).toHaveAccessibleName(
+        'Paint fence, waiting, 4 after, Deadline Fri, Jan 9, 2099, House, also under Fix gate latch',
+      );
+      // It follows its task.
+      await setTaskFields(page, idOf('Paint fence'), { deadline: null, schedule: '2027-01-01' });
+      await expect(fence).toHaveAccessibleName(
+        'Paint fence, waiting, 4 after, Scheduled Tomorrow, House, also under Fix gate latch',
+      );
+      await page.goto('/presets/inbox/tree');
+      await page.goto('/presets/upcoming/tree');
+      await expect(page.getByRole('tree', { name: 'Upcoming', exact: true })).toBeVisible();
+    });
+
+    test('"also under" lists the places a task is in', async ({ page, signUp }) => {
+      await signUp(page, name('places'));
+      await openMoving(page);
+      const button = places(treeRow(page, 'Paint fence').last());
+      // On phones an icon, whose text is its name, and the number.
+      await expect(button).toHaveText(phone ? /2$/ : 'also under Sand fence');
+      await expect(button).toHaveAccessibleName(phone ? 'In 2 places' : 'also under Sand fence');
+      await button.click();
+      const list = page.getByRole('dialog', { name: 'Paint fence is under' });
+      await expect(list.getByRole('listitem')).toHaveText(['Fix gate latch (here)', 'Sand fence']);
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(button).toBeFocused();
+    });
+
+    test('Show them goes to the first row, and Dismiss to the current one', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, name('show'));
+      const done = { completedAt: '2026-12-31T09:00:00.000Z' };
+      await openTree(page, [
+        { title: 'A', fields: done },
+        { title: 'B', fields: done },
+      ]);
+      await page.getByRole('button', { name: 'Show them' }).click();
+      await expect(treeRow(page, 'A')).toBeFocused();
+      await rowsSettled(page);
+
+      const dismiss = page.getByRole('main').getByRole('button', { name: 'Dismiss' });
+      await page.keyboard.press('ArrowDown');
+      await expect(treeRow(page, 'B')).toBeFocused();
+      await dismiss.click();
+      await expect(dismiss).toHaveCount(0);
+      await expect(treeRow(page, 'B')).toBeFocused();
+    });
+
+    test("a blocked task's checkbox opens the warning", async ({ page, signUp }) => {
+      await signUp(page, name('blocked'));
+      await openMoving(page);
+      const checkbox = treeRow(page, 'Sand fence').getByRole('checkbox');
+      await checkbox.focus();
+      await page.keyboard.press('Space');
+      const warning = page.getByRole('dialog', { name: '“Sand fence” has 1 open prerequisite' });
+      await expect(warning).toBeVisible();
+      await warning.getByRole('button', { name: 'Cancel' }).click();
+      await expect(warning).toHaveCount(0);
+      await expect(checkbox).toBeFocused();
+      await expectTree(page, OPENED);
+
+      await checkbox.click();
+      await warning.getByRole('button', { name: 'Complete “Sand fence”' }).click();
+      await expectTree(page, ['Buy paint', ...OPENED.slice(3)]);
+    });
+
+    test('a wide tree scrolls sideways in itself, and no title is cut off', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, name('wide'));
+      const long = (n: number) =>
+        `Step ${String(n)}: ask each of the three painters for a price that covers the gate and the shed`;
+      const steps = Array.from({ length: 8 }, (_, n) => long(n));
+      await openTree(
+        page,
+        steps.map((step, n) => ({
+          title: step,
+          ...(n === 0 ? {} : { after: [long(n - 1)] }),
+          fields: { deadline: '2099-01-09', schedule: '2098-12-24' },
+        })),
+        steps.slice(0, -1),
+      );
+      await expect(page.getByRole('treeitem')).toHaveCount(8);
+      for (const step of steps) {
+        const cut = await title(treeRow(page, step), step).evaluate((link) => {
+          const box = link.getBoundingClientRect();
+          // What comes after it starts where it ends, and nothing around it cuts it off.
+          const text = document.createRange();
+          text.selectNodeContents(link);
+          const row = link.closest('[role="treeitem"]')?.getBoundingClientRect();
+          const end = text.getBoundingClientRect().right;
+          return end > box.right + 1 || end > (row?.right ?? 0) + 1 || box.height > 40;
+        });
+        expect(cut, step).toBe(false);
+      }
+      const width = (of: 'scrollWidth' | 'clientWidth') =>
+        page.evaluate((key) => document.documentElement[key], of);
+      expect(await width('scrollWidth')).toBe(await width('clientWidth'));
+      // The last one's end can be scrolled to.
+      const last = treeRow(page, long(7));
+      const right = () => last.evaluate((row) => row.getBoundingClientRect().right);
+      const screen = await width('clientWidth');
+      if (phone) expect(await right()).toBeGreaterThan(screen);
+      await last.evaluate((row) => {
+        row.scrollIntoView({ inline: 'end', block: 'nearest' });
+      });
+      expect(await right()).toBeLessThanOrEqual(screen + 1);
+      expect(await page.evaluate(() => window.scrollX)).toBe(0);
+    });
+
+    test('rows and what is in them are big enough', async ({ page, signUp }) => {
+      await signUp(page, name('sizes'));
+      await openMoving(page);
+      const least = phone ? 44 : 24;
+      for (const row of await page.getByRole('treeitem').all()) {
+        expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(least);
+        const check = await row.getByRole('checkbox').boundingBox();
+        expect(check?.height).toBeGreaterThanOrEqual(least);
+        expect(check?.width).toBeGreaterThanOrEqual(least);
+        for (const button of await row.getByRole('button').all()) {
+          const box = await button.boundingBox();
+          expect(box?.height).toBeGreaterThanOrEqual(24);
+          expect(box?.width).toBeGreaterThanOrEqual(least);
+        }
+      }
+    });
+  });
+}
+
+test('the tree says how its rows nest and which are open', async ({ page, signUp }) => {
+  await signUp(page, 'tree-roles');
+  await openMoving(page);
+  await expect(page.getByRole('main')).toMatchAriaSnapshot(`
+    - tree "All tasks":
+      - treeitem /^Buy paint, next up, .* House$/ [expanded] [level=1]
+      - treeitem /^Sand fence, waiting, .* House$/ [expanded] [level=2]
+      - treeitem /^Paint fence, .* also under Fix gate latch$/ [level=3]
+      - treeitem /^Fix gate latch, next up, .* House$/ [expanded] [level=1]
+      - treeitem /^Paint fence, .* also under Sand fence$/ [level=2]
+      - treeitem /^Renew passport, next up, Selling$/ [level=1]
+  `);
+  const states = await page
+    .getByRole('treeitem')
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        ['aria-level', 'aria-expanded', 'aria-posinset', 'aria-setsize'].map((name) =>
+          row.getAttribute(name),
+        ),
+      ),
+    );
+  expect(states).toEqual([
+    ['1', 'true', '1', '3'],
+    ['2', 'true', '1', '1'],
+    ['3', 'false', '1', '1'],
+    ['1', 'true', '2', '3'],
+    ['2', 'false', '1', '1'],
+    ['1', null, '3', '3'],
+  ]);
+});
+
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`a row reads well in the ${colorScheme} theme`, async ({ page, signUp }) => {
+    await page.emulateMedia({ colorScheme });
+    await signUp(page, `tree-contrast-${colorScheme}`);
+    await addOnServer(page, [
+      { title: 'Borrow sander', list: 'House' },
+      { title: 'Buy paint' },
+      { title: 'Sand fence', list: 'House', after: ['Buy paint'] },
+      { title: 'Paint fence', after: ['Sand fence'], fields: { deadline: '2026-12-29' } },
+      { title: 'Hang gate', after: ['Borrow sander'], fields: { schedule: '2026-12-31' } },
+      { title: 'Sell house', after: ['Paint fence'] },
+    ]);
+    await page.goto('/presets/inbox/tree');
+    for (const branch of ['Buy paint', 'Sand fence']) await pressArrow(treeRow(page, branch));
+    const text = (row: string, words: string) => treeRow(page, row).getByText(words);
+    const colorOf = (name: string) =>
+      title(treeRow(page, name), name).evaluate((link) => getComputedStyle(link).color);
+    expect(await colorOf('Sand fence')).not.toBe(await colorOf('Buy paint'));
+    for (const words of [
+      // Dimmed.
+      title(treeRow(page, 'Sand fence'), 'Sand fence'),
+      title(treeRow(page, 'Buy paint'), 'Buy paint'),
+      text('Paint fence', 'Overdue: '),
+      text('Paint fence', '1 after'),
+      text('Hang gate', 'Today'),
+      text('Hang gate', '1 open prerequisite'),
+      text('Sand fence', 'House'),
+    ]) {
+      expect(await lowestContrast(words), await words.innerText()).toBeGreaterThanOrEqual(4.5);
+    }
+    // What says by its shape whether a task can be done now needs 3:1.
+    for (const row of ['Buy paint', 'Paint fence']) {
+      const circle = treeRow(page, row).getByRole('checkbox').locator('.q-icon');
+      expect(await lowestContrast(circle), row).toBeGreaterThanOrEqual(3);
+    }
+  });
+}
+
+test("someone who may only view a task can't complete it there", async ({
+  browser,
+  page,
+  signUp,
+}) => {
+  const { bob } = await shareTask(browser, page, signUp, 'tree-viewer', { role: 'Viewer' });
+  await closeTask(bob);
+  await bob.goto('/presets/shared/tree');
+  await bob.goto('/presets/all/tree');
+  const row = treeRow(bob, 'Paint fence');
+  await expect(row).toHaveAccessibleName(/^Paint fence, next up/);
+  await expect(row.locator('[data-circle="next-up"]')).toBeVisible();
+  await expect(row.getByRole('checkbox')).toHaveCount(0);
+  await row.getByRole('button', { name: 'More for Paint fence' }).click();
+  await expect(bob.getByRole('menuitem')).toHaveText(['Open']);
+  await bob.context().close();
+});
+
+test('with too many branches open, a line above the tree says so', async ({ page, signUp }) => {
+  await signUp(page, 'tree-limit');
+  await page.goto('/settings/tasks');
+  const setting = page.getByRole('switch', { name: 'Expand repeated tasks everywhere' });
+  await setting.click();
+  await expect(setting).toHaveAttribute('aria-checked', 'true');
+  // Two tasks at each step, both after both of the step before: each step doubles the rows.
+  const steps = Array.from({ length: 13 }, (_, n) => [`L${String(n)}`, `R${String(n)}`]);
+  await openTree(
+    page,
+    steps.flatMap((pair, n) =>
+      pair.map((step) => ({ title: step, ...(n === 0 ? {} : { after: steps[n - 1] ?? [] }) })),
+    ),
+  );
+  const line = page
+    .getByRole('status')
+    .filter({ hasText: 'Too many branches are open to show them all. Fold some to see the rest.' });
+  await expect(treeRow(page, 'L0')).toBeVisible();
+  await expect(line).toHaveCount(0);
+  for (const [left = '', right = ''] of steps.slice(0, -1)) {
+    for (const step of [left, right]) await pressArrow(treeRow(page, step).first());
+  }
+  await expect(line).toBeVisible();
+  await pressArrow(treeRow(page, 'L0'));
+  await pressArrow(treeRow(page, 'R0'));
+  await expect(line).toHaveCount(0);
+});
