@@ -28,7 +28,7 @@ On the author's computer, 2027-01-01, on the branch `plan-12-list-and-tree`. All
 
 - While building, a change is checked in seconds, by the tests for what was changed.
 - Finishing plan 12 doesn't wait for Tree's tests again: those of `tree.test.ts` and `row-menu.test.ts` that move run in about a minute together (8.5 minutes of test time today).
-- A full browser run takes 12 minutes or less after this work, and about 7 once the other files have moved too. Both are estimates, not conditions for going on. The limit is 15 minutes: a run that takes longer fails.
+- A full browser run takes 12 minutes or less after this work, and about 7 once the other files have moved too. Both are estimates, not conditions for going on. The limit is 15 minutes for now, and 10 for good once those files have moved (see "Afterwards"): a run that takes longer fails.
 - The browser suite is the spec scenarios, and the few checks that need the whole app.
 
 ## Not goals
@@ -109,14 +109,14 @@ When to run what, and how long it may take on the author's computer (limits aske
 | All unit and server tests | At the end of a task | 2 minutes |
 | All component tests | At the end of a task | 3 minutes |
 | Browser tests of the specs a task touched | At the end of a task | 2 minutes |
-| All browser tests | Once per plan, before merging, and in CI | 15 minutes, aiming for 10 |
+| All browser tests | Once per plan, before merging, and in CI | 15 minutes for now, then 10 (see "Afterwards") |
 
 - **Browser tests aren't for iterating.** They check that a finished step does what its spec says. A new scenario's test also runs once before the work, to see it fail.
 - **The limits of the full suites are enforced:** a run that takes longer stops and fails. So a suite that grows too slow is noticed, and made faster, before it holds up the work. CI has three times as long, as its machines take two to three times as long.
 - **No repeating to be sure:** a test is run again only when it failed, or when it is new and depends on timing.
 - After the last fixes of a plan, only what they touched runs again.
 
-Where the numbers come from: Kent Beck's rule that what runs before a commit takes ten minutes at most, and a few seconds for what runs while working ([Martin Fowler](https://martinfowler.com/bliki/UnitTest.html)); and DORA's, that developers hear from automated tests in under ten minutes ([test automation](https://dora.dev/capabilities/test-automation/)). No common limit was found for end-to-end suites alone, so 15 minutes is a judgement.
+Where the numbers come from: Kent Beck's rule that what runs before a commit takes ten minutes at most, and a few seconds for what runs while working ([Martin Fowler](https://martinfowler.com/bliki/UnitTest.html)); and DORA's, that developers hear from automated tests in under ten minutes ([test automation](https://dora.dev/capabilities/test-automation/)). No common limit was found for end-to-end suites alone, so the ten minutes are used for that suite too, which is stricter than either source asks. The 15 until then is a judgement: about 12 are expected after this work, so a limit of 10 would fail every run.
 
 ## Order
 
@@ -129,7 +129,9 @@ Then plan 12 is finished as its handoff says: its final review, the full suites 
 
 ## Afterwards
 
-A plan of its own moves the other files, the slowest first: title details (97 tests, 10 minutes of test time), advanced filter, tag picker, quick filters, saved presets, editing at the same time, and so on. Composables without tests of their own get them as their files move.
+**The full browser suite's limit goes down to 10 minutes** (30 in CI), for good. That is the last step of the plan below, which isn't done before it. If a full run already takes 8 minutes or less at the end of this work, the limit goes down then.
+
+A plan of its own, after plan 12 is merged and before plan 13, moves the other files, the slowest first: title details (97 tests, 10 minutes of test time), advanced filter, tag picker, quick filters, saved presets, editing at the same time, and so on. Composables without tests of their own get them as their files move.
 
 ## Left to the builder
 
