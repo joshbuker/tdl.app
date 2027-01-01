@@ -27,7 +27,7 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 - Indent is Quasar's, about 16 px per level. Titles never get cut off: when a deep branch is wider than the screen, the tree scrolls sideways.
 - Ticking a task's checkbox completes it, as anywhere else.
 - A task with several prerequisites appears under each.
-- A **Reverse** button in the page's header reverses the tree; on phones it is in the header's ⋯ menu (decided 2026-12-31). Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks, and expanding shows prerequisites.
+- A **Reverse** button in the page's header reverses the tree; on phones it is in the header's ⋯ menu (decided 2026-12-31). Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks (a completed one only if none of its required postrequisites is shown at all), and expanding shows prerequisites.
 - An incomplete task is never nested under a completed one, in either direction, so showing completed tasks moves no unfinished work.
 - Expanded branches are remembered on the device, once for every preset, and separately for each direction, as in #3. A branch stays open when what is above it changes, e.g. when the task above it is completed and it becomes a root.
 - Whether the tree is reversed is remembered on the device too, once for every preset. It isn't part of a preset, so it never shows as "Changed".

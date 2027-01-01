@@ -53,7 +53,7 @@ Worked out in this order:
 ## Design: how they nest (`packages/domain`)
 
 - **A task goes under each task held that it waits on** (reversed: under each that waits on it). One rule covers completed tasks both ways: an incomplete task never goes under a completed one (builder's call). So with completed tasks shown, "A" (done) before "B" gives two roots, and reversed, "A" is under "B".
-- **Roots** are the tasks that go under nothing. A task in a flagged loop is always a root too, with the "in a loop" badge, unless Next up is on: a loop's tasks can't be done now, so they then show only under a next-up task they come after, if any (builder's call).
+- **Roots** are the tasks that go under nothing. A task in a flagged loop that matches the filter is always a root too, with the "in a loop" badge, unless Next up is on: a loop's tasks can't be done now, so they then show only under a next-up task they come after, if any (builder's call).
 - **Order:** the roots, and the tasks under each parent, are in the order the preset's sorts give all the tasks held, completed ones last. Without sorts it is the preset's own order. On Upcoming it is by day, then as within a day on List (completed ones last in their day), and connecting tasks come after the rest.
 - **A place** is the way down to a task, from its root. A task has one place for every way to it.
 
