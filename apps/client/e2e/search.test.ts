@@ -2,7 +2,7 @@ import { newId, type Id } from '@tdl/domain';
 import { createClock, PROTOCOL_HEADER, PROTOCOL_VERSION, type Operation } from '@tdl/sync';
 import type { Page } from '@playwright/test';
 import {
-  addTask,
+  addTaskOnServer,
   createDialog,
   expect,
   expectTitle,
@@ -53,8 +53,8 @@ test('choosing a task opens it, and Back returns to the search with its text', a
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'search-back');
-  await addTask(page, 'Paint fence');
-  await addTask(page, 'Buy milk');
+  await addTaskOnServer(page, 'Paint fence');
+  await addTaskOnServer(page, 'Buy milk');
   await page.keyboard.press('/');
   await searchField(page).fill('paint');
   // The arrow keys move through the options; Enter chooses.
@@ -88,7 +88,7 @@ test('reloading with search open reopens the same search over the same page, and
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'search-reload');
-  await addTask(page, 'Paint fence');
+  await addTaskOnServer(page, 'Paint fence');
   await page.keyboard.press('/');
   await searchField(page).fill('fence');
   await expect(page).toHaveURL(/\/presets\/inbox\/list\?search=fence$/);
@@ -125,7 +125,7 @@ test('a notes match shows the part of the notes that matched', async ({
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'search-notes');
-  await addTask(page, 'Sell old brushes');
+  await addTaskOnServer(page, 'Sell old brushes');
   await openTask(page, 'Sell old brushes');
   await taskDialog(page)
     .getByRole('textbox', { name: 'Notes' })
@@ -176,7 +176,7 @@ test('"Add task ‹text›" opens the create dialog with the text, and done task
 
 test('the palette over task detail completes the open task', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'search-complete');
-  await addTask(page, 'Paint fence');
+  await addTaskOnServer(page, 'Paint fence');
   await openTask(page, 'Paint fence');
   await page.keyboard.press('Control+k');
   await searchField(page).fill('complete');
@@ -199,7 +199,7 @@ test.describe('on a phone', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'search-phone');
-    await addTask(page, 'Paint fence');
+    await addTaskOnServer(page, 'Paint fence');
     await openTask(page, 'Paint fence');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(taskDialog(page)).toBeHidden();

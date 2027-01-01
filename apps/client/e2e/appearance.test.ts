@@ -1,4 +1,4 @@
-import { addTask, createList, expect, lowestContrast, test } from './fixtures.ts';
+import { addTaskOnServer, createListOnServer, expect, lowestContrast, test } from './fixtures.ts';
 
 // Appearance beyond the scenarios (see appearance.acceptance.test.ts).
 test.describe('Appearance', () => {
@@ -55,8 +55,8 @@ for (const scheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await signUpByRequest(page, `appearance-contrast-${scheme}`);
-    await createList(page, 'House');
-    await addTask(page, 'Paint fence');
+    await createListOnServer(page, 'House');
+    await addTaskOnServer(page, 'Paint fence');
     const sidebar = page.getByRole('navigation', { name: 'Navigation' });
     for (const background of ['Default', 'Black', 'Dark red', 'Photo']) {
       await page.goto('/settings/appearance');

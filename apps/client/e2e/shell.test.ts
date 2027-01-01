@@ -1,7 +1,7 @@
 import { type Locator } from '@playwright/test';
 import {
   createDialog,
-  createList,
+  createListOnServer,
   defaultListUrl,
   expect,
   openCreateDialog,
@@ -26,7 +26,7 @@ async function expectLinks(area: Locator, names: string[]): Promise<void> {
 
 test('on desktop the sidebar shows every entry in order', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'shell-sidebar');
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   // + Add task opens the create dialog: a button, not a link.
   await expect(sidebar.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
@@ -95,7 +95,7 @@ test('resizing across the breakpoint keeps the page, swapping sidebar and tabs',
 }) => {
   await signUpByRequest(page, 'shell-resize');
   await expect(page).toHaveURL(defaultListUrl);
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   await expect(page).toHaveURL(/\/presets\/list-[0-9a-f-]+\/list$/);
   const houseUrl = page.url();
   const heading = page.getByRole('heading', { name: 'House' });
@@ -163,9 +163,9 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
   // Twelve widths, each loading several pages: long by design, and slower still in a full run.
   test.slow();
   await signUpByRequest(page, 'shell-widths');
-  await createList(page, 'A list with a name far too long to fit in the header');
+  await createListOnServer(page, 'A list with a name far too long to fit in the header');
   const long = page.url();
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   const house = page.url();
   const header = page.getByRole('banner');
   const sort = header.getByRole('button', { name: /^Sort/ });
@@ -306,7 +306,7 @@ test("with the largest text, Sort leaves the list's name room until the window i
 }) => {
   await signUpByRequest(page, 'shell-large-text');
   await page.setViewportSize(DESKTOP);
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   const house = page.url();
   const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
   await sort.click();

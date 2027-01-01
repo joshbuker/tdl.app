@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import {
+  addOnServer,
   closeTask,
   expect,
   openNewTask,
@@ -73,7 +74,7 @@ const NO_SORTS = 'In the order they were added';
 
 type ContentChanges = (recordId: string) => Promise<unknown[]>;
 
-/** Adds tasks to Inbox, in order, with the fields given. */
+/** Adds tasks to Inbox through the app, in this order, which a test checks, with the fields given. */
 async function withTasks(
   page: Page,
   contentChanges: ContentChanges,
@@ -215,15 +216,11 @@ for (const [device, viewport] of [
     await expect(opener).toBeFocused();
   });
 
-  test(`on ${device}, Reset puts Today's order back`, async ({
-    page,
-    signUpByRequest,
-    contentChanges,
-  }) => {
+  test(`on ${device}, Reset puts Today's order back`, async ({ page, signUpByRequest }) => {
     await signUpByRequest(page, `sorts-reset-${String(viewport.width)}`);
-    await withTasks(page, contentChanges, [
-      ['Call plumber', { schedule: '2020-01-01' }],
-      ['File taxes', { deadline: '2020-01-01' }],
+    await addOnServer(page, [
+      { title: 'Call plumber', fields: { schedule: '2020-01-01' } },
+      { title: 'File taxes', fields: { deadline: '2020-01-01' } },
     ]);
     await page.setViewportSize(viewport);
     await page.goto('/presets/today/list');

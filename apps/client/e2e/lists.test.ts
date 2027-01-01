@@ -1,6 +1,6 @@
 import {
-  addTask,
-  createList,
+  addTaskOnServer,
+  createListOnServer,
   defaultListUrl,
   deleteByKeyboard,
   expect,
@@ -13,7 +13,7 @@ import {
 
 test('Drag a list to a new place in the sidebar', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'lists-drag');
-  for (const title of ['Groceries', 'Home', 'Work']) await createList(page, title);
+  for (const title of ['Groceries', 'Home', 'Work']) await createListOnServer(page, title);
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   const lists = sidebar.locator('[data-list-id]').getByRole('link');
   await expect(lists).toHaveText(['Groceries', 'Home', 'Work']);
@@ -29,7 +29,7 @@ test('Drag a list to a new place in the sidebar', async ({ page, signUpByRequest
 
 test('Rename a list in place from its menu', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'lists-rename');
-  await createList(page, 'Groceries');
+  await createListOnServer(page, 'Groceries');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
 
   await sidebar.getByRole('button', { name: 'More for Groceries' }).click();
@@ -54,7 +54,7 @@ test('Rename a list in place from its menu', async ({ page, signUpByRequest }) =
 
 test('Choose a list color and icon', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'lists-style');
-  await createList(page, 'Groceries');
+  await createListOnServer(page, 'Groceries');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
 
   await sidebar.getByRole('button', { name: 'More for Groceries' }).click();
@@ -81,8 +81,8 @@ test('Choose a list color and icon', async ({ page, signUpByRequest }) => {
 test('Lists have the same menu in Browse on phones', async ({ page, signUpByRequest }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUpByRequest(page, 'lists-browse');
-  await createList(page, 'Groceries');
-  await createList(page, 'Home');
+  await createListOnServer(page, 'Groceries');
+  await createListOnServer(page, 'Home');
   await page.getByRole('navigation', { name: 'Tabs' }).getByRole('tab', { name: 'Browse' }).click();
   const browse = page.getByRole('navigation', { name: 'Navigation' });
   const lists = browse.locator('[data-list-id]').getByRole('link');
@@ -102,14 +102,14 @@ test('Each list shows its count of next-up tasks in the sidebar', async ({
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'lists-count');
-  await createList(page, 'Home');
+  await createListOnServer(page, 'Home');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   const home = sidebar.locator('[data-list-id]').getByRole('link');
   // No count while the list has no next-up tasks.
   await expect(home).toHaveText('Home');
 
-  await addTask(page, 'Buy paint');
-  await addTask(page, 'Paint fence');
+  await addTaskOnServer(page, 'Buy paint');
+  await addTaskOnServer(page, 'Paint fence');
   await expect(home).toHaveAccessibleName('Home 2 next up');
   // Shown as a plain number.
   await expect(home.locator('.next-up-count [aria-hidden="true"]')).toHaveText('2');
@@ -147,7 +147,7 @@ for (const start of ['inbox', 'today']) {
 
 test('Deleting a list from its menu moves focus on', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'lists-delete-focus');
-  for (const title of ['Groceries', 'Home', 'Work']) await createList(page, title);
+  for (const title of ['Groceries', 'Home', 'Work']) await createListOnServer(page, title);
   await page.goto('/presets/inbox/list');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
 
@@ -165,8 +165,8 @@ test("Deleting the open list moves focus to Today's entry, where the app goes", 
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'lists-delete-open');
-  await createList(page, 'Groceries');
-  await createList(page, 'Home');
+  await createListOnServer(page, 'Groceries');
+  await createListOnServer(page, 'Home');
 
   await deleteByKeyboard(page, 'Home');
 

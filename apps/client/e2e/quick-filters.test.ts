@@ -1,12 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
 import {
-  addTask,
-  createList,
-  createTag,
-  expect,
-  openNewTask,
+  addTaskOnServer,
   closeTask,
+  createListOnServer,
+  createTagOnServer,
+  expect,
   logIn,
+  openNewTaskOnServer,
   quickFilters,
   searchDialog,
   searchField,
@@ -15,7 +15,6 @@ import {
   tagTask,
   test,
   trashOnServer,
-  untilOnServer,
 } from './fixtures.ts';
 
 // The quick filters' row and menus, beyond the Filtering and sorting spec's scenarios: the menus on
@@ -54,7 +53,7 @@ async function expectTasks(page: Page, titles: string[]): Promise<void> {
 async function withLists(page: Page, ...titles: string[]): Promise<string[]> {
   const ids: string[] = [];
   for (const title of titles) {
-    await createList(page, title);
+    await createListOnServer(page, title);
     ids.push(/list-([^/]+)/.exec(page.url())?.[1] ?? '');
   }
   await page.goto('/presets/all/list');
@@ -74,22 +73,16 @@ for (const [device, viewport] of [
   ['desktop', DESKTOP],
   ['a phone', PHONE],
 ] as const) {
-  test(`on ${device}, each menu sets and clears its filter`, async ({
-    page,
-    signUpByRequest,
-    contentChanges,
-  }) => {
+  test(`on ${device}, each menu sets and clears its filter`, async ({ page, signUpByRequest }) => {
     test.slow();
     await signUpByRequest(page, `filters-menus-${String(viewport.width)}`);
     // Set up on a wide screen, whichever the test is for.
-    const errands = await createTag(page, 'Errands');
-    await createList(page, 'Home');
-    await addTask(page, 'Paint fence');
+    const errands = await createTagOnServer(page, 'Errands');
+    await createListOnServer(page, 'Home');
+    await addTaskOnServer(page, 'Paint fence');
     await page.goto('/presets/inbox/list');
-    const milk = await openNewTask(page, 'Buy milk');
+    const milk = await openNewTaskOnServer(page, 'Buy milk');
     await closeTask(page);
-    await untilOnServer(contentChanges, errands);
-    await untilOnServer(contentChanges, milk);
     await tagTask(page, milk, errands);
     await setTaskFields(page, milk, { deadline: '2020-01-01', duration: 'PT45M' });
     await page.setViewportSize(viewport);
@@ -168,8 +161,8 @@ for (const [device, viewport] of [
     signUpByRequest,
   }) => {
     await signUpByRequest(page, `filters-match-${String(viewport.width)}`);
-    await createList(page, 'Home');
-    await addTask(page, 'Paint fence');
+    await createListOnServer(page, 'Home');
+    await addTaskOnServer(page, 'Paint fence');
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     const match = quickFilters(page).getByRole('radiogroup', { name: 'Match' });
@@ -201,8 +194,8 @@ for (const [device, viewport] of [
     signUpByRequest,
   }) => {
     await signUpByRequest(page, `filters-keyboard-${String(viewport.width)}`);
-    await createTag(page, 'Errands');
-    await createTag(page, 'Phone');
+    await createTagOnServer(page, 'Errands');
+    await createTagOnServer(page, 'Phone');
     await withLists(page, 'Garden', 'Home');
     await page.setViewportSize(viewport);
 
@@ -312,7 +305,7 @@ async function tapBoth(page: Page, first: 'mode' | 'tag', mode: string, tag: str
 
 test('a tag, then None in quick succession: both are kept', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'filters-tag-mode');
-  await createTag(page, 'Errands');
+  await createTagOnServer(page, 'Errands');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Tags');
   await tapBoth(page, 'tag', 'none', 'Errands');
@@ -326,8 +319,8 @@ test('All, then another tag in quick succession: both are kept', async ({
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'filters-mode-tag');
-  await createTag(page, 'Errands');
-  await createTag(page, 'Phone');
+  await createTagOnServer(page, 'Errands');
+  await createTagOnServer(page, 'Phone');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Tags');
   await menu(page, 'Tags').getByRole('checkbox', { name: 'Errands' }).click();
@@ -341,12 +334,10 @@ test('All, then another tag in quick succession: both are kept', async ({
 test('a filtered list trashed elsewhere takes its chip away and the other tasks show', async ({
   page,
   signUpByRequest,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'filters-trashed');
-  await addTask(page, 'Buy milk');
+  await addTaskOnServer(page, 'Buy milk');
   const [home] = await withLists(page, 'Home');
-  await untilOnServer(contentChanges, home as string);
   await openMenu(page, 'List');
   await menu(page, 'List').getByRole('checkbox', { name: 'Home', exact: true }).click();
   await page.keyboard.press('Escape');
@@ -571,7 +562,7 @@ test('completing the last task that matches says what is hidden, with focus on S
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'filters-last');
-  await addTask(page, 'Buy milk');
+  await addTaskOnServer(page, 'Buy milk');
   await withLists(page, 'Home');
   await openMenu(page, 'List');
   await menu(page, 'List').getByRole('checkbox', { name: 'Inbox' }).click();
@@ -749,12 +740,9 @@ test('a deadline chosen closes only its own menu, not one opened since', async (
 test('a list deleted elsewhere while the menu is open leaves focus on a list, which Tab reaches', async ({
   page,
   signUpByRequest,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'filters-rows-go');
   const [garden, , work] = await withLists(page, 'Garden', 'Home', 'Work');
-  await untilOnServer(contentChanges, garden as string);
-  await untilOnServer(contentChanges, work as string);
   await openMenu(page, 'List');
   const row = (name: string) => menu(page, 'List').getByRole('checkbox', { name });
   await expect(row('Inbox')).toBeFocused();

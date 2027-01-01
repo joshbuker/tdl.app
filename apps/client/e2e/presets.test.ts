@@ -1,4 +1,12 @@
-import { acceptInvitation, addTask, createList, expect, invite, test } from './fixtures.ts';
+import {
+  acceptInvitation,
+  addTaskOnServer,
+  createList,
+  createListOnServer,
+  expect,
+  invite,
+  test,
+} from './fixtures.ts';
 
 // Preset pages beyond the scenarios (see presets.acceptance.test.ts).
 test.describe('preset pages', () => {
@@ -102,7 +110,7 @@ test.describe('preset pages', () => {
       givenName: 'Alice',
       familyName: 'Smith',
     });
-    await createList(page, 'House');
+    await createListOnServer(page, 'House');
     await expect(page.getByText('Shared by')).toHaveCount(0);
     await invite(page, 'presets-shared-bob', 'Viewer');
     await acceptInvitation(bob, 'presets-shared-alice');
@@ -141,7 +149,7 @@ test.describe('preset pages', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'presets-filtered');
-    await addTask(page, 'Buy milk');
+    await addTaskOnServer(page, 'Buy milk');
     await page.getByRole('checkbox', { name: 'Complete Buy milk' }).click();
 
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toHaveCount(0);

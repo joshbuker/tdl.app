@@ -1,26 +1,23 @@
 import type { Locator, Page } from '@playwright/test';
 import {
-  addTask,
+  addOnServer,
+  addTaskOnServer,
   advancedFilter,
-  createList,
+  createDialog,
+  createListOnServer,
   deleteByKeyboard,
   expect,
   expectTitle,
   logIn,
   openCreateDialog,
-  createDialog,
-  openNewTask,
   openTask,
   quickFilters,
-  taskDialog,
-  closeTask,
   searchField,
   searchResults,
-  setTaskFields,
+  taskDialog,
   test,
   trashOnServer,
   undoNotice,
-  untilOnServer,
 } from './fixtures.ts';
 
 // Saved presets beyond the Filtering and sorting spec's scenarios: in the sidebar and in Browse.
@@ -161,13 +158,9 @@ test('one made on Upcoming shows days, and is found by search', async ({
   page,
   signUpByRequest,
   insertSaved,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'saved-upcoming');
-  const id = await openNewTask(page, 'Paint fence');
-  await closeTask(page);
-  await untilOnServer(contentChanges, id);
-  await setTaskFields(page, id, { schedule: '2090-05-05' });
+  await addOnServer(page, [{ title: 'Paint fence', fields: { schedule: '2090-05-05' } }]);
   await insertSaved('saved-upcoming', 'Soon', { base: 'upcoming' });
   await page.goto('/presets/all/list?search=');
   await searchField(page).fill('soon');
@@ -225,8 +218,8 @@ test('one whose list was deleted says so, and can still be deleted', async ({
   insertSaved,
 }) => {
   await signUpByRequest(page, 'saved-base-gone');
-  await createList(page, 'House');
-  await addTask(page, 'Paint fence');
+  await createListOnServer(page, 'House');
+  await addTaskOnServer(page, 'Paint fence');
   const list = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
   const id = await insertSaved('saved-base-gone', 'Fences', { base: `list-${list}` });
   await page.goto(`/presets/saved-${id}/list`);
@@ -283,7 +276,7 @@ for (const [device, viewport] of DEVICES) {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, `saved-from-${width}`);
-    await addTask(page, 'Paint fence');
+    await addTaskOnServer(page, 'Paint fence');
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     await expect(row(page, 'Save')).toHaveCount(0);
@@ -315,8 +308,8 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, a new filter is built from nothing`, async ({ page, signUpByRequest }) => {
     await signUpByRequest(page, `saved-new-${width}`);
-    await addTask(page, 'Call plumber');
-    await addTask(page, 'Paint fence');
+    await addTaskOnServer(page, 'Call plumber');
+    await addTaskOnServer(page, 'Paint fence');
     await page.setViewportSize(viewport);
     await page.goto(viewport === PHONE ? '/browse' : '/presets/all/list');
     await navigation(page).getByRole('button', { name: 'New filter' }).click();
@@ -368,8 +361,8 @@ test('text typed in the builder just before Save is kept', async ({
   insertSaved,
 }) => {
   await signUpByRequest(page, 'saved-typing');
-  await addTask(page, 'Call plumber');
-  await addTask(page, 'Paint fence');
+  await addTaskOnServer(page, 'Call plumber');
+  await addTaskOnServer(page, 'Paint fence');
   await insertSaved('saved-typing', 'Mine', {
     view: {
       filterAdvanced: { match: 'all', items: [{ field: 'title', op: 'contains', text: 'x' }] },
@@ -431,7 +424,7 @@ test('a new task on one made on a list goes to that list', async ({
   insertSaved,
 }) => {
   await signUpByRequest(page, 'saved-add');
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   const list = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
   const id = await insertSaved('saved-add', 'Fences', { base: `list-${list}` });
   await page.goto(`/presets/saved-${id}/list`);
@@ -451,7 +444,7 @@ test('by keyboard alone, one is saved, and focus stays on the page', async ({
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'saved-keys');
-  await addTask(page, 'Paint fence');
+  await addTaskOnServer(page, 'Paint fence');
   await page.goto('/presets/all/list');
   await hideBlocked(page);
   await row(page, 'Save').press('Enter');

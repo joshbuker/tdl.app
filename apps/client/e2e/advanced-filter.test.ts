@@ -1,24 +1,21 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 import type { FilterGroup } from '@tdl/domain';
 import {
-  addTask,
+  addOnServer,
+  addTaskOnServer,
   advancedFilter,
   chooseIn,
-  closeTask,
-  createList,
-  createTag,
+  createListOnServer,
+  createTagOnServer,
   expect,
   logIn,
-  openNewTask,
   quickFilters,
   searchDialog,
   searchField,
   searchResults,
-  setTaskFields,
   tagTask,
   test,
   trashOnServer,
-  untilOnServer,
 } from './fixtures.ts';
 
 // The advanced filter's builder, beyond the Filtering and sorting spec's scenarios: on wide screens
@@ -107,27 +104,18 @@ for (const [device, viewport] of DEVICES) {
   test(`on ${device}, the page follows each condition of a nested filter at once`, async ({
     page,
     signUpByRequest,
-    contentChanges,
   }) => {
     test.slow();
     await signUpByRequest(page, `advanced-nested-${width}`);
-    const phone = await createTag(page, 'Phone');
-    await createList(page, 'Home');
-    const ids: Record<string, string> = {};
-    for (const title of ['Mow lawn', 'Call plumber']) {
-      ids[title] = await openNewTask(page, title);
-      await closeTask(page);
-      await untilOnServer(contentChanges, ids[title]);
-    }
-    await addTask(page, 'Paint fence');
-    await createList(page, 'Work');
-    ids['Send invoice'] = await openNewTask(page, 'Send invoice');
-    await closeTask(page);
-    await untilOnServer(contentChanges, ids['Send invoice']);
-    await untilOnServer(contentChanges, phone);
-    await setTaskFields(page, ids['Mow lawn'] ?? '', { deadline: '2020-01-01' });
-    await setTaskFields(page, ids['Send invoice'], { deadline: '2020-01-01' });
-    await tagTask(page, ids['Call plumber'] ?? '', phone);
+    const phone = await createTagOnServer(page, 'Phone');
+    const deadline = '2020-01-01';
+    const idOf = await addOnServer(page, [
+      { title: 'Mow lawn', list: 'Home', fields: { deadline } },
+      { title: 'Call plumber', list: 'Home' },
+      { title: 'Paint fence', list: 'Home' },
+      { title: 'Send invoice', list: 'Work', fields: { deadline } },
+    ]);
+    await tagTask(page, idOf('Call plumber'), phone);
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     const all = ['Mow lawn', 'Call plumber', 'Paint fence', 'Send invoice'];
@@ -220,8 +208,8 @@ for (const [device, viewport] of DEVICES) {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, `advanced-text-${width}`);
-    await addTask(page, 'Buy milk');
-    await addTask(page, 'Buy paint');
+    await addTaskOnServer(page, 'Buy milk');
+    await addTaskOnServer(page, 'Buy paint');
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     await openBuilder(page);
@@ -257,8 +245,8 @@ for (const [device, viewport] of DEVICES) {
   }) => {
     test.slow();
     await signUpByRequest(page, `advanced-keyboard-${width}`);
-    await addTask(page, 'Buy milk');
-    await addTask(page, 'Mow lawn');
+    await addTaskOnServer(page, 'Buy milk');
+    await addTaskOnServer(page, 'Mow lawn');
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     const press = async (...keys: string[]): Promise<void> => {
@@ -393,8 +381,8 @@ for (const [device, viewport] of DEVICES) {
   }) => {
     const username = `advanced-deep-${width}`;
     await signUpByRequest(page, username);
-    await addTask(page, 'Buy milk');
-    await addTask(page, 'Buy paint');
+    await addTaskOnServer(page, 'Buy milk');
+    await addTaskOnServer(page, 'Buy paint');
     await page.setViewportSize(viewport);
     const text = { field: 'title', op: 'contains', text: 'milk' } as const;
     const deepest: FilterGroup = { match: 'all', items: [text] };
@@ -419,13 +407,11 @@ for (const [device, viewport] of DEVICES) {
   test(`on ${device}, a condition on a list that has gone says so`, async ({
     page,
     signUpByRequest,
-    contentChanges,
   }) => {
     await signUpByRequest(page, `advanced-gone-${width}`);
-    await addTask(page, 'Buy milk');
-    await createList(page, 'Home');
+    await addTaskOnServer(page, 'Buy milk');
+    await createListOnServer(page, 'Home');
     const home = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
-    await untilOnServer(contentChanges, home);
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     await openBuilder(page);
@@ -767,7 +753,7 @@ test('at 320 px with large text, nothing scrolls sideways, and Done can be reach
   insertSettingOp,
 }) => {
   await signUpByRequest(page, 'advanced-small');
-  await createList(page, 'A list with a title of sixty letters, too long for any phone');
+  await createListOnServer(page, 'A list with a title of sixty letters, too long for any phone');
   const list = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
   await page.goto('/settings/appearance');
   await page.getByRole('combobox', { name: 'Text size', exact: true }).click();
