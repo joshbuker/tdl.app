@@ -3,7 +3,7 @@
     ref="root"
     v-touch-hold="onHold(view.key)"
     class="tree-row col row no-wrap items-center"
-    :class="{ phone, 'holdable-row': phone }"
+    :class="{ phone, 'holdable-row': phone, 'q-item--dark': $q.dark.isActive }"
     :data-key="view.key"
     :data-task-id="task.id"
     @contextmenu="onContextMenu($event, view.key)"
@@ -30,9 +30,11 @@
     </span>
     <div class="lines">
       <div class="line row no-wrap items-center">
+        <!-- Not draggable, as a long press would drag it on Android. -->
         <router-link
           :to="to"
           class="task-title"
+          draggable="false"
           :class="{ 'text-strike': task.completed, 'outside muted': view.dimmed }"
           :tabindex="tabindex"
           data-control="title"
@@ -46,7 +48,9 @@
         </span>
         <TaskBadges :open-prerequisites="view.row.openPrerequisites" :in-loop="view.inLoop" />
         <template v-if="!phone">
-          <RowDates :task="task" :options="dateOptions" />
+          <q-item-label caption class="dates">
+            <RowDates :task="task" :options="dateOptions" />
+          </q-item-label>
           <IdealAfterHint v-if="task.idealAfter !== null" :hint="task.idealAfter" />
         </template>
         <ListChip v-if="task.list !== null" :list="task.list" />
@@ -60,7 +64,9 @@
       </div>
       <!-- Phones: what else there is goes on a second line. -->
       <div v-if="phone && hasDetails" class="line row no-wrap items-center">
-        <RowDates :task="task" :options="dateOptions" />
+        <q-item-label caption class="dates">
+          <RowDates :task="task" :options="dateOptions" />
+        </q-item-label>
         <IdealAfterHint v-if="task.idealAfter !== null" :hint="task.idealAfter" />
         <TaskPlaces
           v-if="places.length > 0"
@@ -229,6 +235,12 @@ onBeforeUnmount(() => {
 .line + .line {
   gap: 10px;
   font-size: 0.75rem;
+}
+
+/* Small and grey as List's, by the same Quasar caption, which the row's `q-item--dark` lightens in
+   the dark theme. They stay parts of the line. */
+.dates {
+  display: contents;
 }
 
 /* For fingers, the title has all of its line's height: the row's, or what a second line leaves. */

@@ -507,6 +507,19 @@ async function edges(element: Locator) {
   return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height };
 }
 
+test("a title's link can't be dragged, which a long press would start on Android", async ({
+  page,
+  signUp,
+}) => {
+  await signUp(page, 'row-menu-drag');
+  await addTask(page, 'Buy milk');
+  for (const pageName of ['list', 'tree']) {
+    await page.goto(`/presets/inbox/${pageName}`);
+    const link = taskRow(page, 'Buy milk').getByRole('link', { name: 'Buy milk', exact: true });
+    await expect(link, pageName).toHaveJSProperty('draggable', false);
+  }
+});
+
 test('at 320 px with large text, nothing in a row is over its title', async ({
   page,
   signUp,

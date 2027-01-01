@@ -23,10 +23,12 @@
       </q-item-section>
       <q-item-section>
         <q-item-label class="row items-center q-gutter-x-sm">
-          <!-- Plain text in the theme's colour; still a link, which opens the task's dialog. -->
+          <!-- Plain text in the theme's colour; still a link, which opens the task's dialog. A long
+               press would drag it on Android. -->
           <router-link
             :to="taskLink(task.id)"
             class="task-title ellipsis"
+            draggable="false"
             :class="{ 'text-strike': task.completed }"
           >
             {{ task.title }}

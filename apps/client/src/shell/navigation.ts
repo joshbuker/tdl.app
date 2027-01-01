@@ -209,6 +209,23 @@ export function presetOfRoute(params: RouteParams): PresetId | null {
   return presetPageOfRoute(params)?.preset ?? null;
 }
 
+/** Whether an entry stands for the preset `open` (null for none), on whichever of its pages that is. */
+export function isOpenEntry({ path }: Pick<SidebarEntry, 'path'>, open: PresetId | null): boolean {
+  return open !== null && path.startsWith(`/presets/${open}/`);
+}
+
+/** The key of the tab that stands for the preset page that's open: one that opens that page, else the preset's first. */
+export function openTab(
+  tabs: readonly SidebarEntry[],
+  open: { preset: PresetId; page: Page } | null,
+): string | null {
+  if (open === null) return null;
+  const path = presetPath(open.preset, open.page);
+  const tab =
+    tabs.find((tab) => tab.path === path) ?? tabs.find((tab) => isOpenEntry(tab, open.preset));
+  return tab?.key ?? null;
+}
+
 /** What a preset's page shows: its tasks (List and Tree), or a placeholder. */
 export type PresetContent =
   | { kind: 'preset'; preset: PresetId; page: 'list' | 'tree' }

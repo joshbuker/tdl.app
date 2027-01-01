@@ -8,6 +8,7 @@
         :icon="tab.icon"
         :label="tab.labelKey === null ? (tab.label ?? '') : $t(tab.labelKey)"
         :alert="tab.changed ? 'changed' : false"
+        v-bind="tab.key === open ? OPEN : {}"
       >
         <!-- Its preset differs from its defaults: a dot, and in words for screen readers. -->
         <span v-if="tab.changed" class="visually-hidden">{{ $t('nav.changed') }}</span>
@@ -20,8 +21,14 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSettings } from '@/composables/useApp.ts';
-import { openedState, withDialog } from '@/shell/dialogs.ts';
-import { SEARCH_PATH, tabEntries, type PresetNames } from '@/shell/navigation.ts';
+import { dialogOf, openedState, withDialog } from '@/shell/dialogs.ts';
+import {
+  openTab,
+  presetPageOfRoute,
+  SEARCH_PATH,
+  tabEntries,
+  type PresetNames,
+} from '@/shell/navigation.ts';
 
 // The phone's tab bar (MainLayout puts it in the footer): the tabs from the settings, then Browse.
 const props = defineProps<{ names: PresetNames }>();
@@ -36,6 +43,15 @@ const searchTo = computed(() => ({
   query: withDialog(route.query, { kind: 'search', text: '' }),
   state: openedState(),
 }));
+
+// Quasar marks the tab whose page is open. A preset's is marked on its other pages too, as Quasar
+// would mark it; while search is open, only Search is.
+const OPEN = { class: 'q-tab--active', 'aria-selected': 'true' };
+const open = computed(() =>
+  dialogOf(route.query).kind === 'search'
+    ? null
+    : openTab(tabs.value, presetPageOfRoute(route.params)),
+);
 </script>
 
 <style scoped>

@@ -19,10 +19,12 @@ import { listIcon, tagIcon } from './list-icons.ts';
 import {
   browseEntries,
   homePath,
+  isOpenEntry,
   entryAfterDeleting,
   entryId,
   movedListOrder,
   PAGE_ICONS,
+  openTab,
   savedNames,
   navigationLists,
   navigationTags,
@@ -633,6 +635,33 @@ describe('tabEntries', () => {
     });
     const entries = tabEntries(settings, names);
     expect(new Set(keys(entries)).size).toBe(entries.length);
+  });
+});
+
+describe('the entry of the open preset', () => {
+  test("is the preset's on any of its pages, whichever page it opens", () => {
+    const entry = { path: `/presets/list-${HOUSE}/list` };
+    expect(isOpenEntry(entry, `list-${HOUSE}`)).toBe(true);
+    expect(isOpenEntry(entry, `list-${WORK}`)).toBe(false);
+    expect(isOpenEntry(entry, 'inbox')).toBe(false);
+    expect(isOpenEntry(entry, null)).toBe(false);
+    expect(isOpenEntry({ path: '/trash' }, null)).toBe(false);
+  });
+
+  test("among the tabs is the one on the page that's open, or else the preset's first", () => {
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      tabs: [
+        { kind: 'search' },
+        { kind: 'preset', preset: 'inbox', page: 'calendar' },
+        { kind: 'preset', preset: 'inbox', page: 'tree' },
+      ],
+    };
+    const tabs = tabEntries(settings, names);
+    expect(openTab(tabs, { preset: 'inbox', page: 'tree' })).toBe('tab-2');
+    expect(openTab(tabs, { preset: 'inbox', page: 'list' })).toBe('tab-1');
+    expect(openTab(tabs, { preset: 'today', page: 'list' })).toBeNull();
+    expect(openTab(tabs, null)).toBeNull();
   });
 });
 

@@ -1,4 +1,3 @@
-import type { TreeDirection } from '@tdl/domain';
 import type { QTree } from 'quasar';
 import {
   computed,
@@ -43,7 +42,6 @@ const TRIES = 5;
  */
 export function useDrawnRows(o: {
   view: () => TreePageView;
-  direction: () => TreeDirection;
   frame: Ref<HTMLElement | null>;
   tree: Ref<QTree | null>;
 }) {
@@ -339,7 +337,6 @@ export function useDrawnRows(o: {
     if (element !== undefined) sizes.observe(element);
   }
   onMounted(measureAnew);
-  watch(o.direction, measureAnew);
   onBeforeUnmount(() => {
     sizes.disconnect();
   });

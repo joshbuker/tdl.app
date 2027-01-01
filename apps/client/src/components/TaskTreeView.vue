@@ -148,7 +148,6 @@ const {
   focusCurrent: focusLast,
 } = useDrawnRows({
   view: () => props.view,
-  direction: () => props.direction,
   frame,
   tree,
 });

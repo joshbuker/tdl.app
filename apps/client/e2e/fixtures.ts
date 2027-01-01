@@ -718,20 +718,30 @@ const BLACK: Rgba = [0, 0, 0, 1];
 
 /**
  * The lowest contrast of some text against what's behind it: the backgrounds of the elements it
- * sits in, over the body's colour, or over white and black for the photo.
+ * sits in, over the body's colour, or over white and black for the photo. Or that of a button's
+ * `edge` (an outlined one's, which Quasar draws in its `::before`) or `fill`, against what it's on.
  */
-export async function lowestContrast(text: Locator): Promise<number> {
-  const seen = await text.evaluate((element) => {
+export async function lowestContrast(
+  element: Locator,
+  part: 'text' | 'edge' | 'fill' = 'text',
+): Promise<number> {
+  const seen = await element.evaluate((element, part) => {
     // The photo covers the body's colour, so only the layers above the body count.
     const photo = getComputedStyle(document.body).backgroundImage !== 'none';
     const top = photo ? document.body : null;
     const layers: string[] = [];
-    for (let node: Element | null = element; node !== top; node = node.parentElement) {
+    const first = part === 'text' ? element : element.parentElement;
+    for (let node = first; node !== top; node = node.parentElement) {
       if (node === null) break;
       layers.push(getComputedStyle(node).backgroundColor);
     }
-    return { text: getComputedStyle(element).color, layers, photo };
-  });
+    const color = {
+      text: () => getComputedStyle(element).color,
+      edge: () => getComputedStyle(element, '::before').borderTopColor,
+      fill: () => getComputedStyle(element).backgroundColor,
+    }[part]();
+    return { color, layers, photo };
+  }, part);
   const bottoms = seen.photo ? [WHITE, BLACK] : [WHITE];
   return Math.min(
     ...bottoms.map((bottom) => {
@@ -740,7 +750,7 @@ export async function lowestContrast(text: Locator): Promise<number> {
         (under, layer) => over(parseColour(layer), under),
         bottom,
       );
-      return contrast(over(parseColour(seen.text), behind), behind);
+      return contrast(over(parseColour(seen.color), behind), behind);
     }),
   );
 }

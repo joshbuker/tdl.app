@@ -169,7 +169,7 @@ Choices made while building, for the author to confirm or change:
 Touch sizes below our 44 px on phones, all above WCAG's 24:
 
 - **A title on a row of two lines** can be tapped over 31 px of height. 44 would cover the dates under it.
-- **The number of places ("⧉ 2")** has its full 44 px, which reaches up over the title's line. Where a long title runs above it, only the top 9 px of that stretch open the task; the rest of the title does as usual.
+- **The number of places ("⧉ 2")** is 44 px wide and 28 px high: its own line of 22, and 6 above it. Higher, it would cover the letters of the title, so that pressing the title would open the list of places.
 
 Deferred review findings. None loses data:
 

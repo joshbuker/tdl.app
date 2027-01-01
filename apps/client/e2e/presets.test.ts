@@ -22,6 +22,70 @@ test.describe('preset pages', () => {
     await expect(page.getByText("Calendar isn't built yet. Plan 14 builds it.")).toBeVisible();
   });
 
+  for (const phone of [false, true]) {
+    const where = phone ? 'tab bar' : 'sidebar';
+    test(`the ${where} marks the open preset on each of its pages, also after Back`, async ({
+      page,
+      signUp,
+    }) => {
+      if (phone) await page.setViewportSize({ width: 390, height: 844 });
+      await signUp(page, `presets-open-${phone ? 'phone' : 'desktop'}`);
+      const header = page.getByRole('banner');
+      const switchTo = async (from: string, to: string) => {
+        if (phone) {
+          await header.getByRole('button', { name: from, exact: true }).click();
+          await page.getByRole('dialog').getByText(to, { exact: true }).click();
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+        } else {
+          await header.getByRole('link', { name: to, exact: true }).click();
+        }
+      };
+      // Inbox says it has changed while its remembered page isn't List.
+      const entry = (title: string) => {
+        const name = new RegExp(`^${title}( changed)?$`);
+        return phone
+          ? page.getByRole('tab', { name })
+          : page.getByRole('navigation', { name: 'Navigation' }).getByRole('link', { name });
+      };
+      const expectOpen = async (on: string) => {
+        await expect(page).toHaveURL(on);
+        for (const [name, open] of [
+          ['Inbox', true],
+          ['Today', false],
+        ] as const) {
+          if (phone) {
+            await expect(entry(name)).toHaveAttribute('aria-selected', String(open));
+            await expect(entry(name).locator('.q-tab__indicator')).toHaveCSS(
+              'opacity',
+              open ? '1' : '0',
+            );
+          } else if (open) await expect(entry(name)).toHaveClass(/q-router-link--active/);
+          else await expect(entry(name)).not.toHaveClass(/q-router-link--active/);
+        }
+      };
+      await expectOpen('/presets/inbox/list');
+      await switchTo('List', 'Tree');
+      await expectOpen('/presets/inbox/tree');
+      // Each entry opens the page last used, now Tree, and Back doesn't change that.
+      await expect(entry('Inbox')).toHaveAttribute('href', '/presets/inbox/tree');
+      await page.goBack();
+      await expectOpen('/presets/inbox/list');
+      await page.goForward();
+      await switchTo('Tree', 'List');
+      await expect(entry('Inbox')).toHaveAttribute('href', '/presets/inbox/list');
+      await page.goBack();
+      await expectOpen('/presets/inbox/tree');
+      if (!phone) return;
+
+      // Only Search is, while it is open.
+      await entry('Search').click();
+      await expect(page).toHaveURL(/search=/);
+      await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveAccessibleName(
+        'Search',
+      );
+    });
+  }
+
   test("an address that names no preset or page isn't found", async ({ page, signUp }) => {
     await signUp(page, 'presets-unknown');
     for (const path of ['/presets/someday/list', '/presets/inbox/board']) {

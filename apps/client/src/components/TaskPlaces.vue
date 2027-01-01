@@ -97,7 +97,8 @@ function open(): void {
   padding: 0 4px;
 }
 
-/* As high as its line, and for a finger it reaches up over the line above, where the title mostly isn't. */
+/* As high as its line. For a finger it reaches up too, but only 6 px, to stay off the letters of the
+   title above it. */
 .places.phone {
   min-width: 44px;
   min-height: 22px;
@@ -106,7 +107,7 @@ function open(): void {
 
 .places.phone::after {
   position: absolute;
-  inset: calc(100% - 44px) 0 0;
+  inset: -6px 0 0;
   content: '';
 }
 

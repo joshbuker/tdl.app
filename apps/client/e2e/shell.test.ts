@@ -232,13 +232,10 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     await page.goto(house);
     await expect(page.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
     await expectFits(width);
-    // Nothing beside a short name cuts it, the page switcher's icons included.
-    const name = page.getByRole('heading', { name: 'House', level: 1 });
-    await expect
-      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
-        message: `how much of the name is cut at ${String(width)} px`,
-      })
-      .toBe(0);
+    await expectWhole(
+      page.getByRole('heading', { name: 'House', level: 1 }),
+      `at ${String(width)} px`,
+    );
     // The header stays on one line.
     const bar = await header.locator('.header').boundingBox();
     expect(bar?.height, `header at ${String(width)} px`).toBeLessThanOrEqual(56);

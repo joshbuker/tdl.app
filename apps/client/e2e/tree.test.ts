@@ -14,6 +14,7 @@ import {
   setTaskFields,
   shareTask,
   taskDialog,
+  taskRow,
   test,
   trashOnServer,
   treeRow,
@@ -100,6 +101,11 @@ async function openMoving(page: Page) {
 }
 
 const title = (row: Locator, name: string) => row.getByRole('link', { name, exact: true });
+/** The icon of its schedule or deadline, whichever comes first. */
+const dateIcon = (page: Page, name: string) =>
+  treeRow(page, name)
+    .getByText(/^(event|flag)$/)
+    .first();
 /** "also under …", or on phones the number of places. */
 const places = (row: Locator) => row.getByRole('button', { name: /^(also under|In \d+ places)/ });
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
@@ -497,8 +503,12 @@ for (const [device, viewport] of [
         ]) {
           const area = await pressArea(control);
           const what = `${await control.evaluate((e) => e.outerHTML.slice(0, 80))} ${JSON.stringify(area)}`;
-          // A title has the line below it to leave room for, where there is one.
-          const shared = control === link && (await row.locator('.line').count()) > 1;
+          // Where a row has two lines, its title and "⧉ 2" leave each other room.
+          const shared =
+            (await row.locator('.line').count()) > 1 &&
+            (await control.evaluate((e) =>
+              e.matches('[data-control="title"], [data-control="places"]'),
+            ));
           expect(area.height, what).toBeGreaterThanOrEqual(shared ? 24 : least);
           expect(area.width, what).toBeGreaterThanOrEqual(least);
         }
@@ -507,6 +517,49 @@ for (const [device, viewport] of [
       const heightOf = async (task: string) =>
         (await treeRow(page, task).first().boundingBox())?.height;
       expect(await heightOf('Paint fence')).toBe(await heightOf('Sand fence'));
+    });
+
+    test("a press on a title's letters lands on it, also where a repeated task has a line below", async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, name('letters'));
+      await openTree(
+        page,
+        [
+          { title: 'Buy paint' },
+          { title: 'Fix gate latch' },
+          // "⧉ 2" is under the start of the one, and under the middle of the other.
+          { title: 'Paint fence', after: ['Buy paint', 'Fix gate latch'] },
+          {
+            title: 'Agree on the jagged edge by the gate',
+            after: ['Buy paint', 'Fix gate latch'],
+            fields: { deadline: '2099-01-09' },
+          },
+        ],
+        ['Buy paint'],
+      );
+      for (const task of ['Paint fence', 'Agree on the jagged edge by the gate']) {
+        const row = treeRow(page, task);
+        await expect(places(row)).toBeVisible();
+        const missed = await title(row, task).evaluate((link) => {
+          link.scrollIntoView({ block: 'center' });
+          const letters = document.createRange();
+          letters.selectNodeContents(link);
+          const { left, right, top, bottom } = letters.getBoundingClientRect();
+          const seen: string[] = [];
+          for (let x = left + 1; x < right; x += 2) {
+            for (const y of [(top + bottom) / 2, bottom - 1]) {
+              const hit = document.elementFromPoint(x, y);
+              if (!link.contains(hit)) {
+                seen.push(`${String(x - left)} px in, ${String(y - top)} px down`);
+              }
+            }
+          }
+          return seen;
+        });
+        expect(missed, task).toEqual([]);
+      }
     });
 
     test('the tree says how its rows nest and which are open', async ({ page, signUp }) => {
@@ -570,11 +623,40 @@ for (const [device, viewport] of [
         ]) {
           expect(await lowestContrast(words), await words.innerText()).toBeGreaterThanOrEqual(4.5);
         }
+        // The dates are small and grey as on List, their icons too, and an overdue one red.
+        const look = (of: Locator) =>
+          of.evaluate((element) => {
+            const { color, fontSize, fontWeight } = getComputedStyle(element);
+            return { color, fontSize, fontWeight };
+          });
+        const today = { words: text('Hang gate', 'Today'), icon: dateIcon(page, 'Hang gate') };
+        const overdue = {
+          words: text('Paint fence', 'Overdue: '),
+          icon: dateIcon(page, 'Paint fence'),
+        };
+        for (const { words, icon } of [today, overdue]) {
+          expect((await look(words)).fontSize).toBe('12px');
+          expect((await look(icon)).color).toBe((await look(words)).color);
+          expect(await lowestContrast(icon)).toBeGreaterThanOrEqual(4.5);
+        }
+        expect((await look(overdue.words)).fontWeight).toBe('500');
+        expect((await look(overdue.words)).color).not.toBe((await look(today.words)).color);
+        const pageColor = await page.evaluate(() => getComputedStyle(document.body).color);
+        const titleLook = await look(title(treeRow(page, 'Hang gate'), 'Hang gate'));
+        expect(titleLook).toMatchObject({ color: pageColor, fontSize: '14px' });
+        const onTree = { today: await look(today.words), overdue: await look(overdue.words) };
+
         // What says by its shape whether a task can be done now needs 3:1.
         for (const row of ['Buy paint', 'Paint fence']) {
           const circle = treeRow(page, row).getByRole('checkbox').locator('.q-icon');
           expect(await lowestContrast(circle), row).toBeGreaterThanOrEqual(3);
         }
+
+        await page.goto('/presets/inbox/list');
+        expect({
+          today: await look(taskRow(page, 'Hang gate').getByText('Today')),
+          overdue: await look(taskRow(page, 'Paint fence').getByText('Overdue: ')),
+        }).toEqual(onTree);
       });
     }
   });
@@ -1301,7 +1383,7 @@ test.describe('reversing', () => {
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`the pressed Reverse button reads well in the ${colorScheme} theme`, async ({
+  test(`the Reverse button reads well, pressed or not, in the ${colorScheme} theme`, async ({
     page,
     signUp,
   }) => {
@@ -1311,11 +1393,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const button = reverseButton(page);
     const text = button.getByText('Reverse', { exact: true });
     expect(await lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
+    expect(await lowestContrast(button, 'edge')).toBeGreaterThanOrEqual(3);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     // Once the fill has come, and what the click left on the button has gone.
     await button.blur();
     await page.mouse.move(0, 0);
     await expect.poll(() => lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => lowestContrast(button, 'fill')).toBeGreaterThanOrEqual(3);
   });
 }
