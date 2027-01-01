@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.test.ts',
+  // A unit test, which Vitest runs.
+  testIgnore: 'changes.test.ts',
   globalSetup: './e2e/global-setup.ts',
   // Four workers: each runs a headless Chromium against the one server, and the default (half the
   // cores, 7 here) oversubscribed this machine: 10 s per test and renderer crashes, for the same
