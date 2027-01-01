@@ -184,7 +184,7 @@ Deferred review findings. None loses data:
 - **Rows that may slip:**
   - On iOS the page is pinned while a dialog is open, so changes behind it may move Tree's rows. Read in the code, not tried: there is no iOS app yet.
   - In a hidden tab scrolled to the very bottom, a removal and then an addition may move the rows once.
-- **Scrolling Tree:** its sideways scrollbar is at the bottom of the whole tree, not of the screen.
+- **Scrolling Tree:** its sideways scrollbar is at the bottom of the whole tree, not of the screen. If the rows change in the same frame as a scroll (a sync, or the minute changing), that one frame's scroll is undone: `useDrawnRows.ts` puts the row it holds back where it was before it.
 - **Messages that don't show:**
   - "Skip this occurrence" or "Complete forever" refused just as its row goes away shows no error.
   - A change that the device's storage fails to write is only reported in the console, on every page (older than this plan).
