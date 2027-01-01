@@ -49,7 +49,11 @@ export function undoNotice(page: Page): Locator {
     .filter({ has: page.getByRole('button', { name: 'Undo' }) });
 }
 
-/** Applies the change just made: waits for its Undo notice, and dismisses it. */
+/**
+ * Applies the change just made: waits for its Undo notice, and dismisses it. It returns once the
+ * notice is gone, which is before the change is stored or sent: a test that needs it on the
+ * server, e.g. before closing the page's context, polls the server for it.
+ */
 export async function waitForApplied(page: Page): Promise<void> {
   const notice = undoNotice(page);
   await expect(notice).toBeVisible();
@@ -618,8 +622,9 @@ export async function addTask(page: Page, title: string): Promise<void> {
 }
 
 /**
- * Invites `username` with `role` from the sharing dialog of the list or task on the page, and
- * dismisses its Undo notice, so the invitation is sent.
+ * Invites `username` with `role` from the sharing dialog of the list or task on the page, waits
+ * until what it shares has reached the server, and dismisses its Undo notice, so the invitation
+ * is sent.
  */
 export async function invite(
   page: Page,
@@ -638,6 +643,11 @@ export async function invite(
   await expect(invited).toContainText('Invited, waiting to accept');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
+  // The list or task may still be on its way, and the server refuses an invitation to one it
+  // doesn't have. (Hidden from assistive technology while task detail is open.)
+  const sync = page.getByRole('status', { name: 'Sync status', includeHidden: true });
+  await expect(sync).toContainText('Synced');
+  await expect(sync).not.toContainText('waiting');
   await waitForApplied(page);
 }
 

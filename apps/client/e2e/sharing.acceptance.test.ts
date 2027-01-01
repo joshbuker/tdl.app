@@ -56,8 +56,6 @@ test.describe('Sharing', () => {
   });
 
   test('Remove a collaborator', async ({ browser, page, signUp }) => {
-    // Two users in two browsers, and two Undo notices to wait out: close to the default 30 s in a full run.
-    test.slow();
     // Given "bob" is an editor of "House"
     const bobContext = await browser.newContext();
     const bob = await bobContext.newPage();

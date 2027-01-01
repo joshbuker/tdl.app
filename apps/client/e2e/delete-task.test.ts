@@ -17,6 +17,7 @@ import {
   trashOnServer,
   trashRow,
   undoNotice,
+  untilOnServer,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -51,6 +52,7 @@ test('A task trashed on another device while open switches to read-only, and a t
   browser,
   signUpByRequest,
   contentChanges,
+  trashed,
 }) => {
   await signUpByRequest(page, 'delete-task-elsewhere');
   // This device has "Buy milk" open, and starts renaming it.
@@ -67,6 +69,8 @@ test('A task trashed on another device while open switches to read-only, and a t
   await openTask(otherPage, 'Buy milk');
   await deleteOpenTask(otherPage);
   await waitForApplied(otherPage);
+  // Closing the context before the deletion is sent would lose it.
+  await expect.poll(() => trashed('task', taskId)).toBe(true);
   await other.close();
 
   // Task detail switches to the Trash notice as the change syncs in; the typing is still there.
@@ -125,6 +129,7 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
 test('A subtask being added when the task is trashed on another device is refused, saying why', async ({
   page,
   signUpByRequest,
+  contentChanges,
 }) => {
   await signUpByRequest(page, 'delete-task-subtask-elsewhere');
   // This device has "Pack" open, and is typing a new subtask.
@@ -135,7 +140,8 @@ test('A subtask being added when the task is trashed on another device is refuse
   const line = region.getByRole('textbox', { name: 'New subtask' });
   await line.fill('Charger');
 
-  // Another device deletes the task.
+  // Another device deletes the task, which the server must have by now.
+  await untilOnServer(contentChanges, taskId);
   await trashOnServer(page, taskId);
 
   // The line turns read-only, keeping the typing; Enter says why it isn't added.

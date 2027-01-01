@@ -20,6 +20,7 @@ test.describe('Link tasks', () => {
     const { bob } = await shareTask(browser, page, signUp, 'merged-link');
     for (const of of [page, bob]) await closeTask(of);
     await addTask(page, 'Buy paint');
+    await waitForApplied(page);
     await openTask(page, 'Paint fence');
     await expect(bob.getByRole('link', { name: 'Buy paint', exact: true })).toBeVisible();
     await openTask(bob, 'Paint fence');

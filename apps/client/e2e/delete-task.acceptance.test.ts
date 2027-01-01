@@ -34,6 +34,7 @@ test.describe('Delete a task', () => {
     // And "Buy milk" is no longer shown in any view
     const row = page.getByRole('main').getByRole('link', { name: 'Buy milk', exact: true });
     await expect(row).toHaveCount(0);
+    // The change is still held here, and reaches the server because reopening the app applies it.
     await page.goto('/presets/all/list');
     await expect(page.getByRole('heading', { name: 'All tasks', level: 1 })).toBeVisible();
     await expect(row).toHaveCount(0);

@@ -156,6 +156,10 @@ Each failed once on `main` on 2026-12-30 and passed in the runs around it. Not l
 - `advanced-filter.test.ts`, "on a phone, the page follows each condition of a nested filter at once": the Task dialog was still open after 5 seconds.
 - `saved-presets.test.ts`, "deleted on another device while it is open, a tab and the start, nothing breaks": the message that it is gone didn't show within 5 seconds.
 
+## Follow-ups from the faster tests
+
+- **An invitation can be refused when it is sent at once:** a person who creates a list, invites someone right away and dismisses the Undo notice quickly may have the invitation refused, because it can reach the server before the list does. Found in the review of the ✕ on the Undo notice. Options: hold the invitation until the list has synced; try again after a "not found" while changes are waiting to sync; leave it, as the error notice says so.
+
 ## Follow-ups from plan 12 (List and Tree)
 
 Choices made while building, for the author to confirm or change:
