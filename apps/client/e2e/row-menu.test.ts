@@ -306,7 +306,11 @@ test.describe('Focus when what the menu does takes the row away', () => {
     await setTaskFields(page, id, { recurrence: null });
     await expect(repeats(page, 'A')).toHaveCount(0);
     await item(page, 'Skip this occurrence').click();
-    const refusal = page.locator('.q-notification').getByRole('button', { name: 'Dismiss' });
+    // Not the Undo notice, which has a Dismiss too.
+    const refusal = page
+      .locator('.q-notification')
+      .filter({ hasNot: page.getByRole('button', { name: 'Undo' }) })
+      .getByRole('button', { name: 'Dismiss' });
     await refusal.click();
     await expect(rowMore(page, 'A')).toBeVisible();
     const scrolled = await lookElsewhere(page);

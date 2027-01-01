@@ -3,7 +3,10 @@ import {
   addTask,
   createList,
   expect,
+  expectTitle,
   openNewTask,
+  shareTask,
+  taskDialog,
   test,
   undoNotice,
   useFastNotices,
@@ -25,6 +28,32 @@ const completedChanges = (changes: unknown[]): unknown[] =>
   );
 
 test.describe('Undo', () => {
+  test('Dismissing the notice applies the change', async ({ browser, page, signUp }) => {
+    // Given "alice" and "bob" share the list "Home"
+    const { bob } = await shareTask(browser, page, signUp, 'undo-dismiss');
+
+    // And "alice" renamed "Paint fence" to "Stain fence", and her Undo notice is showing
+    const field = taskDialog(page).getByRole('textbox', { name: 'Title' });
+    await field.fill('Stain fence');
+    await field.press('Enter');
+    const notice = undoNotice(page);
+    await expect(notice).toBeVisible();
+
+    // When she dismisses the notice
+    await notice.getByRole('button', { name: 'Dismiss' }).click();
+
+    // Then the notice is gone, and "bob" sees "Stain fence" without waiting for it to run out.
+    // Checked side by side, so that both limits count from the press and end before the notice
+    // would have (4.5 s).
+    await Promise.all([
+      expect(notice).toHaveCount(0, { timeout: 3000 }),
+      expectTitle(taskDialog(bob).getByRole('textbox', { name: 'Title' }), 'Stain fence', {
+        timeout: 3000,
+      }),
+    ]);
+    await bob.context().close();
+  });
+
   test('No Undo for typing', async ({ page, signUp, contentChanges }) => {
     await signUp(page, 'undo-typing');
     const taskId = await openNewTask(page, 'Paint fence');

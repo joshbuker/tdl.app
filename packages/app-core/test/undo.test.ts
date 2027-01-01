@@ -284,6 +284,14 @@ describe('UndoController', () => {
     expect(JSON.parse(String(server.calls[0]?.init.body))).toEqual({ target, username: 'bob', role: 'editor' });
   });
 
+  test('apply again sends nothing', async () => {
+    const { undo, server } = await setup();
+    await undo.request(invite, INVITED);
+    await undo.apply();
+    await undo.apply();
+    expect(server.callsTo('POST /api/invitations')).toHaveLength(1);
+  });
+
   test('undo of a request never calls the server', async () => {
     const { undo, server, keyValue } = await setup();
     await undo.request(removeGrant, REMOVED);

@@ -59,6 +59,8 @@ watch(
       position: 'bottom',
       timeout: 0,
       group: false,
+      // One row where it fits: with two actions Quasar would always give them a row of their own.
+      multiLine: false,
       actions: [
         {
           label: t('notices.undo'),
@@ -67,6 +69,21 @@ watch(
             undoNotice = null;
             if (state.value.kind !== 'ready') return;
             state.value.undo.undo().catch((error: unknown) => {
+              console.error(error);
+              errors.show(errorNoticeOf(error));
+            });
+          },
+        },
+        {
+          icon: 'close',
+          'aria-label': t('notices.dismiss'),
+          color: 'white',
+          // As wide to press as Undo: an icon alone makes a narrower button.
+          style: 'min-width: 5em',
+          handler: () => {
+            undoNotice = null;
+            if (state.value.kind !== 'ready') return;
+            state.value.undo.apply().catch((error: unknown) => {
               console.error(error);
               errors.show(errorNoticeOf(error));
             });
