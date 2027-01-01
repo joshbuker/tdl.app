@@ -1,10 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   addOnServer,
+  chooseInRow,
   closeTask,
   expect,
   expectTree,
   holdRow,
+  linkOnServer,
   lowestContrast,
   pressArrow,
   rowMore,
@@ -12,12 +14,14 @@ import {
   shareTask,
   taskDialog,
   test,
+  trashOnServer,
   treeRow,
+  undoNotice,
   type ServerTask,
 } from './fixtures.ts';
 
 // The Tree page beyond its spec's scenarios: its keyboard, what a press on a row does, what a row
-// says, and its sizes.
+// says, and its sizes; and that its rows and focus stay in place as others change and it scrolls.
 
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 390, height: 844 };
@@ -27,10 +31,13 @@ const NOON = new Date('2026-12-31T12:00:00Z');
 
 test.use({ timezoneId: 'Europe/London' });
 
-test.beforeEach(async ({ page }) => {
-  // Running, not fixed: Vue drops a key press that bubbles up at the very time its listener was added.
-  await page.clock.install({ time: NOON });
-});
+/** For the tests around it: it is noon. Timers and frames come late then, so not where their order matters. */
+function startAtNoon(): void {
+  test.beforeEach(async ({ page }) => {
+    // Running, not fixed: Vue drops a key press that bubbles up at the very time its listener was added.
+    await page.clock.install({ time: NOON });
+  });
+}
 
 /** "Paint fence" comes after two tasks, and four come after it; "Renew passport" stands alone. */
 const MOVING: ServerTask[] = [
@@ -72,6 +79,14 @@ async function rowsSettled(page: Page): Promise<void> {
 async function openTree(page: Page, tasks: ServerTask[], open: string[] = []) {
   const idOf = await addOnServer(page, tasks);
   await page.goto('/presets/all/tree');
+  // Many come in more than one piece. Completed ones aren't shown.
+  const roots = tasks.filter(
+    ({ after = [], fields }) => after.length === 0 && !fields?.['completedAt'],
+  );
+  if (roots.length > 0) {
+    const first = page.getByRole('treeitem').first();
+    await expect(first).toHaveAttribute('aria-setsize', String(roots.length));
+  }
   for (const title of open) await pressArrow(treeRow(page, title).first());
   await rowsSettled(page);
   return idOf;
@@ -95,6 +110,17 @@ async function pressRow(row: Locator): Promise<void> {
   await row.click({ position: { x: box.width - 60, y: box.height - 5 } });
 }
 
+/** What has focus, in the tree: a row by its task's title, a control in one by its name. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const element = document.activeElement;
+    const row = element?.closest('[role="treeitem"]');
+    if (!(element instanceof HTMLElement) || row == null) return null;
+    const task = row.querySelector('a')?.textContent?.trim() ?? '';
+    if (element === row) return task;
+    return `${task}: ${element.getAttribute('aria-label') ?? element.innerText.trim()}`;
+  });
+
 /** How wide and high the area is where a press lands on a control, across and down through its middle. */
 function pressArea(control: Locator): Promise<{ width: number; height: number }> {
   return control.evaluate((element) => {
@@ -116,16 +142,7 @@ function pressArea(control: Locator): Promise<{ width: number; height: number }>
 }
 
 test.describe('by keyboard', () => {
-  /** What has focus, in the tree: a row by its task's title, a control in one by its name. */
-  const focused = (page: Page) =>
-    page.evaluate(() => {
-      const element = document.activeElement;
-      const row = element?.closest('[role="treeitem"]');
-      if (!(element instanceof HTMLElement) || row == null) return null;
-      const task = row.querySelector('a')?.textContent?.trim() ?? '';
-      if (element === row) return task;
-      return `${task}: ${element.getAttribute('aria-label') ?? element.innerText.trim()}`;
-    });
+  startAtNoon();
 
   /** Presses Tab, or Shift+Tab, from `from` until focus has been in the tree and left it. Gives what had it there. */
   async function tabThrough(page: Page, from: Locator, key: 'Tab' | 'Shift+Tab') {
@@ -253,6 +270,7 @@ for (const [device, viewport] of [
 
   test.describe(`on ${device}`, () => {
     test.use({ viewport, hasTouch: phone, isMobile: phone });
+    startAtNoon();
 
     test('pressing a row folds it, and pressing what is in it does not', async ({
       page,
@@ -581,4 +599,426 @@ test('with too many branches open, a line above the tree says so', async ({ page
   await pressArrow(treeRow(page, 'L0'));
   await pressArrow(treeRow(page, 'R0'));
   await expect(line).toHaveCount(0);
+});
+
+/** Tasks that stand alone: "T000", "T001" and so on. */
+const alone = (count: number, letter = 'T'): ServerTask[] =>
+  Array.from({ length: count }, (_, n) => ({ title: `${letter}${String(n).padStart(3, '0')}` }));
+
+/** The rows wholly between the header and the tab bar: how far from the window's top each is, by its title. */
+function inSight(page: Page): Promise<Record<string, number>> {
+  return page.evaluate(() => {
+    const from = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const to = document.querySelector('footer')?.getBoundingClientRect().top ?? window.innerHeight;
+    const rows = [...document.querySelectorAll('[role="treeitem"]')].map((row) => ({
+      title: row.querySelector('a')?.textContent?.trim() ?? '',
+      box: row.getBoundingClientRect(),
+    }));
+    return Object.fromEntries(
+      rows
+        .filter(({ box }) => box.top >= from - 1 && box.bottom <= to + 1)
+        .map(({ title, box }) => [title, box.top]),
+    );
+  });
+}
+
+/** Scrolls until a row is about in the middle of the window, and waits for it to be there. */
+async function scrollToRow(page: Page, name: string, y: number): Promise<void> {
+  await expect(page.getByRole('treeitem').first()).toBeVisible();
+  await page.evaluate((to) => {
+    window.scrollTo(0, to);
+  }, y);
+  const row = treeRow(page, name);
+  await row.evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+  });
+  await expect.poll(async () => name in (await inSight(page))).toBe(true);
+  // Until Quasar has drawn the rows around it, which takes a pause of 35 ms.
+  await page.waitForTimeout(200);
+}
+
+/** Every row in `before` that is still in sight is where it was, within `px`; and most of them are. */
+async function expectStill(page: Page, before: Record<string, number>, px: number): Promise<void> {
+  const now = await inSight(page);
+  const both = Object.keys(before).filter((name) => name in now);
+  expect(both.length).toBeGreaterThan(Object.keys(before).length * 0.7);
+  for (const name of both) {
+    // Half a pixel more, as the browser rounds where it scrolls to.
+    expect(Math.abs((now[name] ?? 0) - (before[name] ?? 0)), name).toBeLessThanOrEqual(px + 0.5);
+  }
+}
+
+for (const [device, viewport] of [
+  ['a desktop', DESKTOP],
+  ['a phone', PHONE],
+] as const) {
+  const phone = viewport === PHONE;
+  const user = (test: string) => `tree-${test}-${phone ? 'phone' : 'desktop'}`;
+  const height = phone ? 44 : 30;
+
+  test.describe(`as rows change and the page scrolls, on ${device}`, () => {
+    test.use({ viewport, hasTouch: phone, isMobile: phone });
+
+    /** Deletes a task by its row's menu. */
+    async function deleteRow(page: Page, name: string): Promise<void> {
+      if (!phone) {
+        await chooseInRow(page, name, 'Delete');
+        return;
+      }
+      await holdRow(page, name);
+      await item(page, 'Delete').click();
+    }
+
+    test('a ticked root leaves its open branch at the top level, with focus in it, until Undo', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('tick'));
+      await openTree(
+        page,
+        [
+          { title: 'A' },
+          { title: 'B', after: ['A'] },
+          { title: 'C', after: ['B'] },
+          { title: 'D', after: ['A'] },
+          { title: 'Z' },
+        ],
+        ['A', 'B'],
+      );
+      const whole = ['A', '  B', '    C', '  D', 'Z'];
+      await expectTree(page, whole);
+      await treeRow(page, 'A').getByRole('checkbox').click();
+      await expectTree(page, ['B', '  C', 'D', 'Z']);
+      await expect(treeRow(page, 'B')).toBeFocused();
+
+      await undoNotice(page).getByRole('button', { name: 'Undo' }).click();
+      await expectTree(page, whole);
+      await expect(treeRow(page, 'B')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test('focus goes on when a menu or the warning takes the row away', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('away'));
+      const tasks = [{ title: 'A' }, { title: 'B', after: ['A'] }, { title: 'C', after: ['B'] }];
+      await openTree(page, [...tasks, { title: 'Y' }, { title: 'Z' }], ['A', 'B']);
+      await deleteRow(page, 'Y');
+      await expectTree(page, ['A', '  B', '    C', 'Z']);
+      await expect(treeRow(page, 'Z')).toBeFocused();
+      await deleteRow(page, 'Z');
+      await expectTree(page, ['A', '  B', '    C']);
+      await expect(treeRow(page, 'C')).toBeFocused();
+
+      await treeRow(page, 'B').getByRole('checkbox').click();
+      const warning = page.getByRole('dialog', { name: '“B” has 1 open prerequisite' });
+      await warning.getByRole('button', { name: 'Complete “B”' }).click();
+      await expectTree(page, ['A', 'C']);
+      await expect(warning).toHaveCount(0);
+      await expect(treeRow(page, 'C')).toBeFocused();
+    });
+
+    test('a row that goes later, by another device, moves neither focus nor the page', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('later'));
+      const recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2099-06-01' };
+      const fields = { schedule: '2099-06-01', recurrence };
+      const idOf = await openTree(page, [{ title: 'A', fields }, ...alone(60)]);
+      if (phone) await holdRow(page, 'A');
+      else await rowMore(page, 'A').click();
+      await item(page, 'Skip this occurrence').click();
+      await expect(treeRow(page, 'A')).toContainText('Jun 2, 2099');
+      // Chosen before the menu has faded in, Quasar gives focus back again once its timer for that is done.
+      await page.waitForTimeout(400);
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+      });
+      await scrollToRow(page, 'T030', 30 * height);
+      const before = await inSight(page);
+      await trashOnServer(page, idOf('A'));
+      await expect(treeRow(page, 'T030')).toHaveAttribute('aria-posinset', '31');
+      // Focus would move a moment after the row goes.
+      await page.waitForTimeout(300);
+      await expect(page.locator(':focus')).toHaveCount(0);
+      await expectStill(page, before, 1);
+    });
+
+    /** A branch deep in a long tree, with focus in it, that another device puts under "P", just above it. */
+    async function openDeep(page: Page, open: string[]) {
+      const branch = Array.from({ length: 5 }, (_, n) => ({
+        title: `R${String(n)}`,
+        after: ['R'],
+      }));
+      const idOf = await openTree(
+        page,
+        [
+          ...alone(60),
+          { title: 'P' },
+          { title: 'Q', after: ['P'] },
+          { title: 'R' },
+          ...branch,
+          ...alone(60, 'U'),
+        ],
+        [],
+      );
+      await scrollToRow(page, 'P', 60 * height);
+      for (const name of open) await pressArrow(treeRow(page, name));
+      await scrollToRow(page, 'R', 60 * height);
+      await treeRow(page, 'R3').getByRole('checkbox').focus();
+      await expect.poll(() => focused(page)).toBe('R3: Complete R3');
+      return idOf;
+    }
+
+    test('a branch put under an open task by another device keeps focus, its place and what is open', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('under-open'));
+      const idOf = await openDeep(page, ['P', 'R']);
+      const before = await inSight(page);
+      await linkOnServer(page, idOf('P'), idOf('R'));
+      await trashOnServer(page, idOf('T005'));
+      await expect(treeRow(page, 'P')).toHaveAttribute('aria-posinset', '60');
+      await expect(treeRow(page, 'R')).toHaveAttribute('aria-level', '2');
+      await expect(treeRow(page, 'R3')).toHaveAttribute('aria-level', '3');
+      await expect.poll(() => focused(page)).toBe('R3: Complete R3');
+      await expectStill(page, before, height);
+    });
+
+    test('put under a folded task, it gives focus to that, and is still open inside', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('under-folded'));
+      const idOf = await openDeep(page, ['R']);
+      const { P: top = 0 } = await inSight(page);
+      await linkOnServer(page, idOf('P'), idOf('R'));
+      await trashOnServer(page, idOf('T005'));
+      await expect(treeRow(page, 'P')).toHaveAttribute('aria-posinset', '60');
+      await expect(treeRow(page, 'R')).toHaveCount(0);
+      await expect(treeRow(page, 'P')).toBeFocused();
+      expect(Math.abs(((await inSight(page))['P'] ?? 0) - top)).toBeLessThanOrEqual(height);
+      await pressArrow(treeRow(page, 'P'));
+      await expect(treeRow(page, 'R')).toHaveAttribute('aria-expanded', 'true');
+      await expect(treeRow(page, 'R3')).toBeVisible();
+    });
+
+    test('a row that moves keeps its focus, and the others stay', async ({
+      page,
+      signUp,
+      insertSaved,
+    }) => {
+      const name = user('move');
+      await signUp(page, name);
+      const sorts = [{ by: 'title', direction: 'asc' }] as const;
+      const saved = await insertSaved(name, 'Mine', {
+        view: { showCompleted: true, sorts: [...sorts] },
+      });
+      const idOf = await addOnServer(page, alone(50));
+      await page.goto(`/presets/saved-${saved}/tree`);
+      await scrollToRow(page, 'T025', 25 * height);
+
+      // Completed tasks come last.
+      const check = treeRow(page, 'T025').getByRole('checkbox');
+      await check.focus();
+      let before = await inSight(page);
+      await page.keyboard.press('Space');
+      await expect(treeRow(page, 'T025')).toHaveAttribute('aria-posinset', '50');
+      await expect(check).toBeFocused();
+      await expectStill(page, before, height);
+
+      const link = title(treeRow(page, 'T026'), 'T026');
+      await link.focus();
+      before = await inSight(page);
+      await setTaskFields(page, idOf('T026'), { title: 'T045, renamed' });
+      const renamed = treeRow(page, 'T045, renamed');
+      await expect(renamed).toHaveAttribute('aria-posinset', '45');
+      await expect(title(renamed, 'T045, renamed')).toBeFocused();
+      await expectStill(page, before, height);
+    });
+
+    test('a row that moves too far to be drawn leaves focus with the tree, which the keys go on from', async ({
+      page,
+      signUp,
+      insertSaved,
+    }) => {
+      const name = user('move-far');
+      await signUp(page, name);
+      const saved = await insertSaved(name, 'Mine', { view: { showCompleted: true } });
+      await addOnServer(page, alone(200));
+      await page.goto(`/presets/saved-${saved}/tree`);
+      await scrollToRow(page, 'T025', 25 * height);
+      await treeRow(page, 'T025').getByRole('checkbox').focus();
+      const before = await inSight(page);
+      await page.keyboard.press('Space');
+      await expect(treeRow(page, 'T025')).toHaveCount(0);
+      await expect(page.getByRole('tree')).toBeFocused();
+      await expectStill(page, before, height);
+      await page.keyboard.press('ArrowUp');
+      await expect.poll(() => focused(page)).toBe('T199');
+      expect(Object.keys(await inSight(page))).toContain('T199');
+    });
+
+    test('deep in a long tree, completing through the warning moves focus on and the page not', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('warning'));
+      const chain = [{ title: 'A' }, { title: 'B', after: ['A'] }, { title: 'C', after: ['B'] }];
+      await openTree(page, [...alone(60), ...chain, ...alone(60, 'U')]);
+      await scrollToRow(page, 'A', 60 * height);
+      for (const name of ['A', 'B']) await pressArrow(treeRow(page, name));
+      await treeRow(page, 'B').getByRole('checkbox').click();
+      const warning = page.getByRole('dialog', { name: '“B” has 1 open prerequisite' });
+      await expect(warning).toBeVisible();
+      const before = await inSight(page);
+      await warning.getByRole('button', { name: 'Complete “B”' }).click();
+      await expect(warning).toHaveCount(0);
+      await expect(treeRow(page, 'B')).toHaveCount(0);
+      await expect(treeRow(page, 'C')).toHaveAttribute('aria-level', '1');
+      await expect(treeRow(page, 'C')).toBeFocused();
+      await expectStill(page, before, height);
+    });
+
+    test('scrolled sideways, the tree stays so once its widest row is drawn no more', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('sideways'));
+      await openTree(page, [{ title: 'Ask for a price '.repeat(20).trim() }, ...alone(200)]);
+      await expect(treeRow(page, 'T000')).toBeVisible();
+      const sideways = (to?: number) =>
+        page.getByRole('tree').evaluate((tree, left) => {
+          const frame = [...document.querySelectorAll('main *')].find(
+            (element) => element.contains(tree) && getComputedStyle(element).overflowX === 'auto',
+          );
+          if (frame === undefined) throw new Error('nothing scrolls sideways');
+          if (left !== null) frame.scrollLeft = left;
+          return frame.scrollLeft;
+        }, to ?? null);
+      expect(await sideways(300)).toBe(300);
+      await page.evaluate(() => {
+        window.scrollTo(0, 5000);
+      });
+      await expect(treeRow(page, 'T000')).toHaveCount(0);
+      await expect.poll(async () => Object.keys(await inSight(page)).length).toBeGreaterThan(10);
+      expect(await sideways()).toBe(300);
+    });
+
+    test('a control that scrolls away has focus again once it is back', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('back'));
+      await openTree(page, alone(300));
+      // Far, and near enough that some of the same rows are drawn.
+      for (const [name, y, away] of [
+        ['T020', 20 * height, 250 * height],
+        ['T070', 70 * height, 0],
+      ] as const) {
+        await scrollToRow(page, name, y);
+        const check = treeRow(page, name).getByRole('checkbox');
+        await check.evaluate((element) => {
+          element.focus({ preventScroll: true });
+        });
+        await page.evaluate((to) => {
+          window.scrollTo(0, to);
+        }, away);
+        await expect(treeRow(page, name)).toHaveCount(0);
+        await expect(page.getByRole('tree')).toBeFocused();
+        await page.evaluate((to) => {
+          window.scrollTo(0, to);
+        }, y - 200);
+        await expect(check).toBeFocused();
+        expect(Math.abs((await page.evaluate(() => window.scrollY)) - (y - 200))).toBeLessThan(5);
+      }
+    });
+
+    test('some row is on screen in every frame while the page scrolls without a pause', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('scroll'));
+      await openTree(page, alone(300));
+      await expect(treeRow(page, 'T000')).toBeVisible();
+      for (const by of [50, -50]) {
+        const frames = await page.evaluate(
+          (step) =>
+            new Promise<{ y: number; rows: number }[]>((done) => {
+              const seen: { y: number; rows: number }[] = [];
+              const { port1, port2 } = new MessageChannel();
+              // Comes once the frame has been drawn. The next one then scrolls before anything else, as
+              // it does by a wheel or a finger.
+              port1.onmessage = () => {
+                const rows = [...document.querySelectorAll('[role="treeitem"]')].filter((row) => {
+                  const box = row.getBoundingClientRect();
+                  return box.bottom > 100 && box.top < window.innerHeight - 100;
+                });
+                seen.push({ y: window.scrollY, rows: rows.length });
+                if (seen.length === 60) done(seen);
+                else next();
+              };
+              const next = () => {
+                window.scrollBy(0, step);
+                requestAnimationFrame(() => {
+                  port2.postMessage(null);
+                });
+              };
+              next();
+            }),
+          by,
+        );
+        const went = (frames.at(-1)?.y ?? 0) - (frames[0]?.y ?? 0);
+        expect(Math.abs(went)).toBeGreaterThan(2900);
+        expect(frames.filter(({ rows }) => rows === 0)).toEqual([]);
+      }
+    });
+  });
+}
+
+test.describe('by keyboard, in a long tree', () => {
+  /** The row with focus is this one, and in sight. */
+  async function expectAt(page: Page, name: string): Promise<void> {
+    await expect.poll(() => focused(page)).toBe(name);
+    await expect.poll(async () => Object.keys(await inSight(page))).toContain(name);
+  }
+
+  test('End, Home and a held Down leave focus on a row on screen', async ({ page, signUp }) => {
+    await signUp(page, 'tree-long-keys');
+    await openTree(page, alone(300));
+    await treeRow(page, 'T000').focus();
+    await page.keyboard.press('End');
+    await expectAt(page, 'T299');
+    await page.keyboard.press('Home');
+    await expectAt(page, 'T000');
+    for (let press = 0; press < 100; press++) await page.keyboard.press('ArrowDown');
+    await expectAt(page, 'T100');
+    for (let press = 0; press < 60; press++) await page.keyboard.press('ArrowUp');
+    await expectAt(page, 'T040');
+  });
+
+  test('a key goes on from the row with focus, however far the page has scrolled', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'tree-long-away');
+    await openTree(page, alone(300));
+    for (const [key, to] of [
+      ['ArrowDown', 'T021'],
+      ['Tab', 'T020'],
+      ['Enter', 'T020'],
+    ] as const) {
+      await scrollToRow(page, 'T020', 20 * 30);
+      await treeRow(page, 'T020').focus();
+      await page.evaluate(() => {
+        window.scrollTo(0, 7000);
+      });
+      await expect(treeRow(page, 'T020')).toHaveCount(0);
+      await page.keyboard.press(key);
+      await expectAt(page, to);
+      await expect(taskDialog(page)).toHaveCount(0);
+    }
+  });
 });

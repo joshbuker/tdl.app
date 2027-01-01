@@ -79,13 +79,15 @@
       :to="to"
       :tabindex="tabindex"
       @click.stop
+      @leaving="emit('leaving')"
+      @settled="emit('settled')"
     />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { TreeDirection } from '@tdl/domain';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 import IdealAfterHint from '@/components/IdealAfterHint.vue';
@@ -115,8 +117,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** Its checkbox was ticked or unticked. */
   complete: [done: boolean];
+  /** What was chosen in its menu may take it away. */
+  leaving: [];
+  /** That is done, or was refused, and the page shows it. */
+  settled: [];
   /** The row with this key is on the page. */
   drawn: [key: string];
+  /** It is about to go off it. */
+  gone: [key: string];
 }>();
 
 /** A solid circle for what can be done now and a dashed one for what waits, so they differ in more than colour. */
@@ -152,6 +160,9 @@ watch(name, setName, { flush: 'post' });
 onMounted(() => {
   setName();
   emit('drawn', props.view.key);
+});
+onBeforeUnmount(() => {
+  emit('gone', props.view.key);
 });
 </script>
 

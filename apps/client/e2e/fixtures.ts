@@ -273,7 +273,10 @@ export async function addOnServer(
       });
     }
   }
-  await pushChanges(page, changes);
+  // The server takes 500 at a time.
+  for (let from = 0; from < changes.length; from += 500) {
+    await pushChanges(page, changes.slice(from, from + 500));
+  }
   return idOf;
 }
 

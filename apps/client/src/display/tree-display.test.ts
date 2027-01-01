@@ -20,12 +20,17 @@ import type { DateTextOptions } from './date-text.ts';
 import { presetPageView } from './preset-display.ts';
 import {
   focusAfterChange,
+  movedFocus,
   pressedBranch,
+  rowForKey,
   rowPlaces,
+  rowsInSight,
+  rowToDrawAround,
   rowToHold,
   samePlace,
   treePageView,
   treeRowName,
+  type DrawnRow,
   type PlacedRow,
   type RowPosition,
   type TreePageView,
@@ -608,6 +613,118 @@ describe('focusAfterChange', () => {
   test('a repeated task under a new parent follows it there, not to its copy', () => {
     const after = ['Y', 'Y/P', 'Z', 'Z/P'];
     expect(focus('X/P', ['Y', 'Y/P', 'X', 'X/P'], after, { P: ['Y', 'Z'] })).toBe('Z/P');
+  });
+});
+
+describe('movedFocus', () => {
+  const moved = (focused: string, before: string[], after: string[]) =>
+    movedFocus(
+      rows(...before),
+      { order: rows(...after), parents: new Map() },
+      { key: focused, control: 'check' },
+    );
+
+  test("stays on the same control of a task's row, wherever that goes", () => {
+    expect(moved('A/B', ['A', 'A/B'], ['B'])).toEqual({ key: 'B', control: 'check' });
+    expect(moved('A', ['A', 'Z'], ['Z', 'A'])).toEqual({ key: 'A', control: 'check' });
+  });
+
+  test("goes to another task's row itself", () => {
+    expect(moved('A', ['A', 'A/B'], ['B'])).toEqual({ key: 'B', control: null });
+  });
+
+  test('is null when no row is left', () => {
+    expect(moved('A', ['A'], [])).toBeNull();
+  });
+});
+
+describe('rowForKey', () => {
+  // "A" and "A/B" are open; "D" is folded; "Z" has nothing inside.
+  const state = deviceWith();
+  addTasks(state, ['A', 'B', 'C', 'D', 'E', 'Z']);
+  chain(state, 'A', 'B', 'C');
+  chain(state, 'D', 'E');
+  const view = page(state, 'all', [['A'], ['A', 'B']]);
+
+  test('the rows it is tested on', () => {
+    expect(keys(view)).toEqual(['A', 'A/B', 'A/B/C', 'D', 'Z']);
+  });
+
+  test.each([
+    ['ArrowDown', 'A/B', 'A/B/C'],
+    ['ArrowDown', 'Z', 'Z'],
+    ['ArrowUp', 'D', 'A/B/C'],
+    ['ArrowUp', 'A', 'A'],
+    ['Home', 'D', 'A'],
+    ['End', 'A', 'Z'],
+    // Into an open branch; a folded one only opens.
+    ['ArrowRight', 'A', 'A/B'],
+    ['ArrowRight', 'D', 'D'],
+    ['ArrowRight', 'Z', 'Z'],
+    // Out of a branch, from a row that isn't open; an open one only folds.
+    ['ArrowLeft', 'A/B/C', 'A/B'],
+    ['ArrowLeft', 'A/B', 'A/B'],
+    ['ArrowLeft', 'D', 'D'],
+    // What these do, they do to the row itself.
+    ['Enter', 'D', 'D'],
+    [' ', 'D', 'D'],
+    ['Tab', 'D', 'D'],
+  ])('%s on %s goes to %s', (pressed, from, to) => {
+    expect(rowForKey(view, from, pressed)).toBe(to);
+  });
+
+  test('null for other keys, and for a row that is not there', () => {
+    expect(rowForKey(view, 'A', 'x')).toBeNull();
+    expect(rowForKey(view, 'A', 'Escape')).toBeNull();
+    expect(rowForKey(view, 'gone', 'ArrowDown')).toBeNull();
+  });
+});
+
+describe('rows on screen', () => {
+  /** The window between a header of 50 px and a tab bar: 400 px. */
+  const sight = { top: 50, bottom: 450 };
+  /** Rows of 40 px, one under the other, the first this far from the top of the window. */
+  const drawn = (names: readonly string[], top: number): DrawnRow[] =>
+    names.map((key, i) => ({ key, top: top + i * 40, bottom: top + (i + 1) * 40 }));
+  const names = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `t${String(from + i)}`);
+
+  test('rowsInSight: those at least partly between the header and the tab bar', () => {
+    // Edges at 10, 50, 90, …: the first ends where the header does, and the last starts where the bar does.
+    const seen = rowsInSight(drawn(names(0, 12), 10), sight);
+    expect(seen.map(({ key }) => key)).toEqual(names(1, 10));
+    expect(rowsInSight(drawn(names(0, 3), 20), sight).map(({ key }) => key)).toEqual(names(0, 3));
+  });
+
+  describe('rowToDrawAround', () => {
+    const all = rows(...names(0, 100));
+
+    test('scrolled down, near the end of the drawn rows: the last one wholly in sight', () => {
+      // They end 290 px below the tab bar, less than three quarters of 400.
+      const near = drawn(names(20, 20), -60);
+      expect(rowToDrawAround(near, all, sight, true)).toEqual({ key: 't31', top: 380 });
+      // 310 px.
+      expect(rowToDrawAround(drawn(names(20, 20), -40), all, sight, true)).toBeNull();
+    });
+
+    test('scrolled up, near their start: the first one wholly in sight', () => {
+      // They start 290 px above the header.
+      expect(rowToDrawAround(drawn(names(20, 20), -240), all, sight, false)).toEqual({
+        key: 't28',
+        top: 80,
+      });
+      expect(rowToDrawAround(drawn(names(20, 20), -260), all, sight, false)).toBeNull();
+    });
+
+    test('null where no more rows are left that way', () => {
+      expect(rowToDrawAround(drawn(names(90, 10), 60), all, sight, true)).toBeNull();
+      expect(rowToDrawAround(drawn(names(0, 10), 60), all, sight, false)).toBeNull();
+    });
+
+    test('null when none is wholly in sight, as after a long jump', () => {
+      expect(rowToDrawAround(drawn(names(20, 5), -900), all, sight, true)).toBeNull();
+      expect(rowToDrawAround([], all, sight, true)).toBeNull();
+    });
   });
 });
 

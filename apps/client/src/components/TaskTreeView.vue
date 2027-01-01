@@ -12,9 +12,17 @@
     <div role="status">
       <div v-if="view.limited" class="q-px-md q-pt-md">{{ $t('tree.limited') }}</div>
     </div>
-    <div class="wide" @focusin="onFocusIn" @keydown.enter.capture="onEnter">
+    <div
+      ref="frame"
+      class="wide"
+      @focusin="onFocusIn"
+      @focusout="onFocusOut"
+      @keydown.capture="onKeydown"
+    >
       <q-tree
+        ref="tree"
         class="tree"
+        :style="{ minWidth }"
         dense
         no-transition
         node-key="key"
@@ -37,7 +45,11 @@
             :to="taskLink(row.task.id)"
             :editable="canEdit(row.task.id)"
             :current="row.key === current"
-            @complete="(done) => setCompleted(row.task.id, done)"
+            @complete="(done) => complete(row, done)"
+            @leaving="leave(row.key)"
+            @settled="settle(row.key)"
+            @drawn="drawn"
+            @gone="gone"
           />
         </template>
       </q-tree>
@@ -49,13 +61,14 @@
     :error="warningError"
     :choosing="choosing"
     @choose="choose"
+    @hide="warningHidden"
   />
 </template>
 
 <script setup lang="ts">
 import type { Id, TreeDirection } from '@tdl/domain';
-import { useQuasar } from 'quasar';
-import { computed, onMounted, ref, watch } from 'vue';
+import { useQuasar, type QTree } from 'quasar';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
@@ -64,6 +77,7 @@ import TreeRow from '@/components/TreeRow.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useDateOptions } from '@/composables/useDateOptions.ts';
+import { useDrawnRows } from '@/composables/useDrawnRows.ts';
 import { useLayoutBars } from '@/composables/useLayoutBars.ts';
 import { useTaskLink } from '@/composables/useTaskLink.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
@@ -115,26 +129,53 @@ function onPressed(expanded: readonly string[]): void {
   if (change !== null) void controller.changeOpenPlaces(props.direction, change);
 }
 
-// The tree is one Tab stop: the row that had focus last, or else the first. Only that row's controls
-// can be reached by Tab.
-const current = ref<string | null>(null);
+// Which rows are drawn, and where focus and the page go as they change. The tree is one Tab stop: the
+// row that had focus last, or else the first. Only that row's controls can be reached by Tab.
+const frame = ref<HTMLElement | null>(null);
+const tree = ref<QTree | null>(null);
+const {
+  current,
+  minWidth,
+  onFocusIn,
+  onFocusOut,
+  onKeydown: moveByKey,
+  drawn,
+  gone,
+  leave,
+  settle,
+  giveBack,
+} = useDrawnRows({
+  view: () => props.view,
+  direction: () => props.direction,
+  frame,
+  tree,
+});
 
-/** The row an element is in, as Quasar draws it, and its key. */
-function rowOf(element: EventTarget | null): { item: HTMLElement; key: string } | null {
-  const item = (element as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
-  const key = item?.querySelector<HTMLElement>('[data-key]')?.dataset.key;
-  return item === null || key === undefined ? null : { item, key };
+async function complete(row: TreeRowView, done: boolean): Promise<void> {
+  leave(row.key);
+  try {
+    await setCompleted(row.task.id, done);
+    await nextTick();
+  } finally {
+    // Otherwise the warning is asking about it, and it settles as that closes.
+    if (!warningOpen.value) settle(row.key);
+    else asking = row.key;
+  }
 }
 
-function onFocusIn({ target }: FocusEvent): void {
-  const row = rowOf(target);
-  if (row === null) return;
-  current.value = row.key;
-  // Pressing a control moves Quasar's Tab stop to its row too, which only focus on the row does.
-  if (target !== row.item && row.item.tabIndex !== 0) {
-    row.item.focus({ preventScroll: true });
-    (target as HTMLElement).focus({ preventScroll: true });
-  }
+/** The row that the warning asks about. */
+let asking: string | null = null;
+
+async function warningHidden(): Promise<void> {
+  if (asking !== null) settle(asking);
+  asking = null;
+  // Once the dialog has gone, with any focus still in it: its row may have gone too.
+  await nextTick();
+  giveBack();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (!moveByKey(event) && event.key === 'Enter') onEnter(event);
 }
 
 /**
@@ -142,12 +183,13 @@ function onFocusIn({ target }: FocusEvent): void {
  * does neither. In a row, it is the control's.
  */
 function onEnter(event: KeyboardEvent): void {
-  const row = rowOf(event.target);
-  if (row === null || row.item !== event.target) return;
+  const item = event.target as HTMLElement;
+  if (item.getAttribute('role') !== 'treeitem') return;
   event.stopPropagation();
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  const taskId = props.view.rows.get(row.key)?.task.id;
+  const key = item.querySelector<HTMLElement>('[data-key]')?.dataset['key'] ?? '';
+  const taskId = props.view.rows.get(key)?.task.id;
   if (taskId !== undefined) void router.push(taskLink(taskId));
 }
 

@@ -372,6 +372,63 @@ export function focusAfterChange(
   return null;
 }
 
+/** What has focus in the tree: a row, or a control in it, by its name there. */
+export interface TreeFocus {
+  key: string;
+  control: string | null;
+}
+
+/**
+ * Where focus goes when the rows change under it (see `focusAfterChange`): the same control if the row
+ * is the same task's, or else the row itself, so that a key held down doesn't act on task after task.
+ */
+export function movedFocus(
+  before: readonly RowPosition[],
+  after: Pick<TreePageView, 'order' | 'parents'>,
+  { key, control }: TreeFocus,
+): TreeFocus | null {
+  const to = focusAfterChange(before, after, key);
+  if (to === null) return null;
+  const taskOf = (place: string) => place.split('/').at(-1);
+  return { key: to, control: taskOf(to) === taskOf(key) ? control : null };
+}
+
+/**
+ * The row that a key pressed on a row goes to: the same one if it goes nowhere, or does something to
+ * the row itself. Null for a key that means nothing to a tree, or if the row isn't there.
+ */
+export function rowForKey(
+  { rows, order }: Pick<TreePageView, 'rows' | 'order'>,
+  key: string,
+  pressed: string,
+): string | null {
+  const row = rows.get(key)?.row;
+  if (row === undefined) return null;
+  const beside = (by: number) => order[order.findIndex((other) => other.key === key) + by]?.key;
+  switch (pressed) {
+    case 'ArrowDown':
+      return beside(1) ?? key;
+    case 'ArrowUp':
+      return beside(-1) ?? key;
+    case 'Home':
+      return order[0]?.key ?? key;
+    case 'End':
+      return order.at(-1)?.key ?? key;
+    case 'ArrowRight':
+      return row.state === 'open' ? (beside(1) ?? key) : key;
+    case 'ArrowLeft':
+      return row.state === 'open' || row.place.length === 1
+        ? key
+        : placeKey(row.place.slice(0, -1));
+    case 'Enter':
+    case ' ':
+    case 'Tab':
+      return key;
+    default:
+      return null;
+  }
+}
+
 /** A row on screen, and how far its top is from the window's. */
 export interface PlacedRow {
   key: string;
@@ -443,4 +500,41 @@ export function rowToHold(
     return longestRun(onScreen, positions, (key) => index.samePlace(key)).first;
   }
   return (moved.length > kept.length ? moved : kept).first;
+}
+
+/** A row that is drawn, on screen or not. */
+export interface DrawnRow extends PlacedRow {
+  bottom: number;
+}
+
+/** The part of the window where rows are in sight, from its top: between the header and the tab bar. */
+export interface Sight {
+  top: number;
+  bottom: number;
+}
+
+/** The drawn rows of which at least a part is in sight. */
+export function rowsInSight(drawn: readonly DrawnRow[], sight: Sight): DrawnRow[] {
+  return drawn.filter(({ top, bottom }) => bottom > sight.top && top < sight.bottom);
+}
+
+/**
+ * The row to draw more rows around, while the page scrolls (`down`, or up): null while the drawn ones
+ * go on for three quarters of a screen past the edge scrolled to, or are the last that way. It is the
+ * row wholly in sight that is nearest that edge, and stays where it is. Null too if there is none, as
+ * after a jump. `drawn` is from the top down.
+ */
+export function rowToDrawAround(
+  drawn: readonly DrawnRow[],
+  order: readonly RowPosition[],
+  sight: Sight,
+  down: boolean,
+): PlacedRow | null {
+  const end = down ? drawn.at(-1) : drawn[0];
+  if (end === undefined || end.key === (down ? order.at(-1) : order[0])?.key) return null;
+  const beyond = down ? end.bottom - sight.bottom : sight.top - end.top;
+  if (beyond >= (sight.bottom - sight.top) * 0.75) return null;
+  const whole = drawn.filter(({ top, bottom }) => top >= sight.top && bottom <= sight.bottom);
+  const row = down ? whole.at(-1) : whole[0];
+  return row === undefined ? null : { key: row.key, top: row.top };
 }
