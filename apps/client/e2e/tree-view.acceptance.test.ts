@@ -8,6 +8,7 @@ import {
   linkOnServer,
   openTask,
   pressArrow,
+  quickFilters,
   showCompleted,
   test,
   treeRow,
@@ -31,6 +32,9 @@ async function openTree(page: Page, preset = 'all'): Promise<void> {
 /** Folds or unfolds the task's first row. */
 const press = (page: Page, title: string) => pressArrow(treeRow(page, title).first());
 
+const reverse = (page: Page) =>
+  page.getByRole('banner').getByRole('button', { name: 'Reverse tree', exact: true });
+
 const hint = (page: Page) =>
   page.getByRole('main').getByText('None of these tasks wait on each other.');
 
@@ -47,6 +51,22 @@ test.describe('Tree view', () => {
 
     // Then "B" is shown under "A"
     await expectTree(page, ['A', '  B']);
+  });
+
+  test('Reverse the tree', async ({ page, signUp }) => {
+    await signUp(page, 'tree-reverse');
+    // Given "A" before "B"
+    await addOnServer(page, [{ title: 'A' }, { title: 'B', after: ['A'] }]);
+    await openTree(page);
+    await expectTree(page, ['A']);
+
+    // When the user reverses the tree
+    await reverse(page).click();
+
+    // Then "B" is a root and "A" is under it
+    await expectTree(page, ['B']);
+    await press(page, 'B');
+    await expectTree(page, ['B', '  A']);
   });
 
   test('Several prerequisites', async ({ page, signUp }) => {
@@ -326,6 +346,29 @@ test.describe('Tree view', () => {
 
     // Then "A" and "B" are both roots
     await expectTree(page, ['B', 'A']);
+  });
+
+  test('Reversing is remembered', async ({ page, signUp }) => {
+    await signUp(page, 'tree-reverse-remembered');
+    await addOnServer(page, [{ title: 'A' }, { title: 'B', after: ['A'] }]);
+    await openTree(page);
+    await expectTree(page, ['A']);
+    // Given the user reversed the tree
+    await reverse(page).click();
+    await expectTree(page, ['B']);
+
+    // When they switch to another preset on the Tree page (by its address: switching a preset to
+    // the Tree page by the switcher changes the page it remembers)
+    await openTree(page, 'inbox');
+
+    // Then its tree is reversed too, and neither preset says it is changed
+    await expect(page.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
+    await expectTree(page, ['B']);
+    await expect(reverse(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(quickFilters(page).getByText('Changed')).toHaveCount(0);
+    const sidebar = page.getByRole('navigation', { name: 'Navigation' });
+    await expect(sidebar.getByRole('link', { name: 'All tasks', exact: true })).toBeVisible();
+    await expect(sidebar.getByText('changed', { exact: true })).toHaveCount(0);
   });
 
   test('Nothing to nest', async ({ page, signUp }) => {

@@ -169,6 +169,28 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
   const house = page.url();
   const header = page.getByRole('banner');
   const sort = header.getByRole('button', { name: /^Sort/ });
+  const reverse = header.getByRole('button', { name: 'Reverse tree', exact: true });
+  const onTree = (url: string) => url.replace(/list$/, 'tree');
+
+  /** Tree has Reverse too: with it, the header keeps to one line, and a short name stays whole. */
+  async function expectTreeHeader(width: number): Promise<void> {
+    for (const url of [house, long]) {
+      await page.goto(onTree(url));
+      const heading = header.getByRole('heading', { level: 1 });
+      await expect(heading).toBeVisible();
+      await expect(reverse).toHaveCount(width < 840 ? 0 : 1);
+      const bar = await header.locator('.header').boundingBox();
+      expect(bar?.height, `Tree's header at ${String(width)} px`).toBeLessThanOrEqual(56);
+      await expectFits(width);
+      if (url === house) await expectWhole(heading, `on Tree at ${String(width)} px`);
+    }
+    if (width < 840) return;
+    const box = await reverse.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+    // Its label goes before Sort's, to leave the name room.
+    await expect(reverse.getByText('Reverse', { exact: true })).toHaveCount(width >= 1180 ? 1 : 0);
+  }
 
   // With its longest text on Sort.
   const sorted = 'Sort: Deadline or implied +2';
@@ -194,6 +216,15 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     const sidebar = await page.getByRole('navigation', { name: 'Navigation' }).boundingBox();
     expect(sidebar?.x).toBeGreaterThanOrEqual(0);
     expect((sidebar?.x ?? 0) + (sidebar?.width ?? Infinity)).toBeLessThanOrEqual(width);
+  }
+
+  /** Nothing beside it cuts the name, the page switcher's icons included. */
+  async function expectWhole(heading: Locator, where: string): Promise<void> {
+    await expect
+      .poll(() => heading.evaluate((element) => element.scrollWidth - element.clientWidth), {
+        message: `how much of the name is cut ${where}`,
+      })
+      .toBe(0);
   }
 
   for (const width of [600, 640, 700, 740, 760, 800, 820, 840, 1000, 1024, 1180, 1280]) {
@@ -264,6 +295,8 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     );
     await expectFits(width);
 
+    await expectTreeHeader(width);
+
     await page.goto('/settings/appearance');
     await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
     await expectFits(width);
@@ -293,21 +326,24 @@ test("with the largest text, Sort leaves the list's name room until the window i
   await page.getByRole('option', { name: '150%' }).click();
   await expect(size).toHaveValue(/150%/);
 
-  await page.goto(house);
   const name = page.getByRole('heading', { name: 'House', level: 1 });
-  for (const [width, label] of [
-    [1280, 'Sort'],
-    [1919, 'Sort'],
-    [1920, sorted],
-  ] as const) {
-    await page.setViewportSize({ width, height: 720 });
-    await expect(sort.getByText(label, { exact: true })).toBeVisible();
-    // Polled: the header may still be settling into the new width.
-    await expect
-      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
-        message: `how much of the name is cut at ${String(width)} px`,
-      })
-      .toBe(0);
+  // On Tree, Reverse takes room too.
+  for (const url of [house, house.replace(/list$/, 'tree')]) {
+    await page.goto(url);
+    for (const [width, label] of [
+      [1280, 'Sort'],
+      [1919, 'Sort'],
+      [1920, sorted],
+    ] as const) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect(sort.getByText(label, { exact: true })).toBeVisible();
+      // Polled: the header may still be settling into the new width.
+      await expect
+        .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
+          message: `how much of the name is cut at ${String(width)} px on ${url}`,
+        })
+        .toBe(0);
+    }
   }
 });
 

@@ -1179,3 +1179,143 @@ test.describe('by keyboard, in a long tree', () => {
     }
   });
 });
+
+const reverseButton = (page: Page) =>
+  page.getByRole('banner').getByRole('button', { name: 'Reverse tree', exact: true });
+const reverseItem = (page: Page) =>
+  page.getByRole('menuitemcheckbox', { name: 'Reverse tree', exact: true });
+
+test.describe('reversing', () => {
+  startAtNoon();
+
+  test('the button is only on Tree, pressed while reversed, and keeps focus', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'tree-reverse-button');
+    await openMoving(page);
+    const button = reverseButton(page);
+    await expect(button).toHaveText(/Reverse$/);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    // Drawn as an outline, then filled: told by more than colour.
+    await expect(button).toHaveClass(/q-btn--outline/);
+    for (const key of ['Enter', 'Space']) {
+      await button.focus();
+      await page.keyboard.press(key);
+      const on = key === 'Enter';
+      await expect(button).toHaveAttribute('aria-pressed', String(on));
+      await expect(button).toHaveClass(on ? /q-btn--unelevated/ : /q-btn--outline/);
+      await expect(treeRow(page, 'Sell house')).toHaveCount(on ? 1 : 0);
+      await expect(button).toBeFocused();
+    }
+    const pages = page.getByRole('navigation', { name: 'Page' });
+    await pages.getByRole('link', { name: 'List' }).click();
+    await expect(page.getByRole('treeitem')).toHaveCount(0);
+    await expect(button).toHaveCount(0);
+  });
+
+  test('each direction counts what it folds and keeps its own open branches, over a reload', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'tree-reverse-open');
+    await openMoving(page);
+    await reverseButton(page).click();
+    // Nothing of what was opened the other way is open.
+    await expectTree(page, ['Sell house', 'Renew passport']);
+    await expect(treeRow(page, 'Sell house')).toHaveAccessibleName(/, 7 before\b/);
+    await expect(treeRow(page, 'Sell house').getByText('7 before', { exact: true })).toBeVisible();
+    await pressArrow(treeRow(page, 'Sell house'));
+    const reversed = ['Sell house', '  Show house', 'Renew passport'];
+    await expectTree(page, reversed);
+    await expect(treeRow(page, 'Show house')).toHaveAccessibleName(/, 6 before\b/);
+
+    await page.reload();
+    await expectTree(page, reversed);
+    await expect(reverseButton(page)).toHaveAttribute('aria-pressed', 'true');
+    await reverseButton(page).click();
+    await expectTree(page, OPENED);
+    await reverseButton(page).click();
+    await expectTree(page, reversed);
+  });
+
+  test('the rows start from the top, and Tab reaches the first one', async ({ page, signUp }) => {
+    await signUp(page, 'tree-reverse-top');
+    const many = Array.from({ length: 150 }, (_, n) => `T${String(n).padStart(3, '0')}`);
+    await openTree(
+      page,
+      many.map((name) => ({ title: name })),
+    );
+    // A row far down is the one in use, and on screen.
+    await treeRow(page, 'T000').focus();
+    await page.keyboard.press('End');
+    await expect(treeRow(page, 'T149')).toBeFocused();
+    await rowsSettled(page);
+    await reverseButton(page).click();
+    await expect(reverseButton(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(treeRow(page, 'T000')).toBeInViewport();
+    await rowsSettled(page);
+    // After a click, Quasar keeps focus on an element inside the button, to show no ring.
+    await expect(reverseButton(page).locator(':focus')).toHaveCount(1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.getByRole('banner').getByRole('link', { name: 'Notifications' }).focus();
+    for (let presses = 0; presses < 20 && (await focused(page)) === null; presses++) {
+      await page.keyboard.press('Tab');
+    }
+    expect(await focused(page)).toBe('T000');
+  });
+
+  for (const [where, viewport] of [
+    ['a phone', PHONE],
+    ['a narrow window', { width: 700, height: 720 }],
+  ] as const) {
+    test(`on ${where}, it is a ticked item in ⋯, above Sort`, async ({ page, signUp }) => {
+      await page.setViewportSize(viewport);
+      await signUp(page, `tree-reverse-menu-${String(viewport.width)}`);
+      await openMoving(page);
+      await expect(reverseButton(page)).toHaveCount(0);
+      const more = page.getByRole('banner').getByRole('button', { name: 'More' });
+      await more.click();
+      const item = reverseItem(page);
+      await expect(item).toHaveAttribute('aria-checked', 'false');
+      const top = async (of: Locator) => (await of.boundingBox())?.y ?? Number.NaN;
+      expect(await top(item)).toBeLessThan(await top(page.getByRole('menuitem', { name: 'Sort' })));
+      if (viewport === PHONE) {
+        expect((await item.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+      // As the other ticked items: the menu stays.
+      await item.click();
+      await expect(item).toHaveAttribute('aria-checked', 'true');
+      await expect(treeRow(page, 'Sell house')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(item).toBeHidden();
+      await expect(more).toBeFocused();
+
+      await page.goto('/presets/all/list');
+      await more.click();
+      await expect(page.getByRole('menuitem', { name: 'Sort' })).toBeVisible();
+      await expect(item).toHaveCount(0);
+    });
+  }
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the pressed Reverse button reads well in the ${colorScheme} theme`, async ({
+    page,
+    signUp,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await signUp(page, `tree-reverse-${colorScheme}`);
+    await page.goto('/presets/all/tree');
+    const button = reverseButton(page);
+    const text = button.getByText('Reverse', { exact: true });
+    expect(await lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    // Once the fill has come, and what the click left on the button has gone.
+    await button.blur();
+    await page.mouse.move(0, 0);
+    await expect.poll(() => lowestContrast(text)).toBeGreaterThanOrEqual(4.5);
+  });
+}

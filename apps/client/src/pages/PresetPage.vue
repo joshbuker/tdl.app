@@ -24,7 +24,7 @@
     />
     <TaskTreeView
       v-else-if="tree !== null"
-      :key="presetId"
+      :key="`${presetId} ${direction}`"
       ref="taskTree"
       :view="tree"
       :direction="direction"
@@ -92,6 +92,11 @@ const preset = computed(() => {
 const onTree = computed(() => shown.value.kind === 'preset' && shown.value.page === 'tree');
 const memory = usePageMemory();
 const direction = computed((): TreeDirection => (memory.value.reversed ? 'before' : 'after'));
+
+// Reversing changes the whole tree, so it is drawn anew (see its key) and starts from the top.
+watch(direction, () => {
+  window.scrollTo(0, 0);
+});
 
 const viewContext = computed(() => ({
   timeZone: timeZone.value,

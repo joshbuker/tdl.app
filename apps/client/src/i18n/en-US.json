@@ -370,6 +370,8 @@
     "navigation": "Navigation",
     "newList": "New list",
     "page": "Page",
+    "reverse": "Reverse",
+    "reverseTree": "Reverse tree",
     "showAs": "Show {preset} as",
     "showCompleted": "Show completed tasks",
     "showLater": "Tasks scheduled later",

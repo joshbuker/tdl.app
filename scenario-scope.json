@@ -182,6 +182,7 @@
   ],
   "views/tree-view.md": [
     "Expand a task",
+    "Reverse the tree",
     "Several prerequisites",
     "Completed prerequisites don't hide a root",
     "Loop tasks are roots",
@@ -197,6 +198,7 @@
     "Expanded branches are remembered",
     "An expanded branch stays open when the task above it is completed",
     "Showing completed tasks moves no unfinished one",
+    "Reversing is remembered",
     "Nothing to nest",
     "Completed tasks hidden by default"
   ],
