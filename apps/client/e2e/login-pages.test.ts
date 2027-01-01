@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { createList, homeUrl, expect, openNewTask, test, untilOnServer } from './fixtures.ts';
+import { createList, expect, homeUrl, openNewTaskOnServer, test } from './fixtures.ts';
 
 // The login and sign-up pages, beyond the spec's scenarios.
 
@@ -126,11 +126,9 @@ test('logging out with unsynced changes warns first', async ({
   page,
   signUpByRequest,
   expireSession,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'pages-log-out-unsynced');
-  // The new task is held for Undo, then synced, before the session expires.
-  await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
+  await openNewTaskOnServer(page, 'Paint fence');
   await expireSession('pages-log-out-unsynced');
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.fill('Paint the fence');
@@ -157,11 +155,9 @@ test('notes typed just before logging out count as unsynced, so the app asks fir
   page,
   signUpByRequest,
   expireSession,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'pages-typed-logout');
-  const taskId = await openNewTask(page, 'Paint fence');
-  await untilOnServer(contentChanges, taskId);
+  await openNewTaskOnServer(page, 'Paint fence');
   await expireSession('pages-typed-logout');
   await page.reload();
   const session = page.getByRole('dialog', { name: 'Log in again' });
@@ -197,10 +193,9 @@ test("logging out says so while the server doesn't answer, and gives up waiting"
 test("a title that can't be saved counts as a change that logging out would lose", async ({
   page,
   signUpByRequest,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'pages-refused-logout');
-  await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
+  await openNewTaskOnServer(page, 'Paint fence');
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.fill('x'.repeat(5000));
   await title.press('Enter');

@@ -3,9 +3,10 @@ import {
   activity,
   activityEntries,
   addTask,
-  createList,
-  homeUrl,
+  addTaskOnServer,
+  createListOnServer,
   expect,
+  homeUrl,
   invite,
   showChanges,
   test,
@@ -23,8 +24,8 @@ test.describe('sharing pages', () => {
     const bob = await bobContext.newPage();
     await signUpByRequest(bob, 'leave-bob');
     await signUpByRequest(page, 'leave-alice');
-    await createList(page, 'House');
-    await addTask(page, 'Paint fence');
+    await createListOnServer(page, 'House');
+    await addTaskOnServer(page, 'Paint fence');
     await invite(page, 'leave-bob', 'Editor');
     await acceptInvitation(bob, 'leave-alice');
 
@@ -56,7 +57,7 @@ test.describe('sharing pages', () => {
     const bob = await bobContext.newPage();
     await signUpByRequest(bob, 'history-bob');
     await signUpByRequest(page, 'history-alice', { givenName: 'Alice', familyName: 'Smith' });
-    await createList(page, 'House');
+    await createListOnServer(page, 'House');
     await addTask(page, 'Paint fence');
     await invite(page, 'history-bob', 'Editor');
     await acceptInvitation(bob, 'history-alice');

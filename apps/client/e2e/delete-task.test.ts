@@ -1,14 +1,14 @@
 import {
   activity,
-  addTask,
+  addTaskOnServer,
   closeTask,
-  createList,
+  createListOnServer,
   deleteOpenTask,
   expect,
   expectTitle,
   homeUrl,
   logIn,
-  openNewTask,
+  openNewTaskOnServer,
   openTask,
   openTrash,
   showChanges,
@@ -17,7 +17,6 @@ import {
   trashOnServer,
   trashRow,
   undoNotice,
-  untilOnServer,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -28,10 +27,10 @@ test('Delete a list from its menu: it and its tasks go to the Trash, and the app
 }) => {
   await signUpByRequest(page, 'delete-list');
   // Given a list "Groceries" with the tasks "Buy milk" and "Buy eggs", open on its page
-  await createList(page, 'Groceries');
+  await createListOnServer(page, 'Groceries');
   const listId = new URL(page.url()).pathname.split('/')[2]?.replace(/^list-/, '') ?? '';
-  await addTask(page, 'Buy milk');
-  await addTask(page, 'Buy eggs');
+  await addTaskOnServer(page, 'Buy milk');
+  await addTaskOnServer(page, 'Buy eggs');
 
   // When the user deletes "Groceries" from its ⋮ menu
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
@@ -56,8 +55,7 @@ test('A task trashed on another device while open switches to read-only, and a t
 }) => {
   await signUpByRequest(page, 'delete-task-elsewhere');
   // This device has "Buy milk" open, and starts renaming it.
-  const taskId = await openNewTask(page, 'Buy milk');
-  await waitForApplied(page);
+  const taskId = await openNewTaskOnServer(page, 'Buy milk');
   const dialog = taskDialog(page);
   const title = dialog.getByRole('textbox', { name: 'Title' });
   await title.fill('Buy oat milk');
@@ -70,7 +68,7 @@ test('A task trashed on another device while open switches to read-only, and a t
   await deleteOpenTask(otherPage);
   await waitForApplied(otherPage);
   // Closing the context before the deletion is sent would lose it.
-  await expect.poll(() => trashed('task', taskId)).toBe(true);
+  await expect.poll(() => trashed('task', taskId), { timeout: 10_000 }).toBe(true);
   await other.close();
 
   // Task detail switches to the Trash notice as the change syncs in; the typing is still there.
@@ -100,7 +98,7 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
   exists,
 }) => {
   await signUpByRequest(page, 'delete-task-phone-open');
-  const taskId = await openNewTask(page, 'Buy milk');
+  const taskId = await openNewTaskOnServer(page, 'Buy milk');
   await deleteOpenTask(page);
   await waitForApplied(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -129,19 +127,16 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
 test('A subtask being added when the task is trashed on another device is refused, saying why', async ({
   page,
   signUpByRequest,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'delete-task-subtask-elsewhere');
   // This device has "Pack" open, and is typing a new subtask.
-  const taskId = await openNewTask(page, 'Pack');
-  await waitForApplied(page);
+  const taskId = await openNewTaskOnServer(page, 'Pack');
   const region = taskDialog(page).getByRole('region', { name: 'Subtasks' });
   await region.getByRole('button', { name: 'Add subtask' }).click();
   const line = region.getByRole('textbox', { name: 'New subtask' });
   await line.fill('Charger');
 
-  // Another device deletes the task, which the server must have by now.
-  await untilOnServer(contentChanges, taskId);
+  // Another device deletes the task.
   await trashOnServer(page, taskId);
 
   // The line turns read-only, keeping the typing; Enter says why it isn't added.

@@ -4,13 +4,14 @@ import {
   activity,
   activityEntries,
   addLink,
-  addTask,
+  addTaskOnServer,
   chooseForLink,
-  createTag,
+  createTagOnServer,
   expect,
   expectTitle,
   notesView,
   openNewTask,
+  openNewTaskOnServer,
   openTask,
   setTaskFields,
   shareTask,
@@ -18,7 +19,6 @@ import {
   taskDialog,
   test,
   toggleTags,
-  untilOnServer,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -90,11 +90,9 @@ test.describe('Activity', () => {
   test('the newest 30 changes show, and Show older adds the next', async ({
     page,
     signUpByRequest,
-    contentChanges,
   }) => {
     await signUpByRequest(page, 'activity-older');
-    const taskId = await openNewTask(page, 'Paint fence');
-    await untilOnServer(contentChanges, taskId);
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     await renameOnServer(page, taskId, 64);
     await showChanges(page);
     const entries = activityEntries(page);
@@ -118,7 +116,7 @@ test.describe('Activity', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'activity-keys');
-    await openNewTask(page, 'Paint fence');
+    await openNewTaskOnServer(page, 'Paint fence');
     const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
     // Text is shown as text, never as HTML.
     await notes.fill('<b>Two</b> coats');
@@ -154,7 +152,7 @@ test.describe('Activity', () => {
     contentChanges,
   }) => {
     await signUpByRequest(page, 'activity-long');
-    const taskId = await openNewTask(page, 'Paint fence');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     await taskDialog(page).getByRole('textbox', { name: 'Notes' }).fill('Two coats');
     await untilNotes(contentChanges, taskId, 'Two coats');
     await renameOnServer(page, taskId, 29);
@@ -181,7 +179,7 @@ test.describe('Activity', () => {
     contentChanges,
   }) => {
     await signUpByRequest(page, 'activity-arrives');
-    const taskId = await openNewTask(page, 'Paint fence');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     await taskDialog(page).getByRole('textbox', { name: 'Notes' }).fill('Two coats');
     await untilNotes(contentChanges, taskId, 'Two coats');
     await renameOnServer(page, taskId, 29);
@@ -212,7 +210,7 @@ test.describe('Activity', () => {
     contentChanges,
   }) => {
     await signUpByRequest(page, 'activity-no-text');
-    const taskId = await openNewTask(page, 'Paint fence');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
     await notes.fill('Two coats');
     await untilNotes(contentChanges, taskId, 'Two coats');
@@ -224,10 +222,9 @@ test.describe('Activity', () => {
     await expect(entry).toContainText('No text');
   });
 
-  test('a copy the browser refuses says so', async ({ page, signUpByRequest, contentChanges }) => {
+  test('a copy the browser refuses says so', async ({ page, signUpByRequest }) => {
     await signUpByRequest(page, 'activity-refused');
-    const taskId = await openNewTask(page, 'Paint fence');
-    await untilOnServer(contentChanges, taskId);
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     await setTaskFields(page, taskId, { notes: 'One coat' });
     await expect(notesView(page)).toContainText('One coat');
     // Replaces nothing, so the first is overridden, and is there to recover.
@@ -258,10 +255,10 @@ test.describe('Activity', () => {
   }) => {
     test.slow();
     await signUpByRequest(page, 'activity-tags');
-    for (const tag of ['Phone', 'Errands', 'Home']) await createTag(page, tag);
+    for (const tag of ['Phone', 'Errands', 'Home']) await createTagOnServer(page, tag);
     await page.goto('/presets/inbox/list');
-    await addTask(page, 'Buy paint');
-    await addTask(page, 'Paint fence');
+    await addTaskOnServer(page, 'Buy paint');
+    await addTaskOnServer(page, 'Paint fence');
     await toggleTags(page, 'Paint fence', ['Phone', 'Errands']);
     await waitForApplied(page);
     await toggleTags(page, 'Paint fence', ['Errands', 'Home']);

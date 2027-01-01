@@ -1,12 +1,4 @@
-import {
-  addTask,
-  expect,
-  expectTitle,
-  openNewTask,
-  PASSWORD,
-  test,
-  untilOnServer,
-} from './fixtures.ts';
+import { addTask, expect, expectTitle, openNewTaskOnServer, PASSWORD, test } from './fixtures.ts';
 
 // Reloading keeps unsynced changes: the new page reopens the device's database (once the old
 // page's worker has let go of it) and syncs them once, after logging in again.
@@ -17,10 +9,7 @@ test('a change made after the session expired survives a reload, and syncs once'
   contentChanges,
 }) => {
   await signUpByRequest(page, 'reload-expired');
-  const taskId = await openNewTask(page, 'Paint fence');
-  // The new task is held for Undo, then synced, before the session expires.
-  await untilOnServer(contentChanges, taskId);
-
+  const taskId = await openNewTaskOnServer(page, 'Paint fence');
   await expireSession('reload-expired');
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.fill('Paint the fence');
