@@ -377,12 +377,15 @@
     "tabs": "Tabs"
   },
   "list": {
+    "blocks": "Blocks 1 task | Blocks {count} tasks",
     "complete": "Complete {title}",
     "completedAt": "Completed {when}",
     "deadline": "Deadline {when}",
     "deadlineImplied": "Deadline {when} (implied)",
+    "hasNotes": "Has notes",
     "highPriority": "High priority",
     "lasts": "Lasts {duration}",
+    "moreFor": "More for {title}",
     "nextUp": "Next up",
     "overdue": "Overdue: {when}",
     "overdueImplied": "Overdue: {when} (implied deadline)",

@@ -95,7 +95,7 @@
                   v-close-popup
                   clickable
                   role="menuitem"
-                  @click="deleteTask"
+                  @click="deleteShownTask"
                 >
                   <q-item-section side><q-icon name="delete" /></q-item-section>
                   <q-item-section>{{ $t('task.delete') }}</q-item-section>
@@ -442,6 +442,7 @@ import type { LinkSide } from '@/display/create-display.ts';
 import { pageContent } from '@/display/sync-display.ts';
 import { taskDetailView, type DetailList } from '@/display/task-detail-display.ts';
 import { errorKey, failureKey } from '@/forms/account-forms.ts';
+import { deleteTask } from '@/forms/delete-task.ts';
 import { EditBase } from '@/forms/edit-base.ts';
 import { createPendingSave } from '@/forms/pending-save.ts';
 import { TitleSaves } from '@/forms/title-saves.ts';
@@ -704,15 +705,12 @@ async function moveTo(list: DetailList): Promise<void> {
  * Moves the task to the Trash, held with an Undo notice, after closing the dialog (which saves
  * typed notes first). The dialog has closed, so a refusal shows as an error notice.
  */
-async function deleteTask(): Promise<void> {
+async function deleteShownTask(): Promise<void> {
   await onTask('delete', async (taskId) => {
     const current = ready.value;
     if (current === null) return;
-    const title = device.value?.tasks.get(taskId)?.title ?? '';
     if (isShown(taskId)) await close();
-    const result = await current.undo.edit(notices.taskDeleted(title), (options) =>
-      current.replica.trashTask(taskId, options),
-    );
+    const result = await deleteTask(current.undo, current.replica, taskId);
     if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
   });
 }

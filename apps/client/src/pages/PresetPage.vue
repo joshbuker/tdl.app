@@ -28,7 +28,7 @@
           {{ headingText(day.date) }}
           <span class="visually-hidden"> {{ fullDate(day.date) }}</span>
         </h2>
-        <TaskListView :rows="day.rows" :today="today" />
+        <TaskListView :rows="day.rows" :today="today" @leaving="(id) => (leaving = id)" />
       </section>
     </template>
     <TaskListView v-else :rows="view.rows" :today="today" />
@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { isSavedPreset } from '@tdl/domain';
+import { isSavedPreset, type Id } from '@tdl/domain';
 import type { QPage } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -49,9 +49,11 @@ import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.t
 import { hour12Of } from '@/display/date-text.ts';
 import { dayHeading } from '@/display/row-dates.ts';
 import { presetPageView } from '@/display/preset-display.ts';
+import { focusAfterGroupRemoval } from '@/display/row-focus.ts';
 import { queueSettings, showHiddenChanges } from '@/forms/setting-changes.ts';
 import PlaceholderPage from '@/pages/PlaceholderPage.vue';
 import { dialogOf } from '@/shell/dialogs.ts';
+import { focusIsLost, focusTaskRow } from '@/shell/focus.ts';
 import { parsePresetRoute, presetContent } from '@/shell/navigation.ts';
 
 // A preset on a page: its tasks on List (Upcoming by day), and a placeholder on the pages not
@@ -118,30 +120,57 @@ const emptyState = ref<InstanceType<typeof EmptyState> | null>(null);
 // + Add task has focus; not while the create dialog is open over the page (an Undo there can empty it),
 // nor task detail or search (the open task trashed elsewhere empties it while a field there is typed in).
 const route = useRoute();
+/** A dialog is over the page, and focus is its own business. */
+const covered = (): boolean =>
+  createDialog.context.value !== null || dialogOf(route.query).kind !== 'none';
 watch(
   [
     () => props.presetId,
     () => view.value?.empty?.kind === 'nothing' && view.value.addToListId !== null,
   ],
   async ([, ready]) => {
-    if (!ready || createDialog.context.value !== null) return;
-    if (dialogOf(route.query).kind !== 'none') return;
+    if (!ready || covered()) return;
     await nextTick();
     emptyState.value?.focus();
   },
   { immediate: true },
 );
 
-// When the filters or toggles come to hide every task (e.g. the last one is completed while
-// completed tasks are hidden), the list goes, and with it any focus in it: focus moves to Show them.
+/** Whether the page has tasks, or why it has none; null until that is known. */
+const holds = computed(() => {
+  if (view.value?.content !== 'found') return null;
+  return view.value.empty?.kind ?? 'tasks';
+});
+
+// When the last row goes (e.g. it is completed while completed tasks are hidden, or deleted), its
+// list goes too, and with it any focus in it: focus moves to what the page then shows, its button
+// or else its message. Opening a page where nothing is, with no button, moves none.
+watch([() => props.presetId, holds], async ([preset, now], [presetBefore, before]) => {
+  if (now === before || now === null || now === 'tasks') return;
+  if (now === 'nothing' && (before === null || preset !== presetBefore)) return;
+  await nextTick();
+  if (focusIsLost() && !covered()) emptyState.value?.focus();
+});
+
+const root = (): HTMLElement | undefined => content.value?.$el as HTMLElement | undefined;
+
+/** The task last completed, skipped or deleted from its row on Upcoming. */
+let leaving: Id | null = null;
+
+// On Upcoming each day is a list of its own. When its only task goes, so does the list, before it
+// can move focus on: focus then moves to the next day, or else the one before.
 watch(
-  () => view.value?.empty?.kind === 'filtered',
-  async (filtered) => {
-    if (!filtered) return;
+  () =>
+    (view.value?.days ?? []).map((day) => ({
+      key: day.date.toString(),
+      ids: day.rows.map((row) => row.id),
+    })),
+  async (after, before) => {
+    const next = leaving === null ? null : focusAfterGroupRemoval(before, after, leaving);
+    if (next === null) return;
+    leaving = null;
     await nextTick();
-    if (document.activeElement === null || document.activeElement === document.body) {
-      emptyState.value?.focus();
-    }
+    if (focusIsLost()) focusTaskRow(root(), next);
   },
 );
 
@@ -151,10 +180,6 @@ async function showHidden(): Promise<void> {
   const { preset: here } = shown.value;
   settingError.value = await queueSettings(controller, (stored) => showHiddenChanges(stored, here));
   await nextTick();
-  if (document.activeElement === null || document.activeElement === document.body) {
-    (content.value?.$el as HTMLElement | undefined)
-      ?.querySelector<HTMLElement>('[data-task-id] :is([role="checkbox"], a)')
-      ?.focus();
-  }
+  if (focusIsLost()) focusTaskRow(root(), null);
 }
 </script>

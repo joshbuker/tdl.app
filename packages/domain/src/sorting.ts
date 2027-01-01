@@ -32,9 +32,9 @@ function lazy<T extends object>(make: () => T): () => T {
 
 /** How many incomplete tasks wait on a task through hard links, each counted once. */
 interface BlockCounts {
-  directly(id: Id): number;
+  directly: (id: Id) => number;
   /** Through other incomplete tasks too. */
-  total(id: Id): number;
+  total: (id: Id) => number;
 }
 
 function blockCounts(g: Graph, isOpen: (l: Link) => boolean): BlockCounts {
@@ -67,6 +67,11 @@ function blockCounts(g: Graph, isOpen: (l: Link) => boolean): BlockCounts {
       return reached.length;
     },
   };
+}
+
+/** How many incomplete tasks wait on a task, directly or through others, as the "Blocks in total" sort counts them. */
+export function blockedInTotal(g: Graph): (id: Id) => number {
+  return blockCounts(g, openLinkTest(g)).total;
 }
 
 /** What each sort but dependency order compares, one after the other. */

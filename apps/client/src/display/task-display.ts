@@ -47,6 +47,10 @@ export interface TaskRow {
   tags: TagChip[];
   /** What the user would like done first; see `idealAfter`. */
   idealAfter: IdealAfter | null;
+  /** Its notes hold more than spaces. */
+  hasNotes: boolean;
+  /** How many incomplete tasks wait on it, directly or through others; 0 when it is completed. */
+  blocks: number;
 }
 
 /** The "Ideally after Buy paint +1" hint: a task's title, and how many more there are. */

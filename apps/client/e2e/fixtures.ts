@@ -449,6 +449,41 @@ export function taskRow(page: Page, title: string): Locator {
     .filter({ has: page.getByRole('link', { name: title, exact: true }) });
 }
 
+/** The ⋮ of a task's row, on the page (not on phones). */
+export function rowMore(page: Page, title: string): Locator {
+  return taskRow(page, title).getByRole('button', { name: `More for ${title}`, exact: true });
+}
+
+/** Chooses an item of a task's row's ⋮ menu, on the page. */
+export async function chooseInRow(page: Page, title: string, item: string): Promise<void> {
+  await rowMore(page, title).click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+/**
+ * Presses a finger on a task's title, on the page, and lets go after `ms`, having moved it down by
+ * `moved` px halfway. The page needs `hasTouch`.
+ */
+export async function holdRow(
+  page: Page,
+  title: string,
+  { ms = 800, moved = 0 }: { ms?: number; moved?: number } = {},
+): Promise<void> {
+  const box = await taskRow(page, title).getByRole('link', { name: title }).boundingBox();
+  if (box === null) throw new Error(`No row for ${title}`);
+  const at = { x: box.x + Math.min(box.width / 2, 20), y: box.y + box.height / 2 };
+  const device = await page.context().newCDPSession(page);
+  await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await page.waitForTimeout(ms / 2);
+  if (moved !== 0) {
+    const touchPoints = [{ ...at, y: at.y + moved }];
+    await device.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints });
+  }
+  await page.waitForTimeout(ms / 2);
+  await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await device.detach();
+}
+
 /** The tags shown on a task's row, on the page. */
 export function rowTags(page: Page, title: string): Locator {
   return taskRow(page, title).getByRole('group', { name: 'Tags' });

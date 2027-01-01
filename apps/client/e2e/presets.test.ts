@@ -78,7 +78,7 @@ test.describe('preset pages', () => {
     await expect(
       page.getByRole('status').filter({ hasText: '1 task here is hidden.' }),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     const showCompleted = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
     await expect(showCompleted).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
@@ -88,7 +88,7 @@ test.describe('preset pages', () => {
       'aria-checked',
       'true',
     );
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await expect(showCompleted).toHaveAttribute('aria-checked', 'true');
     // Hiding them again hides "Buy milk" again.
     await showCompleted.click();

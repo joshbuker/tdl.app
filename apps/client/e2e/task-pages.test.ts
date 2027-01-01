@@ -217,7 +217,7 @@ test('tasks not opened since the app loaded open offline', async ({ context, pag
   await context.setOffline(true);
   await openTask(page, 'Paint fence');
   await closeTask(page);
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Devices' }).click();
   await expect(page).toHaveURL('/settings/account');
   await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible();

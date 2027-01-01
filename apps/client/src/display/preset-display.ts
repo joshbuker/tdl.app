@@ -1,6 +1,7 @@
 import type { Me } from '@tdl/app-core';
 import {
   baseOf,
+  blockedInTotal,
   contrastText,
   listColor,
   dayOf,
@@ -228,6 +229,7 @@ export function presetPageView(
   const showList = spansLists(entries.map((entry) => entry.task));
   const today = todayIn(ctx.timeZone, ctx.now);
   const counts = subtaskCounts(state);
+  const blocks = blockedInTotal(graph);
   const toRow = ({ task, asDeadline }: UpcomingEntry): TaskRow => ({
     id: task.id,
     title: task.title,
@@ -243,6 +245,8 @@ export function presetPageView(
       (chip) => tag === undefined || !sameTitle(chip.title, tag.title),
     ),
     idealAfter: idealAfter(graph, task.id),
+    hasNotes: task.notes.trim() !== '',
+    blocks: task.completedAt === null ? blocks(task.id) : 0,
   });
   const days =
     'days' in result

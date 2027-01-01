@@ -1,5 +1,17 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, openNewTask, setTaskFields, taskDialog, test, untilOnServer } from './fixtures.ts';
+import {
+  chooseInRow,
+  closeTask,
+  expect,
+  openNewTask,
+  setTaskFields,
+  showCompleted,
+  taskDialog,
+  taskRow,
+  test,
+  undoNotice,
+  untilOnServer,
+} from './fixtures.ts';
 
 // Thursday 24 December 2026, noon in the account's zone (the browser's, set at sign-up).
 const THURSDAY = new Date('2026-12-24T12:00:00Z');
@@ -141,5 +153,35 @@ test.describe('Recurring tasks', () => {
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();
     await expect(dateRow(page, 'Deadline')).toHaveAccessibleName('Deadline: not set');
+  });
+
+  test("Complete forever from a row's menu", async ({ page, signUp, contentChanges }) => {
+    await signUp(page, 'repeat-forever-row');
+    // Given "Yoga class" recurs every Tuesday, and is shown in the list
+    const yoga = await openNewTask(page, 'Yoga class');
+    await closeTask(page);
+    await untilOnServer(contentChanges, yoga);
+    await setTaskFields(page, yoga, {
+      schedule: '2026-12-29',
+      recurrence: {
+        kind: 'fixed',
+        unit: 'week',
+        every: 1,
+        weekdays: ['tue'],
+        anchor: '2026-12-29',
+      },
+    });
+    const row = taskRow(page, 'Yoga class');
+    await expect(row).toContainText('Tuesday');
+
+    // When the user opens its menu and chooses Complete forever
+    await chooseInRow(page, 'Yoga class', 'Complete forever');
+
+    // Then "Yoga class" is complete and doesn't come back, and a notice offers Undo
+    await expect(row).toHaveCount(0);
+    await expect(undoNotice(page)).toContainText('Completed “Yoga class” forever');
+    await showCompleted(page);
+    await expect(row.getByRole('checkbox', { name: 'Complete Yoga class' })).toBeChecked();
+    await expect(row).toContainText('Tuesday');
   });
 });
