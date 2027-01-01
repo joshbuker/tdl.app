@@ -28,6 +28,8 @@ import {
   openInbox,
   openTask,
   openTaskId,
+  quickFilters,
+  taskDialog,
 } from './pages.ts';
 
 export * from './changes.ts';
@@ -114,6 +116,128 @@ export async function addOnServer(
     await pushChanges(page, changes.slice(from, from + 500));
   }
   return idOf;
+}
+
+/** The IDs of the tasks made by `addTaskOnServer`, by page and title, for `addLinkOnServer`. */
+const added = new WeakMap<Page, Map<string, string[]>>();
+
+/** When it is for the page: its own clock, which a test may have set. */
+const pageNow = (page: Page): Promise<number> => page.evaluate(() => Date.now());
+
+/** The list that the create dialog would put a task in, from this page. Throws if it'd do more. */
+async function listHere(page: Page): Promise<string> {
+  const preset = /^\/presets\/([^/]+)\//.exec(new URL(page.url()).pathname)?.[1] ?? '';
+  const filters = ['list', 'tags', 'advanced'].map((kind) => `[data-item="${kind}"].on`);
+  const filtered = await quickFilters(page).locator(filters.join(', ')).count();
+  if (/^(tag|saved)-/.test(preset) || filtered > 0) {
+    throw new Error(
+      `On ${preset} a new task also gets what the page is for or filters for: ` +
+        'use addTask or openNewTask, which go through the create dialog',
+    );
+  }
+  return preset.startsWith('list-') ? preset.slice('list-'.length) : defaultListOf(page);
+}
+
+/**
+ * As `addTask`, but straight on the server, as another device would: for tests that aren't about
+ * creating the task, and don't need that to be this device's own change (held for Undo, say, or not
+ * sent yet). There is no notice. The task is dated by the page's clock.
+ */
+export async function addTaskOnServer(page: Page, title: string): Promise<void> {
+  const meta = { kind: 'createTask', listId: await listHere(page) } as const;
+  const { id, changes } = creationOf('task', meta, { title });
+  await pushChanges(page, changes, { ms: await pageNow(page) });
+  const ids = added.get(page) ?? new Map<string, string[]>();
+  added.set(page, ids.set(title, [...(ids.get(title) ?? []), id]));
+  // By its ID, as there may be another with the title. In the tree it can have several rows.
+  const row = page.locator(`[data-task-id="${id}"]`).first();
+  await expect(row.getByRole('link', { name: title, exact: true })).toBeVisible();
+}
+
+/** As `openNewTask`, but the task is added as by `addTaskOnServer`. Returns the task's ID. */
+export async function openNewTaskOnServer(page: Page, title: string): Promise<string> {
+  await addTaskOnServer(page, title);
+  await openTask(page, title);
+  return openTaskId(page);
+}
+
+/** Makes a list or tag on the server, and opens its page from the sidebar (Browse, on a phone). */
+async function createEntry(page: Page, kind: 'list' | 'tag', title: string): Promise<string> {
+  const meta = { kind: kind === 'list' ? 'createList' : 'createTag' } as const;
+  const { id, changes } = creationOf(kind, meta, { title });
+  await pushChanges(page, changes, { ms: await pageNow(page) });
+  if ((page.viewportSize()?.width ?? Infinity) < 600) {
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('tab', { name: 'Browse' })
+      .click();
+  }
+  await page.locator(`[data-${kind}-id="${id}"]`).getByRole('link').click();
+  await expect(page).toHaveURL(new RegExp(`/presets/${kind}-${id}/list$`));
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+  return id;
+}
+
+/**
+ * As `createList`, but straight on the server, as another device would (see `addTaskOnServer`).
+ * It ends on the list.
+ */
+export async function createListOnServer(page: Page, title: string): Promise<void> {
+  await createEntry(page, 'list', title);
+}
+
+/**
+ * As `createTag`, but straight on the server, as another device would (see `addTaskOnServer`).
+ * It ends on the tag's page. Returns the tag's ID.
+ */
+export function createTagOnServer(page: Page, title: string): Promise<string> {
+  return createEntry(page, 'tag', title);
+}
+
+/** The ID of the one task titled `title` that was added on this page or has a row on it. */
+async function taskTitled(page: Page, title: string): Promise<string> {
+  // Not by role: task detail, when open, hides the rows from assistive technology.
+  const shown = await page
+    .locator('[data-task-id]')
+    .evaluateAll(
+      (rows, title) =>
+        rows
+          .filter((row) => row.querySelector('a')?.textContent.trim() === title)
+          .map((row) => row.getAttribute('data-task-id') ?? ''),
+      title,
+    );
+  const [id, ...others] = new Set([...(added.get(page)?.get(title) ?? []), ...shown]);
+  if (id === undefined) throw new Error(`No task ${title} was added here or has a row on the page`);
+  if (others.length > 0) throw new Error(`Several tasks are titled ${title}`);
+  return id;
+}
+
+/**
+ * As `addLink`, but straight on the server, as another device would (see `addTaskOnServer`): links
+ * the task open in task detail to the one titled `title`. The server must have both (see
+ * `untilOnServer`, for one added through the app).
+ */
+export async function addLinkOnServer(
+  page: Page,
+  title: string,
+  direction: 'prerequisite' | 'postrequisite' = 'prerequisite',
+  kind: 'Required' | 'Preferred' = 'Required',
+): Promise<void> {
+  const [open, other] = [openTaskId(page), await taskTitled(page, title)];
+  const [prerequisiteId, postrequisiteId] =
+    direction === 'prerequisite' ? [other, open] : [open, other];
+  const { changes } = creationOf(
+    'link',
+    { kind: 'createLink', prerequisiteId, postrequisiteId },
+    kind === 'Preferred' ? { kind: 'soft' } : {},
+  );
+  await pushChanges(page, changes, { ms: await pageNow(page) });
+  const heading = direction === 'prerequisite' ? 'Prerequisites' : 'Postrequisites';
+  await expect(
+    taskDialog(page)
+      .getByRole('region', { name: heading })
+      .getByRole('link', { name: title, exact: true }),
+  ).toBeVisible();
 }
 
 /**
