@@ -22,6 +22,6 @@ Quasar's tree (`QTree`) draws the page, with our own code around it:
 
 ## Consequences
 
-- `useDrawnRows.ts` depends on when Quasar draws rows and moves focus (read in 2.37). An update of Quasar can break that without an error, so run the browser tests of the tree (`tree.test.ts`) with every update.
+- `useDrawnRows.ts` depends on when Quasar draws rows, and moves the page and focus (read in 2.37). An update of Quasar can break that without an error, so run the browser tests of the tree (`tree.test.ts`) with every update.
 - They run in Chromium only. Safari and Firefox haven't been tried.
 - If Quasar comes to draw rows while scrolling and keep focus itself, remove our part.

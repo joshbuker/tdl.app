@@ -27,6 +27,7 @@ import {
   rowsInSight,
   rowToDrawAround,
   rowToHold,
+  scrollLost,
   samePlace,
   treePageView,
   treeRowName,
@@ -725,6 +726,18 @@ describe('rows on screen', () => {
       expect(rowToDrawAround(drawn(names(20, 5), -900), all, sight, true)).toBeNull();
       expect(rowToDrawAround([], all, sight, true)).toBeNull();
     });
+  });
+});
+
+describe('scrollLost', () => {
+  test('put back where it was before a scroll, or near it: that scroll, either way', () => {
+    expect(scrollLost(3624, 3808, 3624)).toBe(184);
+    expect(scrollLost(3808, 3624, 3817)).toBe(-184);
+  });
+
+  test('still where the scroll took it, but for rounding: nothing', () => {
+    expect(scrollLost(3624, 3808, 3808)).toBe(0);
+    expect(scrollLost(3624, 3808, 3807.6)).toBe(0);
   });
 });
 

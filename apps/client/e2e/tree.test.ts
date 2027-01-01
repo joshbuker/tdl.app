@@ -1198,6 +1198,43 @@ for (const [device, viewport] of [
         expect(frames.filter(({ rows }) => rows === 0)).toEqual([]);
       }
     });
+
+    test('a scroll just after Quasar chose which rows to draw is kept', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('scroll-kept'));
+      await openTree(page, alone(300));
+      await scrollToRow(page, 'T150', 150 * height);
+      for (const by of [90, -90]) {
+        const went = await page.evaluate(
+          (step) =>
+            new Promise<number>((done) => {
+              const from = window.scrollY;
+              const onScroll = () => {
+                // Quasar's timer is for 35 ms after this. The page is busy until then, as in a slow
+                // frame of a fling, and scrolls again before the frame in which Quasar moves it.
+                setTimeout(() => {
+                  window.scrollBy(0, step);
+                  requestAnimationFrame(() => {
+                    setTimeout(() => {
+                      done(window.scrollY - from);
+                    });
+                  });
+                }, 36);
+                const until = performance.now() + 50;
+                while (performance.now() < until);
+              };
+              window.addEventListener('scroll', onScroll, { once: true });
+              window.scrollBy(0, step);
+            }),
+          by,
+        );
+        expect(Math.abs(went - 2 * by)).toBeLessThanOrEqual(1);
+        // Until Quasar has drawn the rows around them.
+        await page.waitForTimeout(200);
+      }
+    });
   });
 }
 

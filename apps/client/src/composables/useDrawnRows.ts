@@ -15,6 +15,7 @@ import {
   rowsInSight,
   rowToDrawAround,
   rowToHold,
+  scrollLost,
   type DrawnRow,
   type PlacedRow,
   type RowPosition,
@@ -105,6 +106,7 @@ export function useDrawnRows(o: {
       placing = null;
       held = null;
       seen = drawnRange(drawnRows());
+      scrolled = window.scrollY;
     });
   }
 
@@ -138,15 +140,34 @@ export function useDrawnRows(o: {
 
   /** Where the page was scrolled to last. */
   let scrolled = 0;
+  /** Which way it went then. */
+  let down = true;
   /** The first and the last row drawn then. */
   let seen = '';
   const drawnRange = (drawn: readonly DrawnRow[]): string =>
     `${drawn[0]?.key ?? ''} ${drawn.at(-1)?.key ?? ''}`;
 
+  /**
+   * Quasar redraws by itself 35 ms after a scroll: in the middle of a fling, if a frame takes that
+   * long. It puts the page in its place in the next frame, by where it was before that frame's scroll,
+   * which took rows on screen back by up to 190 px on Android. This adds that scroll again.
+   */
+  function keepUp(before: number, at: number): void {
+    // After Quasar's own, which it asked for before this frame.
+    requestAnimationFrame(() => {
+      const lost = scrollLost(before, at, window.scrollY);
+      if (placing !== null || lost === 0) return;
+      window.scrollBy(0, lost);
+      scrolled = window.scrollY;
+    });
+  }
+
   function onScroll(): void {
-    if (placing !== null) return;
-    const down = window.scrollY > scrolled;
+    const before = scrolled;
     scrolled = window.scrollY;
+    if (scrolled !== before) down = scrolled > before;
+    if (placing !== null) return;
+    keepUp(before, scrolled);
     const drawn = drawnRows();
     const range = drawnRange(drawn);
     if (range !== seen) {
@@ -161,6 +182,7 @@ export function useDrawnRows(o: {
     keepInPlace(row);
   }
   onMounted(() => {
+    scrolled = window.scrollY;
     window.addEventListener('scroll', onScroll, { passive: true });
   });
   onBeforeUnmount(() => {

@@ -538,3 +538,11 @@ export function rowToDrawAround(
   const row = down ? whole.at(-1) : whole[0];
   return row === undefined ? null : { key: row.key, top: row.top };
 }
+
+/**
+ * How much of a scroll was lost to a redraw that put the page where it belonged before the scroll: it
+ * was at `before`, the scroll took it to `at`, and it is `now` somewhere else. 0 if it is still there.
+ */
+export function scrollLost(before: number, at: number, now: number): number {
+  return Math.abs(now - at) < 1 ? 0 : at - before;
+}
