@@ -521,9 +521,8 @@ export function rowsInSight(drawn: readonly DrawnRow[], sight: Sight): DrawnRow[
 /**
  * The row to draw more rows around, while the page scrolls (`down`, or up): null while the drawn ones
  * go on for three quarters of a screen past the edge scrolled to, or are the last that way. It is the
- * row wholly in sight that is nearest that edge, and stays where it is. If the page has gone past all
- * the drawn rows, as in a fast fling on a slow phone, it is the one that should be at the top, by how
- * high the drawn ones are. `drawn` is from the top down.
+ * row wholly in sight that is nearest that edge, and stays where it is. Null too if there is none:
+ * see `rowWhereNoneIsDrawn`. `drawn` is from the top down.
  */
 export function rowToDrawAround(
   drawn: readonly DrawnRow[],
@@ -531,24 +530,53 @@ export function rowToDrawAround(
   sight: Sight,
   down: boolean,
 ): PlacedRow | null {
-  const [first, last] = [drawn[0], drawn.at(-1)];
-  if (first === undefined || last === undefined) return null;
-  if (last.bottom <= sight.top || first.top >= sight.bottom) {
-    const height = (last.bottom - first.top) / drawn.length;
-    const from = order.findIndex(({ key }) => key === first.key);
-    const at = from + Math.ceil((sight.top - first.top) / height);
-    const index = Math.max(0, Math.min(at, order.length - 1));
-    const row = order[index];
-    if (from === -1 || row === undefined) return null;
-    return { key: row.key, top: first.top + (index - from) * height };
-  }
-  const end = down ? last : first;
-  if (end.key === (down ? order.at(-1) : order[0])?.key) return null;
+  const end = down ? drawn.at(-1) : drawn[0];
+  if (end === undefined || end.key === (down ? order.at(-1) : order[0])?.key) return null;
   const beyond = down ? end.bottom - sight.bottom : sight.top - end.top;
   if (beyond >= (sight.bottom - sight.top) * 0.75) return null;
   const whole = drawn.filter(({ top, bottom }) => top >= sight.top && bottom <= sight.bottom);
   const row = down ? whole.at(-1) : whole[0];
   return row === undefined ? null : { key: row.key, top: row.top };
+}
+
+/**
+ * The key of the row to draw others around when the page has gone past all the drawn ones, as after a
+ * long jump or in a fast fling on a slow phone: the first that starts in sight, if the rows that
+ * aren't drawn share evenly the space the `tree` leaves for them, above or below. Null if there are
+ * none that way. `drawn` is from the top down.
+ */
+export function rowWhereNoneIsDrawn(
+  drawn: readonly DrawnRow[],
+  order: readonly RowPosition[],
+  sight: Sight,
+  tree: Sight,
+): string | null {
+  const [first, last] = [drawn[0], drawn.at(-1)];
+  if (first === undefined || last === undefined) return null;
+  const from = order.findIndex(({ key }) => key === first.key);
+  if (from === -1) return null;
+  const below = last.bottom <= sight.top;
+  const start = below ? from + drawn.length : 0;
+  const count = below ? order.length - start : from;
+  if (count <= 0) return null;
+  const top = below ? last.bottom : tree.top;
+  const height = ((below ? tree.bottom : first.top) - top) / count;
+  const passed = Math.ceil((sight.top - top) / height);
+  return order[start + Math.max(0, Math.min(passed, count - 1))]?.key ?? null;
+}
+
+/** The same rows, in the same order. */
+export function sameOrder(a: readonly RowPosition[], b: readonly RowPosition[]): boolean {
+  return a.length === b.length && a.every(({ key }, n) => key === b[n]?.key);
+}
+
+/**
+ * How far the user has scrolled the page, which was at `since` and is `now` somewhere else: not what
+ * the browser moved it, as it got too short to stay. `most` is how far it can be scrolled.
+ */
+export function scrolledBy(since: number, now: number, most: number): number {
+  const by = now - Math.min(since, most);
+  return Math.abs(by) > 1 ? by : 0;
 }
 
 /**

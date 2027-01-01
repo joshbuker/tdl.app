@@ -27,8 +27,11 @@ import {
   rowsInSight,
   rowToDrawAround,
   rowToHold,
-  scrollLost,
+  rowWhereNoneIsDrawn,
+  sameOrder,
   samePlace,
+  scrolledBy,
+  scrollLost,
   treePageView,
   treeRowName,
   type DrawnRow,
@@ -722,26 +725,80 @@ describe('rows on screen', () => {
       expect(rowToDrawAround(drawn(names(0, 10), 60), all, sight, false)).toBeNull();
     });
 
-    test('past all of them, as after a long jump: the one that should be at the top', () => {
-      // t20 is 900 px above the window, so t44 is the first one below the header's edge.
-      expect(rowToDrawAround(drawn(names(20, 5), -900), all, sight, true)).toEqual({
-        key: 't44',
-        top: 60,
-      });
-      expect(rowToDrawAround(drawn(names(60, 5), 900), all, sight, false)).toEqual({
-        key: 't39',
-        top: 60,
-      });
-    });
-
-    test('past all of them, near an end of the tree: its last or first row', () => {
-      expect(rowToDrawAround(drawn(names(90, 5), -900), all, sight, true)?.key).toBe('t99');
-      expect(rowToDrawAround(drawn(names(5, 5), 900), all, sight, false)?.key).toBe('t0');
+    test('null when none is in sight, as after a long jump', () => {
+      expect(rowToDrawAround(drawn(names(20, 5), -900), all, sight, true)).toBeNull();
+      expect(rowToDrawAround(drawn(names(60, 5), 900), all, sight, false)).toBeNull();
     });
 
     test('null when none is drawn', () => {
       expect(rowToDrawAround([], all, sight, true)).toBeNull();
     });
+  });
+});
+
+describe('rowWhereNoneIsDrawn', () => {
+  const sight = { top: 50, bottom: 450 };
+  const all = rows(...Array.from({ length: 100 }, (_, i) => `t${String(i)}`));
+  /** Five rows of 53 px from `from`, in a tree that leaves 44 px for each of the others. */
+  const at = (from: number, top: number) => {
+    const drawn = Array.from({ length: 5 }, (_, i) => ({
+      key: `t${String(from + i)}`,
+      top: top + i * 53,
+      bottom: top + (i + 1) * 53,
+    }));
+    const tree = { top: top - from * 44, bottom: top + 5 * 53 + (95 - from) * 44 };
+    return rowWhereNoneIsDrawn(drawn, all, sight, tree);
+  };
+
+  test('past the drawn rows: by the space for those not drawn, not by how high the drawn ones are', () => {
+    // t25 starts 1,000 px above the header's edge: 22.7 rows of 44 px. By 53 px it would be t44.
+    expect(at(20, 50 - 1000 - 5 * 53)).toBe('t48');
+    // t59 ends 1,000 px below it. By 53 px it would be t42.
+    expect(at(60, 50 + 1000)).toBe('t38');
+  });
+
+  test("at the tree's ends: its first or last row", () => {
+    expect(at(60, 50 + 60 * 44)).toBe('t0');
+    expect(at(20, 450 - 5 * 53 - 75 * 44)).toBe('t91');
+    expect(at(5, 5000)).toBe('t0');
+    expect(at(90, -5000)).toBe('t99');
+  });
+
+  test('null when none is drawn, one is not in the tree, or none is left that way', () => {
+    const tree = { top: 0, bottom: 4400 };
+    expect(rowWhereNoneIsDrawn([], all, sight, tree)).toBeNull();
+    const gone = [{ key: 'gone', top: 900, bottom: 940 }];
+    expect(rowWhereNoneIsDrawn(gone, all, sight, tree)).toBeNull();
+    expect(at(95, -5000)).toBeNull();
+    expect(at(0, 5000)).toBeNull();
+  });
+});
+
+describe('scrolledBy', () => {
+  test('what the user scrolled, either way, but for rounding', () => {
+    expect(scrolledBy(1000, 1150, 9000)).toBe(150);
+    expect(scrolledBy(1000, 850, 9000)).toBe(-150);
+    expect(scrolledBy(1000, 1000.6, 9000)).toBe(0);
+  });
+
+  test('not what the browser moved, as the page got too short', () => {
+    expect(scrolledBy(1000, 700, 700)).toBe(0);
+    // The user went on from there.
+    expect(scrolledBy(1000, 600, 700)).toBe(-100);
+  });
+});
+
+describe('sameOrder', () => {
+  test('the same rows one after the other', () => {
+    expect(sameOrder(rows('A', 'A/B', 'C'), rows('A', 'A/B', 'C'))).toBe(true);
+    expect(sameOrder(rows(), rows())).toBe(true);
+  });
+
+  test('not with one more, one less, another, or in another order', () => {
+    expect(sameOrder(rows('A', 'B'), rows('A', 'B', 'C'))).toBe(false);
+    expect(sameOrder(rows('A', 'B'), rows('A'))).toBe(false);
+    expect(sameOrder(rows('A', 'B'), rows('A', 'C'))).toBe(false);
+    expect(sameOrder(rows('A', 'B'), rows('B', 'A'))).toBe(false);
   });
 });
 

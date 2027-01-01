@@ -10,7 +10,7 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
-**Now:** plan 12, List and Tree, is built on the branch `plan-12-list-and-tree` ([design](superpowers/specs/2026-12-31-plan-12-list-and-tree-design.md), [plan](superpowers/plans/2026-12-31-plan-12-list-and-tree.md)). The last fixes to how Tree scrolls are under way; its final review, the full test suites and merging it are still to come. `.superpowers/sdd/2026-12-31-plan-12-list-and-tree/HANDOFF.md` (on the author's computer, git-ignored) lists the steps left. After that comes plan 13, Graph. The choices to confirm from plan 12 are under "Follow-ups from plan 12", and those from plan 11, with the question whether "morning" and "evening" should set a time, under "Follow-ups from plan 11". The browser tests don't run axe yet, though [Accessibility](design-decisions/accessibility-wcag-aa.md) says they do: adding it (`@axe-core/playwright`, a new dependency) is a choice of its own.
+**Now:** plan 12, List and Tree, is built on the branch `plan-12-list-and-tree` ([design](superpowers/specs/2026-12-31-plan-12-list-and-tree-design.md), [plan](superpowers/plans/2026-12-31-plan-12-list-and-tree.md)). Its final review, the full test suites and merging it are still to come. `.superpowers/sdd/2026-12-31-plan-12-list-and-tree/HANDOFF.md` (on the author's computer, git-ignored) lists the steps left. After that comes plan 13, Graph. The choices to confirm from plan 12 are under "Follow-ups from plan 12", and those from plan 11, with the question whether "morning" and "evening" should set a time, under "Follow-ups from plan 11". The browser tests don't run axe yet, though [Accessibility](design-decisions/accessibility-wcag-aa.md) says they do: adding it (`@axe-core/playwright`, a new dependency) is a choice of its own.
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
@@ -184,7 +184,7 @@ Deferred review findings. None loses data:
 - **Rows that may slip:**
   - On iOS the page is pinned while a dialog is open, so changes behind it may move Tree's rows. Read in the code, not tried: there is no iOS app yet.
   - In a hidden tab scrolled to the very bottom, a removal and then an addition may move the rows once.
-- **Scrolling Tree:** its sideways scrollbar is at the bottom of the whole tree, not of the screen. If the rows change in the same frame as a scroll (a sync, or the minute changing), that one frame's scroll is undone: `useDrawnRows.ts` puts the row it holds back where it was before it.
+- **Scrolling Tree:** its sideways scrollbar is at the bottom of the whole tree, not of the screen. On phones and in narrow windows, where rows have two heights, a jump to the end (End, or the scrollbar) can stop a few rows short, as the page grows while rows are measured. The last changes to scrolling (jumps, and scrolling right after the page opens) were tried in headless Chromium only, not in the Android emulator.
 - **Messages that don't show:**
   - "Skip this occurrence" or "Complete forever" refused just as its row goes away shows no error.
   - A change that the device's storage fails to write is only reported in the console, on every page (older than this plan).

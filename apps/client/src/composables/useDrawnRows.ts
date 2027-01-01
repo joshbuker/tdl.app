@@ -15,6 +15,9 @@ import {
   rowsInSight,
   rowToDrawAround,
   rowToHold,
+  rowWhereNoneIsDrawn,
+  sameOrder,
+  scrolledBy,
   scrollLost,
   type DrawnRow,
   type PlacedRow,
@@ -85,24 +88,38 @@ export function useDrawnRows(o: {
    * change again until then, many times in a hidden tab, which has no frames.
    */
   let held: Held | null = null;
-  /** The row being put in its place. */
-  let placing: PlacedRow | null = null;
-
-  /** The user has scrolled since: not the browser, as the page got too short to stay where it was. */
-  function scrolledSince({ scrolled }: Held): boolean {
-    const most = document.documentElement.scrollHeight - window.innerHeight;
-    return Math.abs(window.scrollY - Math.min(scrolled, most)) > 1;
+  /** A row, and where its top should be: null if nothing is in sight, so that the page can stay where it is. */
+  interface Placing {
+    key: string;
+    top: number | null;
   }
+  /** The row being put in its place. */
+  let placing: Placing | null = null;
+  /** How far the user has scrolled since `held`, while the row is put in its place: that goes along. */
+  let along = 0;
+
+  /** How far the page can be scrolled. */
+  const most = (): number => document.documentElement.scrollHeight - window.innerHeight;
+  const scrolledSince = (since: Held): number => scrolledBy(since.scrolled, window.scrollY, most());
 
   /** Draws the rows around this one, and puts it where it says, before the next frame shows. */
-  function keepInPlace(row: PlacedRow): void {
+  function keepInPlace(row: Placing, { scrolled: at }: Held): void {
     placing = row;
+    along = 0;
+    const before = most();
     o.tree.value?.scrollTo(row.key, 'start-force');
     // After Quasar's own, which it asked for just now.
     requestAnimationFrame(() => {
       if (placing !== row) return;
-      const top = itemOf(row.key)?.getBoundingClientRect().top;
-      if (top !== undefined && Math.abs(top - row.top) > 0.5) window.scrollBy(0, top - row.top);
+      if (row.top === null) {
+        // As far from the end it was scrolled towards: on the way down the page gets longer, as rows
+        // are higher than the space left for them, and a jump to its end would fall short.
+        window.scrollTo(0, at + along + (down ? most() - before : 0));
+      } else {
+        const top = itemOf(row.key)?.getBoundingClientRect().top;
+        const off = top === undefined ? 0 : top - (row.top - along);
+        if (Math.abs(off) > 0.5) window.scrollBy(0, off);
+      }
       placing = null;
       held = null;
       seen = drawnRange(drawnRows());
@@ -117,7 +134,8 @@ export function useDrawnRows(o: {
       const keep = holding || leaving !== null;
       if (leaving !== null && !after.rows.has(leaving)) leaving = null;
       // At the very top nothing is held, so that new first rows show.
-      if (held === null || scrolledSince(held)) {
+      const settled = held === null;
+      if (held === null || scrolledSince(held) !== 0) {
         const rows = window.scrollY > 0 ? rowsInSight(drawnRows(), sight()) : [];
         held = { order: before.order, rows, scrolled: window.scrollY };
       }
@@ -130,8 +148,13 @@ export function useDrawnRows(o: {
       placing = null;
       held = null;
       if (row === null) return;
+      // Often only what the rows say has changed, and they are where they were: Quasar moves nothing.
+      if (settled && sameOrder(order, after.order)) {
+        const top = itemOf(row.key)?.getBoundingClientRect().top;
+        if (top !== undefined && Math.abs(top - row.top) <= 0.5) return;
+      }
       held = { order, rows, scrolled: window.scrollY };
-      keepInPlace(row);
+      keepInPlace(row, held);
     },
     { flush: 'pre' },
   );
@@ -155,8 +178,10 @@ export function useDrawnRows(o: {
   function keepUp(before: number, at: number): void {
     // After Quasar's own, which it asked for before this frame.
     requestAnimationFrame(() => {
+      // Unless the page was moved on purpose since.
+      if (placing !== null || arriving !== undefined || scrolled !== at) return;
       const lost = scrollLost(before, at, window.scrollY);
-      if (placing !== null || lost === 0) return;
+      if (lost === 0) return;
       window.scrollBy(0, lost);
       scrolled = window.scrollY;
     });
@@ -166,7 +191,10 @@ export function useDrawnRows(o: {
     const before = scrolled;
     scrolled = window.scrollY;
     if (scrolled !== before) down = scrolled > before;
-    if (placing !== null) return;
+    if (placing !== null) {
+      if (held !== null) along = scrolledSince(held);
+      return;
+    }
     keepUp(before, scrolled);
     const drawn = drawnRows();
     const range = drawnRange(drawn);
@@ -176,10 +204,17 @@ export function useDrawnRows(o: {
       return;
     }
     const { order } = o.view();
-    const row = rowToDrawAround(drawn, order, sight(), down);
+    const rows = rowsInSight(drawn, sight());
+    let row: Placing | null = rowToDrawAround(drawn, order, sight(), down);
+    if (rows.length === 0) {
+      // None to hold: the page stays where the scroll took it.
+      const tree = (o.tree.value?.$el as HTMLElement | undefined)?.getBoundingClientRect();
+      const key = tree === undefined ? null : rowWhereNoneIsDrawn(drawn, order, sight(), tree);
+      row = key === null ? null : { key, top: null };
+    }
     if (row === null) return;
-    held = { order, rows: rowsInSight(drawn, sight()), scrolled };
-    keepInPlace(row);
+    held = { order, rows, scrolled };
+    keepInPlace(row, held);
   }
   onMounted(() => {
     scrolled = window.scrollY;
@@ -283,6 +318,7 @@ export function useDrawnRows(o: {
 
   // --- Moving by keyboard.
 
+  /** Set while keys move focus: the row they reach has it once this has run. */
   let arriving: ReturnType<typeof setTimeout> | undefined;
   onBeforeUnmount(() => {
     clearTimeout(arriving);
@@ -301,6 +337,7 @@ export function useDrawnRows(o: {
 
   /** Keys can come faster than rows are drawn: once they stop, the row they reached has focus, on screen. */
   function arrive(): void {
+    arriving = undefined;
     if (focus.value === null || !holding) return;
     const { key, control } = focus.value;
     if (focusIsAway()) focusRow(key);

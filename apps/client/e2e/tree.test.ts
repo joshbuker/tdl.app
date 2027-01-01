@@ -1200,13 +1200,79 @@ for (const [device, viewport] of [
           [by, count] as const,
         );
         const went = (frames.at(-1)?.y ?? 0) - (frames[0]?.y ?? 0);
-        // One step can be lost when the rows change in the same frame, as when the minute does: see
-        // "Scrolling Tree" in docs/open-items.md.
-        expect(Math.abs(went)).toBeGreaterThan(Math.abs(by) * (count - 2) * 0.98);
+        expect(Math.abs(went)).toBeGreaterThan(Math.abs(by) * (count - 1) * 0.98);
         // One frame can be empty after so long a step, while Quasar draws: without drawing where the
         // page has gone, at least three of the five are.
         const empty = frames.filter(({ rows }) => rows === 0);
         expect(empty.length, JSON.stringify(empty)).toBeLessThanOrEqual(count === 5 ? 1 : 0);
+      }
+    });
+
+    test('scrolling as soon as there are rows goes as far as asked', async ({ page, signUp }) => {
+      await signUp(page, user('scroll-first'));
+      await addOnServer(page, alone(300));
+      // While the page opens, what it shows is worked out several times.
+      const went: number[] = [];
+      for (let time = 0; time < 3; time++) {
+        await page.goto('about:blank');
+        await page.goto('/presets/all/tree', { waitUntil: 'commit' });
+        went.push(
+          await page.evaluate(
+            () =>
+              new Promise<number>((done) => {
+                const { port1, port2 } = new MessageChannel();
+                let steps = 0;
+                const next = () => {
+                  // As on a slow phone: what was worked out meanwhile comes between scroll and frame.
+                  const until = performance.now() + 20;
+                  while (performance.now() < until);
+                  window.scrollBy(0, 150);
+                  requestAnimationFrame(() => {
+                    port2.postMessage(null);
+                  });
+                };
+                // Once the frame has been drawn.
+                port1.onmessage = () => {
+                  if (++steps === 30) done(window.scrollY);
+                  else next();
+                };
+                const start = () => {
+                  if (document.querySelector('[role="treeitem"]') !== null) next();
+                  else requestAnimationFrame(start);
+                };
+                start();
+              }),
+          ),
+        );
+      }
+      for (const y of went) expect(Math.abs(y - 30 * 150), went.join(', ')).toBeLessThan(75);
+    });
+
+    test('a jump reaches the top, and the end but for a few rows, with rows of two heights', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('ends'));
+      // On phones, a date makes a row higher.
+      const fields = { deadline: '2099-01-09' };
+      const tasks = alone(300).map((task, n) =>
+        n >= 150 || n % 3 === 0 ? { ...task, fields } : task,
+      );
+      await openTree(page, tasks);
+      await page.waitForTimeout(500);
+      for (const to of ['end', 'top', 'end', 'top'] as const) {
+        await page.evaluate((top) => {
+          window.scrollTo(0, top ? 0 : document.documentElement.scrollHeight);
+        }, to === 'top');
+        await page.waitForTimeout(400);
+        const left = await page.evaluate((top) => {
+          const most = document.documentElement.scrollHeight - window.innerHeight;
+          return top ? window.scrollY : most - window.scrollY;
+        }, to === 'top');
+        // The page grows as the rows at its end are measured, so a jump there can stop a few rows
+        // short: see "Scrolling Tree" in docs/open-items.md.
+        expect(left, to).toBeLessThanOrEqual(to === 'top' ? 1 : 4 * 53);
+        if (to === 'top') expect(Object.keys(await inSight(page))).toContain('T000');
       }
     });
 
