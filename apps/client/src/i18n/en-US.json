@@ -465,6 +465,7 @@
     "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
     "titleNotSaved": "The new title of “{title}” wasn't saved",
     "undo": "Undo",
+    "undoTip": "Undo ({keys})",
     "withMore": "{text}. {more}"
   },
   "otherTab": {

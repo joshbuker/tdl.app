@@ -12,7 +12,8 @@ function typingIn(element: Element | null): boolean {
   );
 }
 
-function onMac(): boolean {
+/** Whether this device's shortcuts use Cmd rather than Ctrl. */
+export function onMac(): boolean {
   const withData = navigator as Navigator & { userAgentData?: { platform: string } };
   return isMacPlatform(withData.userAgentData?.platform ?? navigator.platform);
 }

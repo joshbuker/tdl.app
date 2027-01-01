@@ -1,16 +1,37 @@
 <template>
   <!-- Notices are Quasar notifications, shown at the bottom (above the phone's tab bar and +). -->
   <span hidden />
+  <!-- The Undo notice's tooltips, with a mouse. Quasar builds the notice's buttons, so each is
+       handed its button. -->
+  <q-tooltip
+    v-if="undoButton"
+    :target="undoButton"
+    class="tdl-notice-tooltip"
+    anchor="top middle"
+    self="bottom middle"
+  >
+    {{ t('notices.undoTip', { keys: undoKeys }) }}
+  </q-tooltip>
+  <q-tooltip
+    v-if="dismissButton"
+    :target="dismissButton"
+    class="tdl-notice-tooltip"
+    anchor="top middle"
+    self="bottom middle"
+  >
+    {{ t('notices.dismiss') }}
+  </q-tooltip>
 </template>
 
 <script setup lang="ts">
 import type { NoticeText, UndoController } from '@tdl/app-core';
 import { noticeDurationMs } from '@tdl/domain';
 import { useQuasar } from 'quasar';
-import { onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
+import { onBeforeUnmount, onMounted, shallowRef, watch, watchEffect, type VNode } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useApp, useSettings } from '@/composables/useApp.ts';
 import { useErrorNotices } from '@/composables/useNotices.ts';
+import { onMac } from '@/composables/useShortcuts.ts';
 import { useHeld } from '@/composables/useUndo.ts';
 import { errorNoticeOf, noticeOf } from '@/shell/notices.ts';
 
@@ -40,9 +61,32 @@ const translate = (notice: NoticeText): string => {
 /** Updates the shown Undo notice with new props, or dismisses it when called without any. */
 let undoNotice: ((props?: { message: string }) => void) | null = null;
 
+const mouse = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const undoKeys = onMac() ? 'Cmd+Z' : 'Ctrl+Z';
+/** The Undo notice's buttons while it shows, for their tooltips; none without a mouse. */
+const undoButton = shallowRef<Element | null>(null);
+const dismissButton = shallowRef<Element | null>(null);
+
+/**
+ * Keeps a button of the Undo notice in `button` once it's on the page. Spread into the button's
+ * action: Quasar passes it on to the button, but its types have no room for it.
+ */
+const keep = (button: typeof undoButton) => ({
+  onVnodeMounted: (node: VNode): void => {
+    if (mouse) button.value = node.el as Element;
+  },
+});
+
+/** Takes the tooltips away with their notice, which stays on the page while it fades out. */
+const dropTooltips = (): void => {
+  undoButton.value = null;
+  dismissButton.value = null;
+};
+
 /** A press of one of the Undo notice's buttons: the notice goes, and `act` settles the change. */
 const settle = (act: (undo: UndoController) => Promise<void>) => (): void => {
   undoNotice = null;
+  dropTooltips();
   if (state.value.kind !== 'ready') return;
   act(state.value.undo).catch((error: unknown) => {
     console.error(error);
@@ -57,6 +101,7 @@ watch(
     if (current === null) {
       undoNotice?.();
       undoNotice = null;
+      dropTooltips();
       return;
     }
     const message = translate(noticeOf(current));
@@ -75,17 +120,17 @@ watch(
       actions: [
         {
           label: t('notices.undo'),
-          color: 'white',
           rounded: true,
-          class: 'tdl-notice-button',
+          class: 'tdl-notice-button tdl-notice-undo',
+          ...keep(undoButton),
           handler: settle((undo) => undo.undo()),
         },
         {
           icon: 'close',
           'aria-label': t('notices.dismiss'),
-          color: 'white',
           round: true,
           class: 'tdl-notice-button tdl-notice-close',
+          ...keep(dismissButton),
           handler: settle((undo) => undo.apply()),
         },
       ],
@@ -116,7 +161,7 @@ onMounted(() => {
           label: t('notices.dismiss'),
           color: 'white',
           rounded: true,
-          class: 'tdl-notice-button',
+          class: 'tdl-notice-button tdl-error-dismiss',
         },
       ],
     });
@@ -135,11 +180,26 @@ watchEffect(() => {
 
 <!-- Not scoped: Quasar puts notices outside this component. -->
 <style>
-/* A notice's buttons have visible edges. The border is on the layer Quasar draws its own outlines
-   on, so it adds nothing to the button's size. At 70% white it's over 3:1 on an error's red, and
-   the Undo notice's dark grey takes less. */
-.q-notification .tdl-notice-button::before {
+/* A notice's words to press have visible edges. The border is on the layer Quasar draws its own
+   outlines on, so it adds nothing to the button's size. On an error's red, 70% white is over 3:1. */
+.q-notification .tdl-error-dismiss::before {
   border: 1px solid rgb(255 255 255 / 70%);
+}
+
+/* The Undo notice is dark in both themes, so it has one blue and one grey: both are over 4.5:1 on
+   it. */
+.q-notification .tdl-notice-undo {
+  color: #64b0ff;
+}
+
+.q-notification .tdl-notice-undo::before {
+  border: 1px solid currentcolor;
+}
+
+/* Quasar's own tint on a button under the pointer leaves the blue under 4.5:1 on it. */
+.q-notification .tdl-notice-undo.q-hoverable:hover > .q-focus-helper,
+.q-notification .tdl-notice-undo.q-focusable:focus > .q-focus-helper {
+  opacity: 0.08;
 }
 
 /* Quasar takes the outline off a notice's buttons (.no-outline), which leaves keyboard focus too
@@ -147,10 +207,6 @@ watchEffect(() => {
 .q-notification .tdl-notice-button:focus-visible {
   outline: 2px solid #fff !important;
   outline-offset: 2px;
-}
-
-.q-notification.tdl-undo-notice .tdl-notice-button::before {
-  border-color: rgb(255 255 255 / 55%);
 }
 
 /* 16px from the text to Undo, and 10px from the ✕ to the notice's edge. */
@@ -164,13 +220,15 @@ watchEffect(() => {
   padding-left: 16px;
 }
 
-/* A small circle, with a 44px square around it that takes the press. */
+/* A plain ✕ in a small circle, which shows under a mouse, with a 44px square around it that takes
+   the press. */
 .q-notification .tdl-notice-close {
   width: 28px;
   height: 28px;
   min-width: 28px;
   min-height: 28px;
   margin-left: 24px;
+  color: #bdbdbd;
 }
 
 .q-notification .tdl-notice-close .q-icon {
@@ -181,5 +239,10 @@ watchEffect(() => {
   content: '';
   position: absolute;
   inset: -8px;
+}
+
+/* Over the notices, which Quasar puts above its tooltips. */
+.tdl-notice-tooltip {
+  z-index: 9501;
 }
 </style>
