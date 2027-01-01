@@ -311,7 +311,7 @@ export interface PlacedRow { key: string; top: number }
  * each the longest still in the same order, side by side or not: of the rows on screen whose key is still there, and of
  * those whose key is gone but which have a `samePlace` among the rows that are new. Only the new ones are searched: a
  * row that was there before is a copy elsewhere, even if its place ends more alike. It is the first row of the longer
- * run, the kept keys' if equal. If both are empty, the same with `samePlace` among all rows. Null when none is left.
+ * run, the kept keys' if equal; of equal runs of one kind, the one that starts highest on screen. If both are empty, the same with `samePlace` among all rows. Null when none is left.
  */
 export function rowToHold(before: readonly RowPosition[], onScreen: readonly PlacedRow[], after: readonly RowPosition[]): PlacedRow | null;
 ```
@@ -320,7 +320,7 @@ export function rowToHold(before: readonly RowPosition[], onScreen: readonly Pla
   - `A`: `A, A/B` → `B` gives `B`; `A, A/B, Z` → `B, Z` gives `B`; `Y, A, A/B` → `Y, B` gives `B`;
   - `A/B`: `A, A/B` → `B` gives `B`; with "P" now above "A" and folded, `A, A/B, Z` → `P, Z` gives `P`;
   - the last row gone gives the one before; no rows give null; a repeated task with one parent completed gives its other place;
-  - `X/P` becoming `Z/P` while `Y/P` stays gives `Z/P`.
+  - `X/P`: `Y, Y/P, X, X/P` → `Y, Y/P, Z, Z/P` gives `Z/P`.
 
   `samePlace`: `A/C, B, B/C` → `A, A/C, P, P/B, P/B/C` gives `P/B/C` for `B/C`, and null for a task with no row.
 
