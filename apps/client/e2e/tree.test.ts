@@ -1166,9 +1166,15 @@ for (const [device, viewport] of [
       await signUp(page, user('scroll'));
       await openTree(page, alone(300));
       await expect(treeRow(page, 'T000')).toBeVisible();
-      for (const by of [50, -50]) {
+      // Then by more than is drawn beyond the screen, as in a fast fling on a slow phone.
+      for (const [by, count] of [
+        [50, 60],
+        [-50, 60],
+        [1600, 5],
+        [-1600, 5],
+      ] as const) {
         const frames = await page.evaluate(
-          (step) =>
+          ([step, count]) =>
             new Promise<{ y: number; rows: number }[]>((done) => {
               const seen: { y: number; rows: number }[] = [];
               const { port1, port2 } = new MessageChannel();
@@ -1180,7 +1186,7 @@ for (const [device, viewport] of [
                   return box.bottom > 100 && box.top < window.innerHeight - 100;
                 });
                 seen.push({ y: window.scrollY, rows: rows.length });
-                if (seen.length === 60) done(seen);
+                if (seen.length === count) done(seen);
                 else next();
               };
               const next = () => {
@@ -1191,10 +1197,10 @@ for (const [device, viewport] of [
               };
               next();
             }),
-          by,
+          [by, count] as const,
         );
         const went = (frames.at(-1)?.y ?? 0) - (frames[0]?.y ?? 0);
-        expect(Math.abs(went)).toBeGreaterThan(2900);
+        expect(Math.abs(went)).toBeGreaterThan(Math.abs(by) * (count - 1) * 0.98);
         expect(frames.filter(({ rows }) => rows === 0)).toEqual([]);
       }
     });

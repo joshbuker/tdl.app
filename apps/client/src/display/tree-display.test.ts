@@ -722,8 +722,24 @@ describe('rows on screen', () => {
       expect(rowToDrawAround(drawn(names(0, 10), 60), all, sight, false)).toBeNull();
     });
 
-    test('null when none is wholly in sight, as after a long jump', () => {
-      expect(rowToDrawAround(drawn(names(20, 5), -900), all, sight, true)).toBeNull();
+    test('past all of them, as after a long jump: the one that should be at the top', () => {
+      // t20 is 900 px above the window, so t44 is the first one below the header's edge.
+      expect(rowToDrawAround(drawn(names(20, 5), -900), all, sight, true)).toEqual({
+        key: 't44',
+        top: 60,
+      });
+      expect(rowToDrawAround(drawn(names(60, 5), 900), all, sight, false)).toEqual({
+        key: 't39',
+        top: 60,
+      });
+    });
+
+    test('past all of them, near an end of the tree: its last or first row', () => {
+      expect(rowToDrawAround(drawn(names(90, 5), -900), all, sight, true)?.key).toBe('t99');
+      expect(rowToDrawAround(drawn(names(5, 5), 900), all, sight, false)?.key).toBe('t0');
+    });
+
+    test('null when none is drawn', () => {
       expect(rowToDrawAround([], all, sight, true)).toBeNull();
     });
   });
