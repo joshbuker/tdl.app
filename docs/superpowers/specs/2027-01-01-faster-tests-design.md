@@ -1,6 +1,6 @@
 # Faster tests: design
 
-Date: 2027-01-01. Status: waiting for approval.
+Date: 2027-01-01. Status: approved 2027-01-01.
 
 ## Why
 
