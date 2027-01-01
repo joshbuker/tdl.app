@@ -303,6 +303,15 @@ export function samePlace(after: readonly RowPosition[], key: string): string | 
  * row; then each before it, nearest first. Null when no row is left.
  */
 export function focusAfterChange(before: readonly RowPosition[], after: Pick<TreePageView, 'order' | 'parents'>, focused: string): string | null;
+/** A row on screen, and how far its top is from the window's. */
+export interface PlacedRow { key: string; top: number }
+/**
+ * The row the page holds on to when rows change: its key after the change, with the top it had. Of the rows on screen
+ * whose key is still there, take the longest run still in the same order, side by side or not. Do the same for those
+ * whose key is gone, by `samePlace`. It is the first row of the longer run, or of the first if they are equal. Null when
+ * none is left.
+ */
+export function rowToHold(onScreen: readonly PlacedRow[], after: readonly RowPosition[]): PlacedRow | null;
 ```
 
 - [ ] **Step 1: Failing unit tests:** nodes, stand-ins and `expanded` for the wireframe's example; keys are unique for a repeated task; the list chip shows when the tasks held span lists, connecting ones included; `nothingNested`; the empty view for Review Focus 5 is `filtered` with its count; loading and not found as on List; `focusAfterChange`, before → after with the focused key first (`A/B` is "B" under "A"):
@@ -312,6 +321,13 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
 
   `samePlace`: `A/C, B, B/C` → `A, A/C, P, P/B, P/B/C` gives `P/B/C` for `B/C`, and null for a task with no row.
 
+  `rowToHold`, on screen → after:
+  - the top row moved to the end: `X, Y, Z` → `Y, Z, X` gives `Y`, with the top `Y` had;
+  - the top row's place gone, with a copy far above: `A/C, Y, Z` → `B, B/C, …, Y, Z` gives `Y`; the same with the copy far below;
+  - every key changed: `A, A/B` → `P, P/A, P/A/B` gives `P/A`;
+  - most keys changed, and a branch added after them: `A, A/B, A/C, Z` → `P, P/A, P/A/B, P/A/C, P/Q, …, Z` gives `P/A`, not `Z`;
+  - equal runs give the kept key; nothing left gives null.
+
   And the row's name with every part in it, "Repeats" and "Ideally after …" included (`aria-label` replaces what is in the row).
 - [ ] **Step 2: Failing routing tests:** `presetContent('today', 'tree')` is a preset; no placeholder and no `PLACEHOLDER_PAGES` entry for `tree`.
 - [ ] **Step 3: Failing acceptance tests:** every scenario of Tree view, except "Reverse the tree" and "Reversing is remembered" (Task 7); and "Presets work on every page" in Filtering and sorting. The loop's second link goes straight to the server with a new fixture, `linkOnServer(page, prerequisiteId, postrequisiteId)`, made as `trashOnServer` is: the server takes what a second device would have sent, loops included. Both tasks must be there first (`untilOnServer`), as new ones are held for Undo.
@@ -320,7 +336,7 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
   - ticking a root with an open branch: the branch is at the top level, open, focus is on a row, and Undo restores it (Review Focus 1);
   - while a row deep in a scrolled tree has focus, `linkOnServer` puts its root under "P", an open root with another child, directly before it so the branch hardly moves, and `trashOnServer` trashes another task above the screen: focus, the rows on screen (within a row's height) and open branches stay (Review Focus 2). The same with "P" folded: focus goes to "P", and unfolding it shows the branch still open;
   - pressing a title, "also under" or ⋮, and a long press, leave the branch as it was, and Ctrl+click on a title opens a new tab; pressing the rest of the row folds it;
-  - a root ticked while completed tasks show, and a title renamed elsewhere on a tree sorted by title: the row moves, and the control in it that had focus still has it, without the page scrolling;
+  - a root ticked while completed tasks show, and a title renamed elsewhere on a tree sorted by title: the row moves, and the control in it that had focus still has it, without the other rows on screen moving by more than a row's height. With 200 tasks on the page and the row going to the far end, it is no longer drawn: the other rows stay as before, focus is on the `[role="tree"]` element, and Up goes to the row before it in its new place;
   - a row's name, exactly: "Paint fence, waiting, 4 after, Deadline Fri, Jan 9, 2099, House, also under Fix gate latch";
   - Show them puts focus on the first row, and Dismiss on the tree's current row;
   - a blocked task's checkbox opens the warning, as on List;
@@ -337,7 +353,7 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
   - Enter is caught in the capture phase on the tree's element, before Quasar folds the row, when the row itself has focus.
   - Every control in a row stops its click (`@click.stop`), as Quasar folds the row on any click that reaches it.
   - Quasar draws the `treeitem` and gives no way to name it, so `TreeRow` sets `aria-label` on its closest `[role="treeitem"]` when mounted and when the name changes. The name is worked out in `tree-display.ts`. `TaskTreeView` names the `[role="tree"]` element the same way, with the page's title, as it can hold focus itself.
-  - Focus: after each change of rows, a focused row that is still there but was moved gets focus back on the same element, checkbox and all, as `keepFocus` does in `TaskListView`. If it has gone, `focusAfterChange` says which row gets it. Both with `preventScroll`. Focusing a row is ours too, as below.
+  - Focus: after each change of rows, a focused row that is still there but was moved gets focus back on the same element, checkbox and all, as `keepFocus` does in `TaskListView`. If it has gone, `focusAfterChange` says which row gets it. Both with `preventScroll`, and if that row isn't drawn, the page doesn't scroll to it: the `[role="tree"]` element gets focus, with the row remembered, as below.
   - The rows on screen stay put when rows above change, as below.
   - Controls in a row have `tabindex="-1"` unless the row holds the tree's Tab stop, which `focusin` tells.
   - The circle: `radio_button_unchecked` in green for next up, a dashed circle in grey otherwise (an icon already in the app's icon set, or a small SVG in the repository), `check_circle` when done. The row's name, comma-separated: title, "next up", "waiting" or "completed", the count, the badges, the dates, "Repeats", "Ideally after …", the list, "outside the filter", where else it is.
@@ -345,25 +361,25 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
   - The limit's line above the tree has `role="status"`: "Too many branches are open to show them all. Fold some to see the rest."
   - `PageHint`: "None of these tasks wait on each other. Link tasks in a task's detail, and they branch here.", with Dismiss.
 
-  **Only the rows on screen** (Task 1's trial, 3,000 rows, 1280×720 and 390×844, Chromium). `virtual-scroll` is on. Everything below uses only Quasar's documented props and `scrollTo` plus the page's own roles and `data-key`, and goes in `useDrawnRows.ts`, apart from `samePlace`. The trial's page, `TrialTreePage.vue`, with its scripts and logs, is in `.superpowers/sdd/2026-12-31-plan-12-list-and-tree/trial/` on the machine it ran on.
+  **Only the rows on screen** (Task 1's trial: 3,000 rows, 1280×720 and 390×844 with a tab bar, Chromium). `virtual-scroll` is on, with the code below in `useDrawnRows.ts`. Besides Quasar's documented props and `scrollTo`, it depends on three things in its page: the `[role="tree"]` and `[role="treeitem"]` elements, and the class `q-tree__node-header`. The trial's page, `TrialTreePage.vue`, with its scripts and logs, is in `.superpowers/sdd/2026-12-31-plan-12-list-and-tree/trial/` on the machine it ran on.
 
-  - **Props:** `virtual-scroll-target="body"`, `virtual-scroll-item-size` 30 (44 on phones: a one-line row), `virtual-scroll-sticky-size-start` the header's height and `-end` the tab bar's. Leave the slice ratios at 1: drawing more often cut flings short, and made changes slower.
-  - **CSS:** without it, titles are cut off.
+  - **Props:** `virtual-scroll-target="body"`, `virtual-scroll-item-size` the height of a one-line row (30, 44 on phones), `virtual-scroll-sticky-size-start` the header's height and `-end` the tab bar's. Leave the slice ratios at 1, which draws the fewest rows at a time: more only made the longest frames longer.
+  - **CSS:** without it, titles are cut off. The elbows need none: they met at every join, between rows of different heights too.
 
     ```css
     .wrap { overflow-x: auto; overflow-anchor: none; } /* around the tree; the last so that only our code moves the page */
     .tree { width: max-content; min-width: 100%; }
     .tree :deep(.q-tree__node-header) { flex: 1 0 auto; min-width: max-content; scroll-margin: /* header */ 51px 0 8px /* plus the tab bar */; }
     ```
-
-    The elbows need none: they met at every join between rows of 30 and 43 px, and of 44 and 55 px on phones.
-  - **Sideways:** the tree is as wide as its widest drawn row, so the position slipped as wide rows went. A `ResizeObserver` on the tree keeps the widest width seen as its `min-width`. Start again from nothing when the preset or direction changes.
+  - **Sideways:** the tree is as wide as its widest drawn row, so the position slipped as wide rows went. A `ResizeObserver` on the tree keeps the widest width seen, N, and sets `min-width: max(100%, Npx)`. Start again from nothing when the preset or direction changes.
+  - **`TreeRow`** puts its key in `data-key`, a name in `data-control` on each control (to give focus back to the same one), and emits `drawn` with its key when it mounts.
+  - **"On screen"** below is between the header and the tab bar.
   - **`keepInPlace(key, top)`** is what holds rows still. It notes `{ key, top }` as `placing`, calls the tree's `scrollTo(key, 'start-force')`, then in a `requestAnimationFrame` asked for after that call scrolls the window by how far the row is from `top`, and clears `placing`. All of it is done before the next frame shows. A later call replaces an earlier one.
-  - **When rows change:** a `flush: 'pre'` watcher notes the key and top of each row on screen below the header, with `placing` first if it is set. After `nextTick`, `keepInPlace` gets the first of them that `samePlace` finds, with its old top. Not at the very top of the page, so that new first rows show. Rows then moved 0 px, at both sizes: 3 or 60 rows added or removed above, a branch of 1,000 folded above, and every key changing as the root went under another task. On Quasar's own, 3 rows added were fine, but new keys moved the rows by 103 px (143 on phones), and 60 rows took them off the screen.
-  - **While scrolling:** Quasar draws rows only once scrolling pauses for 35 ms, so three flings on a phone showed an empty screen for about 3 of 4 seconds. On each `scroll` of the window, unless `placing` is set, if the drawn rows end less than ¾ of a screen past the edge being scrolled to, and more exist, call `keepInPlace` with the last row wholly on screen (the first, when going up) and the top it has. Skip one `scroll` whenever the first and last drawn rows aren't those of the last time (`keepInPlace` updates them when it ends): Quasar has just drawn others, and the page may be out of place until the next frame. Then no frame was empty, and nothing jumped. Dragging the scrollbar far still shows nothing until the drag pauses.
-  - **Focus that scrolls away:** Quasar moves it to its `[role="tree"]` element. `focusin` remembers the row's key and which control had focus. When `TreeRow` mounts with that key and the `[role="tree"]` element has focus, that control gets it back, with `preventScroll`. After a change of rows that leaves focus on `body` and the row not drawn, focus the `[role="tree"]` element, and the same follows.
+  - **When rows change:** a `flush: 'pre'` watcher notes the key and top of each row on screen, with `placing` first if it is set. After `nextTick`, focus is given back first (Quasar hands it to its `[role="tree"]` element only if it is in a row by then), and then `keepInPlace` gets what `rowToHold` says. Not at the very top of the page, so that new first rows show. Rows then moved 0 px when rows were added, removed or folded above, or every key changed. When one of them went to the end of its branch or of the tree, the others moved by at most its height. On Quasar's own, new keys moved the rows by 103 px (143 on phones), and 60 rows added above took them off the screen.
+  - **While scrolling:** Quasar draws rows only once scrolling pauses for 35 ms, so a quick fling on a phone showed an empty screen for over a second. On each `scroll` of the window, unless `placing` is set, if the drawn rows end less than ¾ of a screen past the edge being scrolled to, and more exist, call `keepInPlace` with the last row wholly on screen (the first, when going up) and the top it has. Skip one `scroll` whenever the first and last drawn rows aren't those of the last time (`keepInPlace` updates them when it ends): Quasar has just drawn others, and the page may be out of place until the next frame. Then no frame was empty, nothing jumped, and flings went as far as without it (within 3%), one at a time or three in a row, and single ones with the processor slowed to a quarter too. Dragging the scrollbar far still shows nothing until the drag pauses.
+  - **Focus that scrolls away:** Quasar moves it to its `[role="tree"]` element. `focusin` remembers the row's key and control. When that row is drawn again and the `[role="tree"]` element has focus, the control gets it back, with `preventScroll`. After a change of rows that leaves focus on `body` and the row not drawn, focus the `[role="tree"]` element, and the same follows.
   - **Focus can be taken straight back,** as Quasar's own listener is still there just after rows change. If `focus()` didn't hold, try again in a `setTimeout`, up to 5 times, while it's still the row wanted.
-  - **Moving by keyboard** is ours, in the capture phase: Down, Up, Home, End, Left to the task above and Right to the first one inside, from the remembered row. `focusRow(key)` focuses the row, or if it isn't drawn, the `[role="tree"]` element, then calls `scrollTo(key)`, and the row takes focus when it mounts. 120 ms after the last key, if focus isn't on a row, it does so again. Left to Quasar, `End` and a held Down ended with no row focused. With this, 200 presses moved 200 rows. While the `[role="tree"]` element has focus, Tab, Enter, Space, Left and Right first bring the remembered row back; Shift+Tab leaves the tree.
+  - **Moving by keyboard** is ours, in the capture phase, from the remembered row: Down, Up, Home, End, Left on a folded row or a leaf to the task above, and Right on an open row to the first one inside. Left on an open row and Right on a folded one only fold and unfold, and stay Quasar's. `focusRow(key)` focuses the row, here without `preventScroll`, so that it comes on screen. If it isn't drawn, it focuses the `[role="tree"]` element and calls `scrollTo(key)`, and the row takes focus the same way when it is drawn. 120 ms after the last key, if focus isn't on a row, it does so again. Left to Quasar, `End` and a held Down ended with no row focused. With this, 200 presses moved 200 rows. While the `[role="tree"]` element has focus, Tab, Enter and Space, and a Left or Right that moves nowhere, first bring the remembered row back; Shift+Tab leaves the tree.
   - **Speed,** press to next frame, folding or unfolding 1,000 of 5,000 rows: under 110 ms. Rows here will hold more than the trial's, so measure it again.
 
 - [ ] **Step 7: Run** the unit tests, typecheck and lint together, then the new browser files, `presets`, `quick-filters`, `search` and `shell`. Expected: pass.
