@@ -12,7 +12,7 @@
 
 ## Global constraints
 
-- Work on the branch `plan-12-list-and-tree`. Don't push.
+- Tasks 1 to 3 are on the branch `plan-12-list-and-tree`. Plan 12 is then finished and merged into local `main` (the author's order, 2027-01-01), and Tasks 4 to 8 are done on a new branch `faster-tests` from there. Don't push.
 - The spec scenarios (`*.acceptance.test.ts`) go through the app as a user would, setup included: no scenario is switched to `signUpByRequest` or to a helper that creates on the server.
 - Install nothing. No new dependency, and no change to a lockfile.
 - No check is lost without a word. A test goes only as Tasks 5, 6 and 7 say, and never in Tasks 1 to 4.
