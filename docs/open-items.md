@@ -10,13 +10,13 @@ Like the rest of `docs/`, this file is evergreen: remove an item once it's resol
 
 ## Next steps
 
-**Now:** plan 12, List and Tree, is being built, task by task, on the branch `plan-12-list-and-tree`. How the tree treats Next up, preferred links, sorts, Upcoming and expanded branches was decided on 2026-12-31 and is in [Tree view](features/views/tree-view.md), and the rows of both pages, their menu and the Reverse button were chosen the same day ([wireframe](superpowers/specs/wireframes/2026-12-31-tree-and-list-rows.html)). Its [design](superpowers/specs/2026-12-31-plan-12-list-and-tree-design.md) was approved by the author the same day, and its [plan](superpowers/plans/2026-12-31-plan-12-list-and-tree.md) was checked against the code twice and approved. The browser tests don't run axe yet, though [Accessibility](design-decisions/accessibility-wcag-aa.md) says they do: adding it (`@axe-core/playwright`, a new dependency) is a choice of its own. [Plan 11](superpowers/plans/2026-12-30-plan-11-natural-language-entry.md) (natural-language entry in titles) was finished on 2026-12-31 and merged into `main`. Its choices to confirm, and the question whether "morning" and "evening" should set a time, are under "Follow-ups from plan 11". What is still open for plan 12 is under "Notes for plan 12" below.
+**Now:** plan 12, List and Tree, is built on the branch `plan-12-list-and-tree` ([design](superpowers/specs/2026-12-31-plan-12-list-and-tree-design.md), [plan](superpowers/plans/2026-12-31-plan-12-list-and-tree.md)). Its final review and the full test suites are still to come, then merging it. After that comes plan 13, Graph. The choices to confirm from plan 12 are under "Follow-ups from plan 12", and those from plan 11, with the question whether "morning" and "evening" should set a time, under "Follow-ups from plan 11". The browser tests don't run axe yet, though [Accessibility](design-decisions/accessibility-wcag-aa.md) says they do: adding it (`@axe-core/playwright`, a new dependency) is a choice of its own.
 
 The stack is chosen (each choice is a record in `design-decisions/`), except the payment provider, which is decided before launch (below). End-to-end encryption moved to v2.
 
 The [thin slice](superpowers/specs/2026-11-10-thin-slice-design.md) is built: all four plans are merged into `main`. **Next:** decide what follows it: the deferred homelab check (under thin-slice plan 3) once the homelab is back, the UI/UX work (accessibility, undo, the command palette, navigation and the visual style were decided on 2026-11-30. The look stays Quasar's default until the UX and features are settled; **next is the UX and features: flows, screens and which features to build first**, see [UI and UX research](ui-ux-research.md)), and which features to build first. It was built from these plans, in order. It proves sync, auth and sharing end to end before features, per [Lessons from previous attempts](lessons-from-previous-attempts.md).
 
-Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 11 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, Quick filters, Sorts, the Advanced filter and saved presets, and Natural-language entry in titles, except reminders, which come with plan 15). Development databases from before plan 7 need a reset. **Next:** plan 12, List and Tree: [List view](features/views/list-view.md) in full, and [Tree view](features/views/tree-view.md). It has no design or plan yet. Deferred review findings from plans 3 to 11 are under "Follow-ups from plan 3" to "Follow-ups from plan 11" below.
+Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), plans 1 to 12 are done (the frame, the dialogs, Dates, Subtasks and the Trash, Recurring tasks with typed dates in date fields, Task history with its conflict flags, Tags and preferred links, Quick filters, Sorts, the Advanced filter and saved presets, Natural-language entry in titles, except reminders, which come with plan 15, and List and Tree). Development databases from before plan 7 need a reset. **Next:** plan 13, Graph ([Graph view](features/views/graph-view.md)), which also picks the graph library. It has no design or plan yet. Deferred review findings from plans 3 to 12 are under "Follow-ups from plan 3" to "Follow-ups from plan 12" below.
 
 1. [Foundation and domain](superpowers/plans/2026-11-10-thin-slice-1-foundation-and-domain.md): done and merged into `main` (reviewed, CI green). Deferred review findings are listed below under "Follow-ups from thin-slice plan 1".
 2. [Sync and server](superpowers/plans/2026-11-11-thin-slice-2-sync-and-server.md), from the [sync protocol design](superpowers/specs/2026-11-11-sync-protocol-design.md): done and merged into `main` (PR #1: reviewed, CI green, including the container image smoke test). It includes the container image, Compose file and [self-hosting guide](self-hosting.md). Deferred review findings are listed below under "Follow-ups from thin-slice plan 2".
@@ -48,7 +48,7 @@ Of the [v1 build order](superpowers/specs/2026-12-15-v1-build-order-design.md), 
    - **Desktop origin:** the window loads the app from a private `tdl://app` scheme, so it has a real origin instead of `null`.
    - **Session tokens:** OS-protected storage: the Android Keystore through `@aparajita/capacitor-secure-storage` (MIT, about 559,000 downloads a week, AES-GCM with a Keystore key; chosen over `capacitor-secure-storage-plugin`, which is as popular but encrypts with RSA and PKCS#1 v1.5 padding and is still 0.x), and Electron's `safeStorage` on desktop.
 
-**README pictures:** retake them (`pnpm screenshots`, about half a minute) once the features that change the look and feel are built: the Tree, Graph and Calendar pages, which could each have a picture of their own. The README says those three pages aren't there yet; update that too.
+**README pictures:** retake them (`pnpm screenshots`, about half a minute) once the features that change the look and feel are built: the Graph and Calendar pages, which could each have a picture of their own. The README says those two pages aren't there yet; update that too.
 
 ### Screen map and core flows: in progress
 
@@ -69,30 +69,6 @@ Started 2026-11-30 (brainstorming; no design doc yet). The goal is one document 
 - **Settings** (started 2026-12-15): its own page, reached from the sidebar and Browse. On desktop, a list of categories on the left with the chosen one on the right; on phones, the category list, then tap into one. An "Account | This device" switch at the top of Settings chooses what you're editing, and Settings always opens on Account. In Account mode, a setting this device overrides says so underneath. In This device mode, each setting shows "Same as account" or its own value with the account's beneath it and "Use account" to drop the override, and the page clearly marks that you're editing this device (the switch and the indicators were agreed; the look in the wireframe wasn't). Proposed categories, not yet confirmed: Account (username, email, password, two-step login, devices, delete account), Language and region (language, time zone, 12/24-hour time), Appearance (theme, text size, background, notice duration, sounds), Navigation (pages, what the app opens on, phone tabs), Notifications, Tasks (keep create dialog open, default reminder, expanding repeated tasks), Keyboard shortcuts, Integrations (API tokens, MCP), Import and export, Server (which server, link to billing). Categories confirmed 2026-12-15. Settings save as they change.
 - **Sharing** (started 2026-12-15): a Share button in the header of a list and of task detail, and Share in their ⋮ menus, opens a dialog (full screen on phones) with people and roles, invite by username, the invite link and Activity, like Google Drive. "Shared with me" is a built-in preset, always shown, as is Invitations. Agreed with its wireframe: [share dialog](superpowers/specs/wireframes/2026-12-15-share-dialog.html). Notifications live behind a bell in the header. Invitations show there as notifications, and opening one goes to it on the Invitations page, which the sidebar and Browse always list, beside Trash and Settings; recorded in [Navigation](design-decisions/navigation-tabs-and-sidebar.md). Server admin is an "Administration" group in Settings that only admins see (accounts, sign-up and invites, billing and trials, limits and push, admin log), for now.
 - **Trash** (2026-12-15): newest first, grouped Today, This week, Earlier; each row has the title, list, who trashed it, days left and Restore. A trashed list is one expandable row. Opening a trashed task shows it read-only with a Restore notice. Items can be selected for bulk Restore or Delete permanently, beside Empty Trash. Recorded in [Delete a task](features/tasks/delete-task.md). Wireframe: [Trash](superpowers/specs/wireframes/2026-12-15-trash.html).
-
-## Notes for plan 12 (List and Tree)
-
-Gathered on 2026-12-31 for whoever starts the plan. Remove this section once the design has taken it in.
-
-Read first: [List view](features/views/list-view.md), [Tree view](features/views/tree-view.md), [Filtering and sorting](features/views/filtering-and-sorting.md), and "Plan" and "Empty states" in the [screen map](superpowers/specs/2026-12-15-screen-map-design.md). The wireframes are [the tree](superpowers/specs/wireframes/2026-12-14-tree-quasar.html) and [navigation](superpowers/specs/wireframes/2026-12-14-navigation-v2.html).
-
-What is built:
-
-- **List** (`TaskListView.vue`, `display/task-display.ts`) shows everything its spec asks for on a row, except **whether a task has notes** and **how many tasks it blocks in total**. The Blocks sorts already work that count out.
-- **Tree** is a placeholder page (`shell/placeholders.ts`, and `PLACEHOLDER_PAGES` in `shell/commands.ts`).
-- #3's tree is `historical-versions/web.tdl.app/src/pages/Tree.vue`. It used Quasar's tree with children loaded as they are opened, and two sets of expanded branches, one for each direction. Its code for expanding a task everywhere fought with the component: the comments say so.
-
-Waiting for this plan elsewhere in the docs:
-
-- **A menu on task rows,** which none have yet: Delete (under "Follow-ups from plan 4"), and Skip and Complete forever ([Recurring tasks](features/scheduling/recurring-tasks.md)).
-- **"A filter hides it here."** shows on Tree although it lists no tasks yet (under "Follow-ups from plan 8").
-- **The hint for a page with nothing to draw,** such as Tree with no linked tasks (screen map).
-- **The README** says the Tree page isn't there yet, and could have a picture of it.
-
-Not settled by any spec, so to ask the author, or to decide in the design:
-
-- How large a tree has to stay fast. A task shows once for every path to it, so opening everything can take far more rows than there are tasks.
-- How a row's checkbox, link and menu are reached by keyboard inside Quasar's tree. The tree itself has arrow keys, focus and screen reader roles, and leaves keys pressed in a row's own controls alone (read in its source, 2.37.0; not tried yet), against [Accessibility](design-decisions/accessibility-wcag-aa.md).
 
 ## Deferred past the thin slice
 
@@ -177,6 +153,46 @@ Each failed once on `main` on 2026-12-30 and passed in the runs around it. Not l
 
 - `advanced-filter.test.ts`, "on a phone, the page follows each condition of a nested filter at once": the Task dialog was still open after 5 seconds.
 - `saved-presets.test.ts`, "deleted on another device while it is open, a tab and the start, nothing breaks": the message that it is gone didn't show within 5 seconds.
+
+## Follow-ups from plan 12 (List and Tree)
+
+Choices made while building, for the author to confirm or change:
+
+- **On Tree, a completed task goes under the completed task it waited on,** so it isn't at the top level. Option: completed tasks always at the top level.
+- **A task outside the filter that is only there to connect others never starts a branch,** even when a loop of links leaves nothing else to start it. Its dimmed row would show what the filter hides.
+- **A completed task whose prerequisite is still open, and isn't in the tree, keeps its "1 open prerequisite" badge,** as task detail does.
+- **A task with more than 5,000 tasks directly under it can't be unfolded.** The line about too many open branches is the only explanation. Option: show part of a branch.
+- **The Reverse button shows its label only in windows from 1180 px wide,** more with larger text. Below that it is an icon with a tooltip, so that a preset's name isn't cut short.
+- **Implied deadlines show on every row of a branch,** as on List, so the same date repeats down it. Option: on Tree, show only a task's own deadline.
+- **The ⋮ of every row on Tree is at the right end of the widest row,** so one very wide row pushes them all off screen, until the user scrolls sideways or makes the window wider. Option: keep ⋮ at the edge of the screen, where it would cover text.
+
+Touch sizes below our 44 px on phones, all above WCAG's 24:
+
+- **A title on a row of two lines** can be tapped over 31 px of height. 44 would cover the dates under it.
+- **The number of places ("⧉ 2")** has its full 44 px, which reaches up over the title's line. Where a long title runs above it, only the top 9 px of that stretch open the task; the rest of the title does as usual.
+
+Deferred review findings. None loses data:
+
+- **Speed with very many tasks:**
+  - A List of 1,500 tasks opens in about 0.9 s, of which 0.3 s is for the rows' menus. At 100 tasks they cost about 20 ms. Options: one menu for the whole list; draw only the rows near the screen, as Tree does.
+  - Counting what is inside the folded rows takes 160 to 195 ms in a chain of 1,000 tasks with 500 branches open. Option: count from the bottom up, once for all rows.
+  - Sorting by blocks in total takes about 210 ms in a chain of 5,000 tasks.
+- **Keyboard focus in rare moments:**
+  - A row removed by another device while its menu is open leaves focus nowhere.
+  - After a choice made before the menu has faded in, Quasar focuses ⋮ again about 0.3 s later, even if the user has moved on.
+  - On Tree, a task opened from the command palette while nothing had focus gives focus to the last row used in the tree when it closes (`giveBack` in `TaskTreeView.vue`).
+- **Rows that may slip:**
+  - On iOS the page is pinned while a dialog is open, so changes behind it may move Tree's rows. Read in the code, not tried: there is no iOS app yet.
+  - In a hidden tab scrolled to the very bottom, a removal and then an addition may move the rows once.
+- **Scrolling Tree:** its sideways scrollbar is at the bottom of the whole tree, not of the screen, and dragging the page's scrollbar far shows no rows until it pauses.
+- **Messages that don't show:**
+  - "Skip this occurrence" or "Complete forever" refused just as its row goes away shows no error.
+  - A change that the device's storage fails to write is only reported in the console, on every page (older than this plan).
+- **Screen readers on List can't tell a schedule from a deadline by words:** the schedule's icon is hidden from them. Tree's rows say "Scheduled". Option: the same on List.
+- **With text at 150%, a short preset name is cut on Tree** in some windows narrower than about 1240 px. List cuts it at other widths.
+- **Tests:** the property tests of folding cover only the normal direction, not the reversed one. Tree's drawing and focus were tried only in Chromium, not in Safari or Firefox.
+
+To settle in plan 13: [Graph view](features/views/graph-view.md) adds "any tasks on a path between two matching tasks, as in Tree view", but Tree adds only incomplete tasks between incomplete ones.
 
 ## Follow-ups from plan 11 (Natural-language entry)
 
@@ -307,7 +323,6 @@ Choices made while building, for the author to confirm or change:
 - **Move up and Move down buttons, not dragging.**
 - **On phones, Sort is in the ⋯ menu,** as the header has no room for it. Option: a chip in the row of quick filters.
 - **Titles sort by English rules on every device,** so the order is the same everywhere: Swedish å, ä and ö sort beside a and o. To look at again with other languages (v2).
-- **A row doesn't show how many tasks it blocks,** so an order by blocks can't be checked at a glance. Option: a count on the row, as #3 had.
 - **The command palette has no command for sorting.**
 
 Deferred review findings:
@@ -333,8 +348,8 @@ Deferred review findings:
 
 - **A filter holding 100 deleted lists or tags has no direct way out:** its menu says it is full with nothing ticked, and there is no chip or Reset until something else changes. Options: drop deleted ones when a new one is ticked at the limit; count only those that still exist towards it.
 - **Switching a tag mode and straight back** before the first change is stored drops the second tap (`FilterMenu.vue`): the radios show the stored mode, so the old one still looks chosen.
-- **"A filter hides it here." can show on Tree, Calendar and Graph,** which don't show tasks yet. Goes away with plans 12 to 14.
-- **`useCommands.ts` parses the route as `presetOfRoute` does,** and `CreateTaskDialog.vue` checks the route twice.
+- **"A filter hides it here." can show on Calendar and Graph,** which don't show tasks yet. Goes away with plans 13 and 14.
+- **`CreateTaskDialog.vue` checks the route twice.**
 - **`tagTest` in `filters.ts` maps titles much as `nextUpCountByTag` does:** a possible shared helper in `tags.ts`.
 - **Closing or reloading the app right after Reset** can leave it half done, as its settings are stored one after another. The chips and Reset still show what is left. Option: store them in one go.
 - **A Reset that fails partway** can leave the app on Tree while the preset remembers List, and its error isn't shown if the user has left for a page without quick filters.
@@ -410,7 +425,6 @@ Deferred review findings and questions from plan 4 of the v1 build order.
 
 - **Task grants in a deleted list:** a second grant in the same list resends trash marks the device already has (harmless), and a purged task leaves the list's old trash and restore ops on the grantee's device.
 - **Check on a real phone (author):** dragging a subtask by long press: the title field in the row may select text instead of starting the drag (Move up and Move down are the alternative). Long press to select on the Trash page too ("Select items" in its ⋮ menu is the alternative).
-- **Delete from a task row:** rows have no menu yet, so Delete is only in task detail's ⋯ menu. Add it with the row menu (plan 12, List and Tree, or earlier if a row menu arrives).
 - **Deleting the default list has no path in the app:** Inbox appears only as the Inbox preset, with no ⋮ menu, so "Cannot delete the default list" is covered by the server's refusal and a unit test. A future client (API and MCP, plan 24) must show the server's reason.
 - **Server trusts the client clock for trash timing:** someone who may delete a task can send `trash` with a clock reading far in the future, so every later `restore` loses and the item is never purged. Content edits have trusted client clocks since the thin slice. Options: reject operations whose clock is too far ahead (a skew limit at push); clamp trash times to the server's clock; leave it.
 - **Purge batching:** `purgeExpired` runs in one transaction holding the feed-write lock, so a large first run after long downtime blocks pushes until it ends. Batch it (a fixed number of items per transaction). The job's "one run at a time" guard has no test.
@@ -431,9 +445,9 @@ Minor review findings deferred from the Dates plan (plan 3 of the v1 build order
 - **Dates domain:** a loop of one hard and one soft link drops the hard link for date passing (as `redundantLinkIds` and `nextUp` do); overdue and high priority use "at or before now"; `signUp` doesn't guard the result of setting the time zone, so a throw would reject sign-up after the account exists; `defaultPresetView('today')` returns a fresh object each call; `upcomingTasks` sorts `visibleTasks` in place; `storedDate` in a daylight-saving gap shifts forward silently, untested; `shortLabel` has no summer-time test; the "UTC" prefix and city names in zone labels aren't translated.
 - **Date text:** a schedule crossing midnight shows its end time without the day; a duration shows only its largest unit; 24-hour output should use `hourCycle: 'h23'` to avoid "24:05" in some browsers; some tests pin ICU-dependent strings (commas, AM/PM spaces); `useClock` runs one timer and listener per caller; `dayLabel` gives "27 Fri" in en-US where the wireframe has "Fri 27".
 - **Date pickers and detail:** the time-needs-date gate is still in `DatePicker.vue`; QDate shows the task's other dates as coloured dots where the wireframe outlines them; the "Implied: {when}, from" line can't be reordered by translations (use `<i18n-t>`); wide Dates rows stack the label above the value; "Duration…" opens the schedule picker; a held value masks a remote edit arriving while a picker is open; the popover is top-aligned to the window and weakly tied to its trigger; the create dialog duplicates its ⋯ menu for phone and desktop.
-- **Styling:** `TaskListView`'s `.overdue` uses raw hex colours, and `TimeZoneBar` uses grey utility classes and hard pixel sizes (use Sass variables, or record the exception in [Visual style](design-decisions/visual-style.md));
+- **Styling:** `RowDates.vue`'s `.overdue` and `TreeRow.vue`'s circles use raw hex colours, and `TimeZoneBar` uses grey utility classes and hard pixel sizes (use Sass variables, or record the exception in [Visual style](design-decisions/visual-style.md));
 - **Tests:** the polyfill e2e doesn't assert the polyfill chunk was requested; Upcoming lacks a zone-dependent day-boundary test; one acceptance test compares order by `createdAt` and could swap on a millisecond tie; `time-zone.test.ts` duplicates the bar helper; the 200 ms wall-clock assertion in the domain may flake on loaded CI; several acceptance tests were not seen failing first (process).
-- **Performance and tidiness:** `zoneOptions` is rebuilt per keystroke; `TaskListView` calls `lines(task)` about eight times per row; `TaskRow.deadline.asDeadline` is unused; `openFromInput` isn't gated to dialog mode; `temporal-polyfill` is only a domain dev dependency, so a non-client consumer on an old runtime gets no polyfill.
+- **Performance and tidiness:** `zoneOptions` is rebuilt per keystroke; `TaskRow.deadline.asDeadline` is unused; `openFromInput` isn't gated to dialog mode; `temporal-polyfill` is only a domain dev dependency, so a non-client consumer on an old runtime gets no polyfill.
 - **Upcoming rows under their own deadline show the effective deadline:** a task listed under its own deadline's day heading shows the effective (implied, earlier) deadline, which mismatches the heading. Ties to the unused `TaskRow.deadline.asDeadline`. Options:
   - **Show the own deadline** on rows listed under it, with the implied one as a note.
   - **List the task under the effective deadline** instead.

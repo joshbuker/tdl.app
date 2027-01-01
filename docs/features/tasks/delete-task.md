@@ -14,6 +14,7 @@ The user deletes a task, which moves it to the Trash. Tasks in the Trash can be 
 
 ## Rules
 
+- Delete is in task detail's ⋯ menu, and in the menu of the task's row (see [List view](../views/list-view.md)).
 - Deleting a task moves it to the Trash without asking for confirmation. A notice offers Undo, which cancels the delete, and stays on screen for the user's notification duration (see [Personalization](../app/personalization.md)).
 - Trashed tasks are hidden from every view, count and search, except the Trash itself.
 - A trashed task does not block its postrequisites.

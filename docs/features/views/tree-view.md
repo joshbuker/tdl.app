@@ -1,6 +1,6 @@
 # Tree view
 
-Status: Specified
+Status: Implemented
 Release: v1
 Related: [Link tasks](../dependencies/link-tasks.md), [Next up](../dependencies/next-up.md), [Soft dependencies](../dependencies/soft-dependencies.md), [Filtering and sorting](filtering-and-sorting.md)
 
@@ -14,29 +14,31 @@ In #1 and #3. Because the graph is not a tree, a task with several prerequisites
 
 ## Rules
 
-- The tree shows the tasks that match the current preset and quick filters, plus any incomplete tasks on a path between two incomplete matching tasks. Those connecting tasks are dimmed and marked as outside the filter, so the structure stays true. Under All Tasks nothing is dimmed.
+- The tree shows the tasks that match the current preset and quick filters, plus any incomplete tasks on a path between two incomplete matching tasks. Those connecting tasks are dimmed and marked as outside the filter, so the structure stays true. Under All Tasks without filters nothing is dimmed.
 - The tree follows required links only (decided 2026-12-31). A task with only preferred prerequisites left can be done now, so it stays at the top level, with the same "ideally after" hint as in List (see [Soft dependencies](../dependencies/soft-dependencies.md)).
-- With the **Next up** filter on, as it is by default in Today, blocked tasks aren't hidden but folded under what they wait on: a blocked task shows if it matches the preset and the other filters, and comes after a next-up task that does too (decided 2026-12-31). So everything at the top level can be done now, and a blocked task whose prerequisites are all outside the preset stays hidden, as on List. Reversing the tree shows the same tasks.
+- With the **Next up** filter on, as it is by default in Today, blocked tasks aren't hidden but folded under what they wait on: a blocked task shows if it matches the preset and the other filters, and comes after a next-up task that does too (decided 2026-12-31). So everything at the top level can be done now, and a blocked task whose prerequisites are all outside the preset stays hidden, as on List. Reversing the tree shows the same tasks. In the advanced filter, Next up is a condition like the others: it folds nothing, and leaves blocked tasks out.
 - The preset's sorts order the roots, and the tasks under each parent. Upcoming is one tree in date order, not split by day, since a chain of tasks often crosses days.
 - Roots are shown tasks with no incomplete required prerequisites among the shown tasks. A completed task is a root only if none of its required prerequisites is shown at all. A root that is still blocked by a task outside the filter shows the same badge as elsewhere (e.g. "1 open prerequisite"). Tasks in a flagged loop that match the filter are shown as roots, marked as part of the loop (see [Sharing](../app/sharing.md)); with Next up on they can't be done now, so they show only under a next-up task they come after, if any.
-- Expanding a task shows its postrequisites.
-- Built on Quasar's tree component, as in #3, tidied. Each row is the fold arrow, a small checkbox, then the title, with a count of hidden tasks ("4 after") while collapsed. Quasar's elbow connector lines join each child to its parent. Titles are white. Tasks that can be done now have a solid green checkbox and those that wait a dashed grey one, so the difference isn't only a colour. Wireframe: [Quasar tree](../../superpowers/specs/wireframes/2026-12-14-tree-quasar.html) (it loads Quasar from `apps/client/node_modules`).
-- After the title and the count, a row shows its badges, its schedule and deadline, and its list where tasks span several lists. On phones the dates go on a second line. Tags show only on List (decided 2026-12-31). Wireframe: [rows](../../superpowers/specs/wireframes/2026-12-31-tree-and-list-rows.html).
+- Expanding a task shows its postrequisites. Pressing its arrow does it, or the row anywhere but on its title and controls. Pressing the title opens the task.
+- Built on Quasar's tree component, as in #3, tidied. Each row is the fold arrow, a small checkbox, then the title, with a count of the different tasks inside ("4 after", or "4 before" when reversed) while collapsed. Quasar's elbow connector lines join each child to its parent. Titles are plain text in the theme's colour, and those outside the filter grey and italic. Tasks that can be done now have a solid green checkbox and those that wait a dashed grey one, so the difference isn't only a colour. Someone who may only view a task sees the same circle, but can't press it. Wireframe: [Quasar tree](../../superpowers/specs/wireframes/2026-12-14-tree-quasar.html) (it loads Quasar from `apps/client/node_modules`).
+- After the title and the count, a row shows its badges, its schedule and deadline, what it is ideally after, its list where tasks span several lists, and where else it is (below). On phones the dates, "ideally after" and where else it is go on a second line. Tags show only on List (decided 2026-12-31). Wireframe: [rows](../../superpowers/specs/wireframes/2026-12-31-tree-and-list-rows.html).
 - Rows have the same menu as on List (see [List view](list-view.md)).
-- Rows are at least 24 px tall (WCAG 2.2 AA target size) and taller on phones, for fingers. Quasar's dense rows are about 21 px, so they're padded out.
+- Rows are 30 px tall, above the 24 px that WCAG 2.2 AA asks of targets, and at least 44 px on phones, for fingers.
 - Indent is Quasar's, about 16 px per level. Titles never get cut off: when a deep branch is wider than the screen, the tree scrolls sideways.
 - Ticking a task's checkbox completes it, as anywhere else.
 - A task with several prerequisites appears under each.
-- A **Reverse** button in the page's header reverses the tree; on phones it is in the header's ⋯ menu (decided 2026-12-31). Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks (a completed one only if none of its required postrequisites is shown at all), and expanding shows prerequisites.
+- A **Reverse** button in the page's header reverses the tree; on phones and in narrow windows it is in the header's ⋯ menu, as Sort is (decided 2026-12-31). Reversed: roots are tasks with no incomplete required postrequisites among the shown tasks (a completed one only if none of its required postrequisites is shown at all), and expanding shows prerequisites.
 - An incomplete task is never nested under a completed one, in either direction, so showing completed tasks moves no unfinished work.
-- Expanded branches are remembered on the device, once for every preset, and separately for each direction, as in #3. A branch stays open when what is above it changes, e.g. when the task above it is completed and it becomes a root.
+- Expanded branches are remembered on the device until the user logs out, once for every preset, and separately for each direction, as in #3: the last 500 expanded in each. A branch stays open when what is above it changes, e.g. when the task above it is completed and it becomes a root.
 - Whether the tree is reversed is remembered on the device too, once for every preset. It isn't part of a preset, so it never shows as "Changed".
-- At most 5,000 rows are shown from expanded branches. Past that, further branches stay folded and the page says so. Roots are always all shown.
+- When tasks change, here or on another device, the rows on screen stay where they are, unless the page is at its very top. Keyboard focus stays with its row. If that row goes, focus moves to the task's row elsewhere, or else to one near it.
+- Only the rows near the screen are drawn (see [Tree on Quasar's tree](../../design-decisions/tree-on-quasar.md)).
+- At most 5,000 rows are shown from expanded branches. Past that, further branches stay folded, and a line above the tree says so. So a task with more than 5,000 directly under it can't be expanded. Roots are always all shown.
 - A setting decides whether expanding a task that appears in several places expands it in each place separately (the default) or everywhere at once. #3 had this setting but never built it.
-- A task directly under more than one task says where else it is (e.g. "also under Fix gate"). On phones it shows how many places it is in, and a tap lists them (decided 2026-12-31). This replaces #3's toggle that coloured each row by its task.
+- A task directly under more than one task says where else it is (e.g. "also under Fix gate +1", or "also at the top level" for a task in a loop), and pressing that lists the places. On phones it shows only how many there are, and a tap lists them (decided 2026-12-31). A task that is repeated only because one above it is says nothing. This replaces #3's toggle that coloured each row by its task.
 - Completed tasks are hidden by default, with a toggle to show them.
 - By keyboard, the tree is one Tab stop: arrows, Home and End move between rows and fold them, Enter opens the task, Space folds or unfolds, and Tab reaches the controls of the current row.
-- When none of the tasks shown wait on each other, a hint above the tree says so. It can be dismissed, which the device remembers.
+- When none of the tasks shown wait on each other, a hint above the tree says so. It can be dismissed, which the device remembers for every preset.
 
 ## Scenarios
 

@@ -35,7 +35,7 @@ Never built, but planned repeatedly. #3 had pending tests: "should allow setting
 - Completing a recurring task brings the same task back at its next occurrence: it is marked incomplete, its schedule moves to the next occurrence, and all its subtasks are unchecked.
 - On a fixed schedule, the next occurrence is the first one after both the occurrence just completed and today. Missed occurrences aren't replayed: "every Monday" completed late on a Wednesday is next due the coming Monday, and completed early on the Saturday before, the Monday after the one due.
 - Only the schedule moves to the next occurrence. The deadline and prioritize date stay as they are.
-- "Complete forever" (in the task's ⋯ menu) completes a recurring task without bringing it back, with Undo. History records it as completed forever. Removing the recurrence makes it an ordinary task.
+- "Complete forever" completes a recurring task without bringing it back, with Undo. History records it as completed forever. Removing the recurrence makes it an ordinary task.
 - Views show a recurring task once, at its current occurrence. Later occurrences aren't projected into Upcoming or the calendar.
 - Recurring tasks stay outside the dependency graph: a recurring task can't have prerequisites or postrequisites (see [Link tasks](../dependencies/link-tasks.md)). Adding a recurrence to a linked task is rejected, with an explanation, until its links are removed. Links to tasks the user can't see don't count.
 - Skip and Complete forever are in task detail's ⋯ menu, and in the menu of the task's row (see [List view](../views/list-view.md)). Both offer Undo.

@@ -10,6 +10,7 @@ The UI is written in **Vue 3** with the **Quasar 2** component library.
 
 - Domain logic stays out of components (see [Test-driven development](test-driven-development.md)). Components read from the device's store and call domain functions.
 - Views that need specialist libraries use framework-independent or fully free ones (e.g. d3 for the graph, as in #3), checked against the licence rules in [Licence and pricing](licence-and-pricing.md).
+- The Tree page uses Quasar's tree with our own code around it (see [Tree on Quasar's tree](tree-on-quasar.md)).
 - Vue's Vapor mode (no virtual DOM) can be adopted per component once it's stable, where list performance needs it.
 
 ## Alternatives considered

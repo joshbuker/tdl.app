@@ -61,7 +61,7 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 **Desktop and tablet** (wider than the breakpoint, whatever the device):
 
 - **Sidebar,** collapsible: + Add task and Search at the top; built-in presets (Inbox, Today, Upcoming, Shared with me, All tasks); saved filters with +; lists with +; tags; Invitations (with a count while any are pending), Trash and Settings at the bottom. Counts beside presets and lists. A dot marks a preset that differs from its defaults.
-- **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the graph's Clusters | Steps toggle and drag mode). It keeps to one line: as the window narrows beside the sidebar, Share and Sort move into ⋯, then the page switcher becomes "List ▾", and a long name is cut short.
+- **Header** of every page: the preset's name, the page switcher (List, Calendar, Tree, Graph), Sort, ⋯, and the notification bell with an unread count. Page-specific controls sit here too (the tree's Reverse, and the graph's Clusters | Steps toggle and drag mode). It keeps to one line: as the window narrows beside the sidebar, Share, Reverse and Sort move into ⋯, then the page switcher becomes "List ▾", and a long name is cut short.
 - **Quick filters** under the header: list, deadline, priority and next up in one tap, "+ Filter" for the rest, and "Changed · Reset" whenever the preset differs from its defaults.
 
 **Phones** (narrower than the breakpoint):
@@ -99,12 +99,12 @@ Wireframe: [navigation](wireframes/2026-12-14-navigation-v2.html).
 - **Task detail** ([Edit a task](../../features/tasks/edit-task.md)). Wireframes: [desktop](wireframes/2026-12-14-task-detail-b1-v4.html), [phone](wireframes/2026-12-14-task-detail-phone.html). A dialog over the page. On the left: title, notes, subtasks, Prerequisites and Postrequisites, then comments and activity. On the right: attributes (list, dates, priority, tags, assignee). Header: Share, Copy link, Show in graph, ⋯ (Delete and the rest). Choosing a linked task opens it in place, and Back returns along the path. Each linked task has a ⋮ with Open and Unlink. A blocked task shows "1 open prerequisite".
   - Phone: full screen; attributes as wrapping chips with "+ Add"; pickers in sheets; the comment box pinned to the bottom.
 - **Calendar** ([Calendar view](../../features/views/calendar-view.md)): Day, Week, Month and a rolling Schedule (dates from today forward, overdue tasks under "Earlier"), like Google Calendar adapted for tasks. Untimed tasks go in the all-day row, or first under each date. Checkboxes complete tasks; dragging onto a time schedules them, with a non-dragging alternative. The layout decides the dates; the preset decides everything else.
-- **Tree** ([Tree view](../../features/views/tree-view.md)). Wireframe: [tree](wireframes/2026-12-14-tree-quasar.html). Quasar's tree: fold arrow, small checkbox, title, elbow lines, sideways scrolling. Tasks outside the preset that connect matching ones are dimmed. Repeated tasks say where else they appear.
+- **Tree** ([Tree view](../../features/views/tree-view.md)). Wireframes: [tree](wireframes/2026-12-14-tree-quasar.html), [rows](wireframes/2026-12-31-tree-and-list-rows.html). Quasar's tree: fold arrow, small checkbox, title, dates, elbow lines, sideways scrolling. Reverse, in the header (⋯ on phones), starts from the final goals. Tasks outside the preset that connect matching ones are dimmed. Repeated tasks say where else they appear. Rows have the same menu as on List.
 - **Graph** ([Graph view](../../features/views/graph-view.md)). Wireframe: [graph layouts](wireframes/2026-12-14-graph-layouts.html). Clusters | Steps toggle and a drag mode (Add postrequisite by default, Add prerequisite, and Move on phones) in the header. On desktop, dragging a node's body moves it and dragging its handle or Shift-dragging links it. On phones a plain drag pans and a long press starts what the mode says.
 
 ## Do
 
-- **List page** ([List view](../../features/views/list-view.md)): rows with a checkbox, title, notes marker, list and tags, schedule and deadline, and how many tasks it blocks. Completing works from the row.
+- **List page** ([List view](../../features/views/list-view.md)): rows with a checkbox, title, notes marker, list and tags, schedule and deadline, and how many tasks it blocks. Completing works from the row, and its menu (⋮, or a long press on phones) opens, skips or deletes the task.
 - **Completing and Undo** ([Complete a task](../../features/tasks/complete-task.md), [Undo](../../features/tasks/undo.md)): every change to a task shows a notice with Undo.
 - **Search and commands** ([Search tasks](../../features/tasks/search-tasks.md), [Keyboard shortcuts](../../features/app/keyboard-shortcuts.md)). Wireframe: [search and commands](wireframes/2026-12-14-search-and-commands.html). `/` or Ctrl+K on desktop, a centred box: recent tasks and commands until you type, then tasks, lists, commands, and "Add task …" last. On phones the Search tab, full screen with the keyboard up; commands only when they match.
 
@@ -140,7 +140,7 @@ Every page says when it's empty, so empty never looks broken. Wireframe: [empty 
 
 - **Nothing there:** says what belongs here and offers the next step (e.g. "Your Inbox is empty. New tasks land here until you sort them into lists", with + Add task; Trash: "Nothing in the Trash. Deleted items stay here for 30 days").
 - **Filters hide everything:** says how many tasks are hidden, with Reset filters.
-- **Nothing for this page to draw:** a dismissible hint over the page while its tasks are there but it has nothing to show, e.g. on Graph and Tree when no tasks are linked ("Drag from a task's handle onto another", or long-press on phones), and on Calendar when nothing is scheduled in the range shown. It goes once there's something to show, or when dismissed (remembered per device).
+- **Nothing for this page to draw:** a dismissible hint over the page while its tasks are there but it has nothing to show, e.g. on Tree when no tasks are linked ("Link tasks in a task's detail, and they branch here"), on Graph likewise ("Drag from a task's handle onto another", or long-press on phones), and on Calendar when nothing is scheduled in the range shown. It goes once there's something to show, or when dismissed (remembered per device).
 
 ## Moving between screens
 

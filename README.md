@@ -24,6 +24,10 @@ A task shows what has to come before it, and what is waiting for it:
 
 ![A task's details: notes, subtasks, prerequisites and postrequisites](docs/screenshots/task-dark.png)
 
+The Tree page shows which tasks open up others. Green circles can be done now, and dashed ones wait:
+
+![All tasks as a tree: each task with the tasks that wait on it underneath](docs/screenshots/tree-dark.png)
+
 Filters can be as simple or as exact as needed, and one search box finds tasks and runs commands:
 
 | Advanced filter | Search and commands |
@@ -40,7 +44,7 @@ There is a light theme too:
 
 ![Today, in the light theme](docs/screenshots/today-light.png)
 
-The app is still being built: the Calendar, Tree and Graph pages aren't there yet. `pnpm screenshots` takes these pictures again, from made-up tasks.
+The app is still being built: the Calendar and Graph pages aren't there yet. `pnpm screenshots` takes these pictures again, from made-up tasks.
 
 ## Run it locally
 
