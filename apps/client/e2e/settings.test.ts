@@ -284,4 +284,32 @@ test.describe('Settings page', () => {
       page.getByRole('main').getByRole('link', { name: 'Call tomorrow #', exact: true }),
     ).toBeVisible();
   });
+
+  test('expanding repeated tasks everywhere is set under Tasks, for the account or this device', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'settings-expand');
+    await page.goto('/settings/tasks');
+    const setting = page.getByRole('switch', { name: 'Expand repeated tasks everywhere' });
+    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    await expect(
+      page.getByText(
+        'In Tree, a task that comes after several others is listed under each. Expanding or folding it in one place does it in all of them.',
+      ),
+    ).toBeVisible();
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+
+    const device = page.getByRole('button', { name: 'This device', exact: true });
+    await device.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByText('Account: On')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Account', exact: true }).click();
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('This device uses its own value.')).toBeVisible();
+  });
 });

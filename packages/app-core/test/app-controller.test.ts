@@ -2316,6 +2316,45 @@ describe('AppController recent items', () => {
   });
 });
 
+describe('AppController page memory', () => {
+  test('open branches, direction and dismissed hints are kept on the device, notify once each, and are gone after logging out', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch().on('POST /api/auth/sign-out', { status: 200, body: { success: true } });
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica } = ready(controller);
+    const listId = await replica.createList('House');
+    if (!listId.ok) throw new Error('expected a list');
+    const live = await replica.createTask(listId.value, 'Buy paint');
+    const trashed = await replica.createTask(listId.value, 'Sand fence');
+    if (!live.ok || !trashed.ok) throw new Error('expected tasks');
+    expect((await replica.trashTask(trashed.value)).ok).toBe(true);
+    const changed = vi.fn();
+    controller.onChange(changed);
+    const nothing = { open: { after: [], before: [] }, reversed: false, dismissedHints: [] };
+    expect(controller.pageMemory()).toEqual(nothing);
+
+    // A task in the Trash can come back, so it counts as on the device; one that never was doesn't.
+    await controller.changeOpenPlaces('after', () => [[trashed.value, live.value], ['gone', live.value]]);
+    await controller.changeOpenPlaces('before', () => [[live.value]]);
+    await controller.setTreeReversed(true);
+    await controller.dismissHint('tree');
+    const kept = { open: { after: [[trashed.value, live.value], [live.value]], before: [[live.value]] }, reversed: true, dismissedHints: ['tree'] };
+    expect(controller.pageMemory()).toEqual(kept);
+    expect(changed).toHaveBeenCalledTimes(4);
+    controller.close();
+
+    const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await restarted.start();
+    expect(restarted.pageMemory()).toEqual(kept);
+    server.online = true;
+    await restarted.logOut('discard');
+    expect(restarted.pageMemory()).toEqual(nothing);
+    for (const key of ['tree.open.after', 'tree.open.before', 'tree.reversed', 'hints.dismissed']) expect(await platform.keyValue.get(key)).toBeNull();
+  });
+});
+
 describe('AppController people', () => {
   test('a grant to bob asks for him once, then he is known and listeners fire', async () => {
     const alice = meOf('alice');

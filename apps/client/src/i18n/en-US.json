@@ -828,6 +828,8 @@
     },
     "title": "Settings",
     "tasks": {
+      "expandEverywhere": "Expand repeated tasks everywhere",
+      "expandEverywhereNote": "In Tree, a task that comes after several others is listed under each. Expanding or folding it in one place does it in all of them.",
       "keepCreateOpen": "Keep the create dialog open",
       "keepCreateOpenNote": "After you add a task, the dialog stays open and empty, ready for the next one.",
       "on": "On",

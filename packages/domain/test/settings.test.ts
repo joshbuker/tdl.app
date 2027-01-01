@@ -244,6 +244,14 @@ describe('list order and keep-create-open settings', () => {
     expect(resolve([['recognizeInTitles', true]], [['recognizeInTitles', false]]).recognizeInTitles).toBe(false);
   });
 
+  test('repeated tasks expand in one place unless set otherwise, and each device can differ', () => {
+    expect(DEFAULT_SETTINGS.expandEverywhere).toBe(false);
+    expect(resolve([['expandEverywhere', true]]).expandEverywhere).toBe(true);
+    expect(resolve([['expandEverywhere', 'yes']]).expandEverywhere).toBe(false);
+    expect(validateSetting('expandEverywhere', 1).ok).toBe(false);
+    expect(resolve([['expandEverywhere', false]], [['expandEverywhere', true]]).expandEverywhere).toBe(true);
+  });
+
   test('timeZone is an account-only setting: a device override is ignored', () => {
     expect(ACCOUNT_ONLY_SETTINGS).toEqual(['timeZone']);
     expect(resolve().timeZone).toBe('UTC');

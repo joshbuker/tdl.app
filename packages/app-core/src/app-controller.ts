@@ -1,5 +1,6 @@
-import { deviceField, deviceTimeZone, newId, noticeDurationMs, validateSetting, type AccountInput, type Id, type Person, type Settings, type Validated } from '@tdl/domain';
+import { deviceField, deviceTimeZone, newId, noticeDurationMs, validateSetting, type AccountInput, type Id, type Page, type Person, type Settings, type TreeDirection, type TreePlace, type Validated } from '@tdl/domain';
 import { DEVICE_KEY_PREFIX, NetworkError, Replica, ReplicaClosedError, type EditOptions, type FetchLike, type ReplicaStore, type Transport } from '@tdl/sync';
+import { PageMemory, type PageMemoryView } from './page-memory.ts';
 import { PeopleCache } from './people-cache.ts';
 import { RecentItems } from './recent-items.ts';
 import type { KeyValue, Platform } from './platform.ts';
@@ -119,6 +120,7 @@ export class AppController {
   private finishing: Promise<void> | null = null;
   private readonly settingsStore: SettingsStore;
   private readonly recentItems = new RecentItems();
+  private readonly pageState: PageMemory;
   private readonly zoneOffer = new TimeZoneOffer();
   private readonly peopleCache: PeopleCache;
   /** Settles when the open replica's first sync attempt has ended or can't happen (see `firstSync`). */
@@ -138,6 +140,7 @@ export class AppController {
     this.idle = options.idle;
     this.deviceTimeZone = options.deviceTimeZone ?? deviceTimeZone;
     this.settingsStore = new SettingsStore(this.deviceTimeZone);
+    this.pageState = new PageMemory(this.onError);
     this.peopleCache = new PeopleCache({
       ask: (ids) => this.api().people(ids),
       // Not under an ended session: it may by now be another user's.
@@ -252,6 +255,35 @@ export class AppController {
   async noteRecentCommand(id: string): Promise<void> {
     await this.recentItems.noteCommand(id);
     this.notify();
+  }
+
+  // Page memory
+
+  /** The tree's open branches and direction, and the hints dismissed, on this device. */
+  pageMemory(): PageMemoryView {
+    return this.pageState.view();
+  }
+
+  /** `change` gets the places as they are by then. Shown at once, then stored, trimmed to the tasks on the device, those in the Trash included, as a task can come back. */
+  async changeOpenPlaces(direction: TreeDirection, change: (places: readonly TreePlace[]) => TreePlace[]): Promise<void> {
+    const { tasks, trash } = this.readyState().replica.state();
+    const stored = this.pageState.changeOpenPlaces(direction, change, new Set([...tasks.keys(), ...trash.tasks.keys()]));
+    this.notify();
+    await stored;
+  }
+
+  /** Shown at once, then stored. */
+  async setTreeReversed(reversed: boolean): Promise<void> {
+    const stored = this.pageState.setReversed(reversed);
+    this.notify();
+    await stored;
+  }
+
+  /** Shown at once, then stored. */
+  async dismissHint(page: Page): Promise<void> {
+    const stored = this.pageState.dismissHint(page);
+    this.notify();
+    await stored;
   }
 
   // People
@@ -726,6 +758,7 @@ export class AppController {
     await this.settingsStore.load(keyValue);
     await this.peopleCache.load(keyValue);
     await this.recentItems.load(keyValue);
+    await this.pageState.load(keyValue);
     await this.zoneOffer.load(keyValue);
 
     // A new device has nothing to show until its first sync; one that held data has.
@@ -834,6 +867,7 @@ export class AppController {
     this.settingsStore.reset();
     this.peopleCache.reset();
     this.recentItems.reset();
+    this.pageState.reset();
     this.zoneOffer.reset();
     const { replicaStore, keyValue } = await this.openStorage();
     // The values beside the replica go first: if deleting stops midway, the replica left behind
