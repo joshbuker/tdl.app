@@ -18,6 +18,7 @@ import {
   rowToHold,
   type DrawnRow,
   type PlacedRow,
+  type RowPosition,
   type Sight,
   type TreeFocus,
   type TreePageView,
@@ -73,8 +74,26 @@ export function useDrawnRows(o: {
 
   // --- The rows on screen stay where they are.
 
-  /** A row being put in its place: until it is, what is on the page is out of place. */
+  /** What was in sight before the rows changed, among all rows in their order then. */
+  interface Held {
+    order: readonly RowPosition[];
+    rows: readonly PlacedRow[];
+    /** Where the page is scrolled to until it is put in its place. */
+    scrolled: number;
+  }
+  /**
+   * Kept from the rows' first change until the page is in its place again, in the next frame: they can
+   * change again until then, many times in a hidden tab, which has no frames.
+   */
+  let held: Held | null = null;
+  /** The row being put in its place. */
   let placing: PlacedRow | null = null;
+
+  /** The user has scrolled since: not the browser, as the page got too short to stay where it was. */
+  function scrolledSince({ scrolled }: Held): boolean {
+    const most = document.documentElement.scrollHeight - window.innerHeight;
+    return Math.abs(window.scrollY - Math.min(scrolled, most)) > 1;
+  }
 
   /** Draws the rows around this one, and puts it where it says, before the next frame shows. */
   function keepInPlace(row: PlacedRow): void {
@@ -86,6 +105,7 @@ export function useDrawnRows(o: {
       const top = itemOf(row.key)?.getBoundingClientRect().top;
       if (top !== undefined && Math.abs(top - row.top) > 0.5) window.scrollBy(0, top - row.top);
       placing = null;
+      held = null;
       seen = drawnRange(drawnRows());
     });
   }
@@ -97,14 +117,21 @@ export function useDrawnRows(o: {
       const keep = holding || leaving !== null;
       if (leaving !== null && !after.rows.has(leaving)) leaving = null;
       // At the very top nothing is held, so that new first rows show.
-      const onScreen: PlacedRow[] = window.scrollY > 0 ? rowsInSight(drawnRows(), sight()) : [];
-      if (placing !== null) onScreen.unshift(placing);
+      if (held === null || scrolledSince(held)) {
+        const rows = window.scrollY > 0 ? rowsInSight(drawnRows(), sight()) : [];
+        held = { order: before.order, rows, scrolled: window.scrollY };
+      }
+      const { order, rows } = held;
       if (focus.value !== null) focus.value = movedFocus(before.order, after, focus.value);
       await nextTick();
       // Focus first: Quasar takes care of it only if it is in a row when other rows are drawn.
       if (keep) giveBack();
-      const held = rowToHold(before.order, onScreen, after.order);
-      if (held !== null) keepInPlace(held);
+      const row = rowToHold(order, rows, after.order);
+      placing = null;
+      held = null;
+      if (row === null) return;
+      held = { order, rows, scrolled: window.scrollY };
+      keepInPlace(row);
     },
     { flush: 'pre' },
   );
@@ -120,6 +147,8 @@ export function useDrawnRows(o: {
 
   function onScroll(): void {
     if (placing !== null) return;
+    const down = window.scrollY > scrolled;
+    scrolled = window.scrollY;
     const drawn = drawnRows();
     const range = drawnRange(drawn);
     if (range !== seen) {
@@ -127,10 +156,11 @@ export function useDrawnRows(o: {
       seen = range;
       return;
     }
-    const down = window.scrollY > scrolled;
-    scrolled = window.scrollY;
-    const row = rowToDrawAround(drawn, o.view().order, sight(), down);
-    if (row !== null) keepInPlace(row);
+    const { order } = o.view();
+    const row = rowToDrawAround(drawn, order, sight(), down);
+    if (row === null) return;
+    held = { order, rows: rowsInSight(drawn, sight()), scrolled };
+    keepInPlace(row);
   }
   onMounted(() => {
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -257,15 +287,28 @@ export function useDrawnRows(o: {
     else if (control === null) itemOf(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
+  /** Focuses the row that had focus last, drawn or not. Whether there is one. */
+  function focusCurrent(): boolean {
+    if (focus.value === null) return false;
+    focusRow(focus.value.key);
+    return true;
+  }
+
   /**
    * A key was pressed in the tree, before Quasar sees it: moves from row to row, and brings the row
    * with focus back if it isn't drawn. Folding and unfolding stay Quasar's. Whether it was for this.
    */
   function onKeydown(event: KeyboardEvent): boolean {
-    if (focus.value === null || event.ctrlKey || event.metaKey || event.altKey) return false;
     const target = event.target as Element;
     const away = target === list();
     if (!away && target.getAttribute('role') !== 'treeitem') return false;
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      // The browser's, such as Alt+Left for Back. Quasar would move or fold as without the other key.
+      if (!/^(Arrow.*|Home|End)$/.test(event.key)) return false;
+      event.stopPropagation();
+      return true;
+    }
+    if (focus.value === null) return false;
     // It leaves the tree.
     if (event.key === 'Tab' && event.shiftKey) return false;
     const to = rowForKey(o.view(), focus.value.key, event.key);
@@ -314,5 +357,6 @@ export function useDrawnRows(o: {
     leave,
     settle,
     giveBack,
+    focusCurrent,
   };
 }

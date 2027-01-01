@@ -8,6 +8,7 @@
     no-route-dismiss
     :aria-label="$t('task.dialog')"
     @update:model-value="(value: boolean) => !value && void close()"
+    @hide="hidden"
   >
     <q-card class="task-detail column no-wrap" :class="{ phone }">
       <q-bar class="task-detail-bar q-gutter-x-xs">
@@ -434,7 +435,7 @@ import { useDateEditing } from '@/composables/useDateEditing.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
-import { taskDetailRequest } from '@/composables/useShellRequests.ts';
+import { taskDetailHidden, taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTagEditing } from '@/composables/useTagEditing.ts';
 import { useTaskActions } from '@/composables/useTaskActions.ts';
@@ -538,6 +539,11 @@ const content = computed(() =>
     ? pageContent(view.value !== null, device.value, ready.value.me.defaultListId)
     : 'loading',
 );
+
+/** It has faded out: the page under it may have to give focus back. */
+function hidden(): void {
+  taskDetailHidden.value = { at: Date.now() };
+}
 
 /** Closes the dialog, saving typed notes first (useTaskDialogHistory). */
 function close(): Promise<void> {

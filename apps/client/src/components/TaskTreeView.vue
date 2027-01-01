@@ -79,6 +79,7 @@ import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useDateOptions } from '@/composables/useDateOptions.ts';
 import { useDrawnRows } from '@/composables/useDrawnRows.ts';
 import { useLayoutBars } from '@/composables/useLayoutBars.ts';
+import { taskDetailHidden } from '@/composables/useShellRequests.ts';
 import { useTaskLink } from '@/composables/useTaskLink.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import { pressedBranch, type TreePageView, type TreeRowView } from '@/display/tree-display.ts';
@@ -144,6 +145,7 @@ const {
   leave,
   settle,
   giveBack,
+  focusCurrent: focusLast,
 } = useDrawnRows({
   view: () => props.view,
   direction: () => props.direction,
@@ -174,6 +176,14 @@ async function warningHidden(): Promise<void> {
   giveBack();
 }
 
+// A task's dialog gives focus back to what had it as it opened, which has gone if its row has another
+// place since.
+watch(taskDetailHidden, async () => {
+  // Once the dialog has gone, as above.
+  await nextTick();
+  giveBack();
+});
+
 function onKeydown(event: KeyboardEvent): void {
   if (!moveByKey(event) && event.key === 'Enter') onEnter(event);
 }
@@ -193,8 +203,9 @@ function onEnter(event: KeyboardEvent): void {
   if (taskId !== undefined) void router.push(taskLink(taskId));
 }
 
-/** Focuses the row that is the tree's Tab stop. */
+/** Focuses the row that had focus last, drawn or not, or else the first. */
 function focusCurrent(): void {
+  if (focusLast()) return;
   root.value?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
 }
 defineExpose({ focusCurrent });

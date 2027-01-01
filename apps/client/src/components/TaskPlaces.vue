@@ -97,11 +97,17 @@ function open(): void {
   padding: 0 4px;
 }
 
-/* As big as a finger. */
+/* As high as its line, and for a finger it reaches up over the line above, where the title mostly isn't. */
 .places.phone {
   min-width: 44px;
-  min-height: 44px;
+  min-height: 22px;
   justify-content: flex-start;
+}
+
+.places.phone::after {
+  position: absolute;
+  inset: calc(100% - 44px) 0 0;
+  content: '';
 }
 
 .heading {

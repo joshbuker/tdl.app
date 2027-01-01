@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import {
+  addLink,
   addOnServer,
   chooseInRow,
   closeTask,
@@ -231,6 +232,32 @@ test.describe('by keyboard', () => {
     await press('ArrowDown', 'Sand fence');
     await press('ArrowRight', 'Sand fence');
     await expectTree(page, OPENED);
+  });
+
+  test('with Ctrl, Alt or Meta held, they are left to the browser', async ({ page, signUp }) => {
+    await signUp(page, 'tree-keys-held');
+    await openMoving(page);
+    await page.evaluate(() => {
+      const keys: KeyboardEvent[] = [];
+      window.addEventListener('keydown', (event) => keys.push(event), true);
+      Object.assign(window, { keys });
+    });
+    const row = treeRow(page, 'Sand fence');
+    await row.focus();
+    for (const held of ['Control', 'Alt', 'Meta']) {
+      for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']) {
+        await page.keyboard.press(`${held}+${key}`);
+        await rowsSettled(page);
+        await expectTree(page, OPENED);
+        await expect(row, `${held}+${key}`).toBeFocused();
+      }
+    }
+    const prevented = await page.evaluate(() =>
+      (window as unknown as { keys: KeyboardEvent[] }).keys
+        .filter((event) => event.defaultPrevented)
+        .map((event) => event.key),
+    );
+    expect(prevented).toEqual([]);
   });
 
   test('Enter opens the task, and closing it returns to the row', async ({ page, signUp }) => {
@@ -476,6 +503,10 @@ for (const [device, viewport] of [
           expect(area.width, what).toBeGreaterThanOrEqual(least);
         }
       }
+      // The button for a task's places makes its row no taller.
+      const heightOf = async (task: string) =>
+        (await treeRow(page, task).first().boundingBox())?.height;
+      expect(await heightOf('Paint fence')).toBe(await heightOf('Sand fence'));
     });
 
     test('the tree says how its rows nest and which are open', async ({ page, signUp }) => {
@@ -805,6 +836,116 @@ for (const [device, viewport] of [
       await expect(treeRow(page, 'R3')).toBeVisible();
     });
 
+    test('rows stay put when others change several times before a frame is drawn', async ({
+      page,
+      signUp,
+      insertSaved,
+    }) => {
+      const name = user('frames');
+      await signUp(page, name);
+      const sorts = [{ by: 'title', direction: 'asc' }] as const;
+      const saved = await insertSaved(name, 'Mine', { view: { sorts: [...sorts] } });
+      await addOnServer(page, alone(150));
+      await page.goto(`/presets/saved-${saved}/tree`);
+      const rows = (count: number) =>
+        expect(page.getByRole('treeitem').first()).toHaveAttribute('aria-setsize', String(count));
+      await rows(150);
+      await scrollToRow(page, 'T098', 98 * height);
+
+      // No frame is drawn until they are let go, as in a hidden tab.
+      const holdFrames = () =>
+        page.evaluate(() => {
+          const real = window.requestAnimationFrame.bind(window);
+          const waiting: FrameRequestCallback[] = [];
+          window.requestAnimationFrame = (callback) => waiting.push(callback);
+          Object.assign(window, {
+            letGo: () => {
+              window.requestAnimationFrame = real;
+              for (const callback of waiting) callback(performance.now());
+            },
+          });
+        });
+      const letGo = async () => {
+        await page.evaluate(() => {
+          (window as unknown as { letGo: () => void }).letGo();
+        });
+        await page.waitForTimeout(200);
+      };
+      let before = await inSight(page);
+      await holdFrames();
+      for (const [n, title] of ['A1', 'A2', 'A3'].entries()) {
+        await addOnServer(page, [{ title }]);
+        await rows(151 + n);
+      }
+      await letGo();
+      await expectStill(page, before, 1);
+
+      // Scrolled in between, they stay where that took them.
+      await holdFrames();
+      await addOnServer(page, [{ title: 'A4' }]);
+      await rows(154);
+      await page.evaluate((by) => {
+        window.scrollBy(0, by);
+      }, 5 * height);
+      before = await inSight(page);
+      await addOnServer(page, [{ title: 'A5' }]);
+      await rows(155);
+      await letGo();
+      await expectStill(page, before, 1);
+    });
+
+    test("closing a task's dialog gives focus to its row, which moved meanwhile", async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, user('dialog'));
+      const idOf = await openTree(
+        page,
+        [
+          { title: 'P' },
+          { title: 'Q', after: ['P'] },
+          { title: 'N' },
+          { title: 'R' },
+          { title: 'S' },
+          { title: 'Z' },
+        ],
+        ['P'],
+      );
+      // By another device, under an open task.
+      await title(treeRow(page, 'R'), 'R').click();
+      await expect(taskDialog(page)).toBeVisible();
+      await linkOnServer(page, idOf('P'), idOf('R'));
+      await expect(treeRow(page, 'R')).toHaveAttribute('aria-level', '2');
+      await closeTask(page);
+      await expect(title(treeRow(page, 'R'), 'R')).toBeFocused();
+
+      // In the dialog itself, under a folded one: that has focus.
+      await treeRow(page, 'S').focus();
+      await page.keyboard.press('Enter');
+      await expect(taskDialog(page)).toBeVisible();
+      await addLink(page, 'N');
+      await closeTask(page);
+      await expect(treeRow(page, 'S')).toHaveCount(0);
+      await expect(treeRow(page, 'N')).toBeFocused();
+
+      // Not if the user has gone elsewhere as it closes.
+      await treeRow(page, 'Z').focus();
+      await page.keyboard.press('Enter');
+      await expect(taskDialog(page)).toBeVisible();
+      await linkOnServer(page, idOf('P'), idOf('Z'));
+      await expect(treeRow(page, 'Z')).toHaveAttribute('aria-level', '2');
+      await page.evaluate(() => {
+        // As soon as the dialog has let go of focus.
+        window.addEventListener('popstate', () => {
+          setTimeout(() => document.querySelector<HTMLElement>('header button')?.focus(), 100);
+        });
+      });
+      await closeTask(page);
+      // Focus would move once the dialog has faded out.
+      await page.waitForTimeout(300);
+      await expect(page.locator('header button').first()).toBeFocused();
+    });
+
     test('a row that moves keeps its focus, and the others stay', async ({
       page,
       signUp,
@@ -979,6 +1120,22 @@ for (const [device, viewport] of [
 }
 
 test.describe('by keyboard, in a long tree', () => {
+  test('Dismiss goes to the current row, though it is far from the page shown', async ({
+    page,
+    signUp,
+  }) => {
+    await signUp(page, 'tree-long-dismiss');
+    await openTree(page, alone(200));
+    await scrollToRow(page, 'T199', 200 * 30);
+    await treeRow(page, 'T199').focus();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await expect(treeRow(page, 'T199')).toHaveCount(0);
+    await page.getByRole('main').getByRole('button', { name: 'Dismiss' }).click();
+    await expectAt(page, 'T199');
+  });
+
   /** The row with focus is this one, and in sight. */
   async function expectAt(page: Page, name: string): Promise<void> {
     await expect.poll(() => focused(page)).toBe(name);

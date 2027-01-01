@@ -11,6 +11,9 @@ import type { RecordKindName } from '../shell/entry-kinds.ts';
 /** What the palette asked task detail to do, for the task it shows. */
 export const taskDetailRequest = shallowRef<{ action: TaskAction; taskId: Id } | null>(null);
 
+/** No request, but news for the page under task detail: that has closed, and faded out. */
+export const taskDetailHidden = shallowRef<{ at: number } | null>(null);
+
 /** Asked for the new-list or new-tag field (the sidebar's, or Browse's on phones). */
 export const newEntryRequest = shallowRef<{ kind: RecordKindName; at: number } | null>(null);
 

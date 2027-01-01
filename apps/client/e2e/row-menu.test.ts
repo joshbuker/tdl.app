@@ -339,6 +339,8 @@ test.describe('Focus when what the menu does takes the row away', () => {
 
     // "Second" keeps its day, and "First" has the next to itself.
     await chooseInRow(page, 'First', 'Skip this occurrence');
+    // The order stays, so it is focus that says when it is done: it goes on to the next day's list.
+    await expect(checkbox(page, 'Second')).toBeFocused();
     await expect(titles).toHaveText(['Second', 'First', 'Third']);
     const scrolled = await lookElsewhere(page);
     await trashOnServer(page, id);
