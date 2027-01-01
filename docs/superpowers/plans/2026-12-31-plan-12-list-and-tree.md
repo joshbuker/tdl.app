@@ -298,9 +298,10 @@ export interface RowPosition { key: string; taskId: Id }
  */
 export function samePlace(after: readonly RowPosition[], key: string): string | null;
 /**
- * Where focus goes when the rows change under it, the first of these that has a row: `samePlace`; if the
- * task is held but folded away, the nearest task above it; then each row that came after it, by key or its task's first
- * row; then each before it, nearest first. Null when no row is left.
+ * Where focus goes when the rows change under it, the first of these that has a row: the same key; `samePlace` among
+ * the rows that are new, as in `rowToHold`, so that focus and the page follow the same row; `samePlace` among all; if
+ * the task is held but folded away, the nearest task above it; then each row that came after it, by key or its task's
+ * first row; then each before it, nearest first. Null when no row is left.
  */
 export function focusAfterChange(before: readonly RowPosition[], after: Pick<TreePageView, 'order' | 'parents'>, focused: string): string | null;
 /** A row on screen, and how far its top is from the window's. */
@@ -318,7 +319,8 @@ export function rowToHold(before: readonly RowPosition[], onScreen: readonly Pla
 - [ ] **Step 1: Failing unit tests:** nodes, stand-ins and `expanded` for the wireframe's example; keys are unique for a repeated task; the list chip shows when the tasks held span lists, connecting ones included; `nothingNested`; the empty view for Review Focus 5 is `filtered` with its count; loading and not found as on List; `focusAfterChange`, before → after with the focused key first (`A/B` is "B" under "A"):
   - `A`: `A, A/B` → `B` gives `B`; `A, A/B, Z` → `B, Z` gives `B`; `Y, A, A/B` → `Y, B` gives `B`;
   - `A/B`: `A, A/B` → `B` gives `B`; with "P" now above "A" and folded, `A, A/B, Z` → `P, Z` gives `P`;
-  - the last row gone gives the one before; no rows give null; a repeated task with one parent completed gives its other place.
+  - the last row gone gives the one before; no rows give null; a repeated task with one parent completed gives its other place;
+  - `X/P` becoming `Z/P` while `Y/P` stays gives `Z/P`.
 
   `samePlace`: `A/C, B, B/C` → `A, A/C, P, P/B, P/B/C` gives `P/B/C` for `B/C`, and null for a task with no row.
 
