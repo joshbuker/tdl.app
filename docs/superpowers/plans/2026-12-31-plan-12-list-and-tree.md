@@ -308,12 +308,11 @@ export interface PlacedRow { key: string; top: number }
 /**
  * The row the page holds on to when rows change: its key after the change, with the top it had. Two runs are compared,
  * each the longest still in the same order, side by side or not: of the rows on screen whose key is still there, and of
- * those whose key is gone but whose `samePlace` differs only by tasks added or removed above, so that one key ends with
- * '/' and the whole of the other (`A/B` and `P/A/B`, either way round; not `Q/A` and `P/A`, which is a copy elsewhere).
- * It is the first row of the longer run, the kept keys' if equal. If both are empty, the same with any `samePlace`. Null
- * when none is left.
+ * those whose key is gone but which have a `samePlace` among the rows that are new. Only the new ones are searched: a
+ * row that was there before is a copy elsewhere, even if its place ends more alike. It is the first row of the longer
+ * run, the kept keys' if equal. If both are empty, the same with `samePlace` among all rows. Null when none is left.
  */
-export function rowToHold(onScreen: readonly PlacedRow[], after: readonly RowPosition[]): PlacedRow | null;
+export function rowToHold(before: readonly RowPosition[], onScreen: readonly PlacedRow[], after: readonly RowPosition[]): PlacedRow | null;
 ```
 
 - [ ] **Step 1: Failing unit tests:** nodes, stand-ins and `expanded` for the wireframe's example; keys are unique for a repeated task; the list chip shows when the tasks held span lists, connecting ones included; `nothingNested`; the empty view for Review Focus 5 is `filtered` with its count; loading and not found as on List; `focusAfterChange`, before → after with the focused key first (`A/B` is "B" under "A"):
@@ -329,6 +328,9 @@ export function rowToHold(onScreen: readonly PlacedRow[], after: readonly RowPos
   - every key changed: `A, A/B` → `P, P/A, P/A/B` gives `P/A`;
   - most keys changed, and a branch added after them: `A, A/B, A/C, Z` → `P, P/A, P/A/B, P/A/C, P/Q, …, Z` gives `P/A`, not `Z`;
   - a repeated branch longer than the rows kept: `Q/A`, its 8 children, `R, S, T`, with `P/A` and its children far above → the same without `Q/A` and its children gives `R`;
+  - a branch moved to another task in one change: `P/A`, its 8 children, `R, S, T` → `Q`, `Q/A` and its children, 60 rows more under `Q`, `R, S, T` gives `Q/A`;
+  - the same when a copy stays far above: `X/P` and its children become `Z/P` and its children, 60 rows more under `Z`, while `Y/P` and its children stay, gives `Z/P`;
+  - a loop's task that is both a root and under another: `L/A`, its 8 children, `R, S, T`, with `A` and its children far above → the same without `L/A` and its children gives `R`;
   - equal runs give the kept key; only a copy left gives the copy; nothing left gives null.
 
   And the row's name with every part in it, "Repeats" and "Ideally after …" included (`aria-label` replaces what is in the row).
