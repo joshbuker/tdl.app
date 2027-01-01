@@ -1,14 +1,14 @@
 import type { Page } from '@playwright/test';
 import {
-  addTask,
+  addTaskOnServer,
   createDialog,
-  createList,
+  createListOnServer,
   expect,
   expectTitle,
   linkCandidates,
   linkDialog,
   openCreateDialog,
-  openNewTask,
+  openNewTaskOnServer,
   taskDialog,
   test,
   undoNotice,
@@ -114,7 +114,7 @@ test.describe('the create dialog', () => {
 
   test('the list chip picks another list', async ({ page, signUpByRequest }) => {
     await signUpByRequest(page, 'create-pick-list');
-    await createList(page, 'Groceries');
+    await createListOnServer(page, 'Groceries');
     await page.goto('/presets/inbox/list');
     await openCreateDialog(page);
     const dialog = createDialog(page);
@@ -187,7 +187,7 @@ test.describe('the create dialog', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'create-focus-back');
-    await addTask(page, 'Buy milk');
+    await addTaskOnServer(page, 'Buy milk');
     const sidebarAdd = page
       .getByRole('navigation', { name: 'Navigation' })
       .getByRole('button', { name: 'Add task', exact: true });
@@ -272,8 +272,8 @@ test.describe('the create dialog', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'create-link-focus');
-    await addTask(page, 'Buy paint');
-    await openNewTask(page, 'Paint fence');
+    await addTaskOnServer(page, 'Buy paint');
+    await openNewTaskOnServer(page, 'Paint fence');
     const addAfter = taskDialog(page).getByRole('button', { name: 'Add postrequisite' });
 
     await addAfter.click();
@@ -346,7 +346,7 @@ test.describe('the create dialog', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'create-link-repeat');
-    await openNewTask(page, 'Take out trash');
+    await openNewTaskOnServer(page, 'Take out trash');
 
     // The create dialog opened to link a new task has no Repeat, and refuses a typed one.
     await taskDialog(page).getByRole('button', { name: 'Add prerequisite' }).click();
@@ -388,8 +388,8 @@ test.describe('the create dialog', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'create-link-kind');
-    await addTask(page, 'Borrow ladder');
-    await openNewTask(page, 'Paint fence');
+    await addTaskOnServer(page, 'Borrow ladder');
+    await openNewTaskOnServer(page, 'Paint fence');
     const add = taskDialog(page).getByRole('button', { name: 'Add prerequisite' });
     await add.click();
     const dialog = linkDialog(page);
@@ -438,7 +438,7 @@ test.describe('the create dialog', () => {
     await page.keyboard.press('Escape');
     await expect(createDialog(page)).toBeHidden();
 
-    await openNewTask(page, 'Pack for trip');
+    await openNewTaskOnServer(page, 'Pack for trip');
     await taskDialog(page).getByRole('button', { name: 'Add subtask' }).click();
     const subtask = taskDialog(page).getByRole('textbox', { name: 'New subtask' });
     await subtask.fill('Buy adapter');
@@ -462,7 +462,7 @@ test.describe('the create dialog', () => {
     });
     const page = await context.newPage();
     await signUpByRequest(page, 'create-kind-tap');
-    await openNewTask(page, 'Paint fence');
+    await openNewTaskOnServer(page, 'Paint fence');
     await taskDialog(page).getByRole('button', { name: 'Add prerequisite' }).tap();
     const dialog = linkDialog(page);
     const name = dialog.getByRole('textbox', { name: 'Task name' });

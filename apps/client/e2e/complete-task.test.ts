@@ -1,26 +1,26 @@
 import type { Page } from '@playwright/test';
 import {
-  addLink,
-  addTask,
+  addLinkOnServer,
+  addOnServer,
+  addTaskOnServer,
   closeTask,
   expect,
-  openNewTask,
+  openNewTaskOnServer,
   openTask,
   setTaskFields,
   showCompleted,
   taskDialog,
   test,
   undoNotice,
-  untilOnServer,
 } from './fixtures.ts';
 
 /** "A" and "C" as open prerequisites of "B", which is left open in task detail. */
 async function blockedB(page: Page): Promise<void> {
-  await addTask(page, 'A');
-  await addTask(page, 'C');
-  await openNewTask(page, 'B');
-  await addLink(page, 'A');
-  await addLink(page, 'C');
+  await addTaskOnServer(page, 'A');
+  await addTaskOnServer(page, 'C');
+  await openNewTaskOnServer(page, 'B');
+  await addLinkOnServer(page, 'A');
+  await addLinkOnServer(page, 'C');
 }
 
 const checkbox = (page: Page, title: string) =>
@@ -123,9 +123,9 @@ test.describe('Focus when a completed row leaves the list', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'complete-focus');
-    await addTask(page, 'A');
-    await addTask(page, 'B');
-    await addTask(page, 'C');
+    await addTaskOnServer(page, 'A');
+    await addTaskOnServer(page, 'B');
+    await addTaskOnServer(page, 'C');
 
     await checkbox(page, 'B').focus();
     await page.keyboard.press('Space');
@@ -144,11 +144,11 @@ test.describe('Focus when a completed row leaves the list', () => {
 
   test('moves on once the warning has closed', async ({ page, signUpByRequest }) => {
     await signUpByRequest(page, 'complete-focus-warning');
-    await addTask(page, 'A');
-    await openNewTask(page, 'B');
-    await addLink(page, 'A');
+    await addTaskOnServer(page, 'A');
+    await openNewTaskOnServer(page, 'B');
+    await addLinkOnServer(page, 'A');
     await closeTask(page);
-    await addTask(page, 'C');
+    await addTaskOnServer(page, 'C');
 
     await checkbox(page, 'B').focus();
     await page.keyboard.press('Space');
@@ -164,15 +164,13 @@ test.describe('Focus when a row moves within the list', () => {
   test('stays on a completed row that goes to the end of its day, without scrolling to it', async ({
     page,
     signUpByRequest,
-    contentChanges,
   }) => {
     await signUpByRequest(page, 'complete-focus-day');
-    for (const title of ['A', 'B', 'C']) {
-      const id = await openNewTask(page, title);
-      await closeTask(page);
-      await untilOnServer(contentChanges, id);
-      await setTaskFields(page, id, { schedule: '2099-06-01' });
-    }
+    const fields = { schedule: '2099-06-01' };
+    await addOnServer(
+      page,
+      ['A', 'B', 'C'].map((title) => ({ title, fields })),
+    );
     await page.goto('/presets/upcoming/list');
     await showCompleted(page);
     // The menu gives focus back once it has faded out.
@@ -199,14 +197,12 @@ test.describe('Focus when a row moves within the list', () => {
   test("stays on a row that another device's change moves, and is never taken from elsewhere", async ({
     page,
     signUpByRequest,
-    contentChanges,
   }) => {
     await signUpByRequest(page, 'complete-focus-sorted');
-    const id = await openNewTask(page, 'Apple');
+    const id = await openNewTaskOnServer(page, 'Apple');
     await closeTask(page);
-    await addTask(page, 'Banana');
-    await addTask(page, 'Cherry');
-    await untilOnServer(contentChanges, id);
+    await addTaskOnServer(page, 'Banana');
+    await addTaskOnServer(page, 'Cherry');
     const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
     await sort.click();
     const menu = page.getByRole('dialog', { name: 'Sort', exact: true });

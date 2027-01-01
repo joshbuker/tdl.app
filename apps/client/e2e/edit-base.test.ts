@@ -2,13 +2,12 @@ import type { Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   activityEntries,
-  createList,
+  createListOnServer,
   expect,
   expectTitle,
   notesText,
   notesView,
-  openNewTask,
-  openTaskId,
+  openNewTaskOnServer,
   shareTask,
   showChanges,
   taskDialog,
@@ -176,16 +175,14 @@ test.describe('Edits name the version the user was looking at', () => {
   }) => {
     test.slow();
     await signUpByRequest(page, 'base-typing');
-    await openNewTask(page, 'Buy paint');
-    const paint = openTaskId(page);
+    const paint = await openNewTaskOnServer(page, 'Buy paint');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
-    const taskId = await openNewTask(page, 'Paint fence');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     await showChanges(page);
     const dialog = taskDialog(page);
     const task: EditedRecord = { type: 'task', id: taskId };
 
     await test.step('title', async () => {
-      await changeTo(contentChanges, taskId, 'title', 'Paint fence');
       const title = dialog.getByRole('textbox', { name: 'Title' });
       const seen = await edit(page, task, 'title', 'Paint gate');
       await expectTitle(title, 'Paint gate');
@@ -260,8 +257,7 @@ test.describe('Edits name the version the user was looking at', () => {
   }) => {
     await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
     await signUpByRequest(page, 'base-title-date');
-    const taskId = await openNewTask(page, 'Paint fence');
-    await changeTo(contentChanges, taskId, 'title', 'Paint fence');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     const task: EditedRecord = { type: 'task', id: taskId };
     await showChanges(page);
     const seen = await arriving(page, () => edit(page, task, 'schedule', '2026-12-30'));
@@ -294,12 +290,10 @@ test.describe('Edits name the version the user was looking at', () => {
       await expect(notesText(page)).toHaveText(value);
       return seen;
     };
-    const paint = await openNewTask(page, 'Buy paint');
-    await changeTo(contentChanges, paint, 'title', 'Buy paint');
+    const paint = await openNewTaskOnServer(page, 'Buy paint');
     const paintSeen = await startFrom(paint, 'White');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
-    const fence = await openNewTask(page, 'Paint fence');
-    await changeTo(contentChanges, fence, 'title', 'Paint fence');
+    const fence = await openNewTaskOnServer(page, 'Paint fence');
     const fenceSeen = await startFrom(fence, 'One coat');
     await push(
       page,
@@ -343,13 +337,12 @@ test.describe('Edits name the version the user was looking at', () => {
     contentChanges,
   }) => {
     await signUpByRequest(page, 'base-list');
-    await createList(page, 'House');
+    await createListOnServer(page, 'House');
     const heading = page.getByRole('heading', { level: 1 });
     const sidebar = page.getByRole('navigation', { name: 'Navigation' });
     const entry = sidebar.locator('[data-list-id]').filter({ hasText: 'House' });
     const id = (await entry.getAttribute('data-list-id')) ?? '';
     const list: EditedRecord = { type: 'list', id };
-    await changeTo(contentChanges, id, 'title', 'House');
     const seen = await edit(page, list, 'title', 'Home');
     await expect(heading).toHaveText('Home');
 
@@ -371,9 +364,8 @@ test.describe('Edits name the version the user was looking at', () => {
     contentChanges,
   }) => {
     await signUpByRequest(page, 'base-repeat');
-    const taskId = await openNewTask(page, 'Do laundry');
+    const taskId = await openNewTaskOnServer(page, 'Do laundry');
     await showChanges(page);
-    await changeTo(contentChanges, taskId, 'title', 'Do laundry');
     const task: EditedRecord = { type: 'task', id: taskId };
     const daily = { kind: 'fixed', unit: 'day', every: 2, anchor: '2026-12-26' };
     const seen = await arriving(page, () => edit(page, task, 'recurrence', daily));

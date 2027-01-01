@@ -1,12 +1,13 @@
 import {
   closeTask,
   createDialog,
-  createList,
+  createListOnServer,
   createTag,
+  createTagOnServer,
   deleteByKeyboard,
   deleteTagOnServer,
   expect,
-  openNewTask,
+  openNewTaskOnServer,
   rowTags,
   searchDialog,
   searchField,
@@ -14,7 +15,6 @@ import {
   tagTask,
   test,
   undoNotice,
-  untilOnServer,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -23,8 +23,8 @@ import {
 
 test('Drag a tag to a new place, among the tags only', async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'tags-drag');
-  await createList(page, 'Groceries');
-  for (const title of ['Errands', 'Phone']) await createTag(page, title);
+  await createListOnServer(page, 'Groceries');
+  for (const title of ['Errands', 'Phone']) await createTagOnServer(page, title);
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   const tags = sidebar.locator('[data-tag-id]').getByRole('link');
   const lists = sidebar.locator('[data-list-id]').getByRole('link');
@@ -48,7 +48,7 @@ test('Drag a tag to a new place, among the tags only', async ({ page, signUpByRe
 
 test("A deleted tag's address offers no way to add a task", async ({ page, signUpByRequest }) => {
   await signUpByRequest(page, 'tags-deleted-add');
-  const tag = await createTag(page, 'Phone');
+  const tag = await createTagOnServer(page, 'Phone');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   // Every one on the page: the sidebar's, an empty page's own, and the phone's +.
   const add = page.getByRole('button', { name: 'Add task' });
@@ -84,7 +84,7 @@ test("A tag's menu renames it and changes its look, and has no Share", async ({
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'tags-menu');
-  await createTag(page, 'Phone');
+  await createTagOnServer(page, 'Phone');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
 
   await sidebar.getByRole('button', { name: 'More for Phone' }).click();
@@ -184,14 +184,14 @@ test('On a phone, tags are created and reordered from Browse', async ({
 test('Deleting a tag from its menu moves focus on, also when it asks first', async ({
   page,
   signUpByRequest,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'tags-delete-focus');
   const ids: string[] = [];
-  for (const title of ['Errands', 'Phone', 'Weekend']) ids.push(await createTag(page, title));
+  for (const title of ['Errands', 'Phone', 'Weekend']) {
+    ids.push(await createTagOnServer(page, title));
+  }
   await page.goto('/presets/inbox/list');
-  const task = await openNewTask(page, 'Call plumber');
-  for (const id of [task, ...ids]) await untilOnServer(contentChanges, id);
+  const task = await openNewTaskOnServer(page, 'Call plumber');
   await tagTask(page, task, ids[1] as string);
   await closeTask(page);
   await expect(rowTags(page, 'Call plumber')).toHaveText('Phone');
@@ -228,8 +228,8 @@ test("Deleting the open tag moves focus to Today's entry, where the app goes", a
   signUpByRequest,
 }) => {
   await signUpByRequest(page, 'tags-delete-open');
-  await createTag(page, 'Errands');
-  await createTag(page, 'Phone');
+  await createTagOnServer(page, 'Errands');
+  await createTagOnServer(page, 'Phone');
 
   await deleteByKeyboard(page, 'Phone');
 
@@ -241,11 +241,9 @@ test("Deleting the open tag moves focus to Today's entry, where the app goes", a
 test('A tag deleted elsewhere closes its Color and icon, and confirming its deletion says nothing', async ({
   page,
   signUpByRequest,
-  contentChanges,
 }) => {
   await signUpByRequest(page, 'tags-deleted-elsewhere');
-  const phone = await createTag(page, 'Phone');
-  await untilOnServer(contentChanges, phone);
+  const phone = await createTagOnServer(page, 'Phone');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   await sidebar.getByRole('button', { name: 'More for Phone' }).click();
   await page.getByRole('menuitem', { name: 'Color and icon' }).click();
@@ -256,10 +254,9 @@ test('A tag deleted elsewhere closes its Color and icon, and confirming its dele
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Phone' })).toHaveCount(0);
 
-  const errands = await createTag(page, 'Errands');
+  const errands = await createTagOnServer(page, 'Errands');
   await page.goto('/presets/inbox/list');
-  const task = await openNewTask(page, 'Buy milk');
-  for (const id of [task, errands]) await untilOnServer(contentChanges, id);
+  const task = await openNewTaskOnServer(page, 'Buy milk');
   await tagTask(page, task, errands);
   await closeTask(page);
   await expect(rowTags(page, 'Buy milk')).toHaveText('Errands');

@@ -1,10 +1,11 @@
 import type { CDPSession, Locator, Page } from '@playwright/test';
 import {
-  addLink,
+  addLinkOnServer,
+  addTaskOnServer,
   closeTask,
   createDialog,
-  createList,
-  createTag,
+  createListOnServer,
+  createTagOnServer,
   deleteOpenTask,
   expect,
   expectTitle,
@@ -15,6 +16,7 @@ import {
   openCreateDialog,
   openInbox,
   openNewTask,
+  openNewTaskOnServer,
   openTask,
   openTaskId,
   openTrash,
@@ -28,7 +30,6 @@ import {
   test,
   trashRow,
   undoNotice,
-  untilOnServer,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -283,8 +284,8 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-others-${device}`);
-      await createList(page, 'Home');
-      await createTag(page, 'phone');
+      await createListOnServer(page, 'Home');
+      await createTagOnServer(page, 'phone');
       const text = 'Call plumber tomorrow at 3pm #Home @phone';
       await fresh(page, text);
       await expectBox(page, text, ['tomorrow at 3pm', '#Home', '@phone']);
@@ -343,7 +344,7 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-compose-${device}`);
-      await createList(page, 'Home');
+      await createListOnServer(page, 'Home');
       await openInbox(page);
       const keyboard = await page.context().newCDPSession(page);
       await fresh(page, 'Sweep ');
@@ -501,7 +502,7 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-long-${device}`);
-      await createTag(page, 'a tag with quite a long name');
+      await createTagOnServer(page, 'a tag with quite a long name');
       const words = 'Paint the old wooden fence behind the house and the shed ';
       await fresh(page, `Today ${words}@a tag with quite a long name ${words}${words}tomorrow`);
       await expect(cells(page)).toHaveText(['@a tag with quite a long name', 'tomorrow']);
@@ -550,7 +551,7 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-wrap-${device}`);
-      await createList(page, 'Home Garage');
+      await createListOnServer(page, 'Home Garage');
       const start = device === 'phone' ? 'Paint ' : 'Paint the old wooden fence behind the ';
       await fresh(page, `${start}house #Home Garage by next friday at 5pm`);
       await expect(cells(page)).toHaveText(['#Home Garage', 'by next friday at 5pm']);
@@ -657,7 +658,7 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-undo-${device}`);
-      await createList(page, 'Home');
+      await createListOnServer(page, 'Home');
       await fresh(page, 'Buy milk #Ho');
       await keys(page, 'ArrowDown', 'ArrowUp', 'Enter');
       await expectBox(page, 'Buy milk #Home ', ['#Home']);
@@ -682,7 +683,7 @@ for (const [device, width, height, add] of [
     test('the menu by keyboard and by touch', async ({ page, signUpByRequest }) => {
       await signUpByRequest(page, `title-menu-${device}`);
       for (const list of ['Home', 'Home Garage']) {
-        await createList(page, list);
+        await createListOnServer(page, list);
         await openInbox(page);
       }
       await fresh(page, 'Sweep #Ho');
@@ -746,7 +747,7 @@ for (const [device, width, height, add] of [
     }) => {
       await signUpByRequest(page, `title-shared-${device}`);
       for (let i = 0; i < 2; i++) {
-        await createList(page, 'Home');
+        await createListOnServer(page, 'Home');
         await openInbox(page);
       }
       await fresh(page, 'Sweep #Home floor');
@@ -778,7 +779,7 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-press-menu-${device}`);
-      await createList(page, 'Garage');
+      await createListOnServer(page, 'Garage');
       await openInbox(page);
       const dialog = createDialog(page);
       const save = dialog.getByRole('button', { name: add, exact: true });
@@ -840,7 +841,7 @@ for (const [device, width, height, add] of [
     }) => {
       await signUpByRequest(page, `title-press-shared-${device}`);
       for (const title of ['Garage', 'Home', 'Home']) {
-        await createList(page, title);
+        await createListOnServer(page, title);
         await openInbox(page);
       }
       const save = createDialog(page).getByRole('button', { name: add, exact: true });
@@ -903,7 +904,7 @@ for (const [device, width, height, add] of [
       signUpByRequest,
     }) => {
       await signUpByRequest(page, `title-chip-${device}`);
-      await createTag(page, 'phone');
+      await createTagOnServer(page, 'phone');
       await openInbox(page);
       await fresh(page, 'Call');
       await chip(page, /^Date: /).click();
@@ -969,7 +970,7 @@ test('what comes from the palette counts, and what a converted subtask was calle
   await keys(page, 'Escape');
   await expect(createDialog(page)).toBeHidden();
 
-  await openNewTask(page, 'Pack for trip');
+  await openNewTaskOnServer(page, 'Pack for trip');
   await taskDialog(page).getByRole('button', { name: 'Add subtask' }).click();
   await page.keyboard.type('Read Tomorrow Never Dies');
   await keys(page, 'Enter', 'Escape');
@@ -1025,11 +1026,11 @@ test.describe('With the larger text of a phone', () => {
   }) => {
     await signUpByRequest(page, 'detail-larger-text');
     for (const title of ['Garage', 'Garden', 'House', 'Shed']) {
-      await createList(page, title);
+      await createListOnServer(page, title);
       await openInbox(page);
     }
     // Four lines.
-    await openNewTask(page, 'Paint the old wooden fence behind the house and shed');
+    await openNewTaskOnServer(page, 'Paint the old wooden fence behind the house and shed');
     await enlargeText(page, 200);
     // What Android's keyboard leaves of the window.
     await page.setViewportSize({ width: 390, height: 527 });
@@ -1049,7 +1050,7 @@ test.describe('With the larger text of a phone', () => {
 test('at 320 px with larger text nothing scrolls sideways', async ({ page, signUpByRequest }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await signUpByRequest(page, 'title-narrow');
-  await createList(page, 'Home');
+  await createListOnServer(page, 'Home');
   await openInbox(page);
   await page.addStyleTag({ content: ':root { font-size: 150% !important; }' });
   await fresh(
@@ -1085,7 +1086,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme });
     await signUpByRequest(page, `title-contrast-${colorScheme}`);
-    await createList(page, 'Home');
+    await createListOnServer(page, 'Home');
     await openInbox(page);
     await fresh(page, 'Call tomorrow #H');
     for (const text of [
@@ -1150,7 +1151,7 @@ test.describe('Details typed in a title, on a wide touch screen', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'title-tap-wide');
-    await createList(page, 'Garage');
+    await createListOnServer(page, 'Garage');
     await openInbox(page);
     await fresh(page, 'Sweep floor #Garage');
     await expect(menu(page)).toBeVisible();
@@ -1230,14 +1231,6 @@ async function sendClicksLate(page: Page): Promise<void> {
   });
 }
 
-/** Opens a new task once its own Undo notice has gone, so the next notice is the title's. */
-async function openQuietTask(page: Page, title: string): Promise<string> {
-  const id = await openNewTask(page, title);
-  // Any change without Undo applies what is held.
-  await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
-  return id;
-}
-
 test.describe('In task detail', () => {
   test.beforeEach(async ({ page }) => {
     // Running, as Vue only gives an event that comes up from the title to what is around it when that
@@ -1257,9 +1250,9 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `detail-line-${device}`);
-        await createList(page, 'Garage');
+        await createListOnServer(page, 'Garage');
         await openInbox(page);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
         await expect(saving(page)).toHaveCount(0);
 
         await typeOn(page, ' tomorrow #Garage');
@@ -1301,10 +1294,10 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `detail-menu-${device}`);
-        await createList(page, 'Garage');
-        await createTag(page, 'phone');
+        await createListOnServer(page, 'Garage');
+        await createTagOnServer(page, 'phone');
         await openInbox(page);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
 
         await typeOn(page, ' tomorrow @ph');
         await expect(openMenu(page)).toBeVisible();
@@ -1370,9 +1363,9 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `detail-escape-${device}`);
-        await createList(page, 'Garage');
+        await createListOnServer(page, 'Garage');
         await openInbox(page);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
         await typeOn(page, ' tomorrow #Gar');
         await expect(openMenu(page)).toBeVisible();
 
@@ -1406,11 +1399,9 @@ test.describe('In task detail', () => {
       }) => {
         await signUpByRequest(page, `detail-refused-${device}`);
         await openInbox(page);
-        await openNewTask(page, 'Buy a broom');
-        await closeTask(page);
-        await openNewTask(page, 'Sweep floor');
-        await addLink(page, 'Buy a broom');
-        await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
+        await addTaskOnServer(page, 'Buy a broom');
+        await openNewTaskOnServer(page, 'Sweep floor');
+        await addLinkOnServer(page, 'Buy a broom');
 
         await typeOn(page, ' well every monday');
         await page.keyboard.press('Enter');
@@ -1433,10 +1424,10 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `detail-shared-${device}`);
-        await createList(page, 'Home');
-        await createList(page, 'Home');
+        await createListOnServer(page, 'Home');
+        await createListOnServer(page, 'Home');
         await openInbox(page);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
         await typeOn(page, ' #Home');
         await expect(openMenu(page).getByRole('option')).toHaveCount(2);
 
@@ -1459,15 +1450,10 @@ test.describe('In task detail', () => {
         await expect(inList(page, 'Inbox')).toBeVisible();
       });
 
-      test('Ctrl+Z never brings back a cell for old words', async ({
-        page,
-        signUpByRequest,
-        contentChanges,
-      }) => {
+      test('Ctrl+Z never brings back a cell for old words', async ({ page, signUpByRequest }) => {
         await signUpByRequest(page, `detail-undo-${device}`);
         await openInbox(page);
-        const id = await openQuietTask(page, 'Sweep floor');
-        await untilOnServer(contentChanges, id);
+        const id = await openNewTaskOnServer(page, 'Sweep floor');
         await typeOn(page, ' tomorrow');
         await page.keyboard.press('Enter');
         await expectOpenTitle(page, 'Sweep floor', []);
@@ -1502,12 +1488,10 @@ test.describe('In task detail', () => {
       test('an old date in a title stays text whatever is typed, pasted or undone', async ({
         page,
         signUpByRequest,
-        contentChanges,
       }) => {
         await signUpByRequest(page, `detail-old-${device}`);
         await openInbox(page);
-        const id = await openQuietTask(page, 'Read');
-        await untilOnServer(contentChanges, id);
+        const id = await openNewTaskOnServer(page, 'Read');
         await setTaskFields(page, id, { title: 'Raed Tomorrow and Tomorrow' });
         await expectOpenTitle(page, 'Raed Tomorrow and Tomorrow', []);
 
@@ -1534,7 +1518,7 @@ test.describe('In task detail', () => {
       }) => {
         await signUpByRequest(page, `detail-label-${device}`);
         await openInbox(page);
-        await openNewTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
         await settled(page, taskDialog(page));
         const label = taskDialog(page).locator('.q-field__label', { hasText: 'Title' });
         const at = await label.boundingBox();
@@ -1551,10 +1535,9 @@ test.describe('In task detail', () => {
       }) => {
         await signUpByRequest(page, `detail-linked-${device}`);
         await openInbox(page);
-        await openNewTask(page, 'Buy a broom');
-        await closeTask(page);
-        await openNewTask(page, 'Sweep floor');
-        await addLink(page, 'Buy a broom');
+        await addTaskOnServer(page, 'Buy a broom');
+        await openNewTaskOnServer(page, 'Sweep floor');
+        await addLinkOnServer(page, 'Buy a broom');
         await typeOn(page, ' tomorrow');
         await taskDialog(page).getByRole('link', { name: 'Buy a broom' }).click();
         await expectOpenTitle(page, 'Buy a broom', []);
@@ -1572,9 +1555,9 @@ test.describe('In task detail', () => {
     signUpByRequest,
   }) => {
     await signUpByRequest(page, 'detail-press-below');
-    await createTag(page, 'garden');
+    await createTagOnServer(page, 'garden');
     await openInbox(page);
-    await openQuietTask(page, 'Sweep floor');
+    await openNewTaskOnServer(page, 'Sweep floor');
     for (const [typed, direction] of [
       [' friday @garden', 'prerequisite'],
       [' tomorrow ', 'postrequisite'],
@@ -1619,7 +1602,7 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `after-repeat-${slug}`);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
         await typeOn(page, ' every friday');
         await expect(saving(page)).toBeVisible();
         await press(done(page));
@@ -1633,10 +1616,10 @@ test.describe('In task detail', () => {
 
       test('has the tag, the list and the date just typed', async ({ page, signUpByRequest }) => {
         await signUpByRequest(page, `after-details-${slug}`);
-        await createTag(page, 'garden');
-        await createList(page, 'Garage');
+        await createTagOnServer(page, 'garden');
+        await createListOnServer(page, 'Garage');
         await openInbox(page);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
 
         await typeOn(page, ' @garden ');
         await expect(saving(page)).toBeVisible();
@@ -1675,10 +1658,9 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `after-refused-${slug}`);
-        await openNewTask(page, 'Paint walls');
-        await closeTask(page);
-        await openQuietTask(page, 'Sweep floor');
-        await addLink(page, 'Paint walls', 'postrequisite');
+        await addTaskOnServer(page, 'Paint walls');
+        await openNewTaskOnServer(page, 'Sweep floor');
+        await addLinkOnServer(page, 'Paint walls', 'postrequisite');
         await typeOn(page, ' every friday');
         await expect(saving(page)).toBeVisible();
         await press(done(page));
@@ -1702,14 +1684,12 @@ test.describe('In task detail', () => {
       page: Page,
       kind: 'Required' | 'Preferred' = 'Required',
     ): Promise<string> {
-      for (const title of ['Third', 'Second']) {
-        await openNewTask(page, title);
-        if (title === 'Second') await addLink(page, 'Third', 'postrequisite');
-        await closeTask(page);
-      }
-      const first = await openQuietTask(page, 'First');
-      await addLink(page, 'Second', 'postrequisite', kind);
-      await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
+      await addTaskOnServer(page, 'Third');
+      await openNewTaskOnServer(page, 'Second');
+      await addLinkOnServer(page, 'Third', 'postrequisite');
+      await closeTask(page);
+      const first = await openNewTaskOnServer(page, 'First');
+      await addLinkOnServer(page, 'Second', 'postrequisite', kind);
       return first;
     }
 
@@ -1732,38 +1712,25 @@ test.describe('In task detail', () => {
       await expectOpenTitle(page, 'Second', []);
     }
 
-    async function repeatFirst(
-      page: Page,
-      first: string,
-      contentChanges: (id: string) => Promise<unknown[]>,
-    ): Promise<void> {
-      await untilOnServer(contentChanges, first);
+    async function repeatFirst(page: Page, first: string): Promise<void> {
       // As changes from two devices can leave it: the app doesn't let a linked task repeat.
       const recurrence = { kind: 'fixed', unit: 'day', every: 1, anchor: '2026-12-24' };
       await setTaskFields(page, first, { schedule: '2026-12-24', recurrence });
       await expect(inDialog(page, 'Remove links')).toBeVisible({ timeout: 10_000 });
     }
 
-    test("Remove links removes the first task's", async ({
-      page,
-      signUpByRequest,
-      contentChanges,
-    }) => {
+    test("Remove links removes the first task's", async ({ page, signUpByRequest }) => {
       await signUpByRequest(page, 'left-remove-links');
-      await repeatFirst(page, await openFirst(page), contentChanges);
+      await repeatFirst(page, await openFirst(page));
       await pressThenLeave(page, () => inDialog(page, 'Remove links').click());
       await expect(undoNotice(page)).toContainText('Removed 1 link', { timeout: 10_000 });
       await expect(taskDialog(page).getByRole('link', { name: 'First' })).toHaveCount(0);
       await expect(taskDialog(page).getByRole('link', { name: 'Third' })).toBeVisible();
     });
 
-    test('Stop repeating stops the first task', async ({
-      page,
-      signUpByRequest,
-      contentChanges,
-    }) => {
+    test('Stop repeating stops the first task', async ({ page, signUpByRequest }) => {
       await signUpByRequest(page, 'left-stop-repeating');
-      await repeatFirst(page, await openFirst(page), contentChanges);
+      await repeatFirst(page, await openFirst(page));
       await pressThenLeave(page, () => inDialog(page, 'Stop repeating').click());
       await expect(undoNotice(page)).toContainText('“First” stopped repeating', {
         timeout: 10_000,
@@ -1787,7 +1754,7 @@ test.describe('In task detail', () => {
       signUpByRequest,
     }) => {
       await signUpByRequest(page, 'left-pickers');
-      await createList(page, 'Garage');
+      await createListOnServer(page, 'Garage');
       await openInbox(page);
       await openFirst(page);
       await pressThenLeave(page, async () => {
@@ -1815,10 +1782,10 @@ test.describe('In task detail', () => {
         signUpByRequest,
       }) => {
         await signUpByRequest(page, `detail-tap-menu-${isLate ? 'late' : 'soon'}`);
-        await createTag(page, 'garden');
+        await createTagOnServer(page, 'garden');
         await openInbox(page);
         if (isLate) await sendClicksLate(page);
-        await openQuietTask(page, 'Sweep floor');
+        await openNewTaskOnServer(page, 'Sweep floor');
 
         await typeOn(page, ' friday @garden');
         await expect(openMenu(page)).toBeVisible();
@@ -1858,17 +1825,15 @@ test.describe('In task detail', () => {
       browser,
       page,
       signUpByRequest,
-      contentChanges,
     }) => {
       test.slow();
       const username = `detail-trashed-${lists.length}`;
       await signUpByRequest(page, username);
       for (const title of lists) {
-        await createList(page, title);
+        await createListOnServer(page, title);
         await openInbox(page);
       }
-      const id = await openQuietTask(page, 'Sweep floor');
-      await untilOnServer(contentChanges, id);
+      await openNewTaskOnServer(page, 'Sweep floor');
       // Typed, not picked from the menu.
       await typeOn(page, ' #Garage');
       await expectOpenTitle(page, 'Sweep floor #Garage', [...inCells]);
@@ -1954,7 +1919,7 @@ test.describe('In task detail', () => {
       await page.emulateMedia({ colorScheme });
       await signUpByRequest(page, `detail-contrast-${colorScheme}`);
       await openInbox(page);
-      await openNewTask(page, 'Sweep floor');
+      await openNewTaskOnServer(page, 'Sweep floor');
       await typeOn(page, ' tomorrow');
       for (const text of [
         openTitle(page).locator('mark'),

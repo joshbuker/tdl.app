@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openNewTask, taskDialog, test } from './fixtures.ts';
+import { expect, openNewTaskOnServer, taskDialog, test } from './fixtures.ts';
 
 test.use({ timezoneId: 'Europe/London' });
 
@@ -14,7 +14,7 @@ test.describe('Date picker', () => {
   test('the picker fits a 1280x800 window', async ({ page, signUpByRequest }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await signUpByRequest(page, 'sched-fit');
-    await openNewTask(page, 'Call plumber');
+    await openNewTaskOnServer(page, 'Call plumber');
 
     await openSchedule(page);
     const picker = page.getByRole('dialog', { name: 'Schedule', exact: true });
@@ -48,7 +48,7 @@ test.describe('Date picker', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signUpByRequest(page, 'sched-phone-enter');
-    await openNewTask(page, 'Call plumber');
+    await openNewTaskOnServer(page, 'Call plumber');
     // Once it has a date, the schedule is a chip, which opens on Enter's release.
     await taskDialog(page).getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Schedule' }).click();
