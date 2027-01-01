@@ -171,7 +171,7 @@ Choices made while building, for the author to confirm or change:
 - **A task with more than 5,000 tasks directly under it can't be unfolded.** The line about too many open branches is the only explanation. Option: show part of a branch.
 - **The Reverse button shows its label only in windows from 1180 px wide,** more with larger text. Below that it is an icon with a tooltip, so that a preset's name isn't cut short.
 - **Implied deadlines show on every row of a branch,** as on List, so the same date repeats down it. Option: on Tree, show only a task's own deadline.
-- **The ⋮ of every row on Tree is at the right end of the widest row,** so one very wide row pushes them all off screen, until the user scrolls sideways or makes the window wider. Option: keep ⋮ at the edge of the screen, where it would cover text.
+- **The ⋮ of every row on Tree is at the right end of the widest row,** so one very wide row pushes them all off screen, until the user scrolls sideways or makes the window wider. On desktop the rows stay that wide after the long title has scrolled away, as the tree never gets narrower, and the sideways scrollbar is at the bottom of the whole tree. Option: keep ⋮ at the edge of the screen, where it would cover text.
 
 Touch sizes below our 44 px on phones, all above WCAG's 24:
 
@@ -188,6 +188,9 @@ Deferred review findings. None loses data:
   - A row removed by another device while its menu is open leaves focus nowhere.
   - After a choice made before the menu has faded in, Quasar focuses ⋮ again about 0.3 s later, even if the user has moved on.
   - On Tree, a task opened from the command palette while nothing had focus gives focus to the last row used in the tree when it closes (`giveBack` in `TaskTreeView.vue`).
+  - Pressing ✕ or Undo on the Undo notice by keyboard leaves focus nowhere.
+  - The Undo shortcut shows only in a mouse tooltip, so keyboard users don't see it.
+  - When Tree's Tab stop has scrolled out of the drawn rows, Tab enters at the first drawn row, up to a screen above what is in sight, and the page jumps there (`useDrawnRows.ts`).
 - **Rows that may slip:**
   - On iOS the page is pinned while a dialog is open, so changes behind it may move Tree's rows. Read in the code, not tried: there is no iOS app yet.
   - In a hidden tab scrolled to the very bottom, a removal and then an addition may move the rows once.
