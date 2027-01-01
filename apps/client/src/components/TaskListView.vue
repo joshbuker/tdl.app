@@ -67,38 +67,15 @@
         </q-item-label>
         <q-item-label
           v-if="
-            lines(task).schedule !== null ||
-            lines(task).deadline !== null ||
+            task.schedule !== null ||
+            task.deadline !== null ||
             task.highPriority ||
             task.tags.length > 0
           "
           caption
           class="row items-center q-gutter-x-sm row-dates"
         >
-          <span v-if="lines(task).schedule !== null" class="row items-center no-wrap">
-            <q-icon name="event" size="16px" class="q-mr-xs" aria-hidden="true" />
-            <span>{{ render(lines(task).schedule) }}</span>
-            <span
-              v-if="task.repeats"
-              role="img"
-              class="row items-center q-ml-xs"
-              :aria-label="$t('list.repeats')"
-            >
-              <q-icon name="repeat" size="16px" />
-            </span>
-            <span v-if="lines(task).duration !== null" class="q-ml-sm">
-              {{ $t('list.lasts', { duration: render(lines(task).duration) }) }}
-            </span>
-          </span>
-          <span
-            v-if="lines(task).deadline !== null"
-            class="row items-center no-wrap"
-            :class="{ overdue: lines(task).deadline?.overdue }"
-            data-deadline
-          >
-            <q-icon name="flag" size="16px" class="q-mr-xs" aria-hidden="true" />
-            <span>{{ deadlineText(task) }}</span>
-          </span>
+          <RowDates :task="task" :options="dateOptions" />
           <span v-if="task.highPriority" class="row items-center no-wrap text-weight-medium">
             <q-icon name="priority_high" size="16px" class="q-mr-xs" aria-hidden="true" />
             <span>{{ $t('list.highPriority') }}</span>
@@ -119,15 +96,7 @@
         </q-item-label>
       </q-item-section>
       <q-item-section v-if="task.list !== null" side>
-        <!-- The list's chip: its icon and title on its colour. -->
-        <span
-          class="list-chip row items-center no-wrap"
-          :style="{ background: task.list.color, color: task.list.textColor }"
-        >
-          <q-icon :name="task.list.icon" size="14px" class="q-mr-xs" /><span class="ellipsis">{{
-            task.list.title
-          }}</span>
-        </span>
+        <ListChip :list="task.list" />
       </q-item-section>
       <TaskRowMenu
         :ref="menuRef(task.id)"
@@ -156,21 +125,21 @@ import type { Id } from '@tdl/domain';
 import type { QList } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import IdealAfterHint from '@/components/IdealAfterHint.vue';
+import ListChip from '@/components/ListChip.vue';
+import RowDates from '@/components/RowDates.vue';
 import TagChips from '@/components/TagChips.vue';
 import TaskRowMenu from '@/components/TaskRowMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
 import { useRowMenus } from '@/composables/useRowMenus.ts';
+import { useTaskLink } from '@/composables/useTaskLink.ts';
 import { dateTime } from '@/display/date-display.ts';
-import { hour12Of, renderText, type Text } from '@/display/date-text.ts';
-import { rowDateLines } from '@/display/row-dates.ts';
+import { hour12Of, type DateTextOptions } from '@/display/date-text.ts';
 import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
-import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { focusIsLost, focusTaskRow } from '@/shell/focus.ts';
 
 // A page's tasks as a list: a checkbox for those the user may edit, a link to each, whether it has
@@ -184,7 +153,7 @@ const emit = defineEmits<{
   settled: [taskId: Id];
 }>();
 const { state } = useApp();
-const { locale, t } = useI18n();
+const { locale } = useI18n();
 const settings = useSettings();
 const device = useDevice();
 const { phone, menuRef, onHold, onContextMenu } = useRowMenus();
@@ -200,24 +169,13 @@ const editable = computed(() => {
   );
 });
 
-/** The date lines of a row, in the account's zone. */
-function lines(task: TaskRow): ReturnType<typeof rowDateLines> {
-  return rowDateLines(task, {
-    locale: locale.value,
-    timeZone: settings.value.timeZone,
-    hour12: hour12Of(settings.value.timeFormat),
-    today: props.today,
-  });
-}
-
-function render(text: Text | null): string {
-  return renderText(t, text);
-}
-
-function deadlineText(task: TaskRow): string {
-  const { deadline } = lines(task);
-  return deadline === null ? '' : t(deadline.labelKey, { when: render(deadline.when) });
-}
+/** How a row's dates read, in the account's zone. */
+const dateOptions = computed((): DateTextOptions => ({
+  locale: locale.value,
+  timeZone: settings.value.timeZone,
+  hour12: hour12Of(settings.value.timeFormat),
+  today: props.today,
+}));
 
 const error = ref<string | null>(null);
 const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
@@ -247,10 +205,13 @@ function settle(taskId: Id): void {
 
 async function complete(taskId: Id, done: boolean): Promise<void> {
   if (done) leave(taskId);
-  await setCompleted(taskId, done);
-  await nextTick();
-  // Otherwise the warning is asking about it, and it settles as that closes.
-  if (!warningOpen.value) settle(taskId);
+  try {
+    await setCompleted(taskId, done);
+    await nextTick();
+  } finally {
+    // Otherwise the warning is asking about it, and it settles as that closes.
+    if (!warningOpen.value) settle(taskId);
+  }
 }
 
 function focusRow(id: Id | null): void {
@@ -302,27 +263,13 @@ function warningHidden(): void {
   if (pending !== null) focusRow(pending.id);
 }
 
-const route = useRoute();
-
 /** A row's link: the task's dialog over this page. */
-function taskLink(taskId: string): RouteLocationRaw {
-  return { query: withDialog(route.query, { kind: 'task', taskId }), state: openedState() };
-}
+const taskLink = useTaskLink();
 </script>
 
 <style scoped>
 .row-dates {
   row-gap: 0;
-}
-
-/* Red, with the word "Overdue" beside it; chosen per theme to keep 4.5:1 on the page. */
-.overdue {
-  color: #b00020;
-  font-weight: 500;
-}
-
-.body--dark .overdue {
-  color: #ff8a80;
 }
 
 /* As wide as its words; cut short as the line fills up, but what comes after it goes to a line of
@@ -346,13 +293,5 @@ function taskLink(taskId: string): RouteLocationRaw {
 .subtask-progress {
   flex: none;
   opacity: 0.8;
-}
-
-.list-chip {
-  max-width: min(12rem, 30vw);
-  border-radius: 4px;
-  padding: 0 6px;
-  font-size: 12px;
-  line-height: 20px;
 }
 </style>

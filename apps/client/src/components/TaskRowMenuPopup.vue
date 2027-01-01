@@ -102,9 +102,12 @@ async function choose(action: RowAction): Promise<void> {
   shown.value = false;
   if (action === 'open') return;
   emit('leaving');
-  await taskActions.run(action, props.taskId);
-  await nextTick();
-  emit('settled');
+  try {
+    await taskActions.run(action, props.taskId);
+    await nextTick();
+  } finally {
+    emit('settled');
+  }
 }
 </script>
 

@@ -322,6 +322,51 @@ test.describe('Focus when what the menu does takes the row away', () => {
     await expectUntouched(page, scrolled);
   });
 
+  for (const what of ['a Skip', 'a tick'] as const) {
+    test(`is not moved when the row goes later, by another device: after ${what} that couldn't be stored`, async ({
+      page,
+      signUp,
+      contentChanges,
+    }) => {
+      await page.setViewportSize({ width: 1000, height: 320 });
+      await signUp(page, what === 'a tick' ? 'row-menu-unstored-tick' : 'row-menu-unstored-skip');
+      await addRepeating(page, contentChanges, 'A', TODAY);
+      await expect(repeats(page, 'A')).toBeVisible();
+      for (const title of ['B', 'C', 'D', 'E', 'F', 'G', 'H']) await addTask(page, title);
+      const id = (await taskRow(page, 'A').getAttribute('data-task-id')) ?? '';
+
+      // The device's storage takes no writes for a moment.
+      const failed = page.waitForEvent('console', (line) =>
+        line.text().includes('The disk is full'),
+      );
+      await page.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- called on its worker below
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (this: Worker, message: { kind: string }) {
+          if (message.kind === 'batch') throw new Error('The disk is full');
+          post.call(this, message);
+        };
+        Object.assign(window, {
+          storeAgain: () => {
+            Worker.prototype.postMessage = post;
+          },
+        });
+      });
+      if (what === 'a tick') await checkbox(page, 'A').click();
+      else await chooseInRow(page, 'A', 'Skip this occurrence');
+      await failed;
+      await page.evaluate(() => {
+        (window as unknown as { storeAgain: () => void }).storeAgain();
+      });
+      await expect(taskRow(page, 'A')).toContainText('Today');
+
+      const scrolled = await lookElsewhere(page);
+      await trashOnServer(page, id);
+      await expect(taskRow(page, 'A')).toHaveCount(0);
+      await expectUntouched(page, scrolled);
+    });
+  }
+
   test('stays on a row that stays, and is never taken from elsewhere later', async ({
     page,
     signUp,
