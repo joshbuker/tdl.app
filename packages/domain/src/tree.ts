@@ -1,6 +1,7 @@
-// The Tree page (Tree view spec): which tasks a preset's tree holds, and how they nest.
-import { findLoops, type Loop } from './graph/analysis.ts';
+// The Tree page (Tree view spec): which tasks a preset's tree holds, how they nest, and the rows of its open branches.
+import { findLoops, openLinkTest, type Loop } from './graph/analysis.ts';
 import type { Graph } from './graph/graph.ts';
+import { openHardPrerequisites } from './graph/progress.ts';
 import type { CreatedTask, Id, Link } from './model.ts';
 import {
   datesOfShown,
@@ -40,7 +41,7 @@ function treeLinkTest(loops: readonly Loop[]): (l: Link) => boolean {
 }
 
 /** Every task that one step or more leads to from any of `from`, found in one walk. */
-function reachedFrom(from: Iterable<Id>, step: (id: Id) => Id[]): Set<Id> {
+function reachedFrom(from: Iterable<Id>, step: (id: Id) => readonly Id[]): Set<Id> {
   const reached = new Set<Id>();
   const walk = (ids: Iterable<Id>) => {
     for (const id of ids) for (const next of step(id)) reached.add(next);
@@ -52,9 +53,9 @@ function reachedFrom(from: Iterable<Id>, step: (id: Id) => Id[]): Set<Id> {
 }
 
 /** The steps the tree takes between incomplete tasks, to what waits on a task and to what it waits on. */
-function openSteps(graph: Graph, follows: (l: Link) => boolean) {
-  const isOpen = (id: Id) => graph.tasks.get(id)?.completedAt === null;
-  const counts = (l: Link) => follows(l) && isOpen(l.prerequisiteId) && isOpen(l.postrequisiteId);
+function openSteps(graph: Graph) {
+  const isOpen = openLinkTest(graph);
+  const counts = (l: Link) => l.kind === 'hard' && isOpen(l);
   return {
     after: (id: Id) => (graph.outgoing.get(id) ?? []).filter(counts).map((l) => l.postrequisiteId),
     before: (id: Id) => (graph.incoming.get(id) ?? []).filter(counts).map((l) => l.prerequisiteId),
@@ -65,7 +66,7 @@ function openSteps(graph: Graph, follows: (l: Link) => boolean) {
 function holdTasks(input: PresetInput, preset: BasePreset, view: PresetView, prepared: Prepared) {
   const { visibleTasks, graph, nextUp } = prepared;
   const loops = findLoops(graph);
-  const steps = openSteps(graph, treeLinkTest(loops));
+  const steps = openSteps(graph);
   const ofPreset = visibleTasks.filter(matcher(input, preset, prepared));
   const matching = ofPreset.filter(showTest(input, preset, { ...view, showBlocked: true }, prepared));
   const incomplete = matching.filter((t) => t.completedAt === null).map((t) => t.id);
@@ -155,6 +156,175 @@ export function treeShape(held: TreeTasks, direction: TreeDirection): TreeShape 
   const parents = new Map<Id, Id[]>();
   for (const { id } of tasks) for (const child of children.get(id) ?? []) push(parents, child, id);
   return { roots: tasks.map((t) => t.id).filter((id) => alwaysRoots.has(id) || !parents.has(id)), children, parents };
+}
+
+/** The way down to a task: its root first, the task itself last. */
+export type TreePlace = readonly Id[];
+
+export interface OpenBranches {
+  places: readonly TreePlace[];
+  /** The setting: open anywhere is open everywhere. */
+  everywhere: boolean;
+}
+
+export interface TreeRow {
+  taskId: Id;
+  place: TreePlace;
+  state: 'leaf' | 'folded' | 'open';
+  /** While folded: how many different tasks are anywhere inside. Otherwise 0. */
+  inside: number;
+  /** For the badge: its open required prerequisites, if the tree shows none of them. Otherwise 0, as for a loop's tasks, which have their own badge. */
+  openPrerequisites: number;
+  /** The other tasks it is directly under, in the tree's order. */
+  elsewhere: readonly Id[];
+  /** It is here under a task, and is also a root. */
+  alsoRoot: boolean;
+}
+
+/** The most rows from open branches. Roots don't count. */
+export const MAX_TREE_ROWS = 5000;
+/** The most open places kept for each direction. */
+export const MAX_OPEN_PLACES = 500;
+
+/** What a stored place opens: the rows whose place ends in `end`, or only the one whose place is exactly that. */
+interface PlaceReading {
+  end: TreePlace;
+  exact: boolean;
+}
+
+/** Reads stored places in the tree as it is now, as what was above a task when it was opened may have changed since. */
+function placeReader(shape: TreeShape, everywhere: boolean): (stored: TreePlace) => PlaceReading {
+  if (everywhere) return (stored) => ({ end: stored.slice(-1), exact: false });
+  const roots = new Set(shape.roots);
+  const under = new Map<Id, Set<Id>>();
+  const isUnder = (child: Id, parent: Id) => {
+    let children = under.get(parent);
+    if (children === undefined) under.set(parent, (children = new Set(shape.children.get(parent))));
+    return children.has(child);
+  };
+  return (stored) => {
+    // The longest end of the place in which each task is still directly above the next.
+    let start = stored.length - 1;
+    while (start > 0 && isUnder(stored[start] as Id, stored[start - 1] as Id)) start--;
+    const end = stored.slice(Math.max(start, 0));
+    return { end, exact: end[0] !== undefined && roots.has(end[0]) };
+  };
+}
+
+/** The ends that open rows, by their last task, then the one above it, and so on up. */
+interface EndNode {
+  above: Map<Id, EndNode>;
+  /** An end starts here, and opens the rows that `PlaceReading.exact` says. */
+  opens: 'exact' | 'any' | null;
+}
+
+/** Whether any of the readings opens the row at a place. */
+function openTest(readings: readonly PlaceReading[]): (place: TreePlace) => boolean {
+  const ends: EndNode = { above: new Map(), opens: null };
+  for (const { end, exact } of readings) {
+    let node = ends;
+    for (const id of end.toReversed()) {
+      let next = node.above.get(id);
+      if (next === undefined) node.above.set(id, (next = { above: new Map(), opens: null }));
+      node = next;
+    }
+    node.opens = exact ? 'exact' : 'any';
+  }
+  return (place) => {
+    let node: EndNode | undefined = ends;
+    for (let i = place.length - 1; i >= 0; i--) {
+      node = node.above.get(place[i] as Id);
+      if (node === undefined) return false;
+      if (node.opens === 'any' || (node.opens === 'exact' && i === 0)) return true;
+    }
+    return false;
+  };
+}
+
+/** What a row says of its task wherever it is, each worked out once, when a row first needs it. */
+function taskFacts(held: TreeTasks, shape: TreeShape) {
+  const holds = new Set(held.tasks.map((t) => t.id));
+  const memo = (read: (id: Id) => number) => {
+    const values = new Map<Id, number>();
+    return (id: Id) => {
+      let value = values.get(id);
+      if (value === undefined) values.set(id, (value = read(id)));
+      return value;
+    };
+  };
+  return {
+    inside: memo((id) => reachedFrom([id], (from) => shape.children.get(from) ?? []).size),
+    openPrerequisites: memo((id) => {
+      if (held.inLoop.has(id)) return 0;
+      const open = openHardPrerequisites(held.graph, id);
+      return open.some((prerequisite) => holds.has(prerequisite)) ? 0 : open.length;
+    }),
+  };
+}
+
+/**
+ * The rows to show, from the top down. `limited`: branches that should be open are folded, as the
+ * rows from open branches reached `maxRows`. Roots don't count.
+ */
+export function treeRows(held: TreeTasks, shape: TreeShape, open: OpenBranches, maxRows = MAX_TREE_ROWS): { rows: TreeRow[]; limited: boolean } {
+  const isOpen = openTest(open.places.map(placeReader(shape, open.everywhere)));
+  const facts = taskFacts(held, shape);
+  const roots = new Set(shape.roots);
+  const rows: TreeRow[] = [];
+  let branchRows = 0;
+  let limited = false;
+  /** The places still to come, the next one last. */
+  const toCome: TreePlace[] = shape.roots.map((id) => [id]).reverse();
+  for (let place = toCome.pop(); place !== undefined; place = toCome.pop()) {
+    const taskId = place.at(-1) as Id;
+    const children = shape.children.get(taskId) ?? [];
+    let state: TreeRow['state'] = children.length === 0 ? 'leaf' : 'folded';
+    if (state === 'folded' && isOpen(place)) {
+      if (branchRows + children.length > maxRows) {
+        limited = true;
+      } else {
+        state = 'open';
+        branchRows += children.length;
+        for (const child of children.toReversed()) toCome.push([...place, child]);
+      }
+    }
+    const parent = place.at(-2);
+    rows.push({
+      taskId,
+      place,
+      state,
+      inside: state === 'folded' ? facts.inside(taskId) : 0,
+      openPrerequisites: facts.openPrerequisites(taskId),
+      elsewhere: (shape.parents.get(taskId) ?? []).filter((id) => id !== parent),
+      alsoRoot: parent !== undefined && roots.has(taskId),
+    });
+  }
+  return { rows, limited };
+}
+
+const placeKey = (place: TreePlace): string => JSON.stringify(place);
+
+/** The stored places once the one given is opened: it comes first, once. */
+export function openPlace(places: readonly TreePlace[], place: TreePlace): TreePlace[] {
+  const key = placeKey(place);
+  return [place, ...places.filter((stored) => placeKey(stored) !== key)];
+}
+
+/** The stored places without any that opens the row at the one given. What is open inside it stays stored. */
+export function foldPlace(shape: TreeShape, { places, everywhere }: OpenBranches, place: TreePlace): TreePlace[] {
+  const read = placeReader(shape, everywhere);
+  return places.filter((stored) => !openTest([read(stored)])(place));
+}
+
+/** Each place cut to what follows its last task not in `known`; those with nothing left go, and so do repeats. At most MAX_OPEN_PLACES, newest first. */
+export function trimPlaces(places: readonly TreePlace[], known: ReadonlySet<Id>): TreePlace[] {
+  const trimmed = new Map<string, TreePlace>();
+  for (const stored of places) {
+    const place = stored.slice(stored.findLastIndex((id) => !known.has(id)) + 1);
+    const key = placeKey(place);
+    if (place.length > 0 && !trimmed.has(key)) trimmed.set(key, place);
+  }
+  return [...trimmed.values()].slice(0, MAX_OPEN_PLACES);
 }
 
 /** Whether the preset has the task, but its filters or toggles hide it on this page: on Tree, the tree doesn't hold it. */
