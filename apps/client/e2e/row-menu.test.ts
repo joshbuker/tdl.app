@@ -97,6 +97,30 @@ test('by keyboard, Enter opens the ⋮, the arrows move, and Escape goes back to
   await expect(more).toBeFocused();
 });
 
+for (const phone of [false, true]) {
+  test.describe(phone ? 'on a phone' : 'on a desktop', () => {
+    if (phone) test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+
+    test('a task opened before the menu has faded in gives focus back where the menu was', async ({
+      page,
+      signUp,
+    }) => {
+      await signUp(page, `row-menu-quick-${phone ? 'phone' : 'desktop'}`);
+      await addTask(page, 'Buy milk');
+      if (phone) await taskRow(page, 'Buy milk').click({ button: 'right' });
+      else await rowMore(page, 'Buy milk').click();
+      await item(page, 'Open').click();
+      await expect(taskDialog(page)).toBeVisible();
+      await closeTask(page);
+      await expect(
+        phone
+          ? taskRow(page, 'Buy milk').getByRole('link', { name: 'Buy milk' })
+          : rowMore(page, 'Buy milk'),
+      ).toBeFocused();
+    });
+  });
+}
+
 test('pressing the ⋮ again closes its menu', async ({ page, signUp }) => {
   await signUp(page, 'row-menu-again');
   await addTask(page, 'Buy milk');

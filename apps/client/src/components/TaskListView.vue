@@ -133,10 +133,11 @@ import TagChips from '@/components/TagChips.vue';
 import TaskRowMenu from '@/components/TaskRowMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useDateOptions } from '@/composables/useDateOptions.ts';
 import { useRowMenus } from '@/composables/useRowMenus.ts';
 import { useTaskLink } from '@/composables/useTaskLink.ts';
 import { dateTime } from '@/display/date-display.ts';
-import { hour12Of, type DateTextOptions } from '@/display/date-text.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
@@ -170,12 +171,7 @@ const editable = computed(() => {
 });
 
 /** How a row's dates read, in the account's zone. */
-const dateOptions = computed((): DateTextOptions => ({
-  locale: locale.value,
-  timeZone: settings.value.timeZone,
-  hour12: hour12Of(settings.value.timeFormat),
-  today: props.today,
-}));
+const dateOptions = useDateOptions(() => props.today);
 
 const error = ref<string | null>(null);
 const { setCompleted, warning, warningOpen, warningError, choosing, choose } =

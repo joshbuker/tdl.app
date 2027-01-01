@@ -1083,6 +1083,8 @@
     "idealAfterMore": "Ideally after {title} and {count} more",
     "isUnder": "{title} is under",
     "limited": "Too many branches are open to show them all. Fold some to see the rest.",
+    "morePlaces": "+{count}",
+    "morePlacesLabel": "and {count} more",
     "nextUp": "next up",
     "nothingNested": "None of these tasks wait on each other. Link tasks in a task's detail, and they branch here.",
     "outside": "outside the filter",

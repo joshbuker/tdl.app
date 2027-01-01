@@ -95,6 +95,26 @@ async function pressRow(row: Locator): Promise<void> {
   await row.click({ position: { x: box.width - 60, y: box.height - 5 } });
 }
 
+/** How wide and high the area is where a press lands on a control, across and down through its middle. */
+function pressArea(control: Locator): Promise<{ width: number; height: number }> {
+  return control.evaluate((element) => {
+    element.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const box = element.getBoundingClientRect();
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const reach = (x: number, y: number): number => {
+      let px = 0;
+      while (
+        element.contains(document.elementFromPoint(middle.x + x * px, middle.y + y * px)) &&
+        px < 1000
+      ) {
+        px += 0.5;
+      }
+      return px;
+    };
+    return { width: reach(-1, 0) + reach(1, 0), height: reach(0, -1) + reach(0, 1) };
+  });
+}
+
 test.describe('by keyboard', () => {
   /** What has focus, in the tree: a row by its task's title, a control in one by its name. */
   const focused = (page: Page) =>
@@ -207,6 +227,14 @@ test.describe('by keyboard', () => {
     await expect(row).toBeFocused();
     await expectTree(page, OPENED);
 
+    // With another key held it isn't ours, nor Quasar's, which would fold the row.
+    for (const held of ['Control', 'Meta', 'Shift', 'Alt']) {
+      await page.keyboard.press(`${held}+Enter`);
+      await rowsSettled(page);
+      await expect(taskDialog(page), held).toHaveCount(0);
+      await expectTree(page, OPENED);
+    }
+
     // In a row, Enter is its control's.
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
@@ -283,8 +311,6 @@ for (const [device, viewport] of [
       if (phone) await holdRow(page, 'Renew passport');
       else await rowMore(page, 'Renew passport').click();
       await expect(page.getByRole('menuitem')).toHaveText(['Open', 'Delete']);
-      // Once it has faded in: a choice made sooner loses focus, in List too.
-      await page.waitForTimeout(400);
       await item(page, 'Open').click();
       await expect(taskDialog(page)).toBeVisible();
       await closeTask(page);
@@ -372,7 +398,8 @@ for (const [device, viewport] of [
     }) => {
       await signUp(page, name('wide'));
       const long = (n: number) =>
-        `Step ${String(n)}: ask each of the three painters for a price that covers the gate and the shed`;
+        `Step ${String(n)}: ask each of the three painters for a price that covers the gate and the shed` +
+        ', with two coats, the sanding and the paint itself, and when they could start on it';
       const steps = Array.from({ length: 8 }, (_, n) => long(n));
       await openTree(
         page,
@@ -403,7 +430,7 @@ for (const [device, viewport] of [
       const last = treeRow(page, long(7));
       const right = () => last.evaluate((row) => row.getBoundingClientRect().right);
       const screen = await width('clientWidth');
-      if (phone) expect(await right()).toBeGreaterThan(screen);
+      expect(await right()).toBeGreaterThan(screen + 100);
       await last.evaluate((row) => {
         row.scrollIntoView({ inline: 'end', block: 'nearest' });
       });
@@ -417,84 +444,89 @@ for (const [device, viewport] of [
       const least = phone ? 44 : 24;
       for (const row of await page.getByRole('treeitem').all()) {
         expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(least);
-        const check = await row.getByRole('checkbox').boundingBox();
-        expect(check?.height).toBeGreaterThanOrEqual(least);
-        expect(check?.width).toBeGreaterThanOrEqual(least);
-        for (const button of await row.getByRole('button').all()) {
-          const box = await button.boundingBox();
-          expect(box?.height).toBeGreaterThanOrEqual(24);
-          expect(box?.width).toBeGreaterThanOrEqual(least);
+        const link = row.getByRole('link');
+        for (const control of [
+          row.getByRole('checkbox'),
+          link,
+          ...(await row.getByRole('button').all()),
+        ]) {
+          const area = await pressArea(control);
+          const what = `${await control.evaluate((e) => e.outerHTML.slice(0, 80))} ${JSON.stringify(area)}`;
+          // A title has the line below it to leave room for, where there is one.
+          const shared = control === link && (await row.locator('.line').count()) > 1;
+          expect(area.height, what).toBeGreaterThanOrEqual(shared ? 24 : least);
+          expect(area.width, what).toBeGreaterThanOrEqual(least);
         }
       }
     });
-  });
-}
 
-test('the tree says how its rows nest and which are open', async ({ page, signUp }) => {
-  await signUp(page, 'tree-roles');
-  await openMoving(page);
-  await expect(page.getByRole('main')).toMatchAriaSnapshot(`
-    - tree "All tasks":
-      - treeitem /^Buy paint, next up, .* House$/ [expanded] [level=1]
-      - treeitem /^Sand fence, waiting, .* House$/ [expanded] [level=2]
-      - treeitem /^Paint fence, .* also under Fix gate latch$/ [level=3]
-      - treeitem /^Fix gate latch, next up, .* House$/ [expanded] [level=1]
-      - treeitem /^Paint fence, .* also under Sand fence$/ [level=2]
-      - treeitem /^Renew passport, next up, Selling$/ [level=1]
-  `);
-  const states = await page
-    .getByRole('treeitem')
-    .evaluateAll((rows) =>
-      rows.map((row) =>
-        ['aria-level', 'aria-expanded', 'aria-posinset', 'aria-setsize'].map((name) =>
-          row.getAttribute(name),
-        ),
-      ),
-    );
-  expect(states).toEqual([
-    ['1', 'true', '1', '3'],
-    ['2', 'true', '1', '1'],
-    ['3', 'false', '1', '1'],
-    ['1', 'true', '2', '3'],
-    ['2', 'false', '1', '1'],
-    ['1', null, '3', '3'],
-  ]);
-});
+    test('the tree says how its rows nest and which are open', async ({ page, signUp }) => {
+      await signUp(page, name('roles'));
+      await openMoving(page);
+      await expect(page.getByRole('main')).toMatchAriaSnapshot(`
+        - tree "All tasks":
+          - treeitem /^Buy paint, next up, .* House$/ [expanded] [level=1]
+          - treeitem /^Sand fence, waiting, .* House$/ [expanded] [level=2]
+          - treeitem /^Paint fence, .* also under Fix gate latch$/ [level=3]
+          - treeitem /^Fix gate latch, next up, .* House$/ [expanded] [level=1]
+          - treeitem /^Paint fence, .* also under Sand fence$/ [level=2]
+          - treeitem /^Renew passport, next up, Selling$/ [level=1]
+      `);
+      const states = await page
+        .getByRole('treeitem')
+        .evaluateAll((rows) =>
+          rows.map((row) =>
+            ['aria-level', 'aria-expanded', 'aria-posinset', 'aria-setsize'].map((attribute) =>
+              row.getAttribute(attribute),
+            ),
+          ),
+        );
+      expect(states).toEqual([
+        ['1', 'true', '1', '3'],
+        ['2', 'true', '1', '1'],
+        ['3', 'false', '1', '1'],
+        ['1', 'true', '2', '3'],
+        ['2', 'false', '1', '1'],
+        ['1', null, '3', '3'],
+      ]);
+    });
 
-for (const colorScheme of ['dark', 'light'] as const) {
-  test(`a row reads well in the ${colorScheme} theme`, async ({ page, signUp }) => {
-    await page.emulateMedia({ colorScheme });
-    await signUp(page, `tree-contrast-${colorScheme}`);
-    await addOnServer(page, [
-      { title: 'Borrow sander', list: 'House' },
-      { title: 'Buy paint' },
-      { title: 'Sand fence', list: 'House', after: ['Buy paint'] },
-      { title: 'Paint fence', after: ['Sand fence'], fields: { deadline: '2026-12-29' } },
-      { title: 'Hang gate', after: ['Borrow sander'], fields: { schedule: '2026-12-31' } },
-      { title: 'Sell house', after: ['Paint fence'] },
-    ]);
-    await page.goto('/presets/inbox/tree');
-    for (const branch of ['Buy paint', 'Sand fence']) await pressArrow(treeRow(page, branch));
-    const text = (row: string, words: string) => treeRow(page, row).getByText(words);
-    const colorOf = (name: string) =>
-      title(treeRow(page, name), name).evaluate((link) => getComputedStyle(link).color);
-    expect(await colorOf('Sand fence')).not.toBe(await colorOf('Buy paint'));
-    for (const words of [
-      // Dimmed.
-      title(treeRow(page, 'Sand fence'), 'Sand fence'),
-      title(treeRow(page, 'Buy paint'), 'Buy paint'),
-      text('Paint fence', 'Overdue: '),
-      text('Paint fence', '1 after'),
-      text('Hang gate', 'Today'),
-      text('Hang gate', '1 open prerequisite'),
-      text('Sand fence', 'House'),
-    ]) {
-      expect(await lowestContrast(words), await words.innerText()).toBeGreaterThanOrEqual(4.5);
-    }
-    // What says by its shape whether a task can be done now needs 3:1.
-    for (const row of ['Buy paint', 'Paint fence']) {
-      const circle = treeRow(page, row).getByRole('checkbox').locator('.q-icon');
-      expect(await lowestContrast(circle), row).toBeGreaterThanOrEqual(3);
+    for (const colorScheme of ['dark', 'light'] as const) {
+      test(`a row reads well in the ${colorScheme} theme`, async ({ page, signUp }) => {
+        await page.emulateMedia({ colorScheme });
+        await signUp(page, name(`contrast-${colorScheme}`));
+        await addOnServer(page, [
+          { title: 'Borrow sander', list: 'House' },
+          { title: 'Buy paint' },
+          { title: 'Sand fence', list: 'House', after: ['Buy paint'] },
+          { title: 'Paint fence', after: ['Sand fence'], fields: { deadline: '2026-12-29' } },
+          { title: 'Hang gate', after: ['Borrow sander'], fields: { schedule: '2026-12-31' } },
+          { title: 'Sell house', after: ['Paint fence'] },
+        ]);
+        await page.goto('/presets/inbox/tree');
+        for (const branch of ['Buy paint', 'Sand fence']) await pressArrow(treeRow(page, branch));
+        const text = (row: string, words: string) => treeRow(page, row).getByText(words);
+        const colorOf = (task: string) =>
+          title(treeRow(page, task), task).evaluate((link) => getComputedStyle(link).color);
+        expect(await colorOf('Sand fence')).not.toBe(await colorOf('Buy paint'));
+        for (const words of [
+          // Dimmed.
+          title(treeRow(page, 'Sand fence'), 'Sand fence'),
+          title(treeRow(page, 'Buy paint'), 'Buy paint'),
+          text('Paint fence', 'Overdue: '),
+          text('Paint fence', '1 after'),
+          text('Hang gate', 'Today'),
+          text('Hang gate', '1 open prerequisite'),
+          text('Sand fence', 'House'),
+        ]) {
+          expect(await lowestContrast(words), await words.innerText()).toBeGreaterThanOrEqual(4.5);
+        }
+        // What says by its shape whether a task can be done now needs 3:1.
+        for (const row of ['Buy paint', 'Paint fence']) {
+          const circle = treeRow(page, row).getByRole('checkbox').locator('.q-icon');
+          expect(await lowestContrast(circle), row).toBeGreaterThanOrEqual(3);
+        }
+      });
     }
   });
 }
@@ -509,11 +541,17 @@ test("someone who may only view a task can't complete it there", async ({
   await bob.goto('/presets/shared/tree');
   await bob.goto('/presets/all/tree');
   const row = treeRow(bob, 'Paint fence');
-  await expect(row).toHaveAccessibleName(/^Paint fence, next up/);
-  await expect(row.locator('[data-circle="next-up"]')).toBeVisible();
-  await expect(row.getByRole('checkbox')).toHaveCount(0);
-  await row.getByRole('button', { name: 'More for Paint fence' }).click();
-  await expect(bob.getByRole('menuitem')).toHaveText(['Open']);
+  for (const viewport of [DESKTOP, PHONE]) {
+    await bob.setViewportSize(viewport);
+    await expect(row).toHaveAccessibleName(/^Paint fence, next up/);
+    await expect(row.locator('[data-circle="next-up"]')).toBeVisible();
+    await expect(row.getByRole('checkbox')).toHaveCount(0);
+    if (viewport === PHONE) await title(row, 'Paint fence').click({ button: 'right' });
+    else await row.getByRole('button', { name: 'More for Paint fence' }).click();
+    await expect(bob.getByRole('menuitem')).toHaveText(['Open']);
+    await bob.keyboard.press('Escape');
+    await expect(bob.getByRole('menuitem')).toHaveCount(0);
+  }
   await bob.context().close();
 });
 

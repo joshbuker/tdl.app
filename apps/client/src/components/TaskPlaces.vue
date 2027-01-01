@@ -24,8 +24,8 @@
         v-if="places.length > 2"
         role="img"
         class="q-ml-xs"
-        :aria-label="$t('task.idealAfterMoreLabel', { count: places.length - 2 })"
-        >{{ $t('task.idealAfterMore', { count: places.length - 2 }) }}</span
+        :aria-label="$t('tree.morePlacesLabel', { count: places.length - 2 })"
+        >{{ $t('tree.morePlaces', { count: places.length - 2 }) }}</span
       >
     </template>
   </q-btn>
@@ -97,16 +97,11 @@ function open(): void {
   padding: 0 4px;
 }
 
-/* A finger's width, and its height where nothing else is: the title above stays over it. */
+/* As big as a finger. */
 .places.phone {
   min-width: 44px;
+  min-height: 44px;
   justify-content: flex-start;
-}
-
-.places.phone::after {
-  position: absolute;
-  inset: -14px 0 -6px;
-  content: '';
 }
 
 .heading {

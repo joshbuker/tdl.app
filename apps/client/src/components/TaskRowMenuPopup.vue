@@ -72,6 +72,8 @@ const showNotice = useNotices();
 
 /** What it offers, worked out as it opens: it mustn't change as the menu fades out. */
 const actions = ref<RowAction[]>([]);
+/** What had focus as it opened. */
+let returnTo: HTMLElement | null = null;
 const list = ref<QList | null>(null);
 const { reachable, onKeydown } = useMenuRows(
   () => list.value?.$el as HTMLElement | undefined,
@@ -81,6 +83,7 @@ watch(
   shown,
   (opens) => {
     if (!opens || state.value.kind !== 'ready' || device.value === null) return;
+    returnTo = document.activeElement as HTMLElement | null;
     actions.value = rowActions(device.value, state.value.me.userId, props.taskId);
     reachable.value = 0;
   },
@@ -100,8 +103,12 @@ async function choose(action: RowAction): Promise<void> {
   // Closed here, not by `v-close-popup`, which waits: the row must have focus back before the task's
   // dialog opens, as that gives it back in turn.
   shown.value = false;
+  if (action !== 'open') emit('leaving');
+  // Once it has begun to close, and no longer keeps focus to itself. Quasar would wait for a menu
+  // that hasn't faded in yet.
+  await nextTick();
+  returnTo?.focus({ preventScroll: true });
   if (action === 'open') return;
-  emit('leaving');
   try {
     await taskActions.run(action, props.taskId);
     await nextTick();

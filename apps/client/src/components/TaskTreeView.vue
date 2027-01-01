@@ -63,9 +63,9 @@ import PageHint from '@/components/PageHint.vue';
 import TreeRow from '@/components/TreeRow.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useDateOptions } from '@/composables/useDateOptions.ts';
 import { useLayoutBars } from '@/composables/useLayoutBars.ts';
 import { useTaskLink } from '@/composables/useTaskLink.ts';
-import { hour12Of, type DateTextOptions } from '@/display/date-text.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import { pressedBranch, type TreePageView, type TreeRowView } from '@/display/tree-display.ts';
 
@@ -79,7 +79,7 @@ const props = defineProps<{
 const { state, controller } = useApp();
 const device = useDevice();
 const settings = useSettings();
-const { locale, t } = useI18n();
+const { t } = useI18n();
 const router = useRouter();
 const $q = useQuasar();
 const phone = computed(() => $q.screen.lt.sm);
@@ -94,12 +94,7 @@ function rowsAt(key: string): TreeRowView[] {
 }
 
 /** How the rows' dates read, in the account's zone. */
-const dateOptions = computed((): DateTextOptions => ({
-  locale: locale.value,
-  timeZone: settings.value.timeZone,
-  hour12: hour12Of(settings.value.timeFormat),
-  today: props.today,
-}));
+const dateOptions = useDateOptions(() => props.today);
 
 function canEdit(taskId: Id): boolean {
   if (state.value.kind !== 'ready' || device.value === null) return false;
@@ -142,12 +137,16 @@ function onFocusIn({ target }: FocusEvent): void {
   }
 }
 
-/** Enter opens the task of the row with focus, where Quasar would fold it. In a row, it is the control's. */
+/**
+ * Enter opens the task of the row with focus, where Quasar would fold it; with another key held it
+ * does neither. In a row, it is the control's.
+ */
 function onEnter(event: KeyboardEvent): void {
   const row = rowOf(event.target);
   if (row === null || row.item !== event.target) return;
-  event.preventDefault();
   event.stopPropagation();
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
   const taskId = props.view.rows.get(row.key)?.task.id;
   if (taskId !== undefined) void router.push(taskLink(taskId));
 }

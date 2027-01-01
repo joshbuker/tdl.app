@@ -60,7 +60,7 @@ import TaskTreeView from '@/components/TaskTreeView.vue';
 import { useApp, useDevice, usePageMemory, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
-import { hour12Of } from '@/display/date-text.ts';
+import { useDateOptions } from '@/composables/useDateOptions.ts';
 import { dayHeading } from '@/display/row-dates.ts';
 import { presetPageView } from '@/display/preset-display.ts';
 import { focusAfterGroupRemoval } from '@/display/row-focus.ts';
@@ -78,7 +78,7 @@ const { state, controller } = useApp();
 const device = useDevice();
 const settings = useSettings();
 const { now, timeZone, today } = useClock();
-const { locale, t } = useI18n();
+const { t } = useI18n();
 
 const shown = computed(() => presetContent(props.presetId, props.page));
 
@@ -118,23 +118,16 @@ const tree = computed(() => {
 /** What both say of the page: whether the preset is there, and why it is empty. */
 const view = computed(() => tree.value ?? list.value);
 
-function dayOptions() {
-  return {
-    locale: locale.value,
-    timeZone: timeZone.value,
-    hour12: hour12Of(settings.value.timeFormat),
-    today: today.value,
-  };
-}
+const dateOptions = useDateOptions(() => today.value);
 
 const dayId = (day: { date: Temporal.PlainDate }): string => `day-${day.date.toString()}`;
 
 function headingText(date: Temporal.PlainDate): string {
-  const { label } = dayHeading(date, dayOptions());
+  const { label } = dayHeading(date, dateOptions.value);
   return 'key' in label ? t(label.key, label.params ?? {}) : label.text;
 }
 
-const fullDate = (date: Temporal.PlainDate): string => dayHeading(date, dayOptions()).full;
+const fullDate = (date: Temporal.PlainDate): string => dayHeading(date, dateOptions.value).full;
 
 const settingError = ref<string | null>(null);
 

@@ -220,17 +220,29 @@ onMounted(() => {
   font-size: 0.75rem;
 }
 
-.phone .lines {
-  padding: 4px 0;
+/* For fingers, the title has all of its line's height: the row's, or what a second line leaves. */
+.phone .line {
+  min-height: 31px;
 }
 
-/* Plain text in the theme's colour; still a link, which opens the task's dialog. Over the room that
-   the places button below it takes for a finger. */
+.phone .line:only-child {
+  min-height: 44px;
+}
+
+.phone .line + .line {
+  min-height: 22px;
+}
+
+/* Plain text in the theme's colour; still a link, which opens the task's dialog. */
 .task-title {
-  position: relative;
-  z-index: 1;
   padding: 3px 0;
   text-decoration: none;
+}
+
+.phone .task-title {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
 }
 
 .task-title:not(.muted) {
