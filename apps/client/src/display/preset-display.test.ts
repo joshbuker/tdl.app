@@ -10,6 +10,7 @@ import {
   tagPresetId,
   type Id,
   type BasePreset,
+  type Page,
   type PresetId,
   type PresetView,
   type Settings,
@@ -141,6 +142,7 @@ describe('hiddenOnPreset', () => {
         preset,
         ctx,
         'milk',
+        'list',
       );
 
     expect(hidden('all', {})).toBe(false);
@@ -152,6 +154,24 @@ describe('hiddenOnPreset', () => {
     state.lists.delete('home');
     state.trash.lists.set('home', { ...home, trashed: { at: at(1), by: me.userId } });
     expect(hidden('all', { filterLists: ['home'] })).toBe(false);
+  });
+
+  test('a blocked task that the tree has under another is hidden on List only', () => {
+    const state = syncedState();
+    addTask(state, 'paint', 'Buy paint', 'inbox');
+    addTask(state, 'fence', 'Paint fence', 'inbox');
+    state.links.set('l1', {
+      id: 'l1',
+      prerequisiteId: 'paint',
+      postrequisiteId: 'fence',
+      kind: 'hard',
+      reason: '',
+      createdAt: at(3),
+    });
+    const settings = withView('all', { ...DEFAULT_PRESET_VIEW, showBlocked: false });
+    const hidden = (page: Page) => hiddenOnPreset(state, me, settings, 'all', ctx, 'fence', page);
+    expect(hidden('list')).toBe(true);
+    expect(hidden('tree')).toBe(false);
   });
 });
 
@@ -742,9 +762,12 @@ describe("a saved preset's page", () => {
 
   test("hides a task its base has by its own view, and not one that isn't its base's", () => {
     const settings = savedFrom(listPresetId('home'), { filterDeadline: 'today' });
-    const hidden = (taskId: Id) => hiddenOnPreset(withTasks(), me, settings, mine, ctx, taskId);
+    const hidden = (taskId: Id) =>
+      hiddenOnPreset(withTasks(), me, settings, mine, ctx, taskId, 'list');
     expect(hidden('milk')).toBe(true);
     expect(hidden('call')).toBe(false);
-    expect(hiddenOnPreset(withTasks(), me, DEFAULT_SETTINGS, mine, ctx, 'milk')).toBe(false);
+    expect(hiddenOnPreset(withTasks(), me, DEFAULT_SETTINGS, mine, ctx, 'milk', 'list')).toBe(
+      false,
+    );
   });
 });

@@ -25,6 +25,7 @@ import {
   type UpcomingEntry,
   type Id,
   type List,
+  type Page,
   type PresetId,
   type PresetInput,
   type Settings,
@@ -155,7 +156,7 @@ function presetInput(
   };
 }
 
-/** Whether the preset has the task, but its page's filters or toggles hide it. */
+/** Whether the preset has the task, but its filters or toggles hide it on this page of it. */
 export function hiddenOnPreset(
   state: DeviceState,
   me: Me,
@@ -163,10 +164,17 @@ export function hiddenOnPreset(
   preset: PresetId,
   ctx: Pick<ViewContext, 'timeZone' | 'now'>,
   taskId: Id,
+  page: Page,
 ): boolean {
   const base = baseOf(settings, preset);
   if (base === null) return false;
-  return isHiddenHere(presetInput(state, me, ctx), base, presetView(settings, preset), taskId);
+  return isHiddenHere(
+    presetInput(state, me, ctx),
+    base,
+    presetView(settings, preset),
+    taskId,
+    page,
+  );
 }
 
 /** A page without its content: still loading, or not found. */

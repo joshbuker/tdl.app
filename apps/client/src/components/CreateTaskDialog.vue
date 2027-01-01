@@ -403,7 +403,7 @@ import {
 import { TitleDraft } from '@/forms/title-draft.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
-import { presetOfRoute } from '@/shell/navigation.ts';
+import { parsePresetRoute } from '@/shell/navigation.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
 // notice naming it; the dialog then stays open for the next, or closes, as the setting says.
@@ -447,6 +447,14 @@ function keepAsText(part: TitlePart): void {
   focusTitle();
 }
 
+/** The preset and page showing, or null on any other page. */
+function presetShowing(): ReturnType<typeof parsePresetRoute> {
+  const { presetId, page } = route.params;
+  return typeof presetId === 'string' && typeof page === 'string'
+    ? parsePresetRoute(presetId, page)
+    : null;
+}
+
 const typing = markRaw({
   get text(): string {
     return details.text.value;
@@ -461,10 +469,18 @@ const entry = reactive(
     if (current === null) return { ok: false, errors: [{ field: 'listId', code: 'forbidden' }] };
     /** Asked once the task is there, so the page is the one showing then. */
     const hiddenHere = (id: Id): boolean => {
-      const preset = presetOfRoute(route.params);
-      if (preset === null) return false;
+      const showing = presetShowing();
+      if (showing === null) return false;
       const clock = { timeZone: timeZone.value, now: Temporal.Now.instant() };
-      return hiddenOnPreset(current.replica.state(), current.me, settings.value, preset, clock, id);
+      return hiddenOnPreset(
+        current.replica.state(),
+        current.me,
+        settings.value,
+        showing.preset,
+        clock,
+        id,
+        showing.page,
+      );
     };
     return createTask(
       current.undo,
@@ -472,7 +488,7 @@ const entry = reactive(
       target,
       title,
       notes,
-      presetOfRoute(route.params) === null ? undefined : hiddenHere,
+      presetShowing() === null ? undefined : hiddenHere,
     );
   }),
 );

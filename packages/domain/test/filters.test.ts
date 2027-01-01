@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { activeFilters, activeKinds, filterDefaults, isChanged, offeredFilters, type FilterRecords } from '../src/filters.ts';
 import type { CreatedTask, Tag, Tagging } from '../src/model.ts';
-import { isHiddenHere, presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
+import { presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
 import { DEFAULT_PRESET_VIEW, defaultPresetView, type PresetFilters, type BasePreset, type PresetView } from '../src/settings.ts';
+import { isHiddenHere } from '../src/tree.ts';
 import { created, link, list } from './fixtures.ts';
 
 const view = (opts: Partial<PresetView> = {}): PresetView => ({ ...DEFAULT_PRESET_VIEW, showCompleted: true, ...opts });
@@ -105,7 +106,7 @@ describe('the tags filter', () => {
     const once = () => ({ ...tagged, taggings: new Map([...(tagged.taggings ?? [])].map((one) => [one.id, one])).values() });
     expect(shown(once(), { filterTags: { mode: 'any', tagIds: ['errands'] } }, 'tag-phone')).toEqual(['both']);
     expect(shown(once(), { filterTags: { mode: 'none', tagIds: ['errands'] } }, 'tag-phone')).toEqual(['phone']);
-    expect(isHiddenHere(once(), 'tag-phone', view({ filterTags: { mode: 'any', tagIds: ['errands'] } }), 'both')).toBe(false);
+    expect(isHiddenHere(once(), 'tag-phone', view({ filterTags: { mode: 'any', tagIds: ['errands'] } }), 'both', 'list')).toBe(false);
   });
 
   test('untagged: no tag the user can see', () => {
@@ -332,18 +333,18 @@ describe('isHiddenHere', () => {
   const from = input([t('home', { listId: 'Home' }), t('work', { listId: 'Work', schedule: '2026-11-20' }), t('done', { completedAt: '2026-11-18T09:00:00Z' })]);
 
   test('says whether the filters or toggles hide a task the preset has', () => {
-    expect(isHiddenHere(from, 'all', view({ filterLists: ['Home'] }), 'work')).toBe(true);
-    expect(isHiddenHere(from, 'all', view({ filterLists: ['Home'] }), 'home')).toBe(false);
-    expect(isHiddenHere(from, 'all', view({ showCompleted: false }), 'done')).toBe(true);
-    expect(isHiddenHere(from, 'upcoming', view({ filterLists: ['Home'] }), 'work')).toBe(true);
-    expect(isHiddenHere(from, 'upcoming', view(), 'work')).toBe(false);
+    expect(isHiddenHere(from, 'all', view({ filterLists: ['Home'] }), 'work', 'list')).toBe(true);
+    expect(isHiddenHere(from, 'all', view({ filterLists: ['Home'] }), 'home', 'list')).toBe(false);
+    expect(isHiddenHere(from, 'all', view({ showCompleted: false }), 'done', 'list')).toBe(true);
+    expect(isHiddenHere(from, 'upcoming', view({ filterLists: ['Home'] }), 'work', 'list')).toBe(true);
+    expect(isHiddenHere(from, 'upcoming', view(), 'work', 'list')).toBe(false);
   });
 
   test('is false for a task outside the preset, and for one that is not there', () => {
     const overdue = view({ filterDeadline: 'overdue' });
-    expect(isHiddenHere(from, 'inbox', overdue, 'home')).toBe(false);
-    expect(isHiddenHere(from, 'upcoming', overdue, 'home')).toBe(false);
-    expect(isHiddenHere(from, 'all', overdue, 'unknown')).toBe(false);
+    expect(isHiddenHere(from, 'inbox', overdue, 'home', 'list')).toBe(false);
+    expect(isHiddenHere(from, 'upcoming', overdue, 'home', 'list')).toBe(false);
+    expect(isHiddenHere(from, 'all', overdue, 'unknown', 'list')).toBe(false);
   });
 });
 

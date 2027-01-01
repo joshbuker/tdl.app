@@ -67,6 +67,11 @@ function byTodayOrder(a: CreatedTask, b: CreatedTask): number {
   return byDisplayOrder(a, b);
 }
 
+/** The order a preset's tasks are in before its sorts; Upcoming's are by day first (`upcomingDays`). */
+export function presetOrder(preset: BasePreset): (a: CreatedTask, b: CreatedTask) => number {
+  return preset === 'today' ? byTodayOrder : byDisplayOrder;
+}
+
 const readDate = (text: string | null): DateValue | null => (text === null ? null : parseDateValue(text));
 
 /** The day a task is scheduled for, in the account's zone, or null if it has no schedule. */
@@ -112,7 +117,7 @@ function matches(
 }
 
 /** The visible tasks, the graph's dates, and next up: what every preset works from. */
-function prepare(input: PresetInput) {
+export function prepare(input: PresetInput) {
   const tasks = [...input.tasks];
   const links = [...input.links];
   const visible = visibleTaskIds(input.access, input.userId);
@@ -129,9 +134,9 @@ function prepare(input: PresetInput) {
   };
 }
 
-type Prepared = ReturnType<typeof prepare>;
+export type Prepared = ReturnType<typeof prepare>;
 
-function datesOfShown(all: Map<Id, TaskDates>, shown: Iterable<Task>): Map<Id, TaskDates> {
+export function datesOfShown(all: Map<Id, TaskDates>, shown: Iterable<Task>): Map<Id, TaskDates> {
   const dates = new Map<Id, TaskDates>();
   for (const t of shown) dates.set(t.id, all.get(t.id) as TaskDates);
   return dates;
@@ -146,7 +151,7 @@ function upcomingAt(task: Task, today: Temporal.PlainDate, zone: string): { valu
 }
 
 /** Which of the visible tasks a preset matches, before the filters and show/hide toggles. */
-function matcher(input: PresetInput, preset: BasePreset, { allDates, taggings, today }: Prepared): (task: CreatedTask) => boolean {
+export function matcher(input: PresetInput, preset: BasePreset, { allDates, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   if (preset === 'upcoming') return (t) => upcomingAt(t, today, input.timeZone) !== null;
   if (preset === 'today') return (t) => dueToday(t, allDates.get(t.id) as TaskDates, today, input.timeZone);
   const tagId = tagIdOfPreset(preset);
@@ -167,7 +172,7 @@ function passesFilters(preset: BasePreset, view: PresetView, records: FilterReco
 }
 
 /** Which of the tasks a preset matches it shows: those that pass its toggles, and its filters. */
-function showTest(input: PresetInput, preset: BasePreset, view: PresetView, { allDates, nextUp, taggings, today }: Prepared): (task: CreatedTask) => boolean {
+export function showTest(input: PresetInput, preset: BasePreset, view: PresetView, { allDates, nextUp, taggings, today }: Prepared): (task: CreatedTask) => boolean {
   const zone = input.timeZone;
   const tags = input.tags ?? new Map<Id, Tag>();
   const ctx = { dates: allDates, today, timeZone: zone, tags, taggings, nextUp };
@@ -184,20 +189,13 @@ function showTest(input: PresetInput, preset: BasePreset, view: PresetView, { al
   };
 }
 
-/** Whether the preset has the task, but its filters or toggles hide it. */
-export function isHiddenHere(input: PresetInput, preset: BasePreset, view: PresetView, taskId: Id): boolean {
-  const prepared = prepare(input);
-  const task = prepared.visibleTasks.find((t) => t.id === taskId);
-  return task !== undefined && matcher(input, preset, prepared)(task) && !showTest(input, preset, view, prepared)(task);
-}
-
 /** The tasks a preset shows the user, in display order and then by its sorts, and how many its filters and toggles hide. */
 export function presetTasks(input: PresetInput, preset: Exclude<BasePreset, 'upcoming'>, view: PresetView): PresetResult {
   const prepared = prepare(input);
   const { visibleTasks, graph, allDates, nextUp } = prepared;
   const matched = visibleTasks
     .filter(matcher(input, preset, prepared))
-    .sort(preset === 'today' ? byTodayOrder : byDisplayOrder);
+    .sort(presetOrder(preset));
   const shown = matched.filter(showTest(input, preset, view, prepared));
   const sort = taskSorter(view.sorts, { graph, dates: allDates, timeZone: input.timeZone });
   return { tasks: sort(shown), hiddenCount: matched.length - shown.length, nextUp, dates: datesOfShown(allDates, shown), graph };
@@ -218,44 +216,56 @@ export interface UpcomingResult extends Omit<PresetResult, 'tasks'> {
   days: UpcomingDay[];
 }
 
-/** Tasks scheduled after today, and unscheduled tasks with their own deadline after today, by day, each day in the order of the sorts. */
-export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingResult {
-  const prepared = prepare(input);
-  const { visibleTasks, graph, allDates, nextUp, today } = prepared;
-  const zone = input.timeZone;
-  const order = new Map(visibleTasks.sort(byDisplayOrder).map((t, i) => [t.id, i]));
-  const matched: { task: CreatedTask; asDeadline: boolean; value: DateValue }[] = [];
-  for (const task of visibleTasks) {
+/** A task Upcoming has, and where it lists it. */
+interface UpcomingItem {
+  task: CreatedTask;
+  value: DateValue;
+  asDeadline: boolean;
+}
+
+/** Those of the tasks that Upcoming has, in the order given. */
+export function upcomingItems(tasks: readonly CreatedTask[], today: Temporal.PlainDate, zone: string): UpcomingItem[] {
+  return tasks.flatMap((task) => {
     const at = upcomingAt(task, today, zone);
-    if (at !== null) matched.push({ task, ...at });
-  }
-  const shows = showTest(input, 'upcoming', view, prepared);
-  const shown = matched.filter(({ task }) => shows(task));
-  const byDay = new Map<string, { date: Temporal.PlainDate; items: typeof shown }>();
-  for (const item of shown) {
+    return at === null ? [] : [{ task, ...at }];
+  });
+}
+
+/** Upcoming's tasks, given in display order, by day, each day in the order of the sorts. */
+export function upcomingDays(items: readonly UpcomingItem[], sort: ReturnType<typeof taskSorter>, zone: string): UpcomingDay[] {
+  const byDay = new Map<string, { date: Temporal.PlainDate; items: UpcomingItem[] }>();
+  for (const item of items) {
     const date = dayOf(item.value, zone);
     const key = date.toString();
     const day = byDay.get(key) ?? { date, items: [] };
     day.items.push(item);
     byDay.set(key, day);
   }
-  // Before the sorts: timed entries first, by time; then the rest; each tie in display order.
-  const rank = (i: (typeof shown)[number]) => (i.value.kind === 'dateTime' ? 0 : 1);
-  const time = (i: (typeof shown)[number]) => (i.value.kind === 'dateTime' ? i.value.at.epochMilliseconds : 0);
-  const sort = taskSorter(view.sorts, { graph, dates: allDates, timeZone: zone });
-  const asDeadline = new Set(shown.filter((i) => i.asDeadline).map((i) => i.task.id));
-  const days = [...byDay.values()]
+  // Before the sorts: timed entries first, by time; then the rest; each tie as given, in display order.
+  const rank = (i: UpcomingItem) => (i.value.kind === 'dateTime' ? 0 : 1);
+  const time = (i: UpcomingItem) => (i.value.kind === 'dateTime' ? i.value.at.epochMilliseconds : 0);
+  const asDeadline = new Set(items.filter((i) => i.asDeadline).map((i) => i.task.id));
+  return [...byDay.values()]
     .sort((a, b) => Temporal.PlainDate.compare(a.date, b.date))
-    .map(({ date, items }) => ({
+    .map(({ date, items: ofDay }) => ({
       date,
-      entries: sort(
-        items
-          .sort((a, b) => rank(a) - rank(b) || time(a) - time(b) || (order.get(a.task.id) as number) - (order.get(b.task.id) as number))
-          .map((i) => i.task),
-      ).map((task) => ({ task, asDeadline: asDeadline.has(task.id) })),
+      entries: sort(ofDay.sort((a, b) => rank(a) - rank(b) || time(a) - time(b)).map((i) => i.task)).map((task) => ({
+        task,
+        asDeadline: asDeadline.has(task.id),
+      })),
     }));
+}
+
+/** Tasks scheduled after today, and unscheduled tasks with their own deadline after today, by day, each day in the order of the sorts. */
+export function upcomingTasks(input: PresetInput, view: PresetView): UpcomingResult {
+  const prepared = prepare(input);
+  const { visibleTasks, graph, allDates, nextUp, today } = prepared;
+  const zone = input.timeZone;
+  const matched = upcomingItems(visibleTasks.sort(byDisplayOrder), today, zone);
+  const shows = showTest(input, 'upcoming', view, prepared);
+  const shown = matched.filter(({ task }) => shows(task));
   return {
-    days,
+    days: upcomingDays(shown, taskSorter(view.sorts, { graph, dates: allDates, timeZone: zone }), zone),
     hiddenCount: matched.length - shown.length,
     nextUp,
     dates: datesOfShown(allDates, shown.map((i) => i.task)),
