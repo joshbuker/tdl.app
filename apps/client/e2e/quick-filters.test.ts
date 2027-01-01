@@ -76,11 +76,11 @@ for (const [device, viewport] of [
 ] as const) {
   test(`on ${device}, each menu sets and clears its filter`, async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    await signUp(page, `filters-menus-${String(viewport.width)}`);
+    await signUpByRequest(page, `filters-menus-${String(viewport.width)}`);
     // Set up on a wide screen, whichever the test is for.
     const errands = await createTag(page, 'Errands');
     await createList(page, 'Home');
@@ -163,8 +163,11 @@ for (const [device, viewport] of [
     await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test(`on ${device}, All or Any says how two filters combine`, async ({ page, signUp }) => {
-    await signUp(page, `filters-match-${String(viewport.width)}`);
+  test(`on ${device}, All or Any says how two filters combine`, async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, `filters-match-${String(viewport.width)}`);
     await createList(page, 'Home');
     await addTask(page, 'Paint fence');
     await page.setViewportSize(viewport);
@@ -195,9 +198,9 @@ for (const [device, viewport] of [
 
   test(`on ${device}, the keyboard alone opens, ticks and closes, and focus goes back`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `filters-keyboard-${String(viewport.width)}`);
+    await signUpByRequest(page, `filters-keyboard-${String(viewport.width)}`);
     await createTag(page, 'Errands');
     await createTag(page, 'Phone');
     await withLists(page, 'Garden', 'Home');
@@ -250,8 +253,11 @@ for (const [device, viewport] of [
   });
 }
 
-test('after a chip with its ✕ is gone, focus is on the next chip', async ({ page, signUp }) => {
-  await signUp(page, 'filters-next');
+test('after a chip with its ✕ is gone, focus is on the next chip', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'filters-next');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Tags');
   await menu(page, 'Tags').getByRole('checkbox', { name: 'No tags' }).click();
@@ -269,8 +275,8 @@ test('after a chip with its ✕ is gone, focus is on the next chip', async ({ pa
   await expect(chip(page, 'Fits in 15 min')).toBeFocused();
 });
 
-test('three lists ticked in quick succession are all kept', async ({ page, signUp }) => {
-  await signUp(page, 'filters-quick');
+test('three lists ticked in quick succession are all kept', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'filters-quick');
   await withLists(page, 'Garden', 'Home', 'Work');
   await openMenu(page, 'List');
   // In one go, before any of them can have been stored.
@@ -304,8 +310,8 @@ async function tapBoth(page: Page, first: 'mode' | 'tag', mode: string, tag: str
   );
 }
 
-test('a tag, then None in quick succession: both are kept', async ({ page, signUp }) => {
-  await signUp(page, 'filters-tag-mode');
+test('a tag, then None in quick succession: both are kept', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'filters-tag-mode');
   await createTag(page, 'Errands');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Tags');
@@ -315,8 +321,11 @@ test('a tag, then None in quick succession: both are kept', async ({ page, signU
   await expect(chip(page, 'None of: Errands')).toBeVisible();
 });
 
-test('All, then another tag in quick succession: both are kept', async ({ page, signUp }) => {
-  await signUp(page, 'filters-mode-tag');
+test('All, then another tag in quick succession: both are kept', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'filters-mode-tag');
   await createTag(page, 'Errands');
   await createTag(page, 'Phone');
   await page.goto('/presets/all/list');
@@ -331,10 +340,10 @@ test('All, then another tag in quick succession: both are kept', async ({ page, 
 
 test('a filtered list trashed elsewhere takes its chip away and the other tasks show', async ({
   page,
-  signUp,
+  signUpByRequest,
   contentChanges,
 }) => {
-  await signUp(page, 'filters-trashed');
+  await signUpByRequest(page, 'filters-trashed');
   await addTask(page, 'Buy milk');
   const [home] = await withLists(page, 'Home');
   await untilOnServer(contentChanges, home as string);
@@ -352,9 +361,9 @@ test('a filtered list trashed elsewhere takes its chip away and the other tasks 
 
 test('a length that makes no sense shows its error, and changes nothing', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-length');
+  await signUpByRequest(page, 'filters-length');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Fits in');
   const other = menu(page, 'Fits in').getByRole('textbox', { name: 'Another length' });
@@ -372,8 +381,8 @@ test('a length that makes no sense shows its error, and changes nothing', async 
 test.describe('on a phone, Done in Fits in', () => {
   test.use({ viewport: PHONE });
 
-  test('applies the length typed, as Enter does', async ({ page, signUp }) => {
-    await signUp(page, 'filters-done');
+  test('applies the length typed, as Enter does', async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, 'filters-done');
     await page.goto('/presets/all/list');
     await openMenu(page, 'Fits in');
     const fits = menu(page, 'Fits in');
@@ -395,9 +404,9 @@ test.describe('on a phone, Done in Fits in', () => {
 
   test('shows the error of a length that makes no sense, and stays open', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'filters-done-wrong');
+    await signUpByRequest(page, 'filters-done-wrong');
     await page.goto('/presets/all/list');
     await openMenu(page, 'Fits in');
     const fits = menu(page, 'Fits in');
@@ -421,11 +430,11 @@ for (const [device, viewport] of [
 ] as const) {
   test(`on ${device}, one list more than a filter holds is refused, and the menu says so`, async ({
     page,
-    signUp,
+    signUpByRequest,
     insertSettingOp,
   }) => {
     const username = `filters-limit-${String(viewport.width)}`;
-    await signUp(page, username);
+    await signUpByRequest(page, username);
     await page.setViewportSize(viewport);
     // Full of lists that are gone from the device.
     const gone = Array.from({ length: 100 }, () => crypto.randomUUID());
@@ -451,9 +460,9 @@ for (const [device, viewport] of [
 
 test('at 320 px with large text, a long list title is cut short and its ✕ can be reached', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-long');
+  await signUpByRequest(page, 'filters-long');
   await withLists(page, 'A list with a title of sixty letters, too long for any phone');
   await page.goto('/settings/appearance');
   const size = page.getByRole('combobox', { name: 'Text size', exact: true });
@@ -485,9 +494,9 @@ for (const [device, viewport] of [
 ] as const) {
   test(`on ${device}, Reset goes back to the default page and filters`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `filters-reset-${String(viewport.width)}`);
+    await signUpByRequest(page, `filters-reset-${String(viewport.width)}`);
     await page.setViewportSize(viewport);
     // No tasks at all, so the page Reset goes to would like focus on its own + Add task.
     await page.goto('/presets/all/list');
@@ -531,9 +540,9 @@ for (const [device, viewport] of [
 
 test('a changed preset is marked in the sidebar, Browse and the tabs, in words too', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-marked');
+  await signUpByRequest(page, 'filters-marked');
   await page.goto('/presets/inbox/list');
   await filterByDeadline(page, 'Overdue');
   await page.goto('/presets/all/list');
@@ -559,9 +568,9 @@ test('a changed preset is marked in the sidebar, Browse and the tabs, in words t
 
 test('completing the last task that matches says what is hidden, with focus on Show them', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-last');
+  await signUpByRequest(page, 'filters-last');
   await addTask(page, 'Buy milk');
   await withLists(page, 'Home');
   await openMenu(page, 'List');
@@ -582,8 +591,11 @@ test('completing the last task that matches says what is hidden, with focus on S
   await expect(page.getByRole('checkbox', { name: 'Complete Buy milk' })).toBeFocused();
 });
 
-test('the palette resets the page, and turns Next up on and off', async ({ page, signUp }) => {
-  await signUp(page, 'filters-palette');
+test('the palette resets the page, and turns Next up on and off', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'filters-palette');
   await page.goto('/presets/all/list');
   await expect(chip(page, 'Next up')).toHaveAttribute('aria-pressed', 'false');
   const run = async (name: string) => {
@@ -653,10 +665,10 @@ async function overrideOnDevice(page: Page, field: string, value: unknown): Prom
 test("Reset puts this device's own filter back, and leaves the account's", async ({
   page,
   browser,
-  signUp,
+  signUpByRequest,
 }) => {
   await reachDatabase(page);
-  await signUp(page, 'filters-device');
+  await signUpByRequest(page, 'filters-device');
   await page.goto('/presets/all/list');
   await filterByDeadline(page, 'Overdue');
   await expect(chip(page, 'Overdue')).toBeVisible();
@@ -679,9 +691,9 @@ test("Reset puts this device's own filter back, and leaves the account's", async
 
 test('a second tap on a deadline as its menu closes leaves the filter on', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-double');
+  await signUpByRequest(page, 'filters-double');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Deadline');
   await menu(page, 'Deadline')
@@ -708,9 +720,9 @@ test('a second tap on a deadline as its menu closes leaves the filter on', async
 
 test('a deadline chosen closes only its own menu, not one opened since', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-other-menu');
+  await signUpByRequest(page, 'filters-other-menu');
   await page.goto('/presets/all/list');
   await openMenu(page, 'Deadline');
   // In one go, before the deadline can have been stored.
@@ -736,10 +748,10 @@ test('a deadline chosen closes only its own menu, not one opened since', async (
 
 test('a list deleted elsewhere while the menu is open leaves focus on a list, which Tab reaches', async ({
   page,
-  signUp,
+  signUpByRequest,
   contentChanges,
 }) => {
-  await signUp(page, 'filters-rows-go');
+  await signUpByRequest(page, 'filters-rows-go');
   const [garden, , work] = await withLists(page, 'Garden', 'Home', 'Work');
   await untilOnServer(contentChanges, garden as string);
   await untilOnServer(contentChanges, work as string);
@@ -763,8 +775,8 @@ test('a list deleted elsewhere while the menu is open leaves focus on a list, wh
   await expect(row('Inbox')).toHaveAttribute('tabindex', '-1');
 });
 
-test('chips that open a menu say so', async ({ page, signUp }) => {
-  await signUp(page, 'filters-popup');
+test('chips that open a menu say so', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'filters-popup');
   await page.setViewportSize(PHONE);
   await page.goto('/presets/all/list');
   for (const name of ['List filter', 'Deadline filter', 'Add filter']) {
@@ -775,9 +787,9 @@ test('chips that open a menu say so', async ({ page, signUp }) => {
 
 test('two quick taps on a toggle in ⋯ cancel out, and the last page tapped is remembered', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'filters-header-quick');
+  await signUpByRequest(page, 'filters-header-quick');
   await page.goto('/presets/all/list');
   await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
   const toggle = page.getByRole('menuitemcheckbox', { name: 'Show completed tasks' });
@@ -804,8 +816,11 @@ test('two quick taps on a toggle in ⋯ cancel out, and the last page tapped is 
   await expect(resetButton(page)).toHaveCount(0);
 });
 
-test('Reset right after switching page goes back to the default page', async ({ page, signUp }) => {
-  await signUp(page, 'filters-reset-switch');
+test('Reset right after switching page goes back to the default page', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'filters-reset-switch');
   await page.goto('/presets/all/list');
   await filterByDeadline(page, 'Overdue');
   await expect(resetButton(page)).toBeVisible();
@@ -821,8 +836,11 @@ test('Reset right after switching page goes back to the default page', async ({ 
   await expect(chip(page, 'List filter')).toBeFocused();
 });
 
-test('Reset leaves the user on the preset they moved to meanwhile', async ({ page, signUp }) => {
-  await signUp(page, 'filters-reset-moved');
+test('Reset leaves the user on the preset they moved to meanwhile', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'filters-reset-moved');
   await page.goto('/presets/all/list');
   await filterByDeadline(page, 'Overdue');
   await page.getByRole('navigation', { name: 'Page' }).getByRole('link', { name: 'Tree' }).click();

@@ -106,11 +106,11 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, the page follows each condition of a nested filter at once`, async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    await signUp(page, `advanced-nested-${width}`);
+    await signUpByRequest(page, `advanced-nested-${width}`);
     const phone = await createTag(page, 'Phone');
     await createList(page, 'Home');
     const ids: Record<string, string> = {};
@@ -173,9 +173,9 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, opening and closing it on quick filters changes nothing`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `advanced-look-${width}`);
+    await signUpByRequest(page, `advanced-look-${width}`);
     await page.setViewportSize(viewport);
     await page.goto('/presets/today/list');
     await chip(page, 'Deadline filter').click();
@@ -217,9 +217,9 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, text is stored once typing pauses, and on closing`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `advanced-text-${width}`);
+    await signUpByRequest(page, `advanced-text-${width}`);
     await addTask(page, 'Buy milk');
     await addTask(page, 'Buy paint');
     await page.setViewportSize(viewport);
@@ -253,10 +253,10 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, the keyboard alone builds, changes and removes it`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     test.slow();
-    await signUp(page, `advanced-keyboard-${width}`);
+    await signUpByRequest(page, `advanced-keyboard-${width}`);
     await addTask(page, 'Buy milk');
     await addTask(page, 'Mow lawn');
     await page.setViewportSize(viewport);
@@ -355,8 +355,11 @@ for (const [device, viewport] of DEVICES) {
     await expect(page.getByRole('main').locator('[data-task-id]')).toHaveCount(2);
   });
 
-  test(`on ${device}, the palette opens it, and its ✕ removes it`, async ({ page, signUp }) => {
-    await signUp(page, `advanced-palette-${width}`);
+  test(`on ${device}, the palette opens it, and its ✕ removes it`, async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, `advanced-palette-${width}`);
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     await expect(chip(page, 'Add filter')).toBeVisible();
@@ -385,11 +388,11 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, a filter three groups deep shows, and can be changed`, async ({
     page,
-    signUp,
+    signUpByRequest,
     insertSettingOp,
   }) => {
     const username = `advanced-deep-${width}`;
-    await signUp(page, username);
+    await signUpByRequest(page, username);
     await addTask(page, 'Buy milk');
     await addTask(page, 'Buy paint');
     await page.setViewportSize(viewport);
@@ -415,10 +418,10 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, a condition on a list that has gone says so`, async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, `advanced-gone-${width}`);
+    await signUpByRequest(page, `advanced-gone-${width}`);
     await addTask(page, 'Buy milk');
     await createList(page, 'Home');
     const home = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
@@ -442,8 +445,8 @@ for (const [device, viewport] of DEVICES) {
   });
 }
 
-test('two quick changes both count', async ({ page, signUp }) => {
-  await signUp(page, 'advanced-quick');
+test('two quick changes both count', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'advanced-quick');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await addTitle(page, 1, 'milk');
@@ -467,9 +470,9 @@ test('two quick changes both count', async ({ page, signUp }) => {
   await expect(box(page, 'Condition 1 of 1').getByRole('textbox')).toHaveValue('paint');
 });
 
-test('every kind of value can be given', async ({ page, signUp }) => {
+test('every kind of value can be given', async ({ page, signUpByRequest }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T13:00:00Z'));
-  await signUp(page, 'advanced-values');
+  await signUpByRequest(page, 'advanced-values');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await outermost(page).getByRole('button', { name: 'Add condition' }).click();
@@ -528,10 +531,10 @@ test('every kind of value can be given', async ({ page, signUp }) => {
 
 test('"next week" is its first day, or its Friday for a deadline, as in the field compared', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T13:00:00Z'));
-  await signUp(page, 'advanced-next-week');
+  await signUpByRequest(page, 'advanced-next-week');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await outermost(page).getByRole('button', { name: 'Add condition' }).click();
@@ -558,10 +561,10 @@ test('"next week" is its first day, or its Friday for a deadline, as in the fiel
 test("another device's change shows in the open builder, unless this one is in the middle of something", async ({
   page,
   browser,
-  signUp,
+  signUpByRequest,
 }) => {
   test.slow();
-  await signUp(page, 'advanced-devices');
+  await signUpByRequest(page, 'advanced-devices');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await addTitle(page, 1, 'milk');
@@ -605,9 +608,9 @@ test("another device's change shows in the open builder, unless this one is in t
 test("text typed but not stored yet is kept over another device's change, and wins", async ({
   page,
   browser,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'advanced-typing');
+  await signUpByRequest(page, 'advanced-typing');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await addTitle(page, 1, 'milk');
@@ -638,9 +641,9 @@ test("text typed but not stored yet is kept over another device's change, and wi
 
 test('text not stored yet goes to the preset it was typed on, not the one gone to', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'advanced-switch');
+  await signUpByRequest(page, 'advanced-switch');
   await page.goto('/presets/all/list');
   await expect(chip(page, 'Add filter')).toBeVisible();
   await page.goto('/presets/inbox/list');
@@ -657,8 +660,11 @@ test('text not stored yet goes to the preset it was typed on, not the one gone t
   await expect(chip(page, 'Add filter')).toBeVisible();
 });
 
-test("why a condition isn't used is said, and belongs to its box", async ({ page, signUp }) => {
-  await signUp(page, 'advanced-notes');
+test("why a condition isn't used is said, and belongs to its box", async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'advanced-notes');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await outermost(page).getByRole('button', { name: 'Add condition' }).click();
@@ -678,8 +684,11 @@ test("why a condition isn't used is said, and belongs to its box", async ({ page
   await expect(one.getByRole('status')).toHaveText('');
 });
 
-test('opened again at once after closing, it stays open where it was', async ({ page, signUp }) => {
-  await signUp(page, 'advanced-reopen');
+test('opened again at once after closing, it stays open where it was', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'advanced-reopen');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await addTitle(page, 1, 'milk');
@@ -695,9 +704,9 @@ test('opened again at once after closing, it stays open where it was', async ({ 
 
 test('the popover stays where it is as its first condition is finished, and unfinished again', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'advanced-still');
+  await signUpByRequest(page, 'advanced-still');
   await page.goto('/presets/all/list');
   await openBuilder(page);
   await outermost(page).getByRole('button', { name: 'Add condition' }).click();
@@ -734,9 +743,9 @@ for (const [from, to] of [
 ] as const) {
   test(`from ${String(from)} to ${String(to)} px wide, the open builder closes, and focus is on what opens it`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `advanced-resize-${String(from)}`);
+    await signUpByRequest(page, `advanced-resize-${String(from)}`);
     await page.setViewportSize({ width: from, height: 720 });
     await page.goto('/presets/all/list');
     await openBuilder(page);
@@ -754,10 +763,10 @@ for (const [from, to] of [
 
 test('at 320 px with large text, nothing scrolls sideways, and Done can be reached', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSettingOp,
 }) => {
-  await signUp(page, 'advanced-small');
+  await signUpByRequest(page, 'advanced-small');
   await createList(page, 'A list with a title of sixty letters, too long for any phone');
   const list = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
   await page.goto('/settings/appearance');

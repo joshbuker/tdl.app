@@ -56,11 +56,11 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, each is renamed, moved and deleted, with Undo`, async ({
     page,
-    signUp,
+    signUpByRequest,
     insertSaved,
   }) => {
     const user = `saved-menu-${width}`;
-    await signUp(page, user);
+    await signUpByRequest(page, user);
     for (const title of ['Calls', 'Errands', 'Later']) await insertSaved(user, title);
     await page.setViewportSize(viewport);
     await page.goto(home);
@@ -101,11 +101,11 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, one that is open is left before it is deleted, and Undo brings it back`, async ({
     page,
-    signUp,
+    signUpByRequest,
     insertSaved,
   }) => {
     const user = `saved-open-${width}`;
-    await signUp(page, user);
+    await signUpByRequest(page, user);
     const id = await insertSaved(user, 'Calls');
     await page.setViewportSize(viewport);
     await page.goto(home);
@@ -126,8 +126,8 @@ for (const [device, viewport] of DEVICES) {
   });
 }
 
-test('one can be dragged to a new place', async ({ page, signUp, insertSaved }) => {
-  await signUp(page, 'saved-drag');
+test('one can be dragged to a new place', async ({ page, signUpByRequest, insertSaved }) => {
+  await signUpByRequest(page, 'saved-drag');
   for (const title of ['Calls', 'Errands', 'Later']) await insertSaved('saved-drag', title);
   await page.goto('/presets/inbox/list');
   await expect(titles(page)).toHaveText(['Calls', 'Errands', 'Later']);
@@ -139,8 +139,12 @@ test('one can be dragged to a new place', async ({ page, signUp, insertSaved }) 
   await expect(titles(page)).toHaveText(['Calls', 'Errands', 'Later']);
 });
 
-test('by keyboard, focus moves on as each is deleted', async ({ page, signUp, insertSaved }) => {
-  await signUp(page, 'saved-focus');
+test('by keyboard, focus moves on as each is deleted', async ({
+  page,
+  signUpByRequest,
+  insertSaved,
+}) => {
+  await signUpByRequest(page, 'saved-focus');
   for (const title of ['Calls', 'Errands', 'Later']) await insertSaved('saved-focus', title);
   await page.goto('/presets/inbox/list');
   // They can arrive in more than one sync, and where focus goes depends on what is there.
@@ -155,11 +159,11 @@ test('by keyboard, focus moves on as each is deleted', async ({ page, signUp, in
 
 test('one made on Upcoming shows days, and is found by search', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSaved,
   contentChanges,
 }) => {
-  await signUp(page, 'saved-upcoming');
+  await signUpByRequest(page, 'saved-upcoming');
   const id = await openNewTask(page, 'Paint fence');
   await closeTask(page);
   await untilOnServer(contentChanges, id);
@@ -176,12 +180,12 @@ test('one made on Upcoming shows days, and is found by search', async ({
 test('deleted on another device while it is open, a tab and the start, nothing breaks', async ({
   page,
   browser,
-  signUp,
+  signUpByRequest,
   insertSaved,
   insertSettingOp,
 }) => {
   const user = 'saved-elsewhere';
-  await signUp(page, user);
+  await signUpByRequest(page, user);
   const context = await browser.newContext({ viewport: DESKTOP });
   const other = await context.newPage();
   await logIn(other, user);
@@ -217,10 +221,10 @@ test('deleted on another device while it is open, a tab and the start, nothing b
 
 test('one whose list was deleted says so, and can still be deleted', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSaved,
 }) => {
-  await signUp(page, 'saved-base-gone');
+  await signUpByRequest(page, 'saved-base-gone');
   await createList(page, 'House');
   await addTask(page, 'Paint fence');
   const list = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
@@ -236,11 +240,11 @@ test('one whose list was deleted says so, and can still be deleted', async ({
 
 test('at 320 px with large text, a long name fits', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSaved,
   insertSettingOp,
 }) => {
-  await signUp(page, 'saved-long');
+  await signUpByRequest(page, 'saved-long');
   const title = 'Everything to do before the long holiday begins';
   await insertSaved('saved-long', title);
   await insertSettingOp('saved-long', 'textScale', 1.5);
@@ -276,9 +280,9 @@ for (const [device, viewport] of DEVICES) {
 
   test(`on ${device}, saving from All tasks resets it and opens the new one, and Undo goes back`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `saved-from-${width}`);
+    await signUpByRequest(page, `saved-from-${width}`);
     await addTask(page, 'Paint fence');
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
@@ -309,8 +313,8 @@ for (const [device, viewport] of DEVICES) {
     await expect(row(page, 'Next up')).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test(`on ${device}, a new filter is built from nothing`, async ({ page, signUp }) => {
-    await signUp(page, `saved-new-${width}`);
+  test(`on ${device}, a new filter is built from nothing`, async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, `saved-new-${width}`);
     await addTask(page, 'Call plumber');
     await addTask(page, 'Paint fence');
     await page.setViewportSize(viewport);
@@ -344,8 +348,8 @@ for (const [device, viewport] of DEVICES) {
     await expect(row(page, 'Reset')).toHaveCount(0);
   });
 
-  test(`on ${device}, Cancel in New filter stores nothing`, async ({ page, signUp }) => {
-    await signUp(page, `saved-cancel-${width}`);
+  test(`on ${device}, Cancel in New filter stores nothing`, async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, `saved-cancel-${width}`);
     await page.setViewportSize(viewport);
     await page.goto(viewport === PHONE ? '/browse' : '/presets/all/list');
     const add = navigation(page).getByRole('button', { name: 'New filter' });
@@ -360,10 +364,10 @@ for (const [device, viewport] of DEVICES) {
 
 test('text typed in the builder just before Save is kept', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSaved,
 }) => {
-  await signUp(page, 'saved-typing');
+  await signUpByRequest(page, 'saved-typing');
   await addTask(page, 'Call plumber');
   await addTask(page, 'Paint fence');
   await insertSaved('saved-typing', 'Mine', {
@@ -390,10 +394,10 @@ test('text typed in the builder just before Save is kept', async ({
 
 test('saving a changed one as a new filter puts it back, from ⋯ and the palette', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSaved,
 }) => {
-  await signUp(page, 'saved-again');
+  await signUpByRequest(page, 'saved-again');
   await insertSaved('saved-again', 'First');
   await page.goto('/presets/inbox/list');
   await entries(page).click();
@@ -423,10 +427,10 @@ test('saving a changed one as a new filter puts it back, from ⋯ and the palett
 
 test('a new task on one made on a list goes to that list', async ({
   page,
-  signUp,
+  signUpByRequest,
   insertSaved,
 }) => {
-  await signUp(page, 'saved-add');
+  await signUpByRequest(page, 'saved-add');
   await createList(page, 'House');
   const list = /list-([^/]+)/.exec(page.url())?.[1] ?? '';
   const id = await insertSaved('saved-add', 'Fences', { base: `list-${list}` });
@@ -442,8 +446,11 @@ test('a new task on one made on a list goes to that list', async ({
   await expect(taskDialog(page).getByRole('button', { name: 'List: House' })).toBeVisible();
 });
 
-test('by keyboard alone, one is saved, and focus stays on the page', async ({ page, signUp }) => {
-  await signUp(page, 'saved-keys');
+test('by keyboard alone, one is saved, and focus stays on the page', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'saved-keys');
   await addTask(page, 'Paint fence');
   await page.goto('/presets/all/list');
   await hideBlocked(page);
@@ -461,8 +468,12 @@ test('by keyboard alone, one is saved, and focus stays on the page', async ({ pa
   await expect(quickFilters(page).locator('button:focus')).toHaveCount(1);
 });
 
-test('at 320 px with large text, both dialogs fit', async ({ page, signUp, insertSettingOp }) => {
-  await signUp(page, 'saved-small');
+test('at 320 px with large text, both dialogs fit', async ({
+  page,
+  signUpByRequest,
+  insertSettingOp,
+}) => {
+  await signUpByRequest(page, 'saved-small');
   await insertSettingOp('saved-small', 'textScale', 1.5);
   await page.setViewportSize({ width: 320, height: 560 });
   await page.goto('/browse');
@@ -489,9 +500,9 @@ test('at 320 px with large text, both dialogs fit', async ({ page, signUp, inser
 
 test('in New filter, Enter in a condition creates nothing, and a missing name is shown', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'saved-enter');
+  await signUpByRequest(page, 'saved-enter');
   await page.setViewportSize({ width: 390, height: 560 });
   await page.goto('/browse');
   await navigation(page).getByRole('button', { name: 'New filter' }).click();
@@ -521,9 +532,9 @@ test('in New filter, Enter in a condition creates nothing, and a missing name is
 test('one made here, then deleted on another device, says it is gone', async ({
   page,
   browser,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'saved-made-gone');
+  await signUpByRequest(page, 'saved-made-gone');
   const context = await browser.newContext({ viewport: DESKTOP });
   const other = await context.newPage();
   await logIn(other, 'saved-made-gone');

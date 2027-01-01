@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "eslint . && pnpm --filter @tdl/client lint:check",
     "typecheck": "tsc -b --force && pnpm --filter @tdl/client typecheck",
-    "test": "vitest run --reporter=default --reporter=json --outputFile.json=reports/vitest.json",
+    "test": "rm -f reports/vitest.json && timeout --foreground ${TEST_LIMIT:-120} vitest run --reporter=default --reporter=json --outputFile.json=reports/vitest.json",
     "check:scenarios": "node tools/scenario-check/src/cli.ts",
     "install:apps": "node tools/licence-check/src/install-apps.ts",
     "check:audit": "pnpm audit --prod --audit-level high && pnpm -C apps/client/src-capacitor audit --prod --audit-level high && pnpm -C apps/client/src-electron audit --audit-level high",

@@ -91,11 +91,11 @@ test.describe('Edits name the version the user was looking at', () => {
   test("notes typed after seeing someone's change replace that change", async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    const { bob, taskId } = await shareTask(browser, page, signUp, 'base-notes');
+    const { bob, taskId } = await shareTask(browser, page, signUpByRequest, 'base-notes');
     // Alice's own notes first, so her editor has started from something else.
     const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
     await notes.fill('One coat');
@@ -132,11 +132,11 @@ test.describe('Edits name the version the user was looking at', () => {
   test("a date picked after an open picker shows someone's date replaces that date", async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    const { bob, taskId } = await shareTask(browser, page, signUp, 'base-date');
+    const { bob, taskId } = await shareTask(browser, page, signUpByRequest, 'base-date');
     const pickDeadline = async (of: Page) => {
       await taskDialog(of)
         .getByRole('button', { name: /^Deadline/ })
@@ -171,11 +171,11 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test('typing over a change that arrives meanwhile replaces the version typed over', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    await signUp(page, 'base-typing');
+    await signUpByRequest(page, 'base-typing');
     await openNewTask(page, 'Buy paint');
     const paint = openTaskId(page);
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
@@ -255,11 +255,11 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test('a date typed in a title replaces the one there when the typing started', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
-    await signUp(page, 'base-title-date');
+    await signUpByRequest(page, 'base-title-date');
     const taskId = await openNewTask(page, 'Paint fence');
     await changeTo(contentChanges, taskId, 'title', 'Paint fence');
     const task: EditedRecord = { type: 'task', id: taskId };
@@ -283,10 +283,10 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test("notes typed in one task and then in the next each replace their own task's", async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'base-switch');
+    await signUpByRequest(page, 'base-switch');
     const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
     /** Notes from another device, which the open task shows and its editor starts from. */
     const startFrom = async (id: string, value: string): Promise<string> => {
@@ -339,10 +339,10 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test("a list's new name replaces the one its rename started from", async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'base-list');
+    await signUpByRequest(page, 'base-list');
     await createList(page, 'House');
     const heading = page.getByRole('heading', { level: 1 });
     const sidebar = page.getByRole('navigation', { name: 'Navigation' });
@@ -367,10 +367,10 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test('a custom repeat replaces the repeat its form started from', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'base-repeat');
+    await signUpByRequest(page, 'base-repeat');
     const taskId = await openNewTask(page, 'Do laundry');
     await showChanges(page);
     await changeTo(contentChanges, taskId, 'title', 'Do laundry');

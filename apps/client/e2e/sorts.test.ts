@@ -94,11 +94,11 @@ for (const [device, viewport] of [
 ] as const) {
   test(`on ${device}, sorts are added, turned round, moved and removed`, async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    await signUp(page, `sorts-menu-${String(viewport.width)}`);
+    await signUpByRequest(page, `sorts-menu-${String(viewport.width)}`);
     await withTasks(page, contentChanges, [
       ['Cherry', {}],
       ['Apple', { deadline: '2020-01-02' }],
@@ -148,9 +148,9 @@ for (const [device, viewport] of [
 
   test(`on ${device}, the keyboard alone does it all, and focus follows the sort`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `sorts-keyboard-${String(viewport.width)}`);
+    await signUpByRequest(page, `sorts-keyboard-${String(viewport.width)}`);
     await page.setViewportSize(viewport);
     await page.goto('/presets/all/list');
     const opener = viewport === PHONE ? more(page) : sortButton(page);
@@ -215,8 +215,12 @@ for (const [device, viewport] of [
     await expect(opener).toBeFocused();
   });
 
-  test(`on ${device}, Reset puts Today's order back`, async ({ page, signUp, contentChanges }) => {
-    await signUp(page, `sorts-reset-${String(viewport.width)}`);
+  test(`on ${device}, Reset puts Today's order back`, async ({
+    page,
+    signUpByRequest,
+    contentChanges,
+  }) => {
+    await signUpByRequest(page, `sorts-reset-${String(viewport.width)}`);
     await withTasks(page, contentChanges, [
       ['Call plumber', { schedule: '2020-01-01' }],
       ['File taxes', { deadline: '2020-01-01' }],
@@ -254,8 +258,11 @@ async function tapAll(page: Page, names: string[]): Promise<void> {
   }, names);
 }
 
-test('quick taps each count: two sorts added, one moved up twice', async ({ page, signUp }) => {
-  await signUp(page, 'sorts-quick');
+test('quick taps each count: two sorts added, one moved up twice', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'sorts-quick');
   await page.goto('/presets/all/list');
   await openSort(page);
   await button(page, 'High priority').click();
@@ -270,9 +277,9 @@ test('quick taps each count: two sorts added, one moved up twice', async ({ page
 
 test('a second Enter never undoes the first: adding, moving to the top, removing', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'sorts-twice');
+  await signUpByRequest(page, 'sorts-twice');
   await page.goto('/presets/all/list');
   await openSort(page);
   /** Presses Enter on a button, and again once focus has moved, then waits for what that could do. */
@@ -304,9 +311,9 @@ for (const [from, to] of [
 ] as const) {
   test(`from ${String(from)} to ${String(to)} px wide, the open menu closes, and focus is on what opens it now`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `sorts-resize-${String(from)}-${String(to)}`);
+    await signUpByRequest(page, `sorts-resize-${String(from)}-${String(to)}`);
     await page.setViewportSize({ width: from, height: 720 });
     await page.goto('/presets/all/list');
     await openSort(page);
@@ -326,9 +333,9 @@ for (const [from, to] of [
 
 test("in a narrow window, opening ⋯'s menu closes the Sort menu that stands there", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'sorts-stacked');
+  await signUpByRequest(page, 'sorts-stacked');
   await page.setViewportSize(NARROW);
   await page.goto('/presets/all/list');
   await openSort(page);
@@ -342,9 +349,9 @@ test("in a narrow window, opening ⋯'s menu closes the Sort menu that stands th
 
 test('a move that leaves focus on its button says the new place, once', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'sorts-said');
+  await signUpByRequest(page, 'sorts-said');
   await page.goto('/presets/all/list');
   await openSort(page);
   const names = ['Title', 'Own deadline', 'High priority', 'Blocks in total'];
@@ -367,9 +374,9 @@ test('a move that leaves focus on its button says the new place, once', async ({
 
 test('Upcoming says its own order, and a second press on Sort closes the menu', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'sorts-upcoming');
+  await signUpByRequest(page, 'sorts-upcoming');
   await page.goto('/presets/upcoming/list');
   await openSort(page);
   await expect(sortMenu(page)).toContainText('By day, then time');
@@ -380,9 +387,9 @@ test('Upcoming says its own order, and a second press on Sort closes the menu', 
 
 test('in a narrow window the menu opens at ⋯, and focus goes back there', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'sorts-narrow');
+  await signUpByRequest(page, 'sorts-narrow');
   await page.setViewportSize(NARROW);
   await page.goto('/presets/all/list');
   await openSort(page);
@@ -406,9 +413,9 @@ test('in a narrow window the menu opens at ⋯, and focus goes back there', asyn
 
 test('at 320 px with large text, nothing scrolls sideways and every button can be reached', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'sorts-small');
+  await signUpByRequest(page, 'sorts-small');
   await page.goto('/settings/appearance');
   await page.getByRole('combobox', { name: 'Text size', exact: true }).click();
   await page.getByRole('option', { name: '150%' }).click();

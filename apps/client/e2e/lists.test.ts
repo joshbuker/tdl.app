@@ -11,8 +11,8 @@ import {
 // Lists in the sidebar and Browse beyond the spec's scenarios: dragging, renaming in place, and
 // the color-and-icon dialog, and each list's next-up count.
 
-test('Drag a list to a new place in the sidebar', async ({ page, signUp }) => {
-  await signUp(page, 'lists-drag');
+test('Drag a list to a new place in the sidebar', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'lists-drag');
   for (const title of ['Groceries', 'Home', 'Work']) await createList(page, title);
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   const lists = sidebar.locator('[data-list-id]').getByRole('link');
@@ -27,8 +27,8 @@ test('Drag a list to a new place in the sidebar', async ({ page, signUp }) => {
   await expect(lists).toHaveText(['Groceries', 'Home', 'Work']);
 });
 
-test('Rename a list in place from its menu', async ({ page, signUp }) => {
-  await signUp(page, 'lists-rename');
+test('Rename a list in place from its menu', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'lists-rename');
   await createList(page, 'Groceries');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
 
@@ -52,8 +52,8 @@ test('Rename a list in place from its menu', async ({ page, signUp }) => {
   await expect(sidebar.getByRole('link', { name: 'Shopping' })).toBeVisible();
 });
 
-test('Choose a list color and icon', async ({ page, signUp }) => {
-  await signUp(page, 'lists-style');
+test('Choose a list color and icon', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'lists-style');
   await createList(page, 'Groceries');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
 
@@ -78,9 +78,9 @@ test('Choose a list color and icon', async ({ page, signUp }) => {
   await expect(icon).toHaveCSS('color', 'rgb(66, 165, 245)');
 });
 
-test('Lists have the same menu in Browse on phones', async ({ page, signUp }) => {
+test('Lists have the same menu in Browse on phones', async ({ page, signUpByRequest }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signUp(page, 'lists-browse');
+  await signUpByRequest(page, 'lists-browse');
   await createList(page, 'Groceries');
   await createList(page, 'Home');
   await page.getByRole('navigation', { name: 'Tabs' }).getByRole('tab', { name: 'Browse' }).click();
@@ -97,8 +97,11 @@ test('Lists have the same menu in Browse on phones', async ({ page, signUp }) =>
   await expect(lists).toHaveText(['Home', 'Groceries']);
 });
 
-test('Each list shows its count of next-up tasks in the sidebar', async ({ page, signUp }) => {
-  await signUp(page, 'lists-count');
+test('Each list shows its count of next-up tasks in the sidebar', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'lists-count');
   await createList(page, 'Home');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   const home = sidebar.locator('[data-list-id]').getByRole('link');
@@ -118,9 +121,9 @@ test('Each list shows its count of next-up tasks in the sidebar', async ({ page,
 for (const start of ['inbox', 'today']) {
   test(`choosing Inbox while a list is being created, from ${start}, stays there`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, `lists-elsewhere-${start}`);
+    await signUpByRequest(page, `lists-elsewhere-${start}`);
     await page.goto(`/presets/${start}/list`);
     await page.getByRole('button', { name: 'New list' }).click();
     const newList = page.getByRole('textbox', { name: 'New list' });
@@ -142,8 +145,8 @@ for (const start of ['inbox', 'today']) {
   });
 }
 
-test('Deleting a list from its menu moves focus on', async ({ page, signUp }) => {
-  await signUp(page, 'lists-delete-focus');
+test('Deleting a list from its menu moves focus on', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'lists-delete-focus');
   for (const title of ['Groceries', 'Home', 'Work']) await createList(page, title);
   await page.goto('/presets/inbox/list');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
@@ -159,9 +162,9 @@ test('Deleting a list from its menu moves focus on', async ({ page, signUp }) =>
 
 test("Deleting the open list moves focus to Today's entry, where the app goes", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'lists-delete-open');
+  await signUpByRequest(page, 'lists-delete-open');
   await createList(page, 'Groceries');
   await createList(page, 'Home');
 

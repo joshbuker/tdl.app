@@ -44,9 +44,9 @@ async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<number
 test.describe('the create dialog', () => {
   test('Enter on an empty title adds nothing, and says a title is required', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-blank');
+    await signUpByRequest(page, 'create-blank');
     await openCreateDialog(page);
     const dialog = createDialog(page);
     const name = dialog.getByRole('textbox', { name: 'Task name' });
@@ -63,9 +63,9 @@ test.describe('the create dialog', () => {
 
   test('Tab or Shift+Enter moves to the notes, which are added with the title', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-notes');
+    await signUpByRequest(page, 'create-notes');
     await openCreateDialog(page);
     const dialog = createDialog(page);
     const name = dialog.getByRole('textbox', { name: 'Task name' });
@@ -90,8 +90,11 @@ test.describe('the create dialog', () => {
     await expect(page.getByRole('group', { name: 'Notes' })).toContainText('Ask about the leak');
   });
 
-  test('q opens it, unless typing; Escape closes it without adding', async ({ page, signUp }) => {
-    await signUp(page, 'create-shortcut');
+  test('q opens it, unless typing; Escape closes it without adding', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'create-shortcut');
     await page.locator('body').click();
     await page.keyboard.press('q');
     const dialog = createDialog(page);
@@ -109,8 +112,8 @@ test.describe('the create dialog', () => {
     await expectTitle(name, '');
   });
 
-  test('the list chip picks another list', async ({ page, signUp }) => {
-    await signUp(page, 'create-pick-list');
+  test('the list chip picks another list', async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, 'create-pick-list');
     await createList(page, 'Groceries');
     await page.goto('/presets/inbox/list');
     await openCreateDialog(page);
@@ -130,9 +133,9 @@ test.describe('the create dialog', () => {
 
   test('possible duplicates: open ones first, done ones marked, and a count of the rest', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-matches');
+    await signUpByRequest(page, 'create-matches');
     await openCreateDialog(page);
     const dialog = createDialog(page);
     const name = dialog.getByRole('textbox', { name: 'Task name' });
@@ -158,10 +161,10 @@ test.describe('the create dialog', () => {
 
   test('on phones, a sheet with the list chip, ⋯ and the up-arrow save', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await signUp(page, 'create-phone');
+    await signUpByRequest(page, 'create-phone');
     await openCreateDialog(page);
     const dialog = createDialog(page);
     await expect(dialog.getByRole('button', { name: 'List: Inbox' })).toBeVisible();
@@ -179,8 +182,11 @@ test.describe('the create dialog', () => {
     await expect(page.getByRole('link', { name: 'Buy milk', exact: true })).toBeVisible();
   });
 
-  test('closing gives focus back to + Add task, which opened it', async ({ page, signUp }) => {
-    await signUp(page, 'create-focus-back');
+  test('closing gives focus back to + Add task, which opened it', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'create-focus-back');
     await addTask(page, 'Buy milk');
     const sidebarAdd = page
       .getByRole('navigation', { name: 'Navigation' })
@@ -196,9 +202,9 @@ test.describe('the create dialog', () => {
 
   test('opened from an empty list, closing with Escape focuses the first task', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-focus-empty');
+    await signUpByRequest(page, 'create-focus-empty');
     const emptyAdd = page.getByRole('main').getByRole('button', { name: 'Add task', exact: true });
     await expect(emptyAdd).toBeFocused();
 
@@ -217,9 +223,9 @@ test.describe('the create dialog', () => {
 
   test('opened from an empty list, closing after adding focuses the first task', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-focus-close');
+    await signUpByRequest(page, 'create-focus-close');
     await page.goto('/settings/tasks');
     await page.getByRole('switch', { name: 'Keep the create dialog open' }).click();
     await page.goto('/presets/inbox/list');
@@ -236,9 +242,12 @@ test.describe('the create dialog', () => {
   });
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`the title visibly shows focus in the ${scheme} theme`, async ({ page, signUp }) => {
+    test(`the title visibly shows focus in the ${scheme} theme`, async ({
+      page,
+      signUpByRequest,
+    }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await signUp(page, `create-focus-${scheme}`);
+      await signUpByRequest(page, `create-focus-${scheme}`);
       await openCreateDialog(page);
       const dialog = createDialog(page);
       const name = dialog.getByRole('textbox', { name: 'Task name' });
@@ -260,9 +269,9 @@ test.describe('the create dialog', () => {
 
   test('from task detail: linking a match, then closing gives focus back to + Add', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-link-focus');
+    await signUpByRequest(page, 'create-link-focus');
     await addTask(page, 'Buy paint');
     await openNewTask(page, 'Paint fence');
     const addAfter = taskDialog(page).getByRole('button', { name: 'Add postrequisite' });
@@ -303,9 +312,9 @@ test.describe('the create dialog', () => {
 
   test('the notice says when the page hides the new task, and Undo still works', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-hidden');
+    await signUpByRequest(page, 'create-hidden');
     await page.goto('/presets/inbox/list');
     await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
     await page.getByRole('menuitemcheckbox', { name: /scheduled later/i }).click();
@@ -334,9 +343,9 @@ test.describe('the create dialog', () => {
 
   test("a task that will be linked can't repeat, and a recurring task offers no + Add", async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-link-repeat');
+    await signUpByRequest(page, 'create-link-repeat');
     await openNewTask(page, 'Take out trash');
 
     // The create dialog opened to link a new task has no Repeat, and refuses a typed one.
@@ -376,9 +385,9 @@ test.describe('the create dialog', () => {
 
   test('Required or Preferred: kept for the next task and for an existing match, and Required again when reopened', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-link-kind');
+    await signUpByRequest(page, 'create-link-kind');
     await addTask(page, 'Borrow ladder');
     await openNewTask(page, 'Paint fence');
     const add = taskDialog(page).getByRole('button', { name: 'Add prerequisite' });
@@ -421,9 +430,9 @@ test.describe('the create dialog', () => {
 
   test("a new task that isn't linked has no kind of link, nor has a converted subtask", async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'create-no-kind');
+    await signUpByRequest(page, 'create-no-kind');
     await openCreateDialog(page);
     await expect(createDialog(page).getByRole('radio')).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -445,14 +454,14 @@ test.describe('the create dialog', () => {
 
   test('on a phone, a tap chooses Preferred, is big enough, and leaves the title focused', async ({
     browser,
-    signUp,
+    signUpByRequest,
   }) => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
     });
     const page = await context.newPage();
-    await signUp(page, 'create-kind-tap');
+    await signUpByRequest(page, 'create-kind-tap');
     await openNewTask(page, 'Paint fence');
     await taskDialog(page).getByRole('button', { name: 'Add prerequisite' }).tap();
     const dialog = linkDialog(page);

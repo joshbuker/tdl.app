@@ -34,10 +34,10 @@ const holdDatabaseFile = (page: Page, ms: number) =>
 
 test('the app starts once a page that is still closing lets go of the database', async ({
   page,
-  signUp,
+  signUpByRequest,
   context,
 }) => {
-  await signUp(page, 'storage-in-use');
+  await signUpByRequest(page, 'storage-in-use');
   await openNewTask(page, 'Buy milk');
   const task = page.url();
   // A page of the same site without the app, so the tab lock is free.

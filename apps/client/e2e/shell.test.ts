@@ -24,8 +24,8 @@ async function expectLinks(area: Locator, names: string[]): Promise<void> {
   }
 }
 
-test('on desktop the sidebar shows every entry in order', async ({ page, signUp }) => {
-  await signUp(page, 'shell-sidebar');
+test('on desktop the sidebar shows every entry in order', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'shell-sidebar');
   await createList(page, 'House');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   // + Add task opens the create dialog: a button, not a link.
@@ -58,9 +58,9 @@ test.describe('on a phone', () => {
 
   test('the tab bar shows the default tabs, and Browse lists Settings', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'shell-phone');
+    await signUpByRequest(page, 'shell-phone');
     await expect(page.getByRole('navigation', { name: 'Navigation' })).toBeHidden();
     const tabs = page.getByRole('navigation', { name: 'Tabs' }).getByRole('tab');
     await expect(tabs).toHaveCount(5);
@@ -91,9 +91,9 @@ test.describe('on a phone', () => {
 
 test('resizing across the breakpoint keeps the page, swapping sidebar and tabs', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'shell-resize');
+  await signUpByRequest(page, 'shell-resize');
   await expect(page).toHaveURL(defaultListUrl);
   await createList(page, 'House');
   await expect(page).toHaveURL(/\/presets\/list-[0-9a-f-]+\/list$/);
@@ -132,10 +132,10 @@ for (const [device, viewport] of [
 ] as const) {
   test(`on ${device}, quick filters sit under a preset's header, big enough to tap`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize(viewport);
-    await signUp(page, `shell-quick-filters-${String(viewport.width)}`);
+    await signUpByRequest(page, `shell-quick-filters-${String(viewport.width)}`);
     await page.goto('/presets/all/list');
     const chips = quickFilters(page).getByRole('button');
     await expect(chips).toHaveCount(4);
@@ -158,11 +158,11 @@ for (const [device, viewport] of [
 // Just above the breakpoint, the sidebar leaves the header and the page little room.
 test('from the breakpoint up, nothing scrolls sideways and the header keeps its controls on one line', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
   // Twelve widths, each loading several pages: long by design, and slower still in a full run.
   test.slow();
-  await signUp(page, 'shell-widths');
+  await signUpByRequest(page, 'shell-widths');
   await createList(page, 'A list with a name far too long to fit in the header');
   const long = page.url();
   await createList(page, 'House');
@@ -302,9 +302,9 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
 
 test("with the largest text, Sort leaves the list's name room until the window is wider still", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'shell-large-text');
+  await signUpByRequest(page, 'shell-large-text');
   await page.setViewportSize(DESKTOP);
   await createList(page, 'House');
   const house = page.url();
@@ -350,10 +350,10 @@ for (const [device, width, height] of [
 ] as const) {
   test(`in the apps, on ${device}, notices cover nothing and stay out of the system's bar`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize({ width, height });
-    await signUp(page, `shell-notices-${device}`);
+    await signUpByRequest(page, `shell-notices-${device}`);
     // As Quasar marks the page in the Android and iOS apps, with a system bar of 40 px.
     const bar = 40;
     await page.evaluate((inset) => {

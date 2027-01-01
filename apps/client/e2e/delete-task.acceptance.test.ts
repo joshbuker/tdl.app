@@ -15,14 +15,12 @@ import {
   test,
   trashRow,
   undoNotice,
-  useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
 
 test.describe('Delete a task', () => {
   test('Delete a task', async ({ page, signUp, trashed }) => {
     await signUp(page, 'delete-task');
-    await useFastNotices(page);
     // Given a task "Buy milk"
     const taskId = await openNewTask(page, 'Buy milk');
 
@@ -67,7 +65,6 @@ test.describe('Delete a task', () => {
 
   test("Trashed tasks don't appear in search", async ({ page, signUp }) => {
     await signUp(page, 'delete-task-search');
-    await useFastNotices(page);
     // Given "Buy milk" is in the Trash ("Milk the cow" stays, to show search works)
     await addTask(page, 'Milk the cow');
     await openNewTask(page, 'Buy milk');
@@ -85,7 +82,6 @@ test.describe('Delete a task', () => {
 
   test('Restore a task', async ({ page, signUp, trashed }) => {
     await signUp(page, 'delete-task-restore');
-    await useFastNotices(page);
     // Given "A" before "B", and "A" is in the Trash
     await addTask(page, 'A');
     const b = await openNewTask(page, 'B');
@@ -122,7 +118,6 @@ test.describe('Delete a task', () => {
 
   test('Empty the Trash', async ({ page, signUp, exists }) => {
     await signUp(page, 'delete-task-empty');
-    await useFastNotices(page);
     // Given "A" before "B" before "C", and "B" is in the Trash
     await addTask(page, 'A');
     const b = await openNewTask(page, 'B');
@@ -169,7 +164,6 @@ test.describe('Delete a task', () => {
 
   test('Open a trashed task', async ({ page, signUp, trashed }) => {
     await signUp(page, 'delete-task-open');
-    await useFastNotices(page);
     // Given "Buy milk" is in the Trash (with a prerequisite, to show its links are kept)
     await addTask(page, 'Get money');
     const taskId = await openNewTask(page, 'Buy milk');
@@ -219,7 +213,6 @@ test.describe('Delete a task', () => {
 
   test('Permanently delete one task', async ({ page, signUp, exists }) => {
     await signUp(page, 'delete-task-forever');
-    await useFastNotices(page);
     // Given "Buy milk" is in the Trash
     const taskId = await openNewTask(page, 'Buy milk');
     await deleteOpenTask(page);

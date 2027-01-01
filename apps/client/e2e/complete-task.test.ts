@@ -33,9 +33,9 @@ const row = (page: Page, title: string) =>
 test.describe('Completing a blocked task', () => {
   test('from task detail, "Complete them too" completes the ticked ones, and one Undo reverts all', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'complete-too');
+    await signUpByRequest(page, 'complete-too');
     await blockedB(page);
 
     await taskDialog(page).getByRole('checkbox', { name: 'Completed' }).click();
@@ -59,8 +59,11 @@ test.describe('Completing a blocked task', () => {
     await expect(checkbox(page, 'B')).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('"Unlink them" removes the links and completes the task', async ({ page, signUp }) => {
-    await signUp(page, 'complete-unlink');
+  test('"Unlink them" removes the links and completes the task', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'complete-unlink');
     await blockedB(page);
     await closeTask(page);
     await showCompleted(page);
@@ -79,8 +82,11 @@ test.describe('Completing a blocked task', () => {
     ).toHaveCount(0);
   });
 
-  test('Cancel completes nothing, and marking incomplete never warns', async ({ page, signUp }) => {
-    await signUp(page, 'complete-cancel');
+  test('Cancel completes nothing, and marking incomplete never warns', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'complete-cancel');
     await blockedB(page);
     await closeTask(page);
 
@@ -112,8 +118,11 @@ test.describe('Completing a blocked task', () => {
 });
 
 test.describe('Focus when a completed row leaves the list', () => {
-  test('moves to the next row, then the one before, then Show them', async ({ page, signUp }) => {
-    await signUp(page, 'complete-focus');
+  test('moves to the next row, then the one before, then Show them', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'complete-focus');
     await addTask(page, 'A');
     await addTask(page, 'B');
     await addTask(page, 'C');
@@ -133,8 +142,8 @@ test.describe('Focus when a completed row leaves the list', () => {
     await expect(page.getByRole('button', { name: 'Show them' })).toBeFocused();
   });
 
-  test('moves on once the warning has closed', async ({ page, signUp }) => {
-    await signUp(page, 'complete-focus-warning');
+  test('moves on once the warning has closed', async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, 'complete-focus-warning');
     await addTask(page, 'A');
     await openNewTask(page, 'B');
     await addLink(page, 'A');
@@ -154,10 +163,10 @@ test.describe('Focus when a completed row leaves the list', () => {
 test.describe('Focus when a row moves within the list', () => {
   test('stays on a completed row that goes to the end of its day, without scrolling to it', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'complete-focus-day');
+    await signUpByRequest(page, 'complete-focus-day');
     for (const title of ['A', 'B', 'C']) {
       const id = await openNewTask(page, title);
       await closeTask(page);
@@ -189,10 +198,10 @@ test.describe('Focus when a row moves within the list', () => {
 
   test("stays on a row that another device's change moves, and is never taken from elsewhere", async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'complete-focus-sorted');
+    await signUpByRequest(page, 'complete-focus-sorted');
     const id = await openNewTask(page, 'Apple');
     await closeTask(page);
     await addTask(page, 'Banana');

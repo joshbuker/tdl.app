@@ -44,7 +44,10 @@ async function freePort(): Promise<number> {
  * address built in, so its tests need a fixed one).
  */
 export async function startE2eServer(options: { webRoot: string; port?: number }): Promise<E2eServer> {
-  const container = await new PostgreSqlContainer('postgres:18').start();
+  // `fsync=off`: commits don't wait for the disk, as for the server's tests (global-setup.ts).
+  const container = await new PostgreSqlContainer('postgres:18')
+    .withCommand(['postgres', '-c', 'fsync=off'])
+    .start();
   const databaseUrl = container.getConnectionUri();
   const handle = createDb(databaseUrl);
   try {

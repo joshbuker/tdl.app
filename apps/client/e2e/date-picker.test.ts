@@ -11,9 +11,9 @@ async function openSchedule(page: Page): Promise<void> {
 }
 
 test.describe('Date picker', () => {
-  test('the picker fits a 1280x800 window', async ({ page, signUp }) => {
+  test('the picker fits a 1280x800 window', async ({ page, signUpByRequest }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await signUp(page, 'sched-fit');
+    await signUpByRequest(page, 'sched-fit');
     await openNewTask(page, 'Call plumber');
 
     await openSchedule(page);
@@ -44,10 +44,10 @@ test.describe('Date picker', () => {
 
   test('on phones, Enter saves what was typed and the sheet stays closed', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await signUp(page, 'sched-phone-enter');
+    await signUpByRequest(page, 'sched-phone-enter');
     await openNewTask(page, 'Call plumber');
     // Once it has a date, the schedule is a chip, which opens on Enter's release.
     await taskDialog(page).getByRole('button', { name: 'Add', exact: true }).click();

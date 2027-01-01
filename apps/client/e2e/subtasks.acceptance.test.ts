@@ -15,7 +15,6 @@ import {
   test,
   undoNotice,
   untilOnServer,
-  useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -113,7 +112,6 @@ test.describe('Subtasks', () => {
 
   test('Completing a task leaves its subtasks alone', async ({ page, signUp }) => {
     await signUp(page, 'subtasks-complete');
-    await useFastNotices(page);
     // Given "Pack for trip" has subtasks "Toothbrush", checked, and "Charger", unchecked
     await openNewTask(page, 'Pack for trip');
     await addSubtasks(page, ['Toothbrush', 'Charger']);

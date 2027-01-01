@@ -21,8 +21,11 @@ import {
 
 // The list page and task detail, beyond the spec's scenarios.
 
-test('a refused link shows why, and next up follows the links', async ({ page, signUp }) => {
-  await signUp(page, 'pages-links');
+test('a refused link shows why, and next up follows the links', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'pages-links');
   await addTask(page, 'A');
   await addTask(page, 'B');
   const list = page.getByRole('main');
@@ -55,9 +58,9 @@ test('a refused link shows why, and next up follows the links', async ({ page, s
 
 test("switching a link's kind, from either end, with one Undo even after a double click", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'pages-link-kind');
+  await signUpByRequest(page, 'pages-link-kind');
   await addTask(page, 'Buy paint');
   await openNewTask(page, 'Paint fence');
   await addLink(page, 'Buy paint');
@@ -98,10 +101,12 @@ test("switching a link's kind, from either end, with one Undo even after a doubl
 test("a viewer sees a link is preferred, but can't switch it", async ({
   browser,
   page,
-  signUp,
+  signUpByRequest,
 }) => {
   test.setTimeout(60_000);
-  const { bob } = await shareTask(browser, page, signUp, 'pages-kind-viewer', { role: 'Viewer' });
+  const { bob } = await shareTask(browser, page, signUpByRequest, 'pages-kind-viewer', {
+    role: 'Viewer',
+  });
   await closeTask(page);
   await addTask(page, 'Buy paint');
   await openTask(page, 'Paint fence');
@@ -115,8 +120,11 @@ test("a viewer sees a link is preferred, but can't switch it", async ({
   await bob.context().close();
 });
 
-test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({ page, signUp }) => {
-  await signUp(page, 'pages-link-menu');
+test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'pages-link-menu');
   await addTask(page, 'Buy paint');
   await openNewTask(page, 'Paint fence');
   await addLink(page, 'Buy paint');
@@ -163,8 +171,8 @@ test("a linked task's menu: its reason, Edit reason, Unlink and Open", async ({ 
   await expect(dialog.getByRole('button', { name: 'Back to Paint fence' })).toBeVisible();
 });
 
-test('a postrequisite added from task detail', async ({ page, signUp }) => {
-  await signUp(page, 'pages-postrequisite');
+test('a postrequisite added from task detail', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-postrequisite');
   await addTask(page, 'B');
   await openNewTask(page, 'A');
   await addLink(page, 'B', 'postrequisite');
@@ -175,8 +183,8 @@ test('a postrequisite added from task detail', async ({ page, signUp }) => {
   ).toBeVisible();
 });
 
-test('edits made just before leaving the task are saved', async ({ page, signUp }) => {
-  await signUp(page, 'pages-notes');
+test('edits made just before leaving the task are saved', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-notes');
   await addTask(page, 'A');
   await openNewTask(page, 'B');
   await addLink(page, 'A');
@@ -210,8 +218,12 @@ test('edits made just before leaving the task are saved', async ({ page, signUp 
   await expect(page.getByRole('link', { name: 'A renamed', exact: true })).toBeVisible();
 });
 
-test('tasks not opened since the app loaded open offline', async ({ context, page, signUp }) => {
-  await signUp(page, 'pages-offline');
+test('tasks not opened since the app loaded open offline', async ({
+  context,
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'pages-offline');
   await addTask(page, 'Paint fence');
 
   await context.setOffline(true);
@@ -226,8 +238,8 @@ test('tasks not opened since the app loaded open offline', async ({ context, pag
 // Neither field is left, and the reload comes well within the pause that saves the notes: the
 // page going away saves both. The new task is still held for Undo, so this also covers edits made
 // while a change is held being stored at once, not queued behind it.
-test('a title and notes typed just before a reload are kept', async ({ page, signUp }) => {
-  await signUp(page, 'pages-reload');
+test('a title and notes typed just before a reload are kept', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-reload');
   await openNewTask(page, 'Paint fence');
   await expect(undoNotice(page)).toBeVisible();
   const title = taskDialog(page).getByRole('textbox', { name: 'Title' });
@@ -244,9 +256,9 @@ test('a title and notes typed just before a reload are kept', async ({ page, sig
 // Review Focus 4.
 test('reloading two links deep opens the same task over the same page, and Back works', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'pages-reload-deep');
+  await signUpByRequest(page, 'pages-reload-deep');
   await addTask(page, 'A');
   await addTask(page, 'B');
   await openNewTask(page, 'C');
@@ -279,8 +291,11 @@ test('reloading two links deep opens the same task over the same page, and Back 
   await expect(page).toHaveURL(/\/presets\/inbox\/list$/);
 });
 
-test("a task's link opens it over the page the app starts on", async ({ page, signUp }) => {
-  await signUp(page, 'pages-task-link');
+test("a task's link opens it over the page the app starts on", async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'pages-task-link');
   const taskId = await openNewTask(page, 'Paint fence');
   await taskDialog(page).getByRole('button', { name: 'Close' }).click();
   await page.getByRole('link', { name: 'All tasks' }).click();
@@ -296,9 +311,9 @@ test("a task's link opens it over the page the app starts on", async ({ page, si
   await expect(page).toHaveURL('/presets/today/list');
 });
 
-test("Copy link copies the task's link", async ({ context, page, signUp }) => {
+test("Copy link copies the task's link", async ({ context, page, signUpByRequest }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await signUp(page, 'pages-copy-link');
+  await signUpByRequest(page, 'pages-copy-link');
   const taskId = await openNewTask(page, 'Paint fence');
   await taskDialog(page).getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByText('Link copied')).toBeVisible();
@@ -308,8 +323,8 @@ test("Copy link copies the task's link", async ({ context, page, signUp }) => {
   );
 });
 
-test('moving a task to another list from task detail', async ({ page, signUp }) => {
-  await signUp(page, 'pages-move');
+test('moving a task to another list from task detail', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-move');
   await page.getByRole('button', { name: 'New list' }).click();
   const newList = page.getByRole('textbox', { name: 'New list' });
   await newList.fill('Work');
@@ -330,9 +345,9 @@ test.describe('on a phone', () => {
 
   test("task detail fills the screen, and the browser's back closes it from the first task", async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'pages-phone');
+    await signUpByRequest(page, 'pages-phone');
     await openNewTask(page, 'Paint fence');
     // Once its opening transition is over.
     await expect
@@ -346,8 +361,8 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(/\/presets\/inbox\/list$/);
   });
 
-  test('the list is a chip, and picked from a sheet', async ({ page, signUp }) => {
-    await signUp(page, 'pages-phone-list');
+  test('the list is a chip, and picked from a sheet', async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, 'pages-phone-list');
     await page
       .getByRole('navigation', { name: 'Tabs' })
       .getByRole('tab', { name: 'Browse' })
@@ -367,8 +382,8 @@ test.describe('on a phone', () => {
   });
 });
 
-test('notes show formatted, with only safe links', async ({ page, signUp }) => {
-  await signUp(page, 'pages-markdown');
+test('notes show formatted, with only safe links', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-markdown');
   await openNewTask(page, 'Paint fence');
   const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
   await notes.fill(
@@ -389,11 +404,15 @@ test('notes show formatted, with only safe links', async ({ page, signUp }) => {
   await expect(view).toContainText('[x](javascript:alert(1))');
 });
 
-test('a link in notes opens the site, not the editor', async ({ context, page, signUp }) => {
+test('a link in notes opens the site, not the editor', async ({
+  context,
+  page,
+  signUpByRequest,
+}) => {
   await context.route('https://example.com/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Example</title>' }),
   );
-  await signUp(page, 'pages-markdown-link');
+  await signUpByRequest(page, 'pages-markdown-link');
   await openNewTask(page, 'Paint fence');
   const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
   await notes.fill('See [site](https://example.com)');
@@ -407,9 +426,9 @@ test('a link in notes opens the site, not the editor', async ({ context, page, s
 
 test('clicking formatted notes edits their text, and typing still saves', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'pages-markdown-edit');
+  await signUpByRequest(page, 'pages-markdown-edit');
   await openNewTask(page, 'Paint fence');
   const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
   await notes.fill('Use **oil** paint');
@@ -429,8 +448,8 @@ test('clicking formatted notes edits their text, and typing still saves', async 
   await expect(notes).toBeFocused();
 });
 
-test('long notes show their start, with Show all', async ({ page, signUp }) => {
-  await signUp(page, 'pages-markdown-long');
+test('long notes show their start, with Show all', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-markdown-long');
   await openNewTask(page, 'Paint fence');
   const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
   await notes.fill(`${'a'.repeat(20_000)}END`);
@@ -444,8 +463,8 @@ test('long notes show their start, with Show all', async ({ page, signUp }) => {
   await expect(notes).toHaveCount(0);
 });
 
-test("a link's reason shows formatted, inline", async ({ page, signUp }) => {
-  await signUp(page, 'pages-markdown-reason');
+test("a link's reason shows formatted, inline", async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-markdown-reason');
   await addTask(page, 'Buy paint');
   await openNewTask(page, 'Paint fence');
   await addLink(page, 'Buy paint');
@@ -465,8 +484,11 @@ test("a link's reason shows formatted, inline", async ({ page, signUp }) => {
 
 // Leaving the notes box shows them formatted, which is shorter: the click that left it still lands.
 // Pressed and held like a person's click, so the page has time to change between down and up.
-test('a click below the notes, while editing them, still lands', async ({ page, signUp }) => {
-  await signUp(page, 'pages-notes-click');
+test('a click below the notes, while editing them, still lands', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'pages-notes-click');
   await addTask(page, 'Buy paint');
   await openNewTask(page, 'Paint fence');
   await addLink(page, 'Buy paint');

@@ -54,9 +54,9 @@ test('moving on after signing up, during the first sync, stays put', async ({ pa
 test('moving on after logging in, during the first sync, stays put', async ({
   browser,
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'pages-slow-login');
+  await signUpByRequest(page, 'pages-slow-login');
   const fresh = await browser.newPage();
   await holdFirstPull(fresh);
   await fresh.goto('/login');
@@ -67,8 +67,8 @@ test('moving on after logging in, during the first sync, stays put', async ({
   await fresh.close();
 });
 
-test('logging in ends on the page the app opens on', async ({ page, browser, signUp }) => {
-  await signUp(page, 'pages-login');
+test('logging in ends on the page the app opens on', async ({ page, browser, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-login');
   const fresh = await browser.newPage();
   await fresh.goto('/login');
   await fresh.getByLabel('Username or email').fill('pages-login');
@@ -78,8 +78,8 @@ test('logging in ends on the page the app opens on', async ({ page, browser, sig
   await fresh.close();
 });
 
-test('a wrong password shows why', async ({ page, signUp, browser }) => {
-  await signUp(page, 'pages-wrong');
+test('a wrong password shows why', async ({ page, signUpByRequest, browser }) => {
+  await signUpByRequest(page, 'pages-wrong');
   const fresh = await browser.newPage();
   await fresh.goto('/login');
   await fresh.getByLabel('Username or email').fill('pages-wrong');
@@ -106,15 +106,15 @@ test('sign-up shows field errors on their fields', async ({ page, signUp, browse
   await fresh.close();
 });
 
-test('an expired session no longer works', async ({ page, signUp, expireSession }) => {
-  await signUp(page, 'pages-expired');
+test('an expired session no longer works', async ({ page, signUpByRequest, expireSession }) => {
+  await signUpByRequest(page, 'pages-expired');
   expect((await page.request.get('/api/me')).status()).toBe(200);
   await expireSession('pages-expired');
   expect((await page.request.get('/api/me')).status()).toBe(401);
 });
 
-test('logging out from the menu ends on the login page', async ({ page, signUp }) => {
-  await signUp(page, 'pages-log-out');
+test('logging out from the menu ends on the login page', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'pages-log-out');
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/login');
@@ -124,11 +124,11 @@ test('logging out from the menu ends on the login page', async ({ page, signUp }
 
 test('logging out with unsynced changes warns first', async ({
   page,
-  signUp,
+  signUpByRequest,
   expireSession,
   contentChanges,
 }) => {
-  await signUp(page, 'pages-log-out-unsynced');
+  await signUpByRequest(page, 'pages-log-out-unsynced');
   // The new task is held for Undo, then synced, before the session expires.
   await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
   await expireSession('pages-log-out-unsynced');
@@ -155,11 +155,11 @@ test('logging out with unsynced changes warns first', async ({
 
 test('notes typed just before logging out count as unsynced, so the app asks first', async ({
   page,
-  signUp,
+  signUpByRequest,
   expireSession,
   contentChanges,
 }) => {
-  await signUp(page, 'pages-typed-logout');
+  await signUpByRequest(page, 'pages-typed-logout');
   const taskId = await openNewTask(page, 'Paint fence');
   await untilOnServer(contentChanges, taskId);
   await expireSession('pages-typed-logout');
@@ -178,9 +178,9 @@ test('notes typed just before logging out count as unsynced, so the app asks fir
 
 test("logging out says so while the server doesn't answer, and gives up waiting", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'pages-slow-logout');
+  await signUpByRequest(page, 'pages-slow-logout');
   await expect(page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
   let asked = 0;
   await page.route('**/api/auth/sign-out', () => {
@@ -196,10 +196,10 @@ test("logging out says so while the server doesn't answer, and gives up waiting"
 
 test("a title that can't be saved counts as a change that logging out would lose", async ({
   page,
-  signUp,
+  signUpByRequest,
   contentChanges,
 }) => {
-  await signUp(page, 'pages-refused-logout');
+  await signUpByRequest(page, 'pages-refused-logout');
   await untilOnServer(contentChanges, await openNewTask(page, 'Paint fence'));
   const title = page.getByRole('textbox', { name: 'Title' });
   await title.fill('x'.repeat(5000));

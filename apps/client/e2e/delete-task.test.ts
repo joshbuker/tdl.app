@@ -17,17 +17,15 @@ import {
   trashOnServer,
   trashRow,
   undoNotice,
-  useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
 
 test('Delete a list from its menu: it and its tasks go to the Trash, and the app goes to Today', async ({
   page,
-  signUp,
+  signUpByRequest,
   trashed,
 }) => {
-  await signUp(page, 'delete-list');
-  await useFastNotices(page);
+  await signUpByRequest(page, 'delete-list');
   // Given a list "Groceries" with the tasks "Buy milk" and "Buy eggs", open on its page
   await createList(page, 'Groceries');
   const listId = new URL(page.url()).pathname.split('/')[2]?.replace(/^list-/, '') ?? '';
@@ -43,6 +41,7 @@ test('Delete a list from its menu: it and its tasks go to the Trash, and the app
   await expect(page).toHaveURL(homeUrl);
   await expect(undoNotice(page)).toContainText('Moved “Groceries” and its 2 tasks to the Trash');
   await expect(sidebar.getByRole('link', { name: 'Groceries' })).toHaveCount(0);
+  await waitForApplied(page);
   // And once the change is applied, the server holds the list as trashed
   await expect.poll(() => trashed('list', listId), { timeout: 10_000 }).toBe(true);
 });
@@ -50,11 +49,10 @@ test('Delete a list from its menu: it and its tasks go to the Trash, and the app
 test('A task trashed on another device while open switches to read-only, and a title being typed saves to the trashed copy', async ({
   page,
   browser,
-  signUp,
+  signUpByRequest,
   contentChanges,
 }) => {
-  await signUp(page, 'delete-task-elsewhere');
-  await useFastNotices(page);
+  await signUpByRequest(page, 'delete-task-elsewhere');
   // This device has "Buy milk" open, and starts renaming it.
   const taskId = await openNewTask(page, 'Buy milk');
   await waitForApplied(page);
@@ -66,7 +64,6 @@ test('A task trashed on another device while open switches to read-only, and a t
   const other = await browser.newContext();
   const otherPage = await other.newPage();
   await logIn(otherPage, 'delete-task-elsewhere');
-  await useFastNotices(otherPage);
   await openTask(otherPage, 'Buy milk');
   await deleteOpenTask(otherPage);
   await waitForApplied(otherPage);
@@ -95,11 +92,10 @@ test('A task trashed on another device while open switches to read-only, and a t
 
 test('On a phone, tapping a trashed task opens it read-only, and it can be deleted permanently from there', async ({
   page,
-  signUp,
+  signUpByRequest,
   exists,
 }) => {
-  await signUp(page, 'delete-task-phone-open');
-  await useFastNotices(page);
+  await signUpByRequest(page, 'delete-task-phone-open');
   const taskId = await openNewTask(page, 'Buy milk');
   await deleteOpenTask(page);
   await waitForApplied(page);
@@ -128,10 +124,9 @@ test('On a phone, tapping a trashed task opens it read-only, and it can be delet
 
 test('A subtask being added when the task is trashed on another device is refused, saying why', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'delete-task-subtask-elsewhere');
-  await useFastNotices(page);
+  await signUpByRequest(page, 'delete-task-subtask-elsewhere');
   // This device has "Pack" open, and is typing a new subtask.
   const taskId = await openNewTask(page, 'Pack');
   await waitForApplied(page);

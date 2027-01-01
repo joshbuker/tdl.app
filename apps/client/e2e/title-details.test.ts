@@ -161,10 +161,10 @@ for (const [device, width, height, add] of [
 
     test('a dismissed word counts again once typed in, and undo goes back step by step', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
       const T = 'Call tomorrow';
-      await signUp(page, `title-dismiss-${device}`);
+      await signUpByRequest(page, `title-dismiss-${device}`);
       await fresh(page, T);
       await cells(page).click();
       await expectBox(page, T, []);
@@ -206,9 +206,9 @@ for (const [device, width, height, add] of [
       await expectBox(page, `Re${T} ok`, []);
     });
 
-    test('Backspace and Delete at a cell dismiss it first', async ({ page, signUp }) => {
+    test('Backspace and Delete at a cell dismiss it first', async ({ page, signUpByRequest }) => {
       const T = 'Call tomorrow';
-      await signUp(page, `title-backspace-${device}`);
+      await signUpByRequest(page, `title-backspace-${device}`);
       await fresh(page, T);
       await keys(page, 'Backspace');
       await expectBox(page, T, []);
@@ -248,8 +248,11 @@ for (const [device, width, height, add] of [
       await expectBox(page, 'Call ', []);
     });
 
-    test('one date at a time: the last one that is not dismissed', async ({ page, signUp }) => {
-      await signUp(page, `title-one-date-${device}`);
+    test('one date at a time: the last one that is not dismissed', async ({
+      page,
+      signUpByRequest,
+    }) => {
+      await signUpByRequest(page, `title-one-date-${device}`);
       const doctor = 'Call doctor about Tuesday appointment';
       await fresh(page, doctor);
       await expectBox(page, doctor, ['Tuesday']);
@@ -277,9 +280,9 @@ for (const [device, width, height, add] of [
 
     test('other cells stay as one is dismissed, and undo brings all of it back', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-others-${device}`);
+      await signUpByRequest(page, `title-others-${device}`);
       await createList(page, 'Home');
       await createTag(page, 'phone');
       const text = 'Call plumber tomorrow at 3pm #Home @phone';
@@ -305,9 +308,9 @@ for (const [device, width, height, add] of [
 
     test('a press on the field puts focus in the box, and adding never takes it away', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-press-${device}`);
+      await signUpByRequest(page, `title-press-${device}`);
       await fresh(page, 'Call');
       const field = await box(page).boundingBox();
       if (field === null) throw new Error('the box is not shown');
@@ -337,9 +340,9 @@ for (const [device, width, height, add] of [
 
     test('words being composed are read as they come, and drawn at their end', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-compose-${device}`);
+      await signUpByRequest(page, `title-compose-${device}`);
       await createList(page, 'Home');
       await openInbox(page);
       const keyboard = await page.context().newCDPSession(page);
@@ -384,9 +387,9 @@ for (const [device, width, height, add] of [
 
     test('text pasted while a word is being composed shows at once, and stays', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-compose-paste-${device}`);
+      await signUpByRequest(page, `title-compose-paste-${device}`);
       const keyboard = await page.context().newCDPSession(page);
       await fresh(page, 'Buy ');
       await compose(keyboard, 'oat');
@@ -409,9 +412,9 @@ for (const [device, width, height, add] of [
 
     test('what is selected stays selected as the window or the box loses focus and gets it back', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-selected-${device}`);
+      await signUpByRequest(page, `title-selected-${device}`);
       const selected = () => page.evaluate(() => getSelection()?.toString());
       await fresh(page, 'Buy oat milk');
       // Another window comes to the front, and this one again: the box stays the page's own focus.
@@ -441,9 +444,9 @@ for (const [device, width, height, add] of [
 
     test('a word is selected, deleted and typed anew, as Android corrects one', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-correct-${device}`);
+      await signUpByRequest(page, `title-correct-${device}`);
       const keyboard = await page.context().newCDPSession(page);
       await fresh(page, 'Call tomorrow');
       await select(page, 5, 13);
@@ -468,9 +471,9 @@ for (const [device, width, height, add] of [
 
     test('a click on any letter of a cell dismisses it, and beside it only places the caret', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-click-${device}`);
+      await signUpByRequest(page, `title-click-${device}`);
       for (const at of ['first', 'last', 'beside'] as const) {
         await fresh(page, 'Nap sat');
         const cell = await cells(page).boundingBox();
@@ -495,9 +498,9 @@ for (const [device, width, height, add] of [
 
     test('a long title wraps over three lines, then scrolls with the caret', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-long-${device}`);
+      await signUpByRequest(page, `title-long-${device}`);
       await createTag(page, 'a tag with quite a long name');
       const words = 'Paint the old wooden fence behind the house and the shed ';
       await fresh(page, `Today ${words}@a tag with quite a long name ${words}${words}tomorrow`);
@@ -542,8 +545,11 @@ for (const [device, width, height, add] of [
       await expect.poll(seen).toEqual(fine);
     });
 
-    test('a cell that wraps stays within the box, wherever it breaks', async ({ page, signUp }) => {
-      await signUp(page, `title-wrap-${device}`);
+    test('a cell that wraps stays within the box, wherever it breaks', async ({
+      page,
+      signUpByRequest,
+    }) => {
+      await signUpByRequest(page, `title-wrap-${device}`);
       await createList(page, 'Home Garage');
       const start = device === 'phone' ? 'Paint ' : 'Paint the old wooden fence behind the ';
       await fresh(page, `${start}house #Home Garage by next friday at 5pm`);
@@ -572,9 +578,9 @@ for (const [device, width, height, add] of [
 
     test('pasted and dropped text is plain, on one line, and one undo step', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-paste-${device}`);
+      await signUpByRequest(page, `title-paste-${device}`);
       await fresh(page, 'Buy milk');
       await page.evaluate(() =>
         navigator.clipboard.write([
@@ -621,8 +627,11 @@ for (const [device, width, height, add] of [
       await expectBox(page, 'big bold tomorrow', ['tomorrow']);
     });
 
-    test('text dragged within the box moves, as one undo step', async ({ page, signUp }) => {
-      await signUp(page, `title-drag-${device}`);
+    test('text dragged within the box moves, as one undo step', async ({
+      page,
+      signUpByRequest,
+    }) => {
+      await signUpByRequest(page, `title-drag-${device}`);
       await fresh(page, 'milk Buy today');
       await select(page, 0, 5);
       const at = await box(page).boundingBox();
@@ -645,9 +654,9 @@ for (const [device, width, height, add] of [
 
     test('Ctrl+Z is the title’s alone, and an added title does not come back', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-undo-${device}`);
+      await signUpByRequest(page, `title-undo-${device}`);
       await createList(page, 'Home');
       await fresh(page, 'Buy milk #Ho');
       await keys(page, 'ArrowDown', 'ArrowUp', 'Enter');
@@ -670,8 +679,8 @@ for (const [device, width, height, add] of [
       await expect(page.getByText('Undo', { exact: true }).first()).toBeVisible();
     });
 
-    test('the menu by keyboard and by touch', async ({ page, signUp }) => {
-      await signUp(page, `title-menu-${device}`);
+    test('the menu by keyboard and by touch', async ({ page, signUpByRequest }) => {
+      await signUpByRequest(page, `title-menu-${device}`);
       for (const list of ['Home', 'Home Garage']) {
         await createList(page, list);
         await openInbox(page);
@@ -733,9 +742,9 @@ for (const [device, width, height, add] of [
 
     test('a name that two lists have waits for a choice, however the task is added', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-shared-${device}`);
+      await signUpByRequest(page, `title-shared-${device}`);
       for (let i = 0; i < 2; i++) {
         await createList(page, 'Home');
         await openInbox(page);
@@ -766,9 +775,9 @@ for (const [device, width, height, add] of [
 
     test('a press outside the title works while the menu is open, and moves nothing', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-press-menu-${device}`);
+      await signUpByRequest(page, `title-press-menu-${device}`);
       await createList(page, 'Garage');
       await openInbox(page);
       const dialog = createDialog(page);
@@ -827,9 +836,9 @@ for (const [device, width, height, add] of [
 
     test('a press on Add with the menu open, let go elsewhere, or on a name that two lists have', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-press-shared-${device}`);
+      await signUpByRequest(page, `title-press-shared-${device}`);
       for (const title of ['Garage', 'Home', 'Home']) {
         await createList(page, title);
         await openInbox(page);
@@ -862,9 +871,9 @@ for (const [device, width, height, add] of [
 
     test('a new list and tag come with the task, and one Undo takes back all three', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-new-${device}`);
+      await signUpByRequest(page, `title-new-${device}`);
       await fresh(page, 'Sweep #Garage');
       await keys(page, 'ArrowDown', 'Enter');
       await page.keyboard.type('@tools');
@@ -891,9 +900,9 @@ for (const [device, width, height, add] of [
 
     test('a chip’s ✕ leaves the words in the title and gives focus to it', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, `title-chip-${device}`);
+      await signUpByRequest(page, `title-chip-${device}`);
       await createTag(page, 'phone');
       await openInbox(page);
       await fresh(page, 'Call');
@@ -929,8 +938,8 @@ for (const [device, width, height, add] of [
       ).toHaveAttribute('aria-pressed', 'true');
     });
 
-    test('details alone are no title', async ({ page, signUp }) => {
-      await signUp(page, `title-required-${device}`);
+    test('details alone are no title', async ({ page, signUpByRequest }) => {
+      await signUpByRequest(page, `title-required-${device}`);
       await fresh(page, 'tomorrow');
       await keys(page, 'Enter');
       await expect(createDialog(page).getByText('This is required.')).toBeVisible();
@@ -948,9 +957,9 @@ for (const [device, width, height, add] of [
 
 test('what comes from the palette counts, and what a converted subtask was called does not', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'title-carried');
+  await signUpByRequest(page, 'title-carried');
   await page.keyboard.press('/');
   await searchField(page).fill('Call plumber tomorrow');
   await searchResults(page)
@@ -983,8 +992,11 @@ async function enlargeText(page: Page, percent: number): Promise<void> {
 test.describe('With the larger text of a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('the create dialog shows three whole lines of a long title', async ({ page, signUp }) => {
-    await signUp(page, 'title-larger-text');
+  test('the create dialog shows three whole lines of a long title', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'title-larger-text');
     const words = 'Paint the old wooden fence behind the house and the shed ';
     await fresh(page, words.repeat(3));
     const seen = () =>
@@ -1007,8 +1019,11 @@ test.describe('With the larger text of a phone', () => {
     expect((await seen()).lines).toBeCloseTo(3, 1);
   });
 
-  test('in task detail, the menu is whole above the keyboard', async ({ page, signUp }) => {
-    await signUp(page, 'detail-larger-text');
+  test('in task detail, the menu is whole above the keyboard', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'detail-larger-text');
     for (const title of ['Garage', 'Garden', 'House', 'Shed']) {
       await createList(page, title);
       await openInbox(page);
@@ -1031,9 +1046,9 @@ test.describe('With the larger text of a phone', () => {
   });
 });
 
-test('at 320 px with larger text nothing scrolls sideways', async ({ page, signUp }) => {
+test('at 320 px with larger text nothing scrolls sideways', async ({ page, signUpByRequest }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await signUp(page, 'title-narrow');
+  await signUpByRequest(page, 'title-narrow');
   await createList(page, 'Home');
   await openInbox(page);
   await page.addStyleTag({ content: ':root { font-size: 150% !important; }' });
@@ -1066,10 +1081,10 @@ test('at 320 px with larger text nothing scrolls sideways', async ({ page, signU
 for (const colorScheme of ['dark', 'light'] as const) {
   test(`cells, the menu and the chips read well in the ${colorScheme} theme`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.emulateMedia({ colorScheme });
-    await signUp(page, `title-contrast-${colorScheme}`);
+    await signUpByRequest(page, `title-contrast-${colorScheme}`);
     await createList(page, 'Home');
     await openInbox(page);
     await fresh(page, 'Call tomorrow #H');
@@ -1101,13 +1116,13 @@ for (const colorScheme of ['dark', 'light'] as const) {
   test(`a shared list's names read well in the ${colorScheme} theme`, async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     const name = `shared-contrast-${colorScheme}`;
     // The theme is set before the app first loads, on both people's pages.
     const themed = async (of: Page, username: string): Promise<void> => {
       await of.emulateMedia({ colorScheme });
-      await signUp(of, username);
+      await signUpByRequest(of, username);
     };
     const { bob } = await shareTask(browser, page, themed, name);
     await openInbox(bob);
@@ -1130,8 +1145,11 @@ for (const colorScheme of ['dark', 'light'] as const) {
 test.describe('Details typed in a title, on a wide touch screen', () => {
   test.use({ viewport: { width: 1280, height: 720 }, hasTouch: true });
 
-  test('a tap outside the title works while the menu is open', async ({ page, signUp }) => {
-    await signUp(page, 'title-tap-wide');
+  test('a tap outside the title works while the menu is open', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'title-tap-wide');
     await createList(page, 'Garage');
     await openInbox(page);
     await fresh(page, 'Sweep floor #Garage');
@@ -1236,9 +1254,9 @@ test.describe('In task detail', () => {
 
       test('a line says what saving will change, and its ✕ keeps the words without saving', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-line-${device}`);
+        await signUpByRequest(page, `detail-line-${device}`);
         await createList(page, 'Garage');
         await openInbox(page);
         await openQuietTask(page, 'Sweep floor');
@@ -1280,9 +1298,9 @@ test.describe('In task detail', () => {
 
       test('picking from the menu saves nothing yet, and Enter saves all with one Undo', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-menu-${device}`);
+        await signUpByRequest(page, `detail-menu-${device}`);
         await createList(page, 'Garage');
         await createTag(page, 'phone');
         await openInbox(page);
@@ -1320,8 +1338,8 @@ test.describe('In task detail', () => {
         await expectOpenTitle(page, 'Sweep floor', []);
       });
 
-      test('hiding the tab saves the title and its details', async ({ page, signUp }) => {
-        await signUp(page, `detail-hidden-${device}`);
+      test('hiding the tab saves the title and its details', async ({ page, signUpByRequest }) => {
+        await signUpByRequest(page, `detail-hidden-${device}`);
         await openInbox(page);
         await openNewTask(page, 'Sweep floor');
         await typeOn(page, ' well tomorrow');
@@ -1334,8 +1352,11 @@ test.describe('In task detail', () => {
         await expect(scheduled(page, 'Tomorrow')).toBeVisible();
       });
 
-      test('a page closed right after typing keeps all of it', async ({ page, signUp }) => {
-        await signUp(page, `detail-reload-${device}`);
+      test('a page closed right after typing keeps all of it', async ({
+        page,
+        signUpByRequest,
+      }) => {
+        await signUpByRequest(page, `detail-reload-${device}`);
         await openInbox(page);
         await openNewTask(page, 'Sweep floor');
         await typeOn(page, ' well tomorrow');
@@ -1346,9 +1367,9 @@ test.describe('In task detail', () => {
 
       test('Escape closes the menu, then drops the typing, then closes the dialog', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-escape-${device}`);
+        await signUpByRequest(page, `detail-escape-${device}`);
         await createList(page, 'Garage');
         await openInbox(page);
         await openQuietTask(page, 'Sweep floor');
@@ -1381,9 +1402,9 @@ test.describe('In task detail', () => {
 
       test('a refused repeat keeps the typing with its reason, and closing says so', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-refused-${device}`);
+        await signUpByRequest(page, `detail-refused-${device}`);
         await openInbox(page);
         await openNewTask(page, 'Buy a broom');
         await closeTask(page);
@@ -1409,9 +1430,9 @@ test.describe('In task detail', () => {
 
       test('a name that several lists have waits for a choice, on leaving and on closing', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-shared-${device}`);
+        await signUpByRequest(page, `detail-shared-${device}`);
         await createList(page, 'Home');
         await createList(page, 'Home');
         await openInbox(page);
@@ -1440,10 +1461,10 @@ test.describe('In task detail', () => {
 
       test('Ctrl+Z never brings back a cell for old words', async ({
         page,
-        signUp,
+        signUpByRequest,
         contentChanges,
       }) => {
-        await signUp(page, `detail-undo-${device}`);
+        await signUpByRequest(page, `detail-undo-${device}`);
         await openInbox(page);
         const id = await openQuietTask(page, 'Sweep floor');
         await untilOnServer(contentChanges, id);
@@ -1480,10 +1501,10 @@ test.describe('In task detail', () => {
 
       test('an old date in a title stays text whatever is typed, pasted or undone', async ({
         page,
-        signUp,
+        signUpByRequest,
         contentChanges,
       }) => {
-        await signUp(page, `detail-old-${device}`);
+        await signUpByRequest(page, `detail-old-${device}`);
         await openInbox(page);
         const id = await openQuietTask(page, 'Read');
         await untilOnServer(contentChanges, id);
@@ -1507,8 +1528,11 @@ test.describe('In task detail', () => {
         await expectOpenTitle(page, 'Raed Tomorrow and Tomorrow', []);
       });
 
-      test('a press on the label puts the focus in the title', async ({ page, signUp }) => {
-        await signUp(page, `detail-label-${device}`);
+      test('a press on the label puts the focus in the title', async ({
+        page,
+        signUpByRequest,
+      }) => {
+        await signUpByRequest(page, `detail-label-${device}`);
         await openInbox(page);
         await openNewTask(page, 'Sweep floor');
         await settled(page, taskDialog(page));
@@ -1523,9 +1547,9 @@ test.describe('In task detail', () => {
 
       test('a title typed just before opening a linked task is saved to its own', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-linked-${device}`);
+        await signUpByRequest(page, `detail-linked-${device}`);
         await openInbox(page);
         await openNewTask(page, 'Buy a broom');
         await closeTask(page);
@@ -1545,9 +1569,9 @@ test.describe('In task detail', () => {
 
   test('a press below the title is on what it began on, and leaving saves after it', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'detail-press-below');
+    await signUpByRequest(page, 'detail-press-below');
     await createTag(page, 'garden');
     await openInbox(page);
     await openQuietTask(page, 'Sweep floor');
@@ -1592,9 +1616,9 @@ test.describe('In task detail', () => {
 
       test('completes the occurrence of a repeat just typed, with Undo', async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `after-repeat-${slug}`);
+        await signUpByRequest(page, `after-repeat-${slug}`);
         await openQuietTask(page, 'Sweep floor');
         await typeOn(page, ' every friday');
         await expect(saving(page)).toBeVisible();
@@ -1607,8 +1631,8 @@ test.describe('In task detail', () => {
         await expectOpenTitle(page, 'Sweep floor', []);
       });
 
-      test('has the tag, the list and the date just typed', async ({ page, signUp }) => {
-        await signUp(page, `after-details-${slug}`);
+      test('has the tag, the list and the date just typed', async ({ page, signUpByRequest }) => {
+        await signUpByRequest(page, `after-details-${slug}`);
         await createTag(page, 'garden');
         await createList(page, 'Garage');
         await openInbox(page);
@@ -1646,8 +1670,11 @@ test.describe('In task detail', () => {
         await expect(picker.getByRole('button', { name: /^Time: 5:00\sPM/ })).toBeVisible();
       });
 
-      test('still happens when the title is refused, which says why', async ({ page, signUp }) => {
-        await signUp(page, `after-refused-${slug}`);
+      test('still happens when the title is refused, which says why', async ({
+        page,
+        signUpByRequest,
+      }) => {
+        await signUpByRequest(page, `after-refused-${slug}`);
         await openNewTask(page, 'Paint walls');
         await closeTask(page);
         await openQuietTask(page, 'Sweep floor');
@@ -1717,8 +1744,12 @@ test.describe('In task detail', () => {
       await expect(inDialog(page, 'Remove links')).toBeVisible({ timeout: 10_000 });
     }
 
-    test("Remove links removes the first task's", async ({ page, signUp, contentChanges }) => {
-      await signUp(page, 'left-remove-links');
+    test("Remove links removes the first task's", async ({
+      page,
+      signUpByRequest,
+      contentChanges,
+    }) => {
+      await signUpByRequest(page, 'left-remove-links');
       await repeatFirst(page, await openFirst(page), contentChanges);
       await pressThenLeave(page, () => inDialog(page, 'Remove links').click());
       await expect(undoNotice(page)).toContainText('Removed 1 link', { timeout: 10_000 });
@@ -1726,8 +1757,12 @@ test.describe('In task detail', () => {
       await expect(taskDialog(page).getByRole('link', { name: 'Third' })).toBeVisible();
     });
 
-    test('Stop repeating stops the first task', async ({ page, signUp, contentChanges }) => {
-      await signUp(page, 'left-stop-repeating');
+    test('Stop repeating stops the first task', async ({
+      page,
+      signUpByRequest,
+      contentChanges,
+    }) => {
+      await signUpByRequest(page, 'left-stop-repeating');
       await repeatFirst(page, await openFirst(page), contentChanges);
       await pressThenLeave(page, () => inDialog(page, 'Stop repeating').click());
       await expect(undoNotice(page)).toContainText('“First” stopped repeating', {
@@ -1735,8 +1770,8 @@ test.describe('In task detail', () => {
       });
     });
 
-    test('both tasks can be completed', async ({ page, signUp }) => {
-      await signUp(page, 'left-complete');
+    test('both tasks can be completed', async ({ page, signUpByRequest }) => {
+      await signUpByRequest(page, 'left-complete');
       // Completing Second warns of nothing.
       await openFirst(page, 'Preferred');
       await pressThenLeave(page, () => checkbox(page).click());
@@ -1749,9 +1784,9 @@ test.describe('In task detail', () => {
 
     test('a list picked moves the first task, and a picker never opens over the second', async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
-      await signUp(page, 'left-pickers');
+      await signUpByRequest(page, 'left-pickers');
       await createList(page, 'Garage');
       await openInbox(page);
       await openFirst(page);
@@ -1777,9 +1812,9 @@ test.describe('In task detail', () => {
     ] as const) {
       test(`a tap below the open menu presses what it was on, its click ${when}`, async ({
         page,
-        signUp,
+        signUpByRequest,
       }) => {
-        await signUp(page, `detail-tap-menu-${isLate ? 'late' : 'soon'}`);
+        await signUpByRequest(page, `detail-tap-menu-${isLate ? 'late' : 'soon'}`);
         await createTag(page, 'garden');
         await openInbox(page);
         if (isLate) await sendClicksLate(page);
@@ -1822,12 +1857,12 @@ test.describe('In task detail', () => {
     test(`${name} typed before the task is trashed on another device is refused, saying why`, async ({
       browser,
       page,
-      signUp,
+      signUpByRequest,
       contentChanges,
     }) => {
       test.slow();
       const username = `detail-trashed-${lists.length}`;
-      await signUp(page, username);
+      await signUpByRequest(page, username);
       for (const title of lists) {
         await createList(page, title);
         await openInbox(page);
@@ -1873,10 +1908,10 @@ test.describe('In task detail', () => {
   test('a task the user can only read recognizes nothing, and its title can be copied', async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     test.slow();
-    const { bob } = await shareTask(browser, page, signUp, 'detail-viewer', {
+    const { bob } = await shareTask(browser, page, signUpByRequest, 'detail-viewer', {
       title: 'Paint fence',
       role: 'Viewer',
     });
@@ -1899,10 +1934,10 @@ test.describe('In task detail', () => {
   test("in a list shared by someone else, a title can't name a new list", async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     test.slow();
-    const { bob } = await shareTask(browser, page, signUp, 'detail-editor');
+    const { bob } = await shareTask(browser, page, signUpByRequest, 'detail-editor');
     await typeOn(bob, ' #Shed');
     await expectOpenTitle(bob, 'Paint fence #Shed', []);
     await expect(openMenu(bob)).toHaveCount(0);
@@ -1914,10 +1949,10 @@ test.describe('In task detail', () => {
   for (const colorScheme of ['dark', 'light'] as const) {
     test(`the line under a title being edited reads well in the ${colorScheme} theme`, async ({
       page,
-      signUp,
+      signUpByRequest,
     }) => {
       await page.emulateMedia({ colorScheme });
-      await signUp(page, `detail-contrast-${colorScheme}`);
+      await signUpByRequest(page, `detail-contrast-${colorScheme}`);
       await openInbox(page);
       await openNewTask(page, 'Sweep floor');
       await typeOn(page, ' tomorrow');

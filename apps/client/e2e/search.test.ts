@@ -50,9 +50,9 @@ async function pushTasks(page: Page, tasks: { title: string; notes?: string }[])
 
 test('choosing a task opens it, and Back returns to the search with its text', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'search-back');
+  await signUpByRequest(page, 'search-back');
   await addTask(page, 'Paint fence');
   await addTask(page, 'Buy milk');
   await page.keyboard.press('/');
@@ -85,9 +85,9 @@ test('choosing a task opens it, and Back returns to the search with its text', a
 
 test('reloading with search open reopens the same search over the same page, and Back closes it', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'search-reload');
+  await signUpByRequest(page, 'search-reload');
   await addTask(page, 'Paint fence');
   await page.keyboard.press('/');
   await searchField(page).fill('fence');
@@ -103,9 +103,9 @@ test('reloading with search open reopens the same search over the same page, and
 
 test('a search made while many new tasks are indexed is redone once they are', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'search-indexing');
+  await signUpByRequest(page, 'search-indexing');
   await pushTasks(page, [
     { title: 'Paint fence', notes: 'white paint' },
     ...Array.from({ length: 150 }, (_, i) => ({ title: `Task ${String(i)}` })),
@@ -120,8 +120,11 @@ test('a search made while many new tasks are indexed is redone once they are', a
   await expect(searchResults(page).getByRole('option', { name: /^Paint fence/ })).toBeVisible();
 });
 
-test('a notes match shows the part of the notes that matched', async ({ page, signUp }) => {
-  await signUp(page, 'search-notes');
+test('a notes match shows the part of the notes that matched', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'search-notes');
   await addTask(page, 'Sell old brushes');
   await openTask(page, 'Sell old brushes');
   await taskDialog(page)
@@ -139,9 +142,9 @@ test('a notes match shows the part of the notes that matched', async ({ page, si
 
 test('"Add task ‹text›" opens the create dialog with the text, and done tasks can be included', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'search-add');
+  await signUpByRequest(page, 'search-add');
   await page.keyboard.press('/');
   await searchField(page).fill('Call plumber');
   await expect(searchResults(page).getByRole('group', { name: 'Tasks' })).toContainText(
@@ -171,8 +174,8 @@ test('"Add task ‹text›" opens the create dialog with the text, and done task
   await expect(option).toBeVisible();
 });
 
-test('the palette over task detail completes the open task', async ({ page, signUp }) => {
-  await signUp(page, 'search-complete');
+test('the palette over task detail completes the open task', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'search-complete');
   await addTask(page, 'Paint fence');
   await openTask(page, 'Paint fence');
   await page.keyboard.press('Control+k');
@@ -193,9 +196,9 @@ test.describe('on a phone', () => {
 
   test('the Search tab opens search full screen, recent tasks only, no shortcuts', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'search-phone');
+    await signUpByRequest(page, 'search-phone');
     await addTask(page, 'Paint fence');
     await openTask(page, 'Paint fence');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();

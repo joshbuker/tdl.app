@@ -19,10 +19,10 @@ for (const [name, size] of [
 ] as const) {
   test(`a subtask's checkbox is at least 24 px and clear of the drag handle (${name})`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize(size);
-    await signUp(page, `subtasks-target-${name}`);
+    await signUpByRequest(page, `subtasks-target-${name}`);
     await openNewTask(page, 'Pack for trip');
     await addOne(page, 'Toothbrush');
     const region = taskDialog(page).getByRole('region', { name: 'Subtasks' });

@@ -27,7 +27,7 @@ export async function openInbox(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
 }
 
-/** The password `signUp` gives every user. */
+/** The password `signUp` and `signUpByRequest` give every user. */
 export const PASSWORD = 'correct horse battery staple';
 
 /** Logs `username` in through the login page, ending on their default list. */
@@ -49,11 +49,20 @@ export function undoNotice(page: Page): Locator {
     .filter({ has: page.getByRole('button', { name: 'Undo' }) });
 }
 
-/**
- * Waits for the change just made to be applied: its Undo notice shows, then goes once the
- * notification duration is over (4.5 s by default; see `useFastNotices`).
- */
+/** Applies the change just made: waits for its Undo notice, and dismisses it. */
 export async function waitForApplied(page: Page): Promise<void> {
+  const notice = undoNotice(page);
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(notice).toHaveCount(0);
+}
+
+/**
+ * Waits for the change just made to be applied by itself: its Undo notice shows, then goes once
+ * the notification duration is over (4.5 s by default; see `useFastNotices`). For tests about
+ * that wait; others use `waitForApplied`.
+ */
+export async function waitForNotice(page: Page): Promise<void> {
   await expect(undoNotice(page)).toBeVisible();
   await expect(undoNotice(page)).toHaveCount(0, { timeout: 10_000 });
 }
@@ -201,11 +210,16 @@ const contentOf = (record: Change['record'], fields: Record<string, unknown>): C
     content: { field, value, replaces: null },
   }));
 
-/** Makes changes straight on the server, as one action of another device would. */
-async function pushChanges(page: Page, changes: readonly Change[]): Promise<void> {
-  const origin = new URL(page.url()).origin;
-  // Ahead of the records' own operations, which the app made a moment ago.
-  const ms = Date.now() + 60_000;
+/**
+ * Makes changes straight on the server, as one action of another device would. `origin` is the
+ * server's, by default the page's own. The operations are dated `ms`, by default ahead of the
+ * records' own operations, which the app made a moment ago.
+ */
+async function pushChanges(
+  page: Page,
+  changes: readonly Change[],
+  { origin = new URL(page.url()).origin, ms = Date.now() + 60_000 } = {},
+): Promise<void> {
   const action = crypto.randomUUID();
   const ops = changes.map(({ record, meta = null, content = null }, index) => ({
     id: crypto.randomUUID(),
@@ -605,7 +619,7 @@ export async function addTask(page: Page, title: string): Promise<void> {
 
 /**
  * Invites `username` with `role` from the sharing dialog of the list or task on the page, and
- * waits for its Undo notice to go, so the invitation has been sent.
+ * dismisses its Undo notice, so the invitation is sent.
  */
 export async function invite(
   page: Page,
@@ -772,6 +786,11 @@ interface Fixtures {
    * name is `name`, or by default their username and "Tester".
    */
   signUp: (page: Page, username: string, name?: PersonName) => Promise<void>;
+  /**
+   * As `signUp`, but the account is made by a request, which is faster: for tests that aren't
+   * about a spec's scenario or about signing up.
+   */
+  signUpByRequest: (page: Page, username: string, name?: PersonName) => Promise<void>;
   /** Moves the expiry of every session of `username` into the past. */
   expireSession: (username: string) => Promise<void>;
   /** The content changes (`{ field, value, replaces }`) the server holds for a record, oldest first. */
@@ -820,6 +839,34 @@ export const test = base.extend<Fixtures, { db: Db }>({
       await page.getByRole('button', { name: 'Sign up' }).click();
       await expect(page).toHaveURL(homeUrl);
       await openInbox(page);
+    });
+  },
+  signUpByRequest: async ({}, use) => {
+    await use(async (page, username, name = { givenName: username, familyName: 'Tester' }) => {
+      // The page may still be blank, so the server's origin comes from the setup.
+      const origin = new URL(fromSetup('TDL_E2E_BASE_URL')).origin;
+      // The context's request, so that the session's cookie is the page's.
+      const reply = await page.context().request.post('/api/auth/sign-up/email', {
+        data: {
+          username,
+          email: `${username}@example.com`,
+          password: PASSWORD,
+          ...name,
+          acceptTerms: true,
+        },
+        headers: { origin },
+      });
+      if (!reply.ok()) throw new Error(`Sign-up of ${username} failed: ${await reply.text()}`);
+      const { user } = (await reply.json()) as { user: { id: string } };
+      // The sign-up form stores the device's time zone; without it the account would be in UTC.
+      const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const settings = { type: 'settings', id: user.id };
+      await pushChanges(page, contentOf(settings, { timeZone }), { origin, ms: Date.now() });
+      await openInbox(page);
+      // The heading shows before the first sync has brought the list; this button shows after.
+      await expect(
+        page.getByRole('main').getByRole('button', { name: 'Add task', exact: true }),
+      ).toBeVisible();
     });
   },
   expireSession: async ({ db }, use) => {

@@ -12,11 +12,11 @@ import {
 // page's worker has let go of it) and syncs them once, after logging in again.
 test('a change made after the session expired survives a reload, and syncs once', async ({
   page,
-  signUp,
+  signUpByRequest,
   expireSession,
   contentChanges,
 }) => {
-  await signUp(page, 'reload-expired');
+  await signUpByRequest(page, 'reload-expired');
   const taskId = await openNewTask(page, 'Paint fence');
   // The new task is held for Undo, then synced, before the session expires.
   await untilOnServer(contentChanges, taskId);
@@ -50,10 +50,13 @@ test('a change made after the session expired survives a reload, and syncs once'
 });
 
 // A task added just before a reload keeps its title, and the theme and background stay as chosen.
-test('a new task, the theme and the background survive a reload', async ({ page, signUp }) => {
+test('a new task, the theme and the background survive a reload', async ({
+  page,
+  signUpByRequest,
+}) => {
   // The device is light, so a dark page after the reload comes from the stored setting.
   await page.emulateMedia({ colorScheme: 'light' });
-  await signUp(page, 'reload-appearance');
+  await signUpByRequest(page, 'reload-appearance');
   await page.goto('/settings/appearance');
   for (const [name, value] of [
     ['Theme', 'Dark'],

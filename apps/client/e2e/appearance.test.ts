@@ -4,10 +4,10 @@ import { addTask, createList, expect, lowestContrast, test } from './fixtures.ts
 test.describe('Appearance', () => {
   test("this device's own theme applies at once, and Use account drops it", async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await signUp(page, 'appearance-device-theme');
+    await signUpByRequest(page, 'appearance-device-theme');
     await page
       .getByRole('navigation', { name: 'Navigation' })
       .getByRole('link', { name: 'Settings' })
@@ -30,9 +30,9 @@ test.describe('Appearance', () => {
     await expect(body).toHaveClass(/\bbody--light\b/);
   });
 
-  test('backgrounds show in the dark theme only', async ({ page, signUp }) => {
+  test('backgrounds show in the dark theme only', async ({ page, signUpByRequest }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await signUp(page, 'appearance-dark-only');
+    await signUpByRequest(page, 'appearance-dark-only');
     await page.goto('/settings/appearance');
     await expect(page.getByText('Shows in the dark theme')).toBeVisible();
     const select = page.getByRole('combobox', { name: 'Background', exact: true });
@@ -51,10 +51,10 @@ test.describe('Appearance', () => {
 for (const scheme of ['light', 'dark'] as const) {
   test(`text keeps AA contrast on every background in the ${scheme} theme`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await signUp(page, `appearance-contrast-${scheme}`);
+    await signUpByRequest(page, `appearance-contrast-${scheme}`);
     await createList(page, 'House');
     await addTask(page, 'Paint fence');
     const sidebar = page.getByRole('navigation', { name: 'Navigation' });
