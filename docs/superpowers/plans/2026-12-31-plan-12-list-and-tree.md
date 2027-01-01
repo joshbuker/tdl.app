@@ -329,14 +329,14 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
   - the menu from Task 2, by ⋮ and by long press;
   - `End`, and Down held for 100 rows, leave focus on a row that is on screen; focus on a row's checkbox, the page scrolled away and back, is on that checkbox again; from far away, Down goes to the row after it;
   - scrolled 3,000 px without a pause, some row is on screen in every frame;
-  - rows are at least 24 px tall, 44 px on phones; the tree's roles and expanded states are right in an accessibility snapshot, and a row's level is (from `aria-level`); in both themes `lowestContrast` of a dimmed title is at least 4.5; a viewer's row has the circle and no checkbox.
+  - rows are at least 24 px tall, 44 px on phones; the tree's roles and expanded states are right in an accessibility snapshot, and so is a row's level (from `aria-level`) and the tree's own name; in both themes `lowestContrast` of a dimmed title is at least 4.5; a viewer's row has the circle and no checkbox.
 - [ ] **Step 5: Run them.** Expected: fail.
 - [ ] **Step 6: Implement.**
   - `PresetPage` shows `TaskTreeView` for `tree`, with its own empty states, headings and errors as now.
   - `QTree`: `node-key="key"`, controlled `expanded`, `dense`, `no-transition`, and `virtual-scroll` as under "Only the rows on screen" below. `update:expanded` only tells which key was pressed; the change goes through `changeOpenPlaces` with `openPlace` or `foldPlace`.
   - Enter is caught in the capture phase on the tree's element, before Quasar folds the row, when the row itself has focus.
   - Every control in a row stops its click (`@click.stop`), as Quasar folds the row on any click that reaches it.
-  - Quasar draws the `treeitem` and gives no way to name it, so `TreeRow` sets `aria-label` on its closest `[role="treeitem"]` when mounted and when the name changes. The name is worked out in `tree-display.ts`.
+  - Quasar draws the `treeitem` and gives no way to name it, so `TreeRow` sets `aria-label` on its closest `[role="treeitem"]` when mounted and when the name changes. The name is worked out in `tree-display.ts`. `TaskTreeView` names the `[role="tree"]` element the same way, with the page's title, as it can hold focus itself.
   - Focus: after each change of rows, a focused row that is still there but was moved gets focus back on the same element, checkbox and all, as `keepFocus` does in `TaskListView`. If it has gone, `focusAfterChange` says which row gets it. Both with `preventScroll`. Focusing a row is ours too, as below.
   - The rows on screen stay put when rows above change, as below.
   - Controls in a row have `tabindex="-1"` unless the row holds the tree's Tab stop, which `focusin` tells.
@@ -386,6 +386,6 @@ export function focusAfterChange(before: readonly RowPosition[], after: Pick<Tre
 
 - [ ] **Step 1: Docs:** List view and Tree view are Implemented; Recurring tasks says rows have the menu; the "still to come" notes that name plan 12 in Filtering and sorting and Delete a task; plan 12 done in the build order; Open items: the Now line, "Notes for plan 12" removed, the follow-ups this settles (Delete from a row; "A filter hides it here." on Tree), and "Follow-ups from plan 12" with what reviews deferred. README: the Tree page is there, and a picture of it, desktop, from `readme-screenshots.ts` (`pnpm screenshots`).
 - [ ] **Step 2: Screens:** List and Tree, both directions, folded and open, with a dimmed task, a repeated task, the limit's line and the hint, on desktop and phone, dark and light, against the wireframe; fix differences. Show the user the pictures.
-- [ ] **Step 3: Android emulator** (see [Building the apps](../../building-the-apps.md)): the long press on List and Tree opens only the menu (Review Focus 4); a tree of 500 open rows scrolls both ways without sticking; Back closes the sheet.
+- [ ] **Step 3: Android emulator** (see [Building the apps](../../building-the-apps.md)): the long press on List and Tree opens only the menu (Review Focus 4); a tree of 500 open rows scrolls both ways without sticking, and quick flings neither show an empty screen nor are cut short; Back closes the sheet.
 - [ ] **Step 4: Full suites:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:audit` and `pnpm check:licences` together; then `pnpm test:e2e`; then `pnpm test:electron`; then `pnpm check:scenarios`. Expected: all pass.
 - [ ] **Step 5: Commit** — "Plan 12: docs".
