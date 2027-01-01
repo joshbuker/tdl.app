@@ -2,13 +2,12 @@ import type { Page } from '@playwright/test';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   activityEntries,
-  createList,
+  createListOnServer,
   expect,
   expectTitle,
   notesText,
   notesView,
-  openNewTask,
-  openTaskId,
+  openNewTaskOnServer,
   shareTask,
   showChanges,
   taskDialog,
@@ -91,11 +90,11 @@ test.describe('Edits name the version the user was looking at', () => {
   test("notes typed after seeing someone's change replace that change", async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    const { bob, taskId } = await shareTask(browser, page, signUp, 'base-notes');
+    const { bob, taskId } = await shareTask(browser, page, signUpByRequest, 'base-notes');
     // Alice's own notes first, so her editor has started from something else.
     const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
     await notes.fill('One coat');
@@ -132,11 +131,11 @@ test.describe('Edits name the version the user was looking at', () => {
   test("a date picked after an open picker shows someone's date replaces that date", async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    const { bob, taskId } = await shareTask(browser, page, signUp, 'base-date');
+    const { bob, taskId } = await shareTask(browser, page, signUpByRequest, 'base-date');
     const pickDeadline = async (of: Page) => {
       await taskDialog(of)
         .getByRole('button', { name: /^Deadline/ })
@@ -171,21 +170,19 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test('typing over a change that arrives meanwhile replaces the version typed over', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     test.slow();
-    await signUp(page, 'base-typing');
-    await openNewTask(page, 'Buy paint');
-    const paint = openTaskId(page);
+    await signUpByRequest(page, 'base-typing');
+    const paint = await openNewTaskOnServer(page, 'Buy paint');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
-    const taskId = await openNewTask(page, 'Paint fence');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     await showChanges(page);
     const dialog = taskDialog(page);
     const task: EditedRecord = { type: 'task', id: taskId };
 
     await test.step('title', async () => {
-      await changeTo(contentChanges, taskId, 'title', 'Paint fence');
       const title = dialog.getByRole('textbox', { name: 'Title' });
       const seen = await edit(page, task, 'title', 'Paint gate');
       await expectTitle(title, 'Paint gate');
@@ -255,13 +252,12 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test('a date typed in a title replaces the one there when the typing started', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
     await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
-    await signUp(page, 'base-title-date');
-    const taskId = await openNewTask(page, 'Paint fence');
-    await changeTo(contentChanges, taskId, 'title', 'Paint fence');
+    await signUpByRequest(page, 'base-title-date');
+    const taskId = await openNewTaskOnServer(page, 'Paint fence');
     const task: EditedRecord = { type: 'task', id: taskId };
     await showChanges(page);
     const seen = await arriving(page, () => edit(page, task, 'schedule', '2026-12-30'));
@@ -283,10 +279,10 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test("notes typed in one task and then in the next each replace their own task's", async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'base-switch');
+    await signUpByRequest(page, 'base-switch');
     const notes = taskDialog(page).getByRole('textbox', { name: 'Notes' });
     /** Notes from another device, which the open task shows and its editor starts from. */
     const startFrom = async (id: string, value: string): Promise<string> => {
@@ -294,12 +290,10 @@ test.describe('Edits name the version the user was looking at', () => {
       await expect(notesText(page)).toHaveText(value);
       return seen;
     };
-    const paint = await openNewTask(page, 'Buy paint');
-    await changeTo(contentChanges, paint, 'title', 'Buy paint');
+    const paint = await openNewTaskOnServer(page, 'Buy paint');
     const paintSeen = await startFrom(paint, 'White');
     await taskDialog(page).getByRole('button', { name: 'Close' }).click();
-    const fence = await openNewTask(page, 'Paint fence');
-    await changeTo(contentChanges, fence, 'title', 'Paint fence');
+    const fence = await openNewTaskOnServer(page, 'Paint fence');
     const fenceSeen = await startFrom(fence, 'One coat');
     await push(
       page,
@@ -339,17 +333,16 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test("a list's new name replaces the one its rename started from", async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'base-list');
-    await createList(page, 'House');
+    await signUpByRequest(page, 'base-list');
+    await createListOnServer(page, 'House');
     const heading = page.getByRole('heading', { level: 1 });
     const sidebar = page.getByRole('navigation', { name: 'Navigation' });
     const entry = sidebar.locator('[data-list-id]').filter({ hasText: 'House' });
     const id = (await entry.getAttribute('data-list-id')) ?? '';
     const list: EditedRecord = { type: 'list', id };
-    await changeTo(contentChanges, id, 'title', 'House');
     const seen = await edit(page, list, 'title', 'Home');
     await expect(heading).toHaveText('Home');
 
@@ -367,13 +360,12 @@ test.describe('Edits name the version the user was looking at', () => {
 
   test('a custom repeat replaces the repeat its form started from', async ({
     page,
-    signUp,
+    signUpByRequest,
     contentChanges,
   }) => {
-    await signUp(page, 'base-repeat');
-    const taskId = await openNewTask(page, 'Do laundry');
+    await signUpByRequest(page, 'base-repeat');
+    const taskId = await openNewTaskOnServer(page, 'Do laundry');
     await showChanges(page);
-    await changeTo(contentChanges, taskId, 'title', 'Do laundry');
     const task: EditedRecord = { type: 'task', id: taskId };
     const daily = { kind: 'fixed', unit: 'day', every: 2, anchor: '2026-12-26' };
     const seen = await arriving(page, () => edit(page, task, 'recurrence', daily));

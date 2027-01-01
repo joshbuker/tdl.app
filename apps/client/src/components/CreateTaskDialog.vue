@@ -403,7 +403,7 @@ import {
 import { TitleDraft } from '@/forms/title-draft.ts';
 import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { returnFocus } from '@/shell/focus-return.ts';
-import { presetOfRoute } from '@/shell/navigation.ts';
+import { presetPageOfRoute } from '@/shell/navigation.ts';
 
 // Mounted once in the layout, opened through useCreateDialog. Each task added is held with an Undo
 // notice naming it; the dialog then stays open for the next, or closes, as the setting says.
@@ -461,10 +461,18 @@ const entry = reactive(
     if (current === null) return { ok: false, errors: [{ field: 'listId', code: 'forbidden' }] };
     /** Asked once the task is there, so the page is the one showing then. */
     const hiddenHere = (id: Id): boolean => {
-      const preset = presetOfRoute(route.params);
-      if (preset === null) return false;
+      const showing = presetPageOfRoute(route.params);
+      if (showing === null) return false;
       const clock = { timeZone: timeZone.value, now: Temporal.Now.instant() };
-      return hiddenOnPreset(current.replica.state(), current.me, settings.value, preset, clock, id);
+      return hiddenOnPreset(
+        current.replica.state(),
+        current.me,
+        settings.value,
+        showing.preset,
+        clock,
+        id,
+        showing.page,
+      );
     };
     return createTask(
       current.undo,
@@ -472,7 +480,7 @@ const entry = reactive(
       target,
       title,
       notes,
-      presetOfRoute(route.params) === null ? undefined : hiddenHere,
+      presetPageOfRoute(route.params) === null ? undefined : hiddenHere,
     );
   }),
 );

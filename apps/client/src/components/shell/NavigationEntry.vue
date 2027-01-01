@@ -1,6 +1,7 @@
 <template>
   <!-- Dense here too, as the list rows wrap it beside their ⋮ and q-list only styles its children. -->
-  <q-item clickable dense :to="entry.path">
+  <!-- A preset's is marked as open on any of its pages, not only the one it goes to. -->
+  <q-item clickable dense :to="entry.path" :active="open ? true : null">
     <q-item-section side>
       <q-icon :name="entry.icon" :style="color === undefined ? undefined : { color }" />
     </q-item-section>
@@ -28,12 +29,14 @@
 </template>
 
 <script setup lang="ts">
-import type { SidebarEntry } from '@/shell/navigation.ts';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { isOpenEntry, presetOfRoute, type SidebarEntry } from '@/shell/navigation.ts';
 
 // One place in the sidebar or Browse: its icon (tinted with `color`, for a list or tag), its name,
 // and a count when there is one: a red badge that asks for attention (e.g. invitations), or with
 // `nextUp`, a list's or tag's plain count of next-up tasks. No count shows when it's zero.
-withDefaults(
+const props = withDefaults(
   defineProps<{
     entry: SidebarEntry;
     count?: number;
@@ -42,6 +45,8 @@ withDefaults(
   }>(),
   { count: 0, color: undefined, nextUp: false },
 );
+const route = useRoute();
+const open = computed(() => isOpenEntry(props.entry, presetOfRoute(route.params)));
 </script>
 
 <style scoped>

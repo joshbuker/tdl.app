@@ -2,7 +2,8 @@
   <div class="column items-center q-pa-lg text-center">
     <q-icon :name="empty.kind === 'nothing' ? 'inbox' : 'filter_alt'" size="xl" />
     <template v-if="empty.kind === 'nothing'">
-      <p class="q-mt-sm">{{ $t(empty.messageKey) }}</p>
+      <!-- Takes focus where there is no button to. -->
+      <p ref="message" tabindex="-1" class="q-mt-sm">{{ $t(empty.messageKey) }}</p>
       <q-btn
         v-if="canAdd"
         ref="add"
@@ -42,10 +43,12 @@ defineProps<{ empty: EmptyView; canAdd?: boolean }>();
 const emit = defineEmits<{ show: []; add: [] }>();
 const show = ref<QBtn | null>(null);
 const add = ref<QBtn | null>(null);
+const message = ref<HTMLElement | null>(null);
 
-/** Focuses its button: Show them, or + Add task. */
+/** Focuses its button, Show them or + Add task, or its message where it has none. */
 function focus(): void {
-  ((show.value ?? add.value)?.$el as HTMLElement | undefined)?.focus();
+  const button = (show.value ?? add.value)?.$el as HTMLElement | undefined;
+  (button ?? message.value)?.focus();
 }
 defineExpose({ focus });
 </script>

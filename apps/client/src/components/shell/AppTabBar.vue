@@ -8,10 +8,14 @@
         :icon="tab.icon"
         :label="tab.labelKey === null ? (tab.label ?? '') : $t(tab.labelKey)"
         :alert="tab.changed ? 'changed' : false"
+        v-bind="tab.key === open ? OPEN : {}"
       >
         <!-- Its preset differs from its defaults: a dot, and in words for screen readers. -->
         <span v-if="tab.changed" class="visually-hidden">{{ $t('nav.changed') }}</span>
       </q-route-tab>
+      <!-- With no Search tab to mark while search is open, Quasar marks this one, which isn't
+           seen, and so none of the others. -->
+      <q-route-tab v-if="searching && !hasSearchTab" v-show="false" :to="searchTo" />
     </q-tabs>
   </nav>
 </template>
@@ -20,8 +24,14 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSettings } from '@/composables/useApp.ts';
-import { openedState, withDialog } from '@/shell/dialogs.ts';
-import { SEARCH_PATH, tabEntries, type PresetNames } from '@/shell/navigation.ts';
+import { dialogOf, openedState, withDialog } from '@/shell/dialogs.ts';
+import {
+  openTab,
+  presetPageOfRoute,
+  SEARCH_PATH,
+  tabEntries,
+  type PresetNames,
+} from '@/shell/navigation.ts';
 
 // The phone's tab bar (MainLayout puts it in the footer): the tabs from the settings, then Browse.
 const props = defineProps<{ names: PresetNames }>();
@@ -36,6 +46,16 @@ const searchTo = computed(() => ({
   query: withDialog(route.query, { kind: 'search', text: '' }),
   state: openedState(),
 }));
+
+// Quasar marks the tab whose page is open. A preset's is marked on its other pages too: Quasar has
+// no prop that marks a route tab for another address, so it is given the class and attribute that
+// Quasar would give it. While search is open, only Search is marked.
+const OPEN = { class: 'q-tab--active', 'aria-selected': 'true' };
+const searching = computed(() => dialogOf(route.query).kind === 'search');
+const hasSearchTab = computed(() => tabs.value.some((tab) => tab.path === SEARCH_PATH));
+const open = computed(() =>
+  searching.value ? null : openTab(tabs.value, presetPageOfRoute(route.params)),
+);
 </script>
 
 <style scoped>
@@ -43,6 +63,11 @@ const searchTo = computed(() => ({
 .tab-bar :deep(.q-tab) {
   min-width: 0;
   padding: 0 4px;
+}
+
+/* A tab marked by `OPEN` still has Quasar's class for an unmarked one, which dims it. */
+.tab-bar :deep(.q-tab--active) {
+  opacity: 1;
 }
 
 /* A changed preset's dot, as small as the sidebar's. */

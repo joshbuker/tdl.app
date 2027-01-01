@@ -302,10 +302,10 @@ import type { Validated } from '@tdl/domain';
 import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, type RouteLocationRaw } from 'vue-router';
 import { useApp, usePeople, useSettings } from '@/composables/useApp.ts';
 import { useClock } from '@/composables/useClock.ts';
 import { useNotices } from '@/composables/useNotices.ts';
+import { useTaskLink } from '@/composables/useTaskLink.ts';
 import {
   rowKey,
   selectedItems,
@@ -315,7 +315,6 @@ import {
 } from '@/display/trash-display.ts';
 import { weekStartOf } from '@/display/week-start.ts';
 import { errorKey } from '@/forms/account-forms.ts';
-import { openedState, withDialog } from '@/shell/dialogs.ts';
 import { notices } from '@/shell/notices.ts';
 
 // The Trash (Delete a task spec; Trash wireframe): what's trashed, newest first by when, with
@@ -326,7 +325,6 @@ import { notices } from '@/shell/notices.ts';
 const LOW_DAYS = 7;
 
 const { state } = useApp();
-const route = useRoute();
 const people = usePeople();
 const settings = useSettings();
 const { now, timeZone } = useClock();
@@ -387,9 +385,7 @@ function startSelecting(row: TrashRow): void {
 }
 
 /** A trashed task's link: its detail, read-only, over the Trash. */
-function taskLink(taskId: string): RouteLocationRaw {
-  return { query: withDialog(route.query, { kind: 'task', taskId }), state: openedState() };
-}
+const taskLink = useTaskLink();
 
 function clearSelection(): void {
   selectedKeys.value = new Set();

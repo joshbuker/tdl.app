@@ -37,7 +37,19 @@ export {
 } from './filter-group.ts';
 export * from './advanced-filter.ts';
 export * from './sorting.ts';
-export * from './presets.ts';
+export {
+  listIdOfPreset,
+  listPresetId,
+  presetTasks,
+  spansLists,
+  upcomingTasks,
+  type PresetInput,
+  type PresetResult,
+  type UpcomingDay,
+  type UpcomingEntry,
+  type UpcomingResult,
+} from './presets.ts';
+export * from './tree.ts';
 export * from './people.ts';
 export * from './dates.ts';
 export * from './scheduling.ts';

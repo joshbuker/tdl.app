@@ -43,7 +43,10 @@ jobs:
       - run: pnpm check:licences
       - run: pnpm lint
       - run: pnpm typecheck
+      # The tests' time limit (package.json), longer here: CI's machines are slower.
       - run: pnpm test
+        env:
+          TEST_LIMIT: 360
       # Outside nix-shell, Playwright runs its own Chromium (see docs/design-decisions/nix-dev-shell.md).
       - run: pnpm --filter @tdl/client exec playwright install --with-deps chromium
       - run: pnpm test:e2e

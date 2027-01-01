@@ -13,7 +13,7 @@ import {
 } from '../src/filter-group.ts';
 import { activeFilters, activeKinds, isChanged, type FilterRecords } from '../src/filters.ts';
 import type { CreatedTask, Tag, Tagging } from '../src/model.ts';
-import { isHiddenHere, presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
+import { presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
 import {
   DEADLINE_FILTERS,
   DEFAULT_PRESET_VIEW,
@@ -26,6 +26,7 @@ import {
   type PresetView,
   type TagFilter,
 } from '../src/settings.ts';
+import { isHiddenHere } from '../src/tree.ts';
 import { MAX_TITLE_LENGTH } from '../src/validation.ts';
 import { created, link, list } from './fixtures.ts';
 
@@ -574,9 +575,9 @@ describe('while it is on', () => {
     expect(shown(tasks, on)).toEqual(['blocked', 'done', 'home']);
     expect(shown(tasks, { ...on, filterMatch: 'any' })).toEqual(['blocked', 'done', 'home']);
     expect(upcoming(on)).toEqual(['blocked', 'done', 'home']);
-    expect(isHiddenHere(tasks, 'all', view(on), 'blocked')).toBe(false);
-    expect(isHiddenHere(tasks, 'all', view(on), 'work')).toBe(true);
-    expect(isHiddenHere(tasks, 'upcoming', view(on), 'blocked')).toBe(false);
+    expect(isHiddenHere(tasks, 'all', view(on), 'blocked', 'list')).toBe(false);
+    expect(isHiddenHere(tasks, 'all', view(on), 'work', 'list')).toBe(true);
+    expect(isHiddenHere(tasks, 'upcoming', view(on), 'blocked', 'list')).toBe(false);
     expect(activeKinds(activeFilters('all', view(on), records))).toEqual([]);
   });
 

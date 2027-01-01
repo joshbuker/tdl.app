@@ -2,7 +2,15 @@
   <div v-if="error !== null" role="alert" class="text-negative">{{ $t(error) }}</div>
   <!-- Focusable, for when a completed row leaves and no other row is left to take focus. -->
   <q-list ref="list" separator tabindex="-1">
-    <q-item v-for="task in rows" :key="task.id" dense :data-task-id="task.id">
+    <q-item
+      v-for="task in rows"
+      :key="task.id"
+      v-touch-hold="onHold(task.id)"
+      dense
+      :data-task-id="task.id"
+      :class="{ 'holdable-row': phone }"
+      @contextmenu="onContextMenu($event, task.id)"
+    >
       <q-item-section v-if="editable.has(task.id)" side>
         <!-- Round, as in the wireframes. -->
         <q-checkbox
@@ -14,15 +22,36 @@
         />
       </q-item-section>
       <q-item-section>
-        <q-item-label class="row items-center no-wrap q-gutter-x-sm">
-          <!-- Plain text in the theme's colour; still a link, which opens the task's dialog. -->
+        <q-item-label class="row items-center q-gutter-x-sm">
+          <!-- Plain text in the theme's colour; still a link, which opens the task's dialog. A long
+               press would drag it on Android. -->
           <router-link
             :to="taskLink(task.id)"
             class="task-title ellipsis"
+            draggable="false"
             :class="{ 'text-strike': task.completed }"
           >
             {{ task.title }}
           </router-link>
+          <!-- Named outside the icon, which Quasar hides from screen readers. -->
+          <span
+            v-if="task.hasNotes"
+            role="img"
+            class="row items-center muted"
+            :aria-label="$t('list.hasNotes')"
+          >
+            <q-icon name="notes" size="16px" />
+          </span>
+          <!-- How many tasks wait on it, "⤷ 4", read out in words. -->
+          <span
+            v-if="task.blocks > 0"
+            role="img"
+            class="row items-center no-wrap text-caption muted"
+            :aria-label="$t('list.blocks', { count: task.blocks }, task.blocks)"
+          >
+            <q-icon name="subdirectory_arrow_right" size="16px" />
+            <span>{{ task.blocks }}</span>
+          </span>
           <q-badge v-if="task.nextUp" outline color="primary" :label="$t('list.nextUp')" />
           <!-- Subtask progress, "1/3", read out in words. -->
           <span
@@ -40,38 +69,15 @@
         </q-item-label>
         <q-item-label
           v-if="
-            lines(task).schedule !== null ||
-            lines(task).deadline !== null ||
+            task.schedule !== null ||
+            task.deadline !== null ||
             task.highPriority ||
             task.tags.length > 0
           "
           caption
           class="row items-center q-gutter-x-sm row-dates"
         >
-          <span v-if="lines(task).schedule !== null" class="row items-center no-wrap">
-            <q-icon name="event" size="16px" class="q-mr-xs" aria-hidden="true" />
-            <span>{{ render(lines(task).schedule) }}</span>
-            <q-icon
-              v-if="task.repeats"
-              name="repeat"
-              size="16px"
-              class="q-ml-xs"
-              role="img"
-              :aria-label="$t('list.repeats')"
-            />
-            <span v-if="lines(task).duration !== null" class="q-ml-sm">
-              {{ $t('list.lasts', { duration: render(lines(task).duration) }) }}
-            </span>
-          </span>
-          <span
-            v-if="lines(task).deadline !== null"
-            class="row items-center no-wrap"
-            :class="{ overdue: lines(task).deadline?.overdue }"
-            data-deadline
-          >
-            <q-icon name="flag" size="16px" class="q-mr-xs" aria-hidden="true" />
-            <span>{{ deadlineText(task) }}</span>
-          </span>
+          <RowDates :task="task" :options="dateOptions" />
           <span v-if="task.highPriority" class="row items-center no-wrap text-weight-medium">
             <q-icon name="priority_high" size="16px" class="q-mr-xs" aria-hidden="true" />
             <span>{{ $t('list.highPriority') }}</span>
@@ -92,16 +98,18 @@
         </q-item-label>
       </q-item-section>
       <q-item-section v-if="task.list !== null" side>
-        <!-- The list's chip: its icon and title on its colour. -->
-        <span
-          class="list-chip row items-center no-wrap"
-          :style="{ background: task.list.color, color: task.list.textColor }"
-        >
-          <q-icon :name="task.list.icon" size="14px" class="q-mr-xs" /><span class="ellipsis">{{
-            task.list.title
-          }}</span>
-        </span>
+        <ListChip :list="task.list" />
       </q-item-section>
+      <TaskRowMenu
+        :ref="menuRef(task.id)"
+        :task-id="task.id"
+        :title="task.title"
+        :to="taskLink(task.id)"
+        class="self-center"
+        :class="{ 'q-ml-sm': !phone }"
+        @leaving="leave(task.id)"
+        @settled="settle(task.id)"
+      />
     </q-item>
   </q-list>
   <CompleteBlockedDialog
@@ -116,34 +124,44 @@
 
 <script setup lang="ts">
 import type { Id } from '@tdl/domain';
-import { useQuasar, type QList } from 'quasar';
+import type { QList } from 'quasar';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, type RouteLocationRaw } from 'vue-router';
 import CompleteBlockedDialog from '@/components/CompleteBlockedDialog.vue';
 import IdealAfterHint from '@/components/IdealAfterHint.vue';
+import ListChip from '@/components/ListChip.vue';
+import RowDates from '@/components/RowDates.vue';
 import TagChips from '@/components/TagChips.vue';
+import TaskRowMenu from '@/components/TaskRowMenu.vue';
 import { useApp, useDevice, useSettings } from '@/composables/useApp.ts';
 import { useCompleteTask } from '@/composables/useCompleteTask.ts';
+import { useDateOptions } from '@/composables/useDateOptions.ts';
+import { useRowMenus } from '@/composables/useRowMenus.ts';
+import { useTaskLink } from '@/composables/useTaskLink.ts';
 import { dateTime } from '@/display/date-display.ts';
-import { hour12Of, renderText, type Text } from '@/display/date-text.ts';
-import { rowDateLines } from '@/display/row-dates.ts';
+import { hour12Of } from '@/display/date-text.ts';
 import { focusAfterRemoval } from '@/display/row-focus.ts';
 import { canEditTask } from '@/display/sharing-display.ts';
 import type { TaskRow } from '@/display/task-display.ts';
-import { openedState, withDialog } from '@/shell/dialogs.ts';
+import { focusIsLost, focusTaskRow } from '@/shell/focus.ts';
 
-// A page's tasks as a list: a checkbox for those the user may edit, a link to each, its list when
-// the tasks span several, its tags, what it's ideally after, whether it is next up, and when it was
-// completed.
+// A page's tasks as a list: a checkbox for those the user may edit, a link to each, whether it has
+// notes, how many tasks it blocks, its list when the tasks span several, its tags, what it's ideally
+// after, whether it is next up, when it was completed, and a menu.
 const props = defineProps<{ rows: TaskRow[]; today: Temporal.PlainDate }>();
+const emit = defineEmits<{
+  /** The user completes, skips or deletes this task here, which may take its row away. */
+  leaving: [taskId: Id];
+  /** That is done, or didn't happen, and the page shows it: if its row goes now, something else took it. */
+  settled: [taskId: Id];
+}>();
 const { state } = useApp();
-const { locale, t } = useI18n();
+const { locale } = useI18n();
 const settings = useSettings();
 const device = useDevice();
-const $q = useQuasar();
+const { phone, menuRef, onHold, onContextMenu } = useRowMenus();
 /** Phones show two of a task's tags, then "+N". */
-const tagLimit = computed(() => ($q.screen.lt.sm ? 2 : null));
+const tagLimit = computed(() => (phone.value ? 2 : null));
 
 const editable = computed(() => {
   const current = device.value;
@@ -154,52 +172,50 @@ const editable = computed(() => {
   );
 });
 
-/** The date lines of a row, in the account's zone. */
-function lines(task: TaskRow): ReturnType<typeof rowDateLines> {
-  return rowDateLines(task, {
-    locale: locale.value,
-    timeZone: settings.value.timeZone,
-    hour12: hour12Of(settings.value.timeFormat),
-    today: props.today,
-  });
-}
-
-function render(text: Text | null): string {
-  return renderText(t, text);
-}
-
-function deadlineText(task: TaskRow): string {
-  const { deadline } = lines(task);
-  return deadline === null ? '' : t(deadline.labelKey, { when: render(deadline.when) });
-}
+/** How a row's dates read, in the account's zone. */
+const dateOptions = useDateOptions(() => props.today);
 
 const error = ref<string | null>(null);
 const { setCompleted, warning, warningOpen, warningError, choosing, choose } =
   useCompleteTask(error);
 
-// A row whose task is completed leaves the list while completed tasks are hidden, taking focus
-// with it: focus moves to the next row, else the one before, else the list (WCAG 2.2: focus isn't
-// lost). Through the warning, it moves once the warning has closed.
+// A row whose task is completed (while completed tasks are hidden), skipped or deleted here leaves
+// the list, taking focus with it: focus moves to the next row, else the one before, else the list
+// (WCAG 2.2: focus isn't lost). Through the warning, it moves once the warning has closed.
 const list = ref<QList | null>(null);
-/** The row being completed from its checkbox, until it leaves or the warning closes. */
+/**
+ * The row being completed from its checkbox, or acted on from its menu, until it leaves or that
+ * settles: what takes a row later (another device) mustn't move focus, nor scroll the page to it.
+ */
 let leaving: Id | null = null;
 /** Where focus goes once the warning has closed: a row, or null for the list. */
 let focusOnHide: { id: Id | null } | null = null;
 
-function complete(taskId: Id, done: boolean): void {
-  leaving = done ? taskId : null;
-  void setCompleted(taskId, done);
+function leave(taskId: Id): void {
+  leaving = taskId;
+  emit('leaving', taskId);
+}
+
+function settle(taskId: Id): void {
+  if (leaving === taskId) leaving = null;
+  emit('settled', taskId);
+}
+
+async function complete(taskId: Id, done: boolean): Promise<void> {
+  if (done) leave(taskId);
+  try {
+    await setCompleted(taskId, done);
+    await nextTick();
+  } finally {
+    // Otherwise the warning is asking about it, and it settles as that closes.
+    if (!warningOpen.value) settle(taskId);
+  }
 }
 
 function focusRow(id: Id | null): void {
   const element = list.value?.$el as HTMLElement | undefined;
   if (element === undefined || !element.isConnected) return;
-  const row = id === null ? null : element.querySelector(`[data-task-id="${CSS.escape(id)}"]`);
-  const target =
-    row?.querySelector<HTMLElement>('[role="checkbox"]') ??
-    row?.querySelector<HTMLElement>('a') ??
-    element;
-  target.focus();
+  if (id === null || !focusTaskRow(element, id)) element.focus();
 }
 
 /**
@@ -213,7 +229,7 @@ async function keepFocus(): Promise<void> {
   const element = list.value?.$el as HTMLElement | undefined;
   if (!(held instanceof HTMLElement) || element?.contains(held) !== true) return;
   await nextTick();
-  if (held.isConnected && document.activeElement === document.body) {
+  if (held.isConnected && focusIsLost()) {
     held.focus({ preventScroll: true });
   }
 }
@@ -233,23 +249,20 @@ watch(
       return;
     }
     await nextTick();
-    focusRow(target);
+    // The user may have moved on meanwhile.
+    if (focusIsLost()) focusRow(target);
   },
 );
 
 function warningHidden(): void {
   const pending = focusOnHide;
   focusOnHide = null;
-  leaving = null;
+  if (warning.value !== null) settle(warning.value.taskId);
   if (pending !== null) focusRow(pending.id);
 }
 
-const route = useRoute();
-
 /** A row's link: the task's dialog over this page. */
-function taskLink(taskId: string): RouteLocationRaw {
-  return { query: withDialog(route.query, { kind: 'task', taskId }), state: openedState() };
-}
+const taskLink = useTaskLink();
 </script>
 
 <style scoped>
@@ -257,17 +270,12 @@ function taskLink(taskId: string): RouteLocationRaw {
   row-gap: 0;
 }
 
-/* Red, with the word "Overdue" beside it; chosen per theme to keep 4.5:1 on the page. */
-.overdue {
-  color: #b00020;
-  font-weight: 500;
-}
-
-.body--dark .overdue {
-  color: #ff8a80;
-}
-
+/* As wide as its words; cut short as the line fills up, but what comes after it goes to a line of
+   its own before it is cut to less than 6rem. */
 .task-title {
+  flex: 1 1 6rem;
+  min-width: 0;
+  max-width: max-content;
   color: inherit;
   text-decoration: none;
 }
@@ -283,13 +291,5 @@ function taskLink(taskId: string): RouteLocationRaw {
 .subtask-progress {
   flex: none;
   opacity: 0.8;
-}
-
-.list-chip {
-  max-width: 12rem;
-  border-radius: 4px;
-  padding: 0 6px;
-  font-size: 12px;
-  line-height: 20px;
 }
 </style>

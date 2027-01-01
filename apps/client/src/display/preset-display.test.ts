@@ -10,6 +10,7 @@ import {
   tagPresetId,
   type Id,
   type BasePreset,
+  type Page,
   type PresetId,
   type PresetView,
   type Settings,
@@ -141,6 +142,7 @@ describe('hiddenOnPreset', () => {
         preset,
         ctx,
         'milk',
+        'list',
       );
 
     expect(hidden('all', {})).toBe(false);
@@ -152,6 +154,24 @@ describe('hiddenOnPreset', () => {
     state.lists.delete('home');
     state.trash.lists.set('home', { ...home, trashed: { at: at(1), by: me.userId } });
     expect(hidden('all', { filterLists: ['home'] })).toBe(false);
+  });
+
+  test('a blocked task that the tree has under another is hidden on List only', () => {
+    const state = syncedState();
+    addTask(state, 'paint', 'Buy paint', 'inbox');
+    addTask(state, 'fence', 'Paint fence', 'inbox');
+    state.links.set('l1', {
+      id: 'l1',
+      prerequisiteId: 'paint',
+      postrequisiteId: 'fence',
+      kind: 'hard',
+      reason: '',
+      createdAt: at(3),
+    });
+    const settings = withView('all', { ...DEFAULT_PRESET_VIEW, showBlocked: false });
+    const hidden = (page: Page) => hiddenOnPreset(state, me, settings, 'all', ctx, 'fence', page);
+    expect(hidden('list')).toBe(true);
+    expect(hidden('tree')).toBe(false);
   });
 });
 
@@ -225,6 +245,8 @@ describe('presetPageView', () => {
         repeats: false,
         tags: [],
         idealAfter: null,
+        hasNotes: false,
+        blocks: 0,
         list: {
           id: 'groceries',
           title: 'Groceries',
@@ -246,6 +268,8 @@ describe('presetPageView', () => {
         repeats: false,
         tags: [],
         idealAfter: null,
+        hasNotes: false,
+        blocks: 0,
         list: {
           id: 'house',
           title: 'House',
@@ -327,6 +351,58 @@ describe('presetPageView', () => {
       { id: 'fence', nextUp: true, idealAfter: { title: 'Borrow ladder', more: 1 } },
       { id: 'ladder', nextUp: true, idealAfter: null },
     ]);
+  });
+
+  test('a row says when its task has notes, which spaces and empty lines are not', () => {
+    const state = syncedState();
+    for (const [id, notes] of [
+      ['none', ''],
+      ['blank', '  \n'],
+      ['some', 'Ask about the colour'],
+    ] as const) {
+      addTask(state, id, id, 'inbox');
+      const task = state.tasks.get(id);
+      if (task !== undefined) state.tasks.set(id, { ...task, notes });
+    }
+    const { rows } = pageView(state, me, 'inbox', DEFAULT_PRESET_VIEW, ctx);
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.hasNotes]))).toEqual({
+      none: false,
+      blank: false,
+      some: true,
+    });
+  });
+
+  test('a row counts the tasks that wait on it, through others and in other lists too', () => {
+    const state = syncedState();
+    addList(state, 'shop', 'Shop');
+    addTask(state, 'a', 'A', 'inbox');
+    addTask(state, 'b', 'B', 'inbox');
+    addTask(state, 'c', 'C', 'shop');
+    addTask(state, 'liked', 'Liked', 'inbox');
+    const link = (prerequisiteId: Id, postrequisiteId: Id, kind: 'hard' | 'soft'): void => {
+      const id = `${prerequisiteId}-${postrequisiteId}`;
+      state.links.set(id, {
+        id,
+        prerequisiteId,
+        postrequisiteId,
+        kind,
+        reason: '',
+        createdAt: at(0),
+      });
+    };
+    link('a', 'b', 'hard');
+    link('b', 'c', 'hard');
+    link('a', 'liked', 'soft');
+    const blocks = (): Record<Id, number> => {
+      const view = { ...DEFAULT_PRESET_VIEW, showCompleted: true };
+      const { rows } = pageView(state, me, 'inbox', view, ctx);
+      return Object.fromEntries(rows.map((row) => [row.id, row.blocks]));
+    };
+    expect(blocks()).toEqual({ a: 2, b: 1, liked: 0 });
+
+    const a = state.tasks.get('a');
+    if (a !== undefined) state.tasks.set('a', { ...a, completedAt: at(50) });
+    expect(blocks()).toEqual({ a: 0, b: 1, liked: 0 });
   });
 
   test("rows don't carry their list when the tasks are all in one", () => {
@@ -686,9 +762,12 @@ describe("a saved preset's page", () => {
 
   test("hides a task its base has by its own view, and not one that isn't its base's", () => {
     const settings = savedFrom(listPresetId('home'), { filterDeadline: 'today' });
-    const hidden = (taskId: Id) => hiddenOnPreset(withTasks(), me, settings, mine, ctx, taskId);
+    const hidden = (taskId: Id) =>
+      hiddenOnPreset(withTasks(), me, settings, mine, ctx, taskId, 'list');
     expect(hidden('milk')).toBe(true);
     expect(hidden('call')).toBe(false);
-    expect(hiddenOnPreset(withTasks(), me, DEFAULT_SETTINGS, mine, ctx, 'milk')).toBe(false);
+    expect(hiddenOnPreset(withTasks(), me, DEFAULT_SETTINGS, mine, ctx, 'milk', 'list')).toBe(
+      false,
+    );
   });
 });

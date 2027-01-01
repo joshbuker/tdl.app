@@ -1,4 +1,4 @@
-import type { AppController, AppState } from '@tdl/app-core';
+import type { AppController, AppState, PageMemoryView } from '@tdl/app-core';
 import {
   buildGraph,
   nextUpCountByList,
@@ -112,6 +112,18 @@ export function useSettings(): ComputedRef<Settings> {
   return computed(() => {
     void state.value;
     return controller.settings();
+  });
+}
+
+/**
+ * What the device remembers about the pages (see `AppController.pageMemory`), followed as it
+ * changes: the controller notifies, and `startApp` triggers the state.
+ */
+export function usePageMemory(): ComputedRef<PageMemoryView> {
+  const { state, controller } = useApp();
+  return computed(() => {
+    void state.value;
+    return controller.pageMemory();
   });
 }
 

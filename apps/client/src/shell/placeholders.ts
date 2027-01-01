@@ -7,7 +7,6 @@ import type { PresetNames } from './navigation.ts';
 
 export type PlaceholderKey =
   | 'calendar'
-  | 'tree'
   | 'graph'
   | 'showInGraph'
   | 'comments'
@@ -33,7 +32,6 @@ export interface Placeholder {
 
 export const PLACEHOLDERS: Record<PlaceholderKey, Placeholder> = {
   calendar: { labelKey: 'pages.calendar', plan: '14' },
-  tree: { labelKey: 'pages.tree', plan: '12' },
   graph: { labelKey: 'pages.graph', plan: '13' },
   showInGraph: { labelKey: 'placeholders.showInGraph', plan: '13' },
   comments: { labelKey: 'placeholders.comments', plan: '18' },

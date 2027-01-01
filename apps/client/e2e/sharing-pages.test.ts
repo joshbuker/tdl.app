@@ -3,13 +3,14 @@ import {
   activity,
   activityEntries,
   addTask,
-  createList,
-  homeUrl,
+  addTaskOnServer,
+  createListOnServer,
   expect,
+  homeUrl,
   invite,
   showChanges,
   test,
-  waitForApplied,
+  waitForNotice,
 } from './fixtures.ts';
 
 // The sharing dialog and invitations page beyond the scenarios (see sharing.acceptance.test.ts).
@@ -17,14 +18,14 @@ test.describe('sharing pages', () => {
   test('leaving a shared list removes it, and the owner sees nobody left', async ({
     browser,
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     const bobContext = await browser.newContext();
     const bob = await bobContext.newPage();
-    await signUp(bob, 'leave-bob');
-    await signUp(page, 'leave-alice');
-    await createList(page, 'House');
-    await addTask(page, 'Paint fence');
+    await signUpByRequest(bob, 'leave-bob');
+    await signUpByRequest(page, 'leave-alice');
+    await createListOnServer(page, 'House');
+    await addTaskOnServer(page, 'Paint fence');
     await invite(page, 'leave-bob', 'Editor');
     await acceptInvitation(bob, 'leave-alice');
 
@@ -35,8 +36,8 @@ test.describe('sharing pages', () => {
     await expect(bob.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect(bob.getByRole('link', { name: 'House' })).toHaveCount(0);
     await expect(bob.getByRole('link', { name: 'Paint fence', exact: true })).toHaveCount(0);
-    // Leaving is made on the server once its Undo notice has gone.
-    await waitForApplied(bob);
+    // Leaving is made on the server once its Undo notice has gone by itself.
+    await waitForNotice(bob);
 
     await page.getByRole('button', { name: 'Share' }).click();
     await expect(
@@ -47,12 +48,16 @@ test.describe('sharing pages', () => {
     await bobContext.close();
   });
 
-  test("a task's history names who made each change", async ({ browser, page, signUp }) => {
+  test("a task's history names who made each change", async ({
+    browser,
+    page,
+    signUpByRequest,
+  }) => {
     const bobContext = await browser.newContext();
     const bob = await bobContext.newPage();
-    await signUp(bob, 'history-bob');
-    await signUp(page, 'history-alice', { givenName: 'Alice', familyName: 'Smith' });
-    await createList(page, 'House');
+    await signUpByRequest(bob, 'history-bob');
+    await signUpByRequest(page, 'history-alice', { givenName: 'Alice', familyName: 'Smith' });
+    await createListOnServer(page, 'House');
     await addTask(page, 'Paint fence');
     await invite(page, 'history-bob', 'Editor');
     await acceptInvitation(bob, 'history-alice');

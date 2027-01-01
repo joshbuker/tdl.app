@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openNewTask, taskDialog, test } from './fixtures.ts';
+import { expect, openNewTaskOnServer, taskDialog, test } from './fixtures.ts';
 
 // Subtasks beyond the spec's scenarios: target sizes (WCAG 2.2 2.5.8).
 
@@ -19,11 +19,11 @@ for (const [name, size] of [
 ] as const) {
   test(`a subtask's checkbox is at least 24 px and clear of the drag handle (${name})`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize(size);
-    await signUp(page, `subtasks-target-${name}`);
-    await openNewTask(page, 'Pack for trip');
+    await signUpByRequest(page, `subtasks-target-${name}`);
+    await openNewTaskOnServer(page, 'Pack for trip');
     await addOne(page, 'Toothbrush');
     const region = taskDialog(page).getByRole('region', { name: 'Subtasks' });
     const box = await region.getByRole('checkbox', { name: 'Toothbrush' }).boundingBox();

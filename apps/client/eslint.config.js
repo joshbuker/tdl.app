@@ -112,7 +112,8 @@ export default defineConfigWithVueTs(
       // display/filter-display.ts (FILTER_KEYS), by keys.test.ts; sorts.*, named by
       // display/sort-display.ts (SORT_TEXT_KEYS), by keys.test.ts; advancedFilter.*, named by
       // display/advanced-filter-display.ts (ADVANCED_FILTER_KEYS), by keys.test.ts;
-      // titleParts.*, named by display/title-parts.ts (TITLE_PART_KEYS), by keys.test.ts.
+      // titleParts.*, named by display/title-parts.ts (TITLE_PART_KEYS), by keys.test.ts; what a tree row's
+      // name says, in display/tree-display.ts (TREE_ROW_KEYS), by keys.test.ts.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
         {
@@ -154,6 +155,7 @@ export default defineConfigWithVueTs(
             '/^task\\.notSavedInTrash$/',
             '/^closeWarning\\./',
             '/^titleParts\\./',
+            '/^tree\\.(after|alsoTop|alsoUnder|alsoUnderMore|before|completed|idealAfterMore|nextUp|outside|scheduled|waiting)$/',
             '/^settings\\.(appearance\\.(themes|textScales|backgrounds|noticeDurations)|language\\.(timeFormats|weekStarts))\\./',
           ],
         },

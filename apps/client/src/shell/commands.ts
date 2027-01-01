@@ -93,7 +93,7 @@ interface Entry extends Command {
   run: CommandRun;
 }
 
-const PLACEHOLDER_PAGES: ReadonlySet<Page> = new Set(['calendar', 'tree', 'graph']);
+const PLACEHOLDER_PAGES: ReadonlySet<Page> = new Set(['calendar', 'graph']);
 const BUILT_IN = ['inbox', 'today', 'upcoming', 'shared', 'all'] as const;
 
 function entry(

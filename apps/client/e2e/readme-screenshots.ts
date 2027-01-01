@@ -1,14 +1,17 @@
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
+import { newId } from '@tdl/domain';
 import { PROTOCOL_VERSION } from '@tdl/sync';
 import {
   advancedFilter,
   chooseIn,
   expect,
+  pressArrow,
   quickFilters,
   searchField,
   taskDialog,
   test,
+  treeRow,
 } from './fixtures.ts';
 
 // The README's pictures, of the real app with a made-up person's tasks. Not a test: see
@@ -49,18 +52,21 @@ interface DemoTask {
   subtasks?: [title: string, checked: boolean][];
 }
 
+const MEASURE = 'Measure the kitchen';
+const PLUMBER = 'Call the plumber about moving the sink';
 const FLOOR = 'Choose the flooring';
 const CABINETS = 'Order cabinets';
+const INSTALL = 'Install cabinets';
 
 const TASKS: DemoTask[] = [
   {
-    title: 'Measure the kitchen',
+    title: MEASURE,
     list: 'kitchen',
     tags: ['quick'],
     fields: { schedule: day(0), duration: 'PT30M' },
   },
   {
-    title: 'Call the plumber about moving the sink',
+    title: PLUMBER,
     list: 'kitchen',
     tags: ['phone'],
     fields: { schedule: day(0), duration: 'PT15M' },
@@ -77,15 +83,15 @@ const TASKS: DemoTask[] = [
         'Delivery takes **four weeks**, so this holds up everything after it.\n\n' +
         '- Soft-close drawers\n- Matte white fronts\n- Ask whether handles are included',
     },
-    after: ['Measure the kitchen', 'Call the plumber about moving the sink'],
+    after: [MEASURE, PLUMBER],
     subtasks: [
       ['Compare three quotes', true],
       ['Pick the finish', true],
       ['Confirm the delivery date', false],
     ],
   },
-  { title: 'Install cabinets', list: 'kitchen', after: [CABINETS, FLOOR] },
-  { title: 'Paint the walls', list: 'kitchen', after: ['Install cabinets'] },
+  { title: INSTALL, list: 'kitchen', after: [CABINETS, FLOOR] },
+  { title: 'Paint the walls', list: 'kitchen', after: [INSTALL] },
   {
     title: 'Send the quarterly report',
     list: 'work',
@@ -136,7 +142,8 @@ async function fill(page: Page): Promise<Map<string, string>> {
     meta: Record<string, string>,
     fields: Record<string, unknown>,
   ): string => {
-    const id = crypto.randomUUID();
+    // In the order they are made, as the app's own are: tasks made at the same moment sort by it.
+    const id = newId();
     add(type, id, { meta });
     for (const [field, value] of Object.entries(fields)) {
       add(type, id, { content: { field, value, replaces: null } });
@@ -222,6 +229,13 @@ for (const theme of ['dark', 'light'] as const) {
     await page.goto('/presets/all/list?search=');
     await searchField(page).fill('book');
     await shoot(page, 'search-dark');
+
+    await page.goto('/presets/all/tree');
+    for (const title of [MEASURE, CABINETS, INSTALL, PLUMBER, 'Renew passport']) {
+      await pressArrow(treeRow(page, title).first());
+    }
+    await page.mouse.move(0, 0);
+    await shoot(page, 'tree-dark');
 
     await page.setViewportSize(PHONE);
     await page.goto('/presets/today/list');

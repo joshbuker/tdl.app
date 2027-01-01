@@ -31,7 +31,6 @@ describe('PLACEHOLDERS', () => {
     expect(Object.keys(PLACEHOLDERS)).toMatchInlineSnapshot(`
       [
         "calendar",
-        "tree",
         "graph",
         "showInGraph",
         "comments",

@@ -8,6 +8,7 @@
     no-route-dismiss
     :aria-label="$t('task.dialog')"
     @update:model-value="(value: boolean) => !value && void close()"
+    @hide="hidden"
   >
     <q-card class="task-detail column no-wrap" :class="{ phone }">
       <q-bar class="task-detail-bar q-gutter-x-xs">
@@ -95,7 +96,7 @@
                   v-close-popup
                   clickable
                   role="menuitem"
-                  @click="deleteTask"
+                  @click="deleteShownTask"
                 >
                   <q-item-section side><q-icon name="delete" /></q-item-section>
                   <q-item-section>{{ $t('task.delete') }}</q-item-section>
@@ -434,9 +435,10 @@ import { useDateEditing } from '@/composables/useDateEditing.ts';
 import { useLinkEditing } from '@/composables/useLinkEditing.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { useNotesEditing } from '@/composables/useNotesEditing.ts';
-import { taskDetailRequest } from '@/composables/useShellRequests.ts';
+import { taskDetailHidden, taskDetailRequest } from '@/composables/useShellRequests.ts';
 import { useSaveWhenHidden } from '@/composables/useSaveWhenHidden.ts';
 import { useTagEditing } from '@/composables/useTagEditing.ts';
+import { useTaskActions } from '@/composables/useTaskActions.ts';
 import { useTaskDialogHistory } from '@/composables/useTaskDialogHistory.ts';
 import type { LinkSide } from '@/display/create-display.ts';
 import { pageContent } from '@/display/sync-display.ts';
@@ -537,6 +539,11 @@ const content = computed(() =>
     ? pageContent(view.value !== null, device.value, ready.value.me.defaultListId)
     : 'loading',
 );
+
+/** It has faded out: the page under it may have to give focus back. */
+function hidden(): void {
+  taskDetailHidden.value = { at: Date.now() };
+}
 
 /** Closes the dialog, saving typed notes first (useTaskDialogHistory). */
 function close(): Promise<void> {
@@ -660,6 +667,7 @@ const {
   choosing,
   choose,
 } = useCompleteTask(error);
+const taskActions = useTaskActions({ skip, completeForever });
 /** Runs `action` for the task shown when it was asked for, once its title is saved. */
 async function onTask(name: string, action: (taskId: Id) => void | Promise<void>): Promise<void> {
   const taskId = view.value?.id;
@@ -704,16 +712,10 @@ async function moveTo(list: DetailList): Promise<void> {
  * Moves the task to the Trash, held with an Undo notice, after closing the dialog (which saves
  * typed notes first). The dialog has closed, so a refusal shows as an error notice.
  */
-async function deleteTask(): Promise<void> {
+async function deleteShownTask(): Promise<void> {
   await onTask('delete', async (taskId) => {
-    const current = ready.value;
-    if (current === null) return;
-    const title = device.value?.tasks.get(taskId)?.title ?? '';
     if (isShown(taskId)) await close();
-    const result = await current.undo.edit(notices.taskDeleted(title), (options) =>
-      current.replica.trashTask(taskId, options),
-    );
-    if (!result.ok) showNotice.error({ key: errorKey(result.errors[0]?.code ?? 'unknown') });
+    await taskActions.run('delete', taskId);
   });
 }
 

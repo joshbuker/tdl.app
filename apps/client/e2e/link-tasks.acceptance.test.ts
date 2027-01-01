@@ -7,7 +7,6 @@ import {
   shareTask,
   taskDialog,
   test,
-  useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -19,11 +18,9 @@ test.describe('Link tasks', () => {
   }) => {
     test.setTimeout(60_000);
     const { bob } = await shareTask(browser, page, signUp, 'merged-link');
-    for (const of of [page, bob]) {
-      await closeTask(of);
-      await useFastNotices(of);
-    }
+    for (const of of [page, bob]) await closeTask(of);
     await addTask(page, 'Buy paint');
+    await waitForApplied(page);
     await openTask(page, 'Paint fence');
     await expect(bob.getByRole('link', { name: 'Buy paint', exact: true })).toBeVisible();
     await openTask(bob, 'Paint fence');
@@ -52,6 +49,7 @@ test.describe('Link tasks', () => {
     await taskDialog(page).getByRole('button', { name: 'More for Buy paint' }).click();
     await page.getByRole('menuitem', { name: 'Unlink' }).click();
     await page.context().setOffline(false);
+    await waitForApplied(page);
 
     // Then "alice" sees a notice that the link already existed and wasn't removed
     await expect(

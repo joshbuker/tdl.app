@@ -370,6 +370,8 @@
     "navigation": "Navigation",
     "newList": "New list",
     "page": "Page",
+    "reverse": "Reverse",
+    "reverseTree": "Reverse tree",
     "showAs": "Show {preset} as",
     "showCompleted": "Show completed tasks",
     "showLater": "Tasks scheduled later",
@@ -377,12 +379,15 @@
     "tabs": "Tabs"
   },
   "list": {
+    "blocks": "Blocks 1 task | Blocks {count} tasks",
     "complete": "Complete {title}",
     "completedAt": "Completed {when}",
     "deadline": "Deadline {when}",
     "deadlineImplied": "Deadline {when} (implied)",
+    "hasNotes": "Has notes",
     "highPriority": "High priority",
     "lasts": "Lasts {duration}",
+    "moreFor": "More for {title}",
     "nextUp": "Next up",
     "overdue": "Overdue: {when}",
     "overdueImplied": "Overdue: {when} (implied deadline)",
@@ -460,6 +465,7 @@
     "tagsNotSaved": "“{title}” can't be changed any more, so its tags stay as they were.",
     "titleNotSaved": "The new title of “{title}” wasn't saved",
     "undo": "Undo",
+    "undoTip": "Undo ({keys})",
     "withMore": "{text}. {more}"
   },
   "otherTab": {
@@ -825,6 +831,8 @@
     },
     "title": "Settings",
     "tasks": {
+      "expandEverywhere": "Expand repeated tasks everywhere",
+      "expandEverywhereNote": "In Tree, a task that comes after several others is listed under each. Expanding or folding it in one place does it in all of them.",
       "keepCreateOpen": "Keep the create dialog open",
       "keepCreateOpenNote": "After you add a task, the dialog stays open and empty, ready for the next one.",
       "on": "On",
@@ -1066,6 +1074,28 @@
     "tasksOf": "Tasks of {title}",
     "title": "Trash",
     "you": "you"
+  },
+  "tree": {
+    "after": "{count} after",
+    "alsoTop": "also at the top level",
+    "alsoUnder": "also under {title}",
+    "alsoUnderMore": "also under {title} and {count} more",
+    "before": "{count} before",
+    "completed": "completed",
+    "here": "{place} (here)",
+    "idealAfterMore": "Ideally after {title} and {count} more",
+    "isUnder": "{title} is under",
+    "limited": "Too many branches are open to show them all. Fold some to see the rest.",
+    "morePlaces": "+{count}",
+    "morePlacesLabel": "and {count} more",
+    "nextUp": "next up",
+    "nothingNested": "None of these tasks wait on each other. Link tasks in a task's detail, and they branch here.",
+    "outside": "outside the filter",
+    "outsideTip": "Outside the filter",
+    "places": "In {count} places",
+    "scheduled": "Scheduled {when}",
+    "topLevel": "The top level",
+    "waiting": "waiting"
   },
   "undo": {
     "completed": "Completed “{title}”",

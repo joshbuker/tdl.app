@@ -1,7 +1,7 @@
 <template>
   <!-- Two groups: the preset's name and the page switcher, then the actions, on one line. Beside
-  the sidebar, as the window narrows, Sort says less, then Share and Sort move into ⋯, then the page
-  switcher becomes "List ▾"; a long name is cut short with an ellipsis. -->
+  the sidebar, as the window narrows, Sort says less, then Share, Reverse (on Tree) and Sort move
+  into ⋯, then the page switcher becomes "List ▾"; a long name is cut short with an ellipsis. -->
   <div class="header row no-wrap items-center q-px-sm">
     <div class="header-start row no-wrap items-center">
       <q-btn
@@ -97,6 +97,25 @@
         >
           <q-tooltip v-if="compact">{{ $t('list.share') }}</q-tooltip>
         </q-btn>
+        <!-- Outlined, and filled while the tree is reversed, so more than colour tells. -->
+        <q-btn
+          v-if="onTree && !sortInMore"
+          class="reverse"
+          :class="{ 'q-mx-xs': !compact, 'q-px-sm': reverseLabelled }"
+          :outline="!reversed"
+          :unelevated="reversed"
+          :color="reversed ? 'secondary' : undefined"
+          dense
+          no-caps
+          no-wrap
+          icon="swap_vert"
+          :label="reverseLabelled ? $t('layout.reverse') : undefined"
+          :aria-label="$t('layout.reverseTree')"
+          :aria-pressed="String(reversed)"
+          @click="reverse"
+        >
+          <q-tooltip v-if="!reverseLabelled">{{ $t('layout.reverseTree') }}</q-tooltip>
+        </q-btn>
         <q-btn
           v-if="!sortInMore"
           ref="sortButton"
@@ -136,6 +155,18 @@
                 @click="openShare(header.shareListId)"
               >
                 <q-item-section>{{ $t('list.share') }}</q-item-section>
+              </q-item>
+              <q-item
+                v-if="onTree"
+                clickable
+                role="menuitemcheckbox"
+                :aria-checked="String(reversed)"
+                @click="reverse"
+              >
+                <q-item-section>{{ $t('layout.reverseTree') }}</q-item-section>
+                <q-item-section side>
+                  <q-icon :name="reversed ? 'check_box' : 'check_box_outline_blank'" />
+                </q-item-section>
               </q-item>
               <q-item
                 v-close-popup
@@ -274,7 +305,7 @@ import SyncStatus from '@/components/SyncStatus.vue';
 import PageSwitcher from '@/components/shell/PageSwitcher.vue';
 import QuickFiltersRow from '@/components/shell/QuickFiltersRow.vue';
 import SortMenu from '@/components/shell/SortMenu.vue';
-import { useApp, useDevice, usePeople, useSettings } from '@/composables/useApp.ts';
+import { useApp, useDevice, usePageMemory, usePeople, useSettings } from '@/composables/useApp.ts';
 import { saveFilterRequest } from '@/composables/useShellRequests.ts';
 import {
   presetHeaderView,
@@ -287,8 +318,8 @@ import { queueSettings, viewUpdate, type SettingUpdate } from '@/forms/setting-c
 import {
   PAGE_ICONS,
   pageChange,
-  parsePresetRoute,
   presetLabel,
+  presetPageOfRoute,
   presetPath,
   type PresetNames,
 } from '@/shell/navigation.ts';
@@ -296,8 +327,8 @@ import { placeholderPath } from '@/shell/placeholders.ts';
 
 // The header of every page: on a preset's page, the preset's name (with a tag's icon, and who
 // shares it, for a list), the page switcher (List, Calendar, Tree, Graph, as shown in the
-// settings), Share for a list, Sort, and in ⋯ whether to show completed and later tasks, with
-// the quick filters beneath; everywhere, the sync status, ⋯ and the bell.
+// settings), Share for a list, Reverse on Tree, Sort, and in ⋯ whether to show completed and later
+// tasks, with the quick filters beneath; everywhere, the sync status, ⋯ and the bell.
 const props = defineProps<{ ready: boolean; names: PresetNames }>();
 const emit = defineEmits<{ 'toggle-sidebar': []; 'log-out': [] }>();
 
@@ -318,29 +349,36 @@ const pageIcons = computed(() => $q.screen.width >= 1180 * settings.value.textSc
 // Below Quasar's `md` breakpoint the sidebar leaves the header too little room for labelled
 // buttons: Share and Sort are icons, named by their tooltips and labels.
 const compact = computed(() => $q.screen.lt.md);
+// Reverse's label, on Tree only, goes before Sort's, to leave the preset's name room.
+const reverseLabelled = computed(() => $q.screen.width >= 1180 * settings.value.textScale);
 // Narrower still, below about 840 px, even icons don't leave the header room on one line: Share
-// and Sort move into ⋯. Below about 760 px the joined page buttons leave the name too little room,
-// and the switcher becomes "List ▾" with a menu.
+// and Sort move into ⋯, as Reverse does on Tree. Below about 760 px the joined page buttons leave
+// the name too little room, and the switcher becomes "List ▾" with a menu.
 const narrow = computed(() => !phone.value && $q.screen.width < 840);
 const dropdown = computed(() => !phone.value && $q.screen.width < 760);
-// Phones have no room for Sort in the header either; Share stays there.
+// Phones have no room for Sort or Reverse in the header either; Share stays there.
 const sortInMore = computed(() => phone.value || narrow.value);
 const switching = ref(false);
 const pages = computed(() => shownPages(settings.value));
 
 /** The preset and page open, on a preset's page. */
-const current = computed(() => {
-  const { presetId, page } = route.params;
-  return typeof presetId === 'string' && typeof page === 'string'
-    ? parsePresetRoute(presetId, page)
-    : null;
-});
+const current = computed(() => presetPageOfRoute(route.params));
 
 const name = computed(() => {
   if (current.value === null) return null;
   const label = presetLabel(current.value.preset, props.names);
   return label.labelKey === null ? label.label : t(label.labelKey);
 });
+
+const onTree = computed(() => current.value?.page === 'tree');
+const memory = usePageMemory();
+/** Remembered on the device, once for every preset: not a setting, so no preset says it changed. */
+const reversed = computed(() => memory.value.reversed);
+
+/** A write that fails is reported by the controller, and what is shown stays. */
+function reverse(): void {
+  void controller.setTreeReversed(!reversed.value);
+}
 
 const header = computed((): PresetHeaderView => {
   if (current.value === null || state.value.kind !== 'ready' || device.value === null) {
@@ -469,6 +507,11 @@ async function goHome(): Promise<void> {
 <style scoped>
 .header {
   min-height: 50px;
+}
+
+/* A muted edge, as the page switcher's. */
+.reverse.q-btn--outline::before {
+  border-color: #808080;
 }
 
 /* Fills the line beside the actions; only the name gives way, cut short with an ellipsis. */

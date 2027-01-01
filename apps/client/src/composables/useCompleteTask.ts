@@ -81,7 +81,7 @@ export function useCompleteTask(error: Ref<string | null>) {
     return failureKey(result);
   }
 
-  /** "Skip this occurrence" in task detail's menu: the next one, held with Undo. */
+  /** "Skip this occurrence" in a task's menu: the next one, held with Undo. */
   async function skip(taskId: Id): Promise<void> {
     const current = state.value;
     if (current.kind !== 'ready') return;
@@ -91,7 +91,7 @@ export function useCompleteTask(error: Ref<string | null>) {
     );
   }
 
-  /** "Complete forever" in task detail's menu: no next occurrence, held with Undo. */
+  /** "Complete forever" in a task's menu: no next occurrence, held with Undo. */
   async function completeForeverTask(taskId: Id): Promise<void> {
     const current = state.value;
     if (current.kind !== 'ready') return;

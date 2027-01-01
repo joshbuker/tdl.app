@@ -41,7 +41,7 @@ test.describe('Login', () => {
     await openNewTask(phone, 'Paint fence');
 
     // When she revokes her phone from her laptop's settings
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Devices' }).click();
     await expect(page).toHaveURL('/settings/account');
     const devices = page.getByRole('region', { name: 'Devices' });
@@ -106,7 +106,7 @@ test.describe('Login', () => {
     await signUp(page, 'logs-out-offline');
     await expect(page.getByRole('status', { name: 'Sync status' })).toContainText('Synced');
     await page.route('**/api/auth/sign-out', (route) => route.abort());
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL('/login');
     const storageState = await page.context().storageState();

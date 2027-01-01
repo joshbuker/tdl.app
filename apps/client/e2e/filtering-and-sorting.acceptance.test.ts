@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import {
+  addOnServer,
   addTask,
   advancedFilter,
   chooseIn,
@@ -9,6 +10,7 @@ import {
   createTag,
   expect,
   expectTitle,
+  expectTree,
   openCreateDialog,
   openNewTask,
   openTaskId,
@@ -127,6 +129,25 @@ test.describe('Filtering and sorting', () => {
     // And it no longer says it is changed
     await expect(row.getByText('Changed')).toHaveCount(0);
     await expect(row.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+  });
+
+  test('Presets work on every page', async ({ page, signUp }) => {
+    // 14:00 Wednesday in Paris
+    await page.clock.install({ time: new Date('2026-11-18T13:00:00Z') });
+    await signUp(page, 'presets-every-page');
+    // Given "Call plumber" is scheduled for today and "Write report" for next week
+    await addOnServer(page, [
+      { title: 'Call plumber', fields: { schedule: '2026-11-18' } },
+      { title: 'Write report', fields: { schedule: '2026-11-25' } },
+    ]);
+
+    // When the user selects Today on the Tree page
+    await page.goto('/presets/today/tree');
+
+    // Then the tree shows "Call plumber" and not "Write report"
+    await expectTree(page, ['Call plumber']);
+    await page.goto('/presets/all/tree');
+    await expectTree(page, ['Call plumber', 'Write report']);
   });
 
   test('Each preset remembers its sorts', async ({ page, signUp }) => {

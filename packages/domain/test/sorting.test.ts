@@ -5,7 +5,7 @@ import type { CreatedTask, Link } from '../src/model.ts';
 import { presetTasks, upcomingTasks, type PresetInput } from '../src/presets.ts';
 import { taskDates } from '../src/scheduling.ts';
 import { DEFAULT_PRESET_VIEW, defaultPresetView, type PresetView, type Sort } from '../src/settings.ts';
-import { taskSorter } from '../src/sorting.ts';
+import { blockedInTotal, taskSorter } from '../src/sorting.ts';
 import { created, link, list, random } from './fixtures.ts';
 
 // The domain package has no DOM or Node types, so declare the one global the timings use.
@@ -249,6 +249,39 @@ describe('what a task blocks', () => {
     const sort = sorter(tasks, [desc('blocksTotal')], [link('a', 'b')]);
     expect(sort(tasks.slice(0, 2)).map((task) => task.id)).toEqual(['a', 'x']);
     expect(sort(tasks).map((task) => task.id)).toEqual(['a', 'x', 'b']);
+  });
+});
+
+describe('how many tasks one blocks in total', () => {
+  const total = (tasks: CreatedTask[], links: Link[], id = 'a') => blockedInTotal(buildGraph(tasks, links))(id);
+
+  test('soft links and completed tasks do not count', () => {
+    expect(total([t('a'), t('b')], [link('a', 'b')])).toBe(1);
+    expect(total([t('a'), t('b')], [link('a', 'b', { kind: 'soft' })])).toBe(0);
+    expect(total([t('a'), t('b', { completedAt: '2026-11-01T00:00:00Z' })], [link('a', 'b')])).toBe(0);
+  });
+
+  test("a loop's links do not count, and other links of its tasks do", () => {
+    const loop = [link('a', 'b'), link('b', 'a')];
+    expect(total([t('a'), t('b')], loop)).toBe(0);
+    expect(total([t('a'), t('b'), t('c')], [...loop, link('a', 'c')])).toBe(1);
+  });
+
+  test('each task counts once, however many ways lead to it', () => {
+    expect(total([t('a'), t('b')], [link('a', 'b'), link('a', 'b', { id: 'again' })])).toBe(1);
+    const diamond = [link('a', 'b'), link('a', 'c'), link('b', 'd'), link('c', 'd')];
+    expect(total([t('a'), t('b'), t('c'), t('d')], diamond)).toBe(3);
+  });
+
+  test('a chain counts in total, and stops at a completed task', () => {
+    const chain = [link('a', 'b'), link('b', 'c')];
+    expect(total([t('a'), t('b'), t('c')], chain)).toBe(2);
+    expect(total([t('a'), t('b', { completedAt: '2026-11-01T00:00:00Z' }), t('c')], chain)).toBe(0);
+  });
+
+  test('the same function counts for one task after another', () => {
+    const count = blockedInTotal(buildGraph([t('a'), t('b'), t('c')], [link('a', 'b'), link('b', 'c')]));
+    expect(['a', 'b', 'c', 'a'].map(count)).toEqual([2, 1, 0, 2]);
   });
 });
 

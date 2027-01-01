@@ -30,6 +30,21 @@
         />
       </template>
     </SettingRow>
+    <SettingRow
+      :mode="mode"
+      field="expandEverywhere"
+      :label="$t('settings.tasks.expandEverywhere')"
+      :note="$t('settings.tasks.expandEverywhereNote')"
+      :format="formatOnOff"
+    >
+      <template #default="{ value, save }">
+        <q-toggle
+          :aria-label="$t('settings.tasks.expandEverywhere')"
+          :model-value="value"
+          @update:model-value="save"
+        />
+      </template>
+    </SettingRow>
   </q-list>
 </template>
 
@@ -38,9 +53,9 @@ import { useI18n } from 'vue-i18n';
 import SettingRow from '@/components/settings/SettingRow.vue';
 import type { SettingsMode } from '@/display/settings-display.ts';
 
-// Tasks: whether the create dialog stays open after adding a task (Create a task spec), and whether
-// details typed in a title are recognized (Natural-language entry spec). The rest of the category
-// comes with plan 15.
+// Tasks: whether the create dialog stays open after adding a task (Create a task spec), whether
+// details typed in a title are recognized (Natural-language entry spec), and whether Tree expands a
+// repeated task everywhere (Tree view spec). The rest of the category comes with plan 15.
 defineProps<{ mode: SettingsMode }>();
 
 const { t } = useI18n();

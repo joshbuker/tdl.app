@@ -179,7 +179,7 @@ describe('commandsFor', () => {
   test('placeholder commands are marked and open their placeholder', () => {
     const commands = commandsFor(base);
     const placeholders = commands.filter((command) => command.placeholder).map((c) => c.id);
-    expect(placeholders).toEqual(['page:calendar', 'page:tree', 'page:graph']);
+    expect(placeholders).toEqual(['page:calendar', 'page:graph']);
     expect(commandRun('go:today', base)).toEqual({ kind: 'navigate', path: '/presets/today/list' });
     expect(commandRun('go:trash', base)).toEqual({ kind: 'navigate', path: '/trash' });
     expect(commandRun('create:savedFilter', base)).toEqual({ kind: 'newFilter' });

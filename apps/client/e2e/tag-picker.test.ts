@@ -1,18 +1,18 @@
 import type { Page } from '@playwright/test';
 import {
-  addLink,
-  addTask,
+  addLinkOnServer,
+  addTaskOnServer,
   closeTask,
   createDialog,
-  createTag,
+  createTagOnServer,
   deleteTagOnServer,
   expect,
   expectTitle,
   hidePage,
   openCreateDialog,
   openNewTask,
+  openNewTaskOnServer,
   openTagPicker,
-  openTask,
   PASSWORD,
   rowTags,
   searchField,
@@ -27,7 +27,6 @@ import {
   toggleTags,
   trashOnServer,
   undoNotice,
-  untilOnServer,
 } from './fixtures.ts';
 
 // The tag picker in task detail and the create dialog, beyond the Tags spec's scenarios: the ways
@@ -38,28 +37,21 @@ const tagsButton = (page: Page) => taskDialog(page).getByRole('button', { name: 
 /** The titles of the tags chosen in the create dialog. */
 const chosenTags = (page: Page) => createDialog(page).locator('[data-chosen-tag] .ellipsis');
 
-/** Tags made on the page, then Inbox. Returns their IDs, once the server has them. */
-async function withTags(
-  page: Page,
-  contentChanges: (id: string) => Promise<unknown[]>,
-  ...titles: string[]
-): Promise<string[]> {
+/** Makes the tags, and goes to Inbox. Returns their IDs. */
+async function withTags(page: Page, ...titles: string[]): Promise<string[]> {
   const ids: string[] = [];
-  for (const title of titles) ids.push(await createTag(page, title));
+  for (const title of titles) ids.push(await createTagOnServer(page, title));
   await page.goto('/presets/inbox/list');
-  for (const id of ids) await untilOnServer(contentChanges, id);
   return ids;
 }
 
 test('only what was ticked is saved: a tag added elsewhere meanwhile stays, and one Undo reverts the ticks', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-elsewhere');
-  const [, phone, weekend] = await withTags(page, contentChanges, 'Errands', 'Phone', 'Weekend');
-  const task = await openNewTask(page, 'Buy milk');
-  await untilOnServer(contentChanges, task);
+  await signUpByRequest(page, 'picker-elsewhere');
+  const [, phone, weekend] = await withTags(page, 'Errands', 'Phone', 'Weekend');
+  const task = await openNewTaskOnServer(page, 'Buy milk');
   await tagTask(page, task, weekend as string);
   await expect(tagsButton(page)).toHaveAccessibleName('Tags: Weekend');
 
@@ -79,13 +71,11 @@ test('only what was ticked is saved: a tag added elsewhere meanwhile stays, and 
 
 test('a tag put on a task twice shows once, and one untick takes it off', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-twice');
-  const [errands] = await withTags(page, contentChanges, 'Errands');
-  const task = await openNewTask(page, 'Buy milk');
-  await untilOnServer(contentChanges, task);
+  await signUpByRequest(page, 'picker-twice');
+  const [errands] = await withTags(page, 'Errands');
+  const task = await openNewTaskOnServer(page, 'Buy milk');
   await tagTask(page, task, errands as string);
   await tagTask(page, task, errands as string);
   await closeTask(page);
@@ -103,11 +93,10 @@ test('a tag put on a task twice shows once, and one untick takes it off', async 
 
 test('a tag deleted elsewhere while it is chosen is left out, and the task is still added', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-deleted');
-  const [, phone] = await withTags(page, contentChanges, 'Errands', 'Phone');
+  await signUpByRequest(page, 'picker-deleted');
+  const [, phone] = await withTags(page, 'Errands', 'Phone');
   await openCreateDialog(page);
   const dialog = createDialog(page);
   await dialog.getByRole('textbox', { name: 'Task name' }).fill('Buy milk');
@@ -142,11 +131,10 @@ test('a tag deleted elsewhere while it is chosen is left out, and the task is st
 
 test('tags typed in the title are ticked in the picker, and unticking one leaves its words there', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-typed');
-  await withTags(page, contentChanges, 'Errands', 'Phone');
+  await signUpByRequest(page, 'picker-typed');
+  await withTags(page, 'Errands', 'Phone');
   await openCreateDialog(page);
   const dialog = createDialog(page);
   const name = dialog.getByRole('textbox', { name: 'Task name' });
@@ -174,10 +162,10 @@ test('tags typed in the title are ticked in the picker, and unticking one leaves
 
 test("tasks added from a tag's page have the tag, whichever way, and only the first has the others chosen", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-page');
-  await createTag(page, 'Phone');
+  await signUpByRequest(page, 'picker-page');
+  await createTagOnServer(page, 'Phone');
   const dialog = createDialog(page);
   const name = dialog.getByRole('textbox', { name: 'Task name' });
   const chosen = chosenTags(page);
@@ -225,13 +213,13 @@ test("tasks added from a tag's page have the tag, whichever way, and only the fi
   await expect(page.getByRole('main').getByRole('link', { name: 'Call dentist' })).toBeVisible();
 });
 
-test('two tags with the same title are numbered for a screen reader', async ({ page, signUp }) => {
-  await signUp(page, 'picker-twins');
-  await createTag(page, 'Errands');
-  await createTag(page, 'Phone');
-  await createTag(page, 'Errands');
-  await page.goto('/presets/inbox/list');
-  await openNewTask(page, 'Buy milk');
+test('two tags with the same title are numbered for a screen reader', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'picker-twins');
+  await withTags(page, 'Errands', 'Phone', 'Errands');
+  await openNewTaskOnServer(page, 'Buy milk');
   await openTagPicker(page);
   const picker = tagPicker(page);
   await expect(
@@ -244,11 +232,10 @@ test('two tags with the same title are numbered for a screen reader', async ({ p
 
 test('ticks not saved yet are saved when the page goes away or is hidden', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-hidden');
-  await withTags(page, contentChanges, 'Errands', 'Phone');
+  await signUpByRequest(page, 'picker-hidden');
+  await withTags(page, 'Errands', 'Phone');
   await openNewTask(page, 'Buy milk');
   await openTagPicker(page);
   await tagOption(page, 'Errands').click();
@@ -270,12 +257,11 @@ test('ticks not saved yet are saved when the page goes away or is hidden', async
 
 test('a second click on what opened the picker closes it and saves the ticks', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-second');
-  await withTags(page, contentChanges, 'Errands', 'Phone');
-  await openNewTask(page, 'Buy milk');
+  await signUpByRequest(page, 'picker-second');
+  await withTags(page, 'Errands', 'Phone');
+  await openNewTaskOnServer(page, 'Buy milk');
   await openTagPicker(page);
   await tagOption(page, 'Errands').click();
   await tagsButton(page).click();
@@ -301,14 +287,13 @@ test('a second click on what opened the picker closes it and saves the ticks', a
 
 test('ticks go to the task they were made on when task detail moves to another', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-moves');
-  await withTags(page, contentChanges, 'Errands', 'Phone');
-  await addTask(page, 'Buy paint');
-  await openNewTask(page, 'Paint fence');
-  await addLink(page, 'Buy paint');
+  await signUpByRequest(page, 'picker-moves');
+  await withTags(page, 'Errands', 'Phone');
+  await addTaskOnServer(page, 'Buy paint');
+  await openNewTaskOnServer(page, 'Paint fence');
+  await addLinkOnServer(page, 'Buy paint');
   await taskDialog(page).getByRole('link', { name: 'Buy paint' }).click();
   await expectTitle(taskDialog(page).getByRole('textbox', { name: 'Title' }), 'Buy paint');
   await openTagPicker(page);
@@ -338,9 +323,9 @@ const closeButton = (on: Page) =>
 test('the picker closes, saying why, when its task is unshared', async ({
   browser,
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  const { bob } = await shareTask(browser, page, signUp, 'picker-unshared');
+  const { bob } = await shareTask(browser, page, signUpByRequest, 'picker-unshared');
   await openTagPicker(bob);
   await tagSearch(bob).fill('garden');
   await tagSearch(bob).press('Enter');
@@ -357,13 +342,11 @@ test('the picker closes, saying why, when its task is unshared', async ({
 
 test('the picker closes, saying why, when its task is trashed elsewhere, which still shows read-only', async ({
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'picker-trashed');
-  await withTags(page, contentChanges, 'Errands');
-  const task = await openNewTask(page, 'Buy milk');
-  await untilOnServer(contentChanges, task);
+  await signUpByRequest(page, 'picker-trashed');
+  await withTags(page, 'Errands');
+  const task = await openNewTaskOnServer(page, 'Buy milk');
   await openTagPicker(page);
   await tagOption(page, 'Errands').click();
   await trashOnServer(page, task);
@@ -373,10 +356,10 @@ test('the picker closes, saying why, when its task is trashed elsewhere, which s
   await expect(taskDialog(page).getByRole('group', { name: 'Tags' })).toHaveCount(0);
 });
 
-test('a title too long for a tag says so', async ({ page, signUp }) => {
-  await signUp(page, 'picker-long');
+test('a title too long for a tag says so', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'picker-long');
   await page.goto('/presets/inbox/list');
-  await openNewTask(page, 'Buy milk');
+  await openNewTaskOnServer(page, 'Buy milk');
   await openTagPicker(page);
   await tagSearch(page).fill('a'.repeat(501));
   await expect(tagPicker(page).getByRole('alert')).toHaveText('This is too long.');
@@ -386,16 +369,12 @@ test('a title too long for a tag says so', async ({ page, signUp }) => {
 
 test('ticks not saved yet count as unsynced when logging out', async ({
   page,
-  signUp,
+  signUpByRequest,
   expireSession,
-  contentChanges,
 }) => {
-  await signUp(page, 'picker-logout');
-  await withTags(page, contentChanges, 'Errands');
-  const task = await openNewTask(page, 'Buy milk');
-  await untilOnServer(contentChanges, task);
-  // The server can hold the task before this device knows, and until then it counts as unsynced.
-  await expect(page.getByRole('status', { name: 'Sync status' })).toHaveText(/Synced$/);
+  await signUpByRequest(page, 'picker-logout');
+  await withTags(page, 'Errands');
+  await openNewTaskOnServer(page, 'Buy milk');
   // With the session ended, nothing more syncs. The page stays usable.
   await expireSession('picker-logout');
   await page.reload();
@@ -416,10 +395,10 @@ test('ticks not saved yet count as unsynced when logging out', async ({
   await expect(tagsButton(page)).toHaveAccessibleName('Tags: Errands');
 });
 
-test('the picker works by keyboard alone', async ({ page, signUp, contentChanges }) => {
-  await signUp(page, 'picker-keys');
-  await withTags(page, contentChanges, 'Errands', 'Phone', 'Weekend');
-  await openNewTask(page, 'Buy milk');
+test('the picker works by keyboard alone', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'picker-keys');
+  await withTags(page, 'Errands', 'Phone', 'Weekend');
+  await openNewTaskOnServer(page, 'Buy milk');
   await tagsButton(page).focus();
   await page.keyboard.press('Enter');
   await expect(tagSearch(page)).toBeFocused();
@@ -469,18 +448,18 @@ test('the picker works by keyboard alone', async ({ page, signUp, contentChanges
 test('someone who can only view the task, or finds it in the Trash, sees tags without the picker', async ({
   browser,
   page,
-  signUp,
-  contentChanges,
+  signUpByRequest,
 }) => {
-  const { bob } = await shareTask(browser, page, signUp, 'picker-viewer', { role: 'Viewer' });
+  const { bob } = await shareTask(browser, page, signUpByRequest, 'picker-viewer', {
+    role: 'Viewer',
+  });
   await expect(tagsButton(bob)).toHaveCount(0);
   await expect(taskDialog(bob).getByText('Tags', { exact: true })).toBeVisible();
   await bob.context().close();
 
   await closeTask(page);
-  await withTags(page, contentChanges, 'Errands');
-  const task = await openNewTask(page, 'Buy milk');
-  await untilOnServer(contentChanges, task);
+  await withTags(page, 'Errands');
+  const task = await openNewTaskOnServer(page, 'Buy milk');
   await openTagPicker(page);
   await tagOption(page, 'Errands').click();
   await page.keyboard.press('Escape');
@@ -496,13 +475,11 @@ test.describe('on a phone', () => {
 
   test('rows show two tags and "+N", and the picker is a sheet from a chip', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'picker-phone');
-    for (const title of ['Errands', 'House', 'Phone', 'Weekend']) await createTag(page, title);
-    await page.goto('/presets/inbox/list');
-    await addTask(page, 'Order paint');
-    await openTask(page, 'Order paint');
+    await signUpByRequest(page, 'picker-phone');
+    await withTags(page, 'Errands', 'House', 'Phone', 'Weekend');
+    await openNewTaskOnServer(page, 'Order paint');
 
     await taskDialog(page).getByRole('button', { name: 'Tags', exact: true }).click();
     await expect(tagSearch(page)).toBeFocused();
@@ -536,11 +513,10 @@ test.describe('on a phone', () => {
 
   test('the create dialog shows its Tags chip whole once a tag is chosen', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'picker-phone-create');
-    await createTag(page, 'Errands');
-    await page.goto('/presets/inbox/list');
+    await signUpByRequest(page, 'picker-phone-create');
+    await withTags(page, 'Errands');
     await openCreateDialog(page);
     const opener = createDialog(page).getByRole('button', { name: 'Tags', exact: true });
     await opener.click();
@@ -560,17 +536,16 @@ test.describe('on a phone', () => {
   for (const press of ['mouse', 'touch'] as const) {
     test(`the first press on the ✕ of a cut-off tag chip takes the tag off, by ${press}`, async ({
       browser,
-      signUp,
+      signUpByRequest,
     }) => {
       const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
         hasTouch: press === 'touch',
       });
       const page = await context.newPage();
-      await signUp(page, `picker-cut-${press}`);
+      await signUpByRequest(page, `picker-cut-${press}`);
       const titles = ['Errands', 'Phone', 'Weekend'];
-      for (const title of titles) await createTag(page, title);
-      await page.goto('/presets/inbox/list');
+      await withTags(page, ...titles);
       await openCreateDialog(page);
       await createDialog(page).getByRole('button', { name: 'Tags', exact: true }).click();
       for (const title of titles) await tagOption(page, title).click();
@@ -612,12 +587,11 @@ test.describe('on a phone', () => {
 
   test('a cut-off Date chip shows whole once the picker it opened closes', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'picker-phone-date');
+    await signUpByRequest(page, 'picker-phone-date');
     const titles = ['Errands', 'Phone', 'Weekend'];
-    for (const title of titles) await createTag(page, title);
-    await page.goto('/presets/inbox/list');
+    await withTags(page, ...titles);
     await openCreateDialog(page);
     await createDialog(page).getByRole('button', { name: 'Tags', exact: true }).click();
     for (const title of titles) await tagOption(page, title).click();
@@ -643,12 +617,10 @@ test.describe('on a phone', () => {
     await expect(chip).toBeInViewport({ ratio: 0.99 });
   });
 
-  test("the browser's back button saves the ticks", async ({ page, signUp }) => {
-    await signUp(page, 'picker-phone-back');
-    await createTag(page, 'Errands');
-    await page.goto('/presets/inbox/list');
-    await addTask(page, 'Buy milk');
-    await openTask(page, 'Buy milk');
+  test("the browser's back button saves the ticks", async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, 'picker-phone-back');
+    await withTags(page, 'Errands');
+    await openNewTaskOnServer(page, 'Buy milk');
     await taskDialog(page).getByRole('button', { name: 'Tags', exact: true }).click();
     await tagOption(page, 'Errands').click();
 
@@ -660,14 +632,11 @@ test.describe('on a phone', () => {
 
   test('unticking the tag whose chip opened the picker moves focus to the next', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'picker-phone-focus');
-    await createTag(page, 'Errands');
-    await createTag(page, 'Phone');
-    await page.goto('/presets/inbox/list');
-    await addTask(page, 'Buy milk');
-    await openTask(page, 'Buy milk');
+    await signUpByRequest(page, 'picker-phone-focus');
+    await withTags(page, 'Errands', 'Phone');
+    await openNewTaskOnServer(page, 'Buy milk');
     const add = taskDialog(page).getByRole('button', { name: 'Tags', exact: true });
     await add.click();
     for (const title of ['Errands', 'Phone']) await tagOption(page, title).click();

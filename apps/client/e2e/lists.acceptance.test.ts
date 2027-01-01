@@ -10,7 +10,6 @@ import {
   openTrash,
   test,
   trashRow,
-  useFastNotices,
   waitForApplied,
 } from './fixtures.ts';
 
@@ -37,7 +36,6 @@ test.describe('Lists', () => {
 
   test('Restoring a task restores its list', async ({ page, signUp, trashed }) => {
     await signUp(page, 'lists-restore-task');
-    await useFastNotices(page);
     // Given "Groceries" and its task "Buy milk" are in the Trash
     await createList(page, 'Groceries');
     const listId = new URL(page.url()).pathname.split('/')[2]?.replace(/^list-/, '') ?? '';

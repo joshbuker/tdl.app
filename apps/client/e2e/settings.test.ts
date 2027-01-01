@@ -18,8 +18,11 @@ async function choose(page: Page, select: string, option: string): Promise<void>
 
 // The Settings page beyond the scenarios (see personalization.acceptance.test.ts).
 test.describe('Settings page', () => {
-  test('opens on Account each time, not on the mode last used', async ({ page, signUp }) => {
-    await signUp(page, 'settings-mode');
+  test('opens on Account each time, not on the mode last used', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'settings-mode');
     await page.goto('/settings/navigation');
     const device = page.getByRole('button', { name: 'This device', exact: true });
     await device.click();
@@ -51,9 +54,9 @@ test.describe('Settings page', () => {
 
   test('Account notes a setting this device overrides, and Use account drops it', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'settings-override-note');
+    await signUpByRequest(page, 'settings-override-note');
     await page.goto('/settings/navigation');
     await page.getByRole('button', { name: 'This device', exact: true }).click();
     await page.getByRole('switch', { name: 'Tree' }).click();
@@ -81,9 +84,9 @@ test.describe('Settings page', () => {
 
   test("what isn't built yet is a row with nothing to use, saying which plan builds it", async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'settings-placeholders');
+    await signUpByRequest(page, 'settings-placeholders');
     await page.goto('/settings/server');
     await expect(page.getByRole('heading', { name: 'Server', level: 2 })).toBeVisible();
     const row = page
@@ -98,9 +101,9 @@ test.describe('Settings page', () => {
 
   test('the old Devices address opens Account, where Log out logs out', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'settings-log-out');
+    await signUpByRequest(page, 'settings-log-out');
     await page.goto('/settings/devices');
     await expect(page).toHaveURL('/settings/account');
     await expect(page.getByRole('region', { name: 'Devices' })).toBeVisible();
@@ -108,9 +111,12 @@ test.describe('Settings page', () => {
     await expect(page).toHaveURL('/login');
   });
 
-  test('on a phone, the categories come first, then the one chosen', async ({ page, signUp }) => {
+  test('on a phone, the categories come first, then the one chosen', async ({
+    page,
+    signUpByRequest,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await signUp(page, 'settings-phone');
+    await signUpByRequest(page, 'settings-phone');
     await page.goto('/settings');
     const categories = page.getByRole('navigation', { name: 'Settings categories' });
     await categories.getByRole('link', { name: 'Navigation' }).click();
@@ -121,9 +127,9 @@ test.describe('Settings page', () => {
     await expect(categories).toBeVisible();
   });
 
-  test('appearance applies app-wide as it changes', async ({ page, signUp }) => {
+  test('appearance applies app-wide as it changes', async ({ page, signUpByRequest }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await signUp(page, 'settings-appearance');
+    await signUpByRequest(page, 'settings-appearance');
     await page.goto('/settings/appearance');
     const body = page.locator('body');
     await expect(body).toHaveClass(/\bbody--light\b/);
@@ -158,8 +164,11 @@ test.describe('Settings page', () => {
     await expect(body).toHaveCSS('font-size', '21px');
   });
 
-  test('time format is under Language and region, and is kept', async ({ page, signUp }) => {
-    await signUp(page, 'settings-time-format');
+  test('time format is under Language and region, and is kept', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'settings-time-format');
     await page.goto('/settings/language');
     await expect(
       page.getByRole('heading', { name: 'Language and region', level: 2 }),
@@ -173,9 +182,9 @@ test.describe('Settings page', () => {
 
   test("the time zone is searched by city, and is the account's in both modes", async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'settings-time-zone');
+    await signUpByRequest(page, 'settings-time-zone');
     await page.goto('/settings/language');
     const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
     await zone.click();
@@ -194,10 +203,10 @@ test.describe('Settings page', () => {
 
   test('on a phone, the time zone list opens by role, takes focus, and gives it back', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await signUp(page, 'settings-zone-phone');
+    await signUpByRequest(page, 'settings-zone-phone');
     await page.goto('/settings/language');
     const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
 
@@ -232,9 +241,12 @@ test.describe('Settings page', () => {
     await expect(zone).toBeFocused();
   });
 
-  test('at 1280px the longest zone names show whole in the field', async ({ page, signUp }) => {
+  test('at 1280px the longest zone names show whole in the field', async ({
+    page,
+    signUpByRequest,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await signUp(page, 'settings-zone-long');
+    await signUpByRequest(page, 'settings-zone-long');
     await page.goto('/settings/language');
     const zone = page.getByRole('combobox', { name: 'Time zone', exact: true });
     for (const [query, shown] of [
@@ -259,9 +271,9 @@ test.describe('Settings page', () => {
 
   test('recognizing details in titles can be off on this device alone', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'settings-recognize');
+    await signUpByRequest(page, 'settings-recognize');
     await page.goto('/settings/tasks');
     const setting = page.getByRole('switch', { name: 'Recognize details in titles' });
     await expect(setting).toHaveAttribute('aria-checked', 'true');
@@ -283,5 +295,33 @@ test.describe('Settings page', () => {
     await expect(
       page.getByRole('main').getByRole('link', { name: 'Call tomorrow #', exact: true }),
     ).toBeVisible();
+  });
+
+  test('expanding repeated tasks everywhere is set under Tasks, for the account or this device', async ({
+    page,
+    signUpByRequest,
+  }) => {
+    await signUpByRequest(page, 'settings-expand');
+    await page.goto('/settings/tasks');
+    const setting = page.getByRole('switch', { name: 'Expand repeated tasks everywhere' });
+    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    await expect(
+      page.getByText(
+        'In Tree, a task that comes after several others is listed under each. Expanding or folding it in one place does it in all of them.',
+      ),
+    ).toBeVisible();
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+
+    const device = page.getByRole('button', { name: 'This device', exact: true });
+    await device.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByText('Account: On')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Account', exact: true }).click();
+    await expect(setting).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('This device uses its own value.')).toBeVisible();
   });
 });

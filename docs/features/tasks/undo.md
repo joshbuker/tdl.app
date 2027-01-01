@@ -21,6 +21,8 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 - Settings and account changes don't offer Undo: settings are just switched back, and irreversible actions ask for confirmation instead (see [Undo over confirmation](../../design-decisions/undo-over-confirmation.md)).
 - The change shows on this device as soon as it's made. It's held on the device while its notice shows, for the user's notification duration (see [Personalization](../app/personalization.md)), and applied once the notice is gone: queued to sync, or, for sharing, sent to the server.
 - Choosing Undo cancels everything that one action did, and nothing else. For example, completing a task together with its prerequisites is one action (see [Complete a task](complete-task.md)). The device shows things as they were, and nothing is synced or recorded in history.
+- The notice also has a ✕ (Dismiss), which applies the change at once, as when the notice runs out.
+- With a mouse, hovering Undo shows its shortcut.
 - Other people and the user's other devices see a change only once it's applied.
 - Holding and undoing work offline: an applied change waits in the outbox as usual.
 - Only one change is held at a time: a new action applies the held one at once, and its notice replaces the old one.
@@ -47,6 +49,13 @@ Mistaps on a phone are easy, and changes save without a Save step, so changes sh
 - When "alice" renames "Paint fence" to "Stain fence"
 - Then "bob" still sees "Paint fence" while her Undo notice shows
 - And "bob" sees "Stain fence" once her notice is gone
+
+### Dismissing the notice applies the change
+
+- Given "alice" and "bob" share the list "Home"
+- And "alice" renamed "Paint fence" to "Stain fence", and her Undo notice is showing
+- When she dismisses the notice
+- Then the notice is gone, and "bob" sees "Stain fence" without waiting for it to run out
 
 ### Undone change never syncs
 

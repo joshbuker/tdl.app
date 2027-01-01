@@ -14,8 +14,11 @@ test('the page sees the context time zone as the device zone', async ({ page }) 
   expect(await page.evaluate(() => Temporal.Now.timeZoneId())).toBe('Europe/Paris');
 });
 
-test('the switch bar never takes focus, and Keep dismisses it too', async ({ page, signUp }) => {
-  await signUp(page, 'tz-keep');
+test('the switch bar never takes focus, and Keep dismisses it too', async ({
+  page,
+  signUpByRequest,
+}) => {
+  await signUpByRequest(page, 'tz-keep');
   await page.goto('/settings/language');
   const select = page.getByRole('combobox', { name: 'Time zone', exact: true });
   await select.click();
@@ -26,4 +29,17 @@ test('the switch bar never takes focus, and Keep dismisses it too', async ({ pag
   await expect(select).toBeFocused();
   await bar(page).getByRole('button', { name: 'Keep Tokyo' }).click();
   await expect(bar(page)).toBeHidden();
+});
+
+test.describe('in Tokyo', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
+
+  test("an account made by request is in the browser's zone", async ({ page, signUpByRequest }) => {
+    await signUpByRequest(page, 'tz-by-request');
+    await page.goto('/settings/language');
+    await expect(page.getByRole('combobox', { name: 'Time zone', exact: true })).toHaveValue(
+      /Tokyo/,
+    );
+    await expect(bar(page)).toHaveCount(0);
+  });
 });

@@ -1,7 +1,7 @@
 import { type Locator } from '@playwright/test';
 import {
   createDialog,
-  createList,
+  createListOnServer,
   defaultListUrl,
   expect,
   openCreateDialog,
@@ -24,9 +24,9 @@ async function expectLinks(area: Locator, names: string[]): Promise<void> {
   }
 }
 
-test('on desktop the sidebar shows every entry in order', async ({ page, signUp }) => {
-  await signUp(page, 'shell-sidebar');
-  await createList(page, 'House');
+test('on desktop the sidebar shows every entry in order', async ({ page, signUpByRequest }) => {
+  await signUpByRequest(page, 'shell-sidebar');
+  await createListOnServer(page, 'House');
   const sidebar = page.getByRole('navigation', { name: 'Navigation' });
   // + Add task opens the create dialog: a button, not a link.
   await expect(sidebar.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
@@ -58,9 +58,9 @@ test.describe('on a phone', () => {
 
   test('the tab bar shows the default tabs, and Browse lists Settings', async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
-    await signUp(page, 'shell-phone');
+    await signUpByRequest(page, 'shell-phone');
     await expect(page.getByRole('navigation', { name: 'Navigation' })).toBeHidden();
     const tabs = page.getByRole('navigation', { name: 'Tabs' }).getByRole('tab');
     await expect(tabs).toHaveCount(5);
@@ -91,11 +91,11 @@ test.describe('on a phone', () => {
 
 test('resizing across the breakpoint keeps the page, swapping sidebar and tabs', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'shell-resize');
+  await signUpByRequest(page, 'shell-resize');
   await expect(page).toHaveURL(defaultListUrl);
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   await expect(page).toHaveURL(/\/presets\/list-[0-9a-f-]+\/list$/);
   const houseUrl = page.url();
   const heading = page.getByRole('heading', { name: 'House' });
@@ -132,10 +132,10 @@ for (const [device, viewport] of [
 ] as const) {
   test(`on ${device}, quick filters sit under a preset's header, big enough to tap`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize(viewport);
-    await signUp(page, `shell-quick-filters-${String(viewport.width)}`);
+    await signUpByRequest(page, `shell-quick-filters-${String(viewport.width)}`);
     await page.goto('/presets/all/list');
     const chips = quickFilters(page).getByRole('button');
     await expect(chips).toHaveCount(4);
@@ -158,17 +158,39 @@ for (const [device, viewport] of [
 // Just above the breakpoint, the sidebar leaves the header and the page little room.
 test('from the breakpoint up, nothing scrolls sideways and the header keeps its controls on one line', async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
   // Twelve widths, each loading several pages: long by design, and slower still in a full run.
   test.slow();
-  await signUp(page, 'shell-widths');
-  await createList(page, 'A list with a name far too long to fit in the header');
+  await signUpByRequest(page, 'shell-widths');
+  await createListOnServer(page, 'A list with a name far too long to fit in the header');
   const long = page.url();
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   const house = page.url();
   const header = page.getByRole('banner');
   const sort = header.getByRole('button', { name: /^Sort/ });
+  const reverse = header.getByRole('button', { name: 'Reverse tree', exact: true });
+  const onTree = (url: string) => url.replace(/list$/, 'tree');
+
+  /** Tree has Reverse too: with it, the header keeps to one line, and a short name stays whole. */
+  async function expectTreeHeader(width: number): Promise<void> {
+    for (const url of [house, long]) {
+      await page.goto(onTree(url));
+      const heading = header.getByRole('heading', { level: 1 });
+      await expect(heading).toBeVisible();
+      await expect(reverse).toHaveCount(width < 840 ? 0 : 1);
+      const bar = await header.locator('.header').boundingBox();
+      expect(bar?.height, `Tree's header at ${String(width)} px`).toBeLessThanOrEqual(56);
+      await expectFits(width);
+      if (url === house) await expectWhole(heading, `on Tree at ${String(width)} px`);
+    }
+    if (width < 840) return;
+    const box = await reverse.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+    // Its label goes before Sort's, to leave the name room.
+    await expect(reverse.getByText('Reverse', { exact: true })).toHaveCount(width >= 1180 ? 1 : 0);
+  }
 
   // With its longest text on Sort.
   const sorted = 'Sort: Deadline or implied +2';
@@ -196,18 +218,24 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     expect((sidebar?.x ?? 0) + (sidebar?.width ?? Infinity)).toBeLessThanOrEqual(width);
   }
 
+  /** Nothing beside it cuts the name, the page switcher's icons included. */
+  async function expectWhole(heading: Locator, where: string): Promise<void> {
+    await expect
+      .poll(() => heading.evaluate((element) => element.scrollWidth - element.clientWidth), {
+        message: `how much of the name is cut ${where}`,
+      })
+      .toBe(0);
+  }
+
   for (const width of [600, 640, 700, 740, 760, 800, 820, 840, 1000, 1024, 1180, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await page.goto(house);
     await expect(page.getByRole('heading', { name: 'House', level: 1 })).toBeVisible();
     await expectFits(width);
-    // Nothing beside a short name cuts it, the page switcher's icons included.
-    const name = page.getByRole('heading', { name: 'House', level: 1 });
-    await expect
-      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
-        message: `how much of the name is cut at ${String(width)} px`,
-      })
-      .toBe(0);
+    await expectWhole(
+      page.getByRole('heading', { name: 'House', level: 1 }),
+      `at ${String(width)} px`,
+    );
     // The header stays on one line.
     const bar = await header.locator('.header').boundingBox();
     expect(bar?.height, `header at ${String(width)} px`).toBeLessThanOrEqual(56);
@@ -264,6 +292,8 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
     );
     await expectFits(width);
 
+    await expectTreeHeader(width);
+
     await page.goto('/settings/appearance');
     await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible();
     await expectFits(width);
@@ -272,11 +302,11 @@ test('from the breakpoint up, nothing scrolls sideways and the header keeps its 
 
 test("with the largest text, Sort leaves the list's name room until the window is wider still", async ({
   page,
-  signUp,
+  signUpByRequest,
 }) => {
-  await signUp(page, 'shell-large-text');
+  await signUpByRequest(page, 'shell-large-text');
   await page.setViewportSize(DESKTOP);
-  await createList(page, 'House');
+  await createListOnServer(page, 'House');
   const house = page.url();
   const sort = page.getByRole('banner').getByRole('button', { name: /^Sort/ });
   await sort.click();
@@ -293,21 +323,24 @@ test("with the largest text, Sort leaves the list's name room until the window i
   await page.getByRole('option', { name: '150%' }).click();
   await expect(size).toHaveValue(/150%/);
 
-  await page.goto(house);
   const name = page.getByRole('heading', { name: 'House', level: 1 });
-  for (const [width, label] of [
-    [1280, 'Sort'],
-    [1919, 'Sort'],
-    [1920, sorted],
-  ] as const) {
-    await page.setViewportSize({ width, height: 720 });
-    await expect(sort.getByText(label, { exact: true })).toBeVisible();
-    // Polled: the header may still be settling into the new width.
-    await expect
-      .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
-        message: `how much of the name is cut at ${String(width)} px`,
-      })
-      .toBe(0);
+  // On Tree, Reverse takes room too.
+  for (const url of [house, house.replace(/list$/, 'tree')]) {
+    await page.goto(url);
+    for (const [width, label] of [
+      [1280, 'Sort'],
+      [1919, 'Sort'],
+      [1920, sorted],
+    ] as const) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect(sort.getByText(label, { exact: true })).toBeVisible();
+      // Polled: the header may still be settling into the new width.
+      await expect
+        .poll(() => name.evaluate((heading) => heading.scrollWidth - heading.clientWidth), {
+          message: `how much of the name is cut at ${String(width)} px on ${url}`,
+        })
+        .toBe(0);
+    }
   }
 });
 
@@ -317,10 +350,10 @@ for (const [device, width, height] of [
 ] as const) {
   test(`in the apps, on ${device}, notices cover nothing and stay out of the system's bar`, async ({
     page,
-    signUp,
+    signUpByRequest,
   }) => {
     await page.setViewportSize({ width, height });
-    await signUp(page, `shell-notices-${device}`);
+    await signUpByRequest(page, `shell-notices-${device}`);
     // As Quasar marks the page in the Android and iOS apps, with a system bar of 40 px.
     const bar = 40;
     await page.evaluate((inset) => {

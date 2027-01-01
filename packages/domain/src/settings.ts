@@ -90,6 +90,8 @@ export interface Settings {
   keepCreateOpen: boolean;
   /** Whether dates, lists, tags and other details typed in a title are recognized (Natural-language entry). */
   recognizeInTitles: boolean;
+  /** Whether a task listed in several places in Tree expands and folds in all of them at once (Tree view). */
+  expandEverywhere: boolean;
   /** The account's time zone, which decides what "today" is. Never overridden on a device. */
   timeZone: string;
   /** The first day of the week: 'region' follows the device's region, or an ISO weekday (1 = Monday). */
@@ -198,6 +200,7 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
   savedOrder: [],
   keepCreateOpen: true,
   recognizeInTitles: true,
+  expandEverywhere: false,
   timeZone: 'UTC',
   weekStart: 'region',
   showChanges: false,
@@ -347,6 +350,7 @@ const SIMPLE_FIELDS: Record<Exclude<keyof Settings, 'presets' | 'saved'>, (v: un
   savedOrder: parseIdOrder,
   keepCreateOpen: parseBoolean,
   recognizeInTitles: parseBoolean,
+  expandEverywhere: parseBoolean,
   timeZone: parseTimeZone,
   weekStart: oneOf(['region', 1, 2, 3, 4, 5, 6, 7]),
   showChanges: parseBoolean,

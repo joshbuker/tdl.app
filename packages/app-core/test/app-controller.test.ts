@@ -1,7 +1,8 @@
-import { deviceField, deviceInfos, newId, type DeviceInfo } from '@tdl/domain';
+import { deviceField, deviceInfos, newId, type DeviceInfo, type Id } from '@tdl/domain';
 import { deviceOf, MemoryStore, NetworkError, SessionError, type FetchLike, type HttpTransportOptions, type Operation, type PullPage, type RejectedOp, type ReplicaStore, type Transport } from '@tdl/sync';
 import { describe, expect, test, vi } from 'vitest';
 import { AppController, type AppState } from '../src/app-controller.ts';
+import type { PageMemoryView } from '../src/page-memory.ts';
 import { MemoryKeyValue, type Platform } from '../src/platform.ts';
 import type { Me } from '../src/server-api.ts';
 import { BASE_URL, FakeFetch } from './fake-fetch.ts';
@@ -2313,6 +2314,68 @@ describe('AppController recent items', () => {
     await restarted.logOut('discard');
     expect(restarted.recent()).toEqual({ taskIds: [], commandIds: [] });
     expect(await platform.keyValue.get('recent.tasks')).toBeNull();
+  });
+});
+
+describe('AppController page memory', () => {
+  test('open branches, direction and dismissed hints are kept on the device, notify once each, and are gone after logging out', async () => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch().on('POST /api/auth/sign-out', { status: 200, body: { success: true } });
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica } = ready(controller);
+    const listId = await replica.createList('House');
+    if (!listId.ok) throw new Error('expected a list');
+    const live = await replica.createTask(listId.value, 'Buy paint');
+    const trashed = await replica.createTask(listId.value, 'Sand fence');
+    if (!live.ok || !trashed.ok) throw new Error('expected tasks');
+    expect((await replica.trashTask(trashed.value)).ok).toBe(true);
+    const changed = vi.fn();
+    controller.onChange(changed);
+    const nothing = { open: { after: [], before: [] }, reversed: false, dismissedHints: [] };
+    expect(controller.pageMemory()).toEqual(nothing);
+
+    // A task in the Trash can come back, so it counts as on the device; one that never was doesn't.
+    await controller.changeOpenPlaces('after', () => [[trashed.value, live.value], ['gone', live.value]]);
+    await controller.changeOpenPlaces('before', () => [[live.value]]);
+    await controller.setTreeReversed(true);
+    await controller.dismissHint('tree');
+    const kept = { open: { after: [[trashed.value, live.value], [live.value]], before: [[live.value]] }, reversed: true, dismissedHints: ['tree'] };
+    expect(controller.pageMemory()).toEqual(kept);
+    expect(changed).toHaveBeenCalledTimes(4);
+    controller.close();
+
+    const restarted = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await restarted.start();
+    expect(restarted.pageMemory()).toEqual(kept);
+    server.online = true;
+    await restarted.logOut('discard');
+    expect(restarted.pageMemory()).toEqual(nothing);
+    for (const key of ['tree.open.after', 'tree.open.before', 'tree.reversed', 'hints.dismissed']) expect(await platform.keyValue.get(key)).toBeNull();
+  });
+
+  test.each<[string, (controller: AppController, taskId: Id) => Promise<void>, (taskId: Id) => Partial<PageMemoryView>]>([
+    ['changeOpenPlaces', (controller, taskId) => controller.changeOpenPlaces('before', () => [[taskId]]), (taskId) => ({ open: { after: [], before: [[taskId]] } })],
+    ['setTreeReversed', (controller) => controller.setTreeReversed(true), () => ({ reversed: true })],
+    ['dismissHint', (controller) => controller.dismissHint('tree'), () => ({ dismissedHints: ['tree'] })],
+  ])('%s shows at once and notifies once, however slow storage is', async (_, change, shown) => {
+    const platform = await storedPlatform(meOf('alice'));
+    const server = new FakeFetch();
+    server.online = false;
+    const controller = new AppController({ baseUrl: BASE_URL, platform, fetch: server.fetch });
+    await controller.start();
+    const { replica } = ready(controller);
+    const listId = await replica.createList('House');
+    if (!listId.ok) throw new Error('expected a list');
+    const task = await replica.createTask(listId.value, 'Buy paint');
+    if (!task.ok) throw new Error('expected a task');
+    vi.spyOn(platform.keyValue, 'set').mockReturnValue(new Promise(() => undefined));
+    const seen: PageMemoryView[] = [];
+    controller.onChange(() => seen.push(controller.pageMemory()));
+    void change(controller, task.value);
+    expect(seen).toEqual([{ open: { after: [], before: [] }, reversed: false, dismissedHints: [], ...shown(task.value) }]);
+    controller.close();
   });
 });
 

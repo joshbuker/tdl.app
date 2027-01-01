@@ -9,6 +9,7 @@
         @toggle-sidebar="sidebarOpen = !sidebarOpen"
         @log-out="startLogOut"
       />
+      <q-resize-observer @resize="(size) => (bars.header.value = size.height)" />
     </q-header>
 
     <!-- Wide screens: the sidebar. Its breakpoint matches the phone layout's ($q.screen.lt.sm), so
@@ -27,7 +28,7 @@
     <!-- Phones: the tab bar, and + above it. -->
     <q-footer v-if="ready !== null && phone" bordered :style="{ backgroundColor: bar }">
       <AppTabBar :names="names" />
-      <q-resize-observer @resize="(size) => (footerHeight = size.height)" />
+      <q-resize-observer @resize="(size) => (bars.footer.value = size.height)" />
     </q-footer>
 
     <q-page-container>
@@ -78,6 +79,7 @@ import AppTabBar from '@/components/shell/AppTabBar.vue';
 import { useApp, usePresetNames, useSettings } from '@/composables/useApp.ts';
 import { useAddTaskHere, useCreateDialog } from '@/composables/useCreateDialog.ts';
 import { useInvitations } from '@/composables/useInvitations.ts';
+import { useLayoutBars } from '@/composables/useLayoutBars.ts';
 import { logOutKey } from '@/composables/useLogOut.ts';
 import { useNotices } from '@/composables/useNotices.ts';
 import { useSearchDialog } from '@/composables/useSearchDialog.ts';
@@ -111,13 +113,16 @@ watch(newEntryRequest, (request) => {
 // Notices sit above the phone's tab bar and its + button (56 px, 18 px above the tab bar), with
 // a gap, or above the create dialog's sheet while it's open; on wider screens, at the bottom of
 // the window.
-const footerHeight = ref(0);
+const bars = useLayoutBars();
+watch(phone, (now) => {
+  if (!now) bars.footer.value = 0;
+});
 const createDialog = useCreateDialog();
 const addTaskHere = useAddTaskHere();
 const noticeBottom = computed(() => {
   if (ready.value === null || !phone.value) return 0;
   if (createDialog.context.value !== null) return createDialog.sheetHeight.value + 8;
-  return footerHeight.value + 18 + 56 + 8;
+  return bars.footer.value + 18 + 56 + 8;
 });
 
 // Undo: the shortcut, and a warning before closing while a change is held.

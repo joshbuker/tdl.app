@@ -30,6 +30,14 @@ pnpm test:electron  # desktop app, on a virtual screen
 
 The browser tests run four at a time, which suited a laptop with 14 threads. On another computer, try other numbers with `pnpm test:e2e --workers=6`: too many at once makes tests run out of time. Change `workers` in `apps/client/playwright.config.ts` if another number is clearly better.
 
+## With Claude Code
+
+Claude Code can do the setup: clone the repository, start Claude Code inside `nix-shell`, and ask it to go through the first-time setup on this page.
+
+**Last step, once `pnpm install` has finished: reconnect Quasar's documentation server.** `.mcp.json` starts it together with Claude Code, and it looks for the installed Quasar packages only at that moment. On a new computer they aren't there yet, so it goes on saying that Quasar isn't installed. Only the user can reconnect it: type `/mcp`, choose `quasar` and reconnect. Claude: ask the user to do this at the end of the setup, then look up a component, such as `QBtn`, to check that it answers.
+
+Reconnect it after updating Quasar too, so that it reads the new version's documentation.
+
 ## What Git doesn't carry
 
 - **`.env`**, which only `docker compose` uses to run a real server. Make a new one (see [Self-hosting](self-hosting.md)).
