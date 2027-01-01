@@ -58,7 +58,7 @@ What would make this a failure: a check that is lost without anyone noticing, or
 
 No test is removed in this step. The full suite passes before the next one starts.
 
-**Dismissing the Undo notice** (suggested by the author as an idea, to be confirmed): a ✕ beside Undo, announced as "Dismiss", applies the change at once, as when the notice runs out. The app core can do that already (`UndoController.apply()`). The Undo spec gets the rule and a scenario, "Dismissing the notice applies the change", first. Tests that make a change in the app and then wait for it to be applied press ✕. Those about the wait itself, such as "Change applied once the notice is gone" and the notification durations, still wait. Turning Undo off in the settings was considered and not chosen: a reversible change is made without asking because it can be undone (see [Undo over confirmation](../../design-decisions/undo-over-confirmation.md)).
+**Dismissing the Undo notice** (chosen by the author, 2027-01-01): a ✕ beside Undo, announced as "Dismiss", applies the change at once, as when the notice runs out. The app core can do that already (`UndoController.apply()`). The Undo spec gets the rule and a scenario, "Dismissing the notice applies the change", first. Tests that make a change in the app and then wait for it to be applied press ✕. Those about the wait itself, such as "Change applied once the notice is gone" and the notification durations, still wait. Turning Undo off in the settings was considered and not chosen: a reversible change is made without asking because it can be undone (see [Undo over confirmation](../../design-decisions/undo-over-confirmation.md)).
 
 ### 2. Component tests
 
