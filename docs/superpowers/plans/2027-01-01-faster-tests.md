@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A change is checked in seconds while building, and a full browser run takes about 12 minutes instead of 21, without losing a check that matters.
+**Goal:** A change is checked in seconds while building, and a full browser run takes about 14 minutes instead of 21, without losing a check that matters.
 
-**Architecture:** The browser tests keep running the whole app, but get their accounts and tasks straight from the server. Below them comes a layer of component tests: Playwright's `mount` on a "gallery", which is the app's own Quasar build with one boot file exchanged, so that it runs on a store and a server in memory. Tree's and the row menu's tests move there.
+**Architecture:** The browser tests keep running the whole app. The spec scenarios set up as a user would; the others get their accounts and tasks straight from the server, until they become component tests. Below them comes a layer of component tests: Playwright's `mount` on a "gallery", which is the app's own Quasar build with one boot file exchanged, so that it runs on a store and a server in memory. Tree's and the row menu's tests move there.
 
 **Tech stack:** Playwright 1.65.2 (its built-in `mount`), Quasar CLI with Vite, Vitest, all installed already.
 
@@ -13,6 +13,7 @@
 ## Global constraints
 
 - Work on the branch `plan-12-list-and-tree`. Don't push.
+- The spec scenarios (`*.acceptance.test.ts`) go through the app as a user would, setup included: no scenario is switched to `signUpByRequest` or to a helper that creates on the server.
 - Install nothing. No new dependency, and no change to a lockfile.
 - No check is lost without a word. A test goes only as Tasks 5, 6 and 7 say, and never in Tasks 1 to 4.
 - Commit after every step that says so, at least once per task, naming the files. Never `git add -A`. End each message with the attribution lines of the session.
@@ -30,7 +31,7 @@
 2. **✕ while offline:** the notice goes, and the change waits to sync (Task 5).
 3. **✕ on an invitation's notice:** it is sent once, at once (Task 1).
 4. **An error in the page during a component test:** the test fails and says what it was, instead of passing on a half-mounted app (Task 4).
-5. **A browser test whose account or tasks now come from the server, in a zone other than UTC:** no offer to switch zones, and the same dates as before (Task 2).
+5. **A detail test whose account or tasks now come from the server, in a zone other than UTC:** no offer to switch zones, and the same dates as before (Task 2).
 
 ## Files
 
@@ -79,50 +80,49 @@
 ### Task 2: Accounts by request, and a faster database
 
 **Files:**
-- Modify: `apps/server/test/e2e-server.ts`, `apps/client/playwright.config.ts`, `apps/client/e2e/fixtures.ts`, `apps/client/e2e/time-zone.acceptance.test.ts`, `apps/client/e2e/time-zone.test.ts`, `apps/client/e2e/login-pages.test.ts`, `apps/client/e2e/login.acceptance.test.ts`, `package.json`, `.github/workflows/ci.yml`
+- Modify: `apps/server/test/e2e-server.ts`, `apps/client/playwright.config.ts`, `apps/client/e2e/fixtures.ts`, the detail tests in `apps/client/e2e` (and, for step 5 only, the scenario files that wait for the notice), `package.json`, `.github/workflows/ci.yml`
 
 **Interfaces:**
-- Produces: `signUp(page, username, name?)`, unchanged in name, parameters and result (logged in, on Inbox), now by request. `signUpByForm` with the same signature: the old one. `waitForApplied(page)` presses ✕. `waitForNotice(page)`: the old `waitForApplied`, which waits until the notice runs out.
+- Produces: the fixture `signUpByRequest(page, username, name?)`, with the parameters and result of `signUp` (logged in, on Inbox). `signUp` stays as it is, through the form. `waitForApplied(page)` presses ✕. `waitForNotice(page)`: the old `waitForApplied`, which waits until the notice runs out.
 
 - [ ] **Step 1:** `startE2eServer` starts Postgres with `.withCommand(['postgres', '-c', 'fsync=off'])`, as `apps/server/test/global-setup.ts` does. `playwright.config.ts` gets `fullyParallel: true`, and its comment about workers says so. It also gets `globalTimeout`: 15 minutes, and 45 in CI, whose machines take two to three times as long. Its comment says that 15 is temporary, and becomes 10 (30 in CI) when the other browser test files have moved (the design's "Afterwards"). The `test` script in `package.json` deletes `reports/vitest.json` first, so that a stopped run leaves no old report for `check:scenarios`, and runs Vitest under `timeout --foreground ${TEST_LIMIT:-120}` (without `--foreground`, Ctrl+C doesn't stop it). CI sets `TEST_LIMIT` to 360.
-- [ ] **Step 2:** Rename the fixture `signUp` to `signUpByForm`. Use it in "New account uses the device's time zone" and in each test of `login-pages.test.ts` and `login.acceptance.test.ts` that is about signing up. Search the other files for tests about a new account too.
-- [ ] **Step 3: The new `signUp`.**
+- [ ] **Step 2:** Use `signUpByRequest` (step 3) in place of `signUp` in the detail tests: the files in `apps/client/e2e` that aren't `*.acceptance.test.ts`, except `tree.test.ts` and `row-menu.test.ts`, which move in Tasks 6 and 7. Tests about signing up or a new account keep `signUp`, in `login-pages.test.ts` and wherever a search finds them. No `*.acceptance.test.ts` file changes its sign-up.
+- [ ] **Step 3: `signUpByRequest`.**
   1. `page.context().request.post('/api/auth/sign-up/email', …)` with the body `ServerApi.signUp` sends (`acceptTerms: true`) and the header `origin`. The cookie is then in the page's context. Fail with the reply's text if it isn't OK.
   2. Push the operation that sets `timeZone` to the browser's zone: `Intl.DateTimeFormat().resolvedOptions().timeZone`, evaluated in the page, so that `timezoneId` counts. It is dated now, not a minute ahead. `pushChanges` needs an `origin` that doesn't come from the page's address, as the page is still blank.
   3. `openInbox(page)`, then wait for the empty page's own button, `getByRole('main').getByRole('button', { name: 'Add task', exact: true })`. The heading "Inbox" shows before the first sync has brought the list, and the sync status says `ok` from the start, so neither says that the app is ready.
-- [ ] **Step 4: Test** in `time-zone.test.ts`: `an account made by request is in the browser's zone`. In a `describe` of its own with `timezoneId: 'Asia/Tokyo'`, as the file is in Paris, after `signUp`, Settings → Language shows a zone matching `/Tokyo/`, and the bar that offers to switch has count 0. This pins what every other test relies on.
+- [ ] **Step 4: Test** in `time-zone.test.ts`: `an account made by request is in the browser's zone`. In a `describe` of its own with `timezoneId: 'Asia/Tokyo'`, as the file is in Paris, after `signUpByRequest`, Settings → Language shows a zone matching `/Tokyo/`, and the bar that offers to switch has count 0. This pins what the other detail tests rely on.
 - [ ] **Step 5:** `waitForApplied` waits for the notice, presses its "Dismiss", and expects it gone. Tests about the wait itself use `waitForNotice`: look at each of the 36 calls, and at "Notification duration". ("Change applied once the notice is gone" is a server test, and stays as it is.) `useFastNotices` goes from tests that only used it to wait less.
-- [ ] **Step 6:** Run the files touched, and `tree-view.acceptance`, `schedule.acceptance` and `offline.acceptance` as samples. Expected: pass.
-- [ ] **Step 7: Commit** `Browser tests: accounts by request, notices dismissed, files shared out`.
+- [ ] **Step 6:** In one run: `login-pages`, `time-zone` (both files), every file step 5 touched, and `sorts`, `shell` and `settings` as samples of step 2. Expected: pass. The other detail tests run in Task 3, where each is gone through.
+- [ ] **Step 7: Commit** `Browser tests: accounts by request for detail tests, notices dismissed, files shared out`.
 
 ### Task 3: Tasks, lists, tags and links from the server
 
 **Files:**
 - Create: `apps/client/e2e/pages.ts`, `apps/client/e2e/changes.ts`, `apps/client/e2e/changes.test.ts`
-- Modify: `apps/client/e2e/fixtures.ts`, `apps/client/vitest.config.ts`, `apps/client/playwright.config.ts`, and the browser test files (`tree.test.ts` and `row-menu.test.ts` only for the new names in step 2, as they move in Tasks 6 and 7)
+- Modify: `apps/client/e2e/fixtures.ts`, `apps/client/vitest.config.ts`, `apps/client/playwright.config.ts`, and the detail tests in `apps/client/e2e`: the files that aren't `*.acceptance.test.ts`, except `tree.test.ts` and `row-menu.test.ts`, which move in Tasks 6 and 7
 
 **Interfaces:**
 - Produces, in `changes.ts` (no import of Playwright or the server):
   - `interface Change`, `interface ServerTask` (moved from `fixtures.ts`)
   - `taskChanges(tasks: readonly ServerTask[], defaultListId: Id): { changes: Change[]; idOf: (title: string) => Id }`
   - `operationsOf(changes: readonly Change[], now: number): Operation[]`
-- Produces, in `fixtures.ts`: `addTask`, `openNewTask`, `createList`, `createTag` and `addLink` with the signatures they have now, working through the server; and `addTaskByDialog`, `openNewTaskByDialog`, `createListByForm`, `createTagByForm`, `addLinkByDialog`, which are the old ones.
+- Produces, in `fixtures.ts`: `addTaskOnServer`, `openNewTaskOnServer`, `createListOnServer`, `createTagOnServer` and `addLinkOnServer`, each with the signature and result of the helper without `OnServer`. `addTask`, `openNewTask`, `createList`, `createTag` and `addLink` stay as they are, through the app.
 
 - [ ] **Step 1: Split, changing no behaviour.** Move the helpers that need only a `Page` to `pages.ts`, which imports `expect` from Playwright itself, and the making of operations to `changes.ts`. `fixtures.ts` re-exports both, so no test file changes. `vitest.config.ts` includes `e2e/**/*.test.ts` only for `changes.test.ts`, by name, and Playwright ignores that file. Unit tests: `a link names the tasks it joins`, `a list is made once for its tasks`, `operations are in the order of their changes`, `two calls at the same time keep their order`. Commit `Browser tests: helpers by what they need`.
-- [ ] **Step 2: Rename, changing no behaviour.** Give the five helpers their `ByDialog` and `ByForm` names, in all files, `tree.test.ts` and `row-menu.test.ts` included: the new helpers have the same signatures, so a file that is missed gets them without an error. Type-check. Commit `Browser tests: helpers that go through the dialogs say so`.
-- [ ] **Step 3: The new helpers**, under the old names.
+- [ ] **Step 2: The new helpers.**
   - What they create is dated by the page's clock (`Date.now()` evaluated in the page), so a test that sets the clock can use them. The counter in the dates (`hlc`) goes on from one call to the next: at a fixed clock, two tasks added one after the other keep their order. Changes to records that exist already (`setTaskFields` and so on) stay a minute ahead of the real clock, as now.
-  - They push through `pushChanges`, then wait until the page shows the result. `createList` and `createTag` end on its page, by pressing its entry in the sidebar or in Browse, not by loading the app anew.
-  - `addTask` and `openNewTask` add to the list on the page, or to the default list. On a page where the dialog would fill in more (a tag's, say), they throw, and the message names the `ByDialog` one.
-  - `addLink` finds the other task by its title, among those the helpers made on this page or whose rows are shown, and throws if there is none.
-- [ ] **Step 4: Go through the files,** in three groups with a commit each. For each call, decide: does the test check the creating, or need the change to be this device's own (Undo, held, not sent, offline, history by this device, focus after the dialog closes, words recognized in a title)? Or does it sort by when a task was added? Then it stays with the dialog. Setting the page's clock is no reason to stay. Otherwise it gets the new helper, and an `untilOnServer` that only waited for the creating goes.
-  1. `title-details`, `natural-language-entry`, `tag-picker`, `tags*`, `task-pages`, `subtasks*`, `edit-task`, `edit-base`, `create-task*`
-  2. `advanced-filter`, `quick-filters`, `filtering-and-sorting`, `sorts`, `presets*`, `saved-presets`, `search*`, `shell`, `settings`, `lists*`, `personalization`, `appearance*`
-  3. everything else
+  - They push through `pushChanges`, then wait until the page shows the result. `createListOnServer` and `createTagOnServer` end on its page, by pressing its entry in the sidebar or in Browse, not by loading the app anew.
+  - `addTaskOnServer` and `openNewTaskOnServer` add to the list on the page, or to the default list. On a page where the dialog would fill in more (a tag's, say), they throw, and the message names the helper that goes through the dialog.
+  - `addLinkOnServer` finds the other task by its title, among those the helpers made on this page or whose rows are shown, and throws if there is none.
+- [ ] **Step 3: Go through the detail tests,** in three groups with a commit each. (A name below means the `.test.ts` file, never the `.acceptance.test.ts` one.) For each call, decide: does the test check the creating, or need the change to be this device's own (Undo, held, not sent, offline, history by this device, focus after the dialog closes, words recognized in a title)? Or does it sort by when a task was added? Then it stays with the dialog. Setting the page's clock is no reason to stay. Otherwise it gets the new helper, and an `untilOnServer` that only waited for the creating goes.
+  1. `title-details`, `tag-picker`, `tags`, `task-pages`, `subtasks`, `edit-base`, `create-task`, `complete-task`, `date-picker`
+  2. `advanced-filter`, `quick-filters`, `sorts`, `presets`, `saved-presets`, `search`, `shell`, `settings`, `lists`, `appearance`
+  3. `delete-task`, `login-pages`, `polyfill`, `reload`, `sharing-pages`, `storage`, `task-history`, `time-zone`
 
   Run each group's files once. The commit message lists, by file, the tests left with the dialog and why, and for each test about Undo, history, syncing or working offline that was switched, why it still checks the same.
-- [ ] **Step 5: Full run:** `pnpm test:e2e`, to a log file with a watcher for silence. Expected: all pass. Write down the time. If tests run out of time, lower `workers` to 3 and run again. If the run itself reaches its 15 minutes, don't raise the limit: report which files took longest, and ask.
-- [ ] **Step 6: Commit** what the run made necessary, with the time in the message.
+- [ ] **Step 4: Full run:** `pnpm test:e2e`, to a log file with a watcher for silence. Expected: all pass. Write down the time. If tests run out of time, lower `workers` to 3 and run again. If the run itself reaches its 15 minutes, don't raise the limit: report which files took longest, and ask.
+- [ ] **Step 5: Commit** what the run made necessary, with the time in the message.
 
 ### Task 4: The app in memory
 

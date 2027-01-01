@@ -28,7 +28,7 @@ On the author's computer, 2027-01-01, on the branch `plan-12-list-and-tree`. All
 
 - While building, a change is checked in seconds, by the tests for what was changed.
 - Finishing plan 12 doesn't wait for Tree's tests again: those of `tree.test.ts` and `row-menu.test.ts` that move run in about a minute together (8.5 minutes of test time today).
-- A full browser run takes 12 minutes or less after this work, and about 7 once the other files have moved too. Both are estimates, not conditions for going on. The limit is 15 minutes for now, and 10 for good once those files have moved (see "Afterwards"): a run that takes longer fails.
+- A full browser run takes about 13 to 14 minutes after this work, and about 8 once the other files have moved too. Both are estimates, not conditions for going on. The limit is 15 minutes for now, and 10 for good once those files have moved (see "Afterwards"): a run that takes longer fails.
 - The browser suite is the spec scenarios, and the few checks that need the whole app.
 
 ## Not goals
@@ -50,9 +50,11 @@ What would make this a failure: a check that is lost without anyone noticing, or
 
 ### 1. Cheaper setup for the browser tests
 
-- **Accounts:** the `signUp` fixture keeps its name, parameters and result (logged in, on Inbox), but creates the account with a request to the server's real sign-up address, in the page's own browser context, so its cookie is there. The app sets a new account's time zone itself, from the device, only when signing up through the form, so the fixture stores the browser's zone on the server too. Otherwise the account would be in UTC, and the app would offer to switch zones on every page. The tests about signing up keep using the form, and so does "New account uses the device's time zone", which would otherwise pass without testing anything.
-- **Tasks, lists, tags and links:** the helpers that other tests use to get them create them on the server, as `addOnServer` does, and wait until the page shows them. Tests about creating things say so, by calling helpers that go through the dialog. A test that needs the change to be the device's own (held for Undo, not yet sent, or made offline) counts as one of those. What the helpers create is dated by the page's clock, so tests that set it can use them. Tests that sort by when a task was added keep creating through the dialog.
-- **A list for the reviewer:** a test that now gets its tasks from the server usually passes even if it no longer checks what it did. So each file is gone through, and the list says which tests were switched to the dialog's helpers, and why the others that deal with Undo, history, syncing or working offline weren't.
+- **Scenarios set up as a user would** (the author's point, 2027-01-01): an end-to-end test goes through the whole expected process, so the spec scenarios (`*.acceptance.test.ts`) keep the real sign-up form, and create their tasks, lists, tags and links through the app. Those that add things on the server today stay as they are. The helpers they use keep their names and don't change.
+- **The detail tests take shortcuts,** until they become component tests (the other 453 tests, in files that aren't `*.acceptance.test.ts`). Each shortcut is a helper of its own, whose name says so.
+- **Accounts for detail tests:** `signUpByRequest` has the parameters and result of `signUp` (logged in, on Inbox), but creates the account with a request to the server's real sign-up address, in the page's own browser context, so its cookie is there. The app sets a new account's time zone itself, from the device, only when signing up through the form, so the fixture stores the browser's zone on the server too. Otherwise the account would be in UTC, and the app would offer to switch zones on every page. Detail tests about signing up keep the form.
+- **Tasks, lists, tags and links for detail tests:** helpers that create them on the server, as `addOnServer` does, and wait until the page shows them. A detail test about creating things keeps going through the dialog, and so does one that needs the change to be the device's own (held for Undo, not yet sent, or made offline) or that sorts by when a task was added. What the helpers create is dated by the page's clock, so tests that set it can use them.
+- **A list for the reviewer:** a test that now gets its tasks from the server usually passes even if it no longer checks what it did. So each file of detail tests is gone through, and the list says which tests kept the dialog, and why the others that deal with Undo, history, syncing or working offline didn't need it.
 - **Large files:** `fullyParallel: true`, so that one file's tests are shared out over the workers. If tests then run out of time, the number of workers goes down before the time limit goes up.
 - **Postgres** runs with `fsync=off`, as it does for the server's tests.
 
@@ -101,6 +103,8 @@ These go into [Test-driven development](../../design-decisions/test-driven-devel
 
 "Only what no other level can show" means: what is stored survives a reload, working offline, two real devices or users, signing in and sessions, several tabs, and the real server's refusals. A new browser test that isn't a scenario says in a comment which of these it is for.
 
+A scenario goes through the app as a user would, setup included: the sign-up form, and the dialogs. Only a test that isn't a scenario may set up by request.
+
 When to run what, and how long it may take on the author's computer (limits asked for by the author, 2027-01-01):
 
 | Suite | When | Limit |
@@ -118,7 +122,7 @@ When to run what, and how long it may take on the author's computer (limits aske
 - **No repeating to be sure:** a test is run again only when it failed, or when it is new and depends on timing.
 - After the last fixes of a plan, only what they touched runs again.
 
-Where the numbers come from: Kent Beck's rule that what runs before a commit takes ten minutes at most, and a few seconds for what runs while working ([Martin Fowler](https://martinfowler.com/bliki/UnitTest.html)); and DORA's, that developers hear from automated tests in under ten minutes ([test automation](https://dora.dev/capabilities/test-automation/)). No common limit was found for end-to-end suites alone, so the ten minutes are used for that suite too, which is stricter than either source asks. The 15 until then is a judgement: about 12 are expected after this work, so a limit of 10 would fail every run.
+Where the numbers come from: Kent Beck's rule that what runs before a commit takes ten minutes at most, and a few seconds for what runs while working ([Martin Fowler](https://martinfowler.com/bliki/UnitTest.html)); and DORA's, that developers hear from automated tests in under ten minutes ([test automation](https://dora.dev/capabilities/test-automation/)). No common limit was found for end-to-end suites alone, so the ten minutes are used for that suite too, which is stricter than either source asks. The 15 until then is a judgement: 13 to 14 are expected after this work, so a limit of 10 would fail every run.
 
 ## Order
 
