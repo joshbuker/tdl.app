@@ -51,7 +51,7 @@ What would make this a failure: a check that is lost without anyone noticing, or
 ### 1. Cheaper setup for the browser tests
 
 - **Accounts:** the `signUp` fixture keeps its name, parameters and result (logged in, on Inbox), but creates the account with a request to the server's real sign-up address, in the page's own browser context, so its cookie is there. The app sets a new account's time zone itself, from the device, only when signing up through the form, so the fixture stores the browser's zone on the server too. Otherwise the account would be in UTC, and the app would offer to switch zones on every page. The tests about signing up keep using the form, and so does "New account uses the device's time zone", which would otherwise pass without testing anything.
-- **Tasks, lists, tags and links:** the helpers that other tests use to get them create them on the server, as `addOnServer` does, and wait until the page shows them. Tests about creating things say so, by calling helpers that go through the dialog. A test that needs the change to be the device's own (held for Undo, not yet sent, or made offline) counts as one of those. Changes made on the server are dated a minute ahead of the real clock, which matters to tests that set the page's clock or sort by when a task was added.
+- **Tasks, lists, tags and links:** the helpers that other tests use to get them create them on the server, as `addOnServer` does, and wait until the page shows them. Tests about creating things say so, by calling helpers that go through the dialog. A test that needs the change to be the device's own (held for Undo, not yet sent, or made offline) counts as one of those. What the helpers create is dated by the page's clock, so tests that set it can use them. Tests that sort by when a task was added keep creating through the dialog.
 - **A list for the reviewer:** a test that now gets its tasks from the server usually passes even if it no longer checks what it did. So each file is gone through, and the list says which tests were switched to the dialog's helpers, and why the others that deal with Undo, history, syncing or working offline weren't.
 - **Large files:** `fullyParallel: true`, so that one file's tests are shared out over the workers. If tests then run out of time, the number of workers goes down before the time limit goes up.
 - **Postgres** runs with `fsync=off`, as it does for the server's tests.
@@ -105,14 +105,16 @@ When to run what, and how long it may take on the author's computer (limits aske
 
 | Suite | When | Limit |
 | --- | --- | --- |
-| Unit and component tests of what is being changed | All the time, while building | 10 seconds |
+| Unit and component tests of what is being changed | All the time, while building | 10 seconds, from edit to result |
 | All unit and server tests | At the end of a task | 2 minutes |
-| All component tests | At the end of a task | 3 minutes |
+| All component tests | At the end of a task | 3 minutes, and the build before them |
 | Browser tests of the specs a task touched | At the end of a task | 2 minutes |
 | All browser tests | Once per plan, before merging, and in CI | 15 minutes for now, then 10 (see "Afterwards") |
 
 - **Browser tests aren't for iterating.** They check that a finished step does what its spec says. A new scenario's test also runs once before the work, to see it fail.
 - **The limits of the full suites are enforced:** a run that takes longer stops and fails. So a suite that grows too slow is noticed, and made faster, before it holds up the work. CI has three times as long, as its machines take two to three times as long.
+- **While building, component tests run against a development server,** which takes up an edit at once. Building the app first takes too long for that (25 seconds on 2027-01-01).
+- The desktop app's tests run with the full browser suite. They take about a minute and have no limit of their own.
 - **No repeating to be sure:** a test is run again only when it failed, or when it is new and depends on timing.
 - After the last fixes of a plan, only what they touched runs again.
 
