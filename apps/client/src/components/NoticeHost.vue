@@ -227,7 +227,7 @@ watchEffect(() => {
   height: 28px;
   min-width: 28px;
   min-height: 28px;
-  margin-left: 24px;
+  margin-left: 16px;
   color: #bdbdbd;
 }
 
@@ -241,8 +241,9 @@ watchEffect(() => {
   inset: -8px;
 }
 
-/* Over the notices, which Quasar puts above its tooltips. */
-.tdl-notice-tooltip {
+/* Over the notices, which Quasar puts above its tooltips. Two classes, so that this wins over
+   Quasar's `.q-tooltip` whichever stylesheet comes last. */
+.q-tooltip.tdl-notice-tooltip {
   z-index: 9501;
 }
 </style>
