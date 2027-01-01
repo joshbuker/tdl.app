@@ -28,6 +28,7 @@ import {
   type Page,
   type PresetId,
   type PresetInput,
+  type PresetResult,
   type Settings,
 } from '@tdl/domain';
 import { accessData, type DeviceState } from '@tdl/sync';
@@ -137,7 +138,7 @@ export const NOT_FOUND_KEYS = {
 } as const;
 
 /** What the domain's preset rules read, from the device's state. */
-function presetInput(
+export function presetInput(
   state: DeviceState,
   me: Me,
   { timeZone, now }: Pick<ViewContext, 'timeZone' | 'now'>,
@@ -177,18 +178,18 @@ export function hiddenOnPreset(
   );
 }
 
+/** What a preset's page has whether it is List or Tree: all but its tasks. */
+export type PresetFrame = Omit<PresetPageView, 'rows' | 'days' | 'empty'>;
+
 /** A page without its content: still loading, or not found. */
-function emptyPage(
+function emptyFrame(
   titleKey: string | null,
   title: string | null,
   content: PresetPageView['content'],
-): PresetPageView {
+): PresetFrame {
   return {
     titleKey,
     title,
-    rows: [],
-    days: null,
-    empty: null,
     addToListId: null,
     sharedBy: null,
     content,
@@ -196,17 +197,18 @@ function emptyPage(
   };
 }
 
-/** What a preset's page shows, by its view in the settings: for a saved one, the tasks of the preset it was made from. */
-export function presetPageView(
+/** A preset's page without its tasks. `base`: the preset whose tasks it shows; null while there are none to show. */
+export function presetFrame(
   state: DeviceState,
   me: Me,
   settings: Settings,
   preset: PresetId,
-  ctx: ViewContext,
-): PresetPageView {
+): { frame: PresetFrame; base: BasePreset | null } {
   const saved = settings.saved.get(savedIdOfPreset(preset) ?? '');
   const base = baseOf(settings, preset);
-  if (base === null) return emptyPage(null, null, pageContent(false, state, me.defaultListId));
+  if (base === null) {
+    return { frame: emptyFrame(null, null, pageContent(false, state, me.defaultListId)), base };
+  }
   const listId = presetListId(me, base);
   const list = listId === null ? undefined : state.lists.get(listId);
   const tagId = tagIdOfPreset(base);
@@ -223,22 +225,43 @@ export function presetPageView(
   const goneKey = tagId === null ? NOT_FOUND_KEYS.savedList : NOT_FOUND_KEYS.savedTag;
   const notFoundKey = saved === undefined ? NOT_FOUND_KEYS.other : goneKey;
   if (content !== 'found') {
-    return { ...emptyPage(titleKey, title, content), notFoundKey };
+    return { frame: { ...emptyFrame(titleKey, title, content), notFoundKey }, base: null };
   }
+  // A tag's tasks can be in any list, so a new one starts in the default list.
+  const addTo = tagId === null ? listId : me.defaultListId;
+  const canAdd = addTo !== null && listControls(state, me.userId, addTo).addTasks;
+  const frame = {
+    titleKey,
+    title,
+    addToListId: canAdd ? addTo : null,
+    sharedBy: saved === undefined ? ownerIfNotMe(state, me, listId) : null,
+    content,
+    notFoundKey,
+  };
+  return { frame, base };
+}
 
-  const input = presetInput(state, me, ctx);
-  const view = presetView(settings, preset);
-  const result = base === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, base, view);
-  const { hiddenCount, nextUp, dates, graph } = result;
-  const entries =
-    'days' in result
-      ? result.days.flatMap((day) => day.entries)
-      : result.tasks.map((task) => ({ task, asDeadline: false }));
-  const showList = spansLists(entries.map((entry) => entry.task));
+/** Why a page that was found shows no tasks. */
+export function emptyView(base: BasePreset, hiddenCount: number): EmptyView {
+  return hiddenCount > 0
+    ? { kind: 'filtered', hiddenCount }
+    : { kind: 'nothing', messageKey: emptyMessageKey(base) };
+}
+
+/** Makes the rows of a page's tasks. `tasks`: all those it has, which say whether rows name their list. */
+export function rowMaker(
+  state: DeviceState,
+  base: BasePreset,
+  ctx: ViewContext,
+  tasks: readonly CreatedTask[],
+  { nextUp, dates, graph }: Pick<PresetResult, 'nextUp' | 'dates' | 'graph'>,
+): (entry: UpcomingEntry) => TaskRow {
+  const tag = state.tags.get(tagIdOfPreset(base) ?? '');
+  const showList = spansLists(tasks);
   const today = todayIn(ctx.timeZone, ctx.now);
   const counts = subtaskCounts(state);
   const blocks = blockedInTotal(graph);
-  const toRow = ({ task, asDeadline }: UpcomingEntry): TaskRow => ({
+  return ({ task, asDeadline }) => ({
     id: task.id,
     title: task.title,
     completed: task.completedAt !== null,
@@ -256,32 +279,37 @@ export function presetPageView(
     hasNotes: task.notes.trim() !== '',
     blocks: task.completedAt === null ? blocks(task.id) : 0,
   });
+}
+
+/** What a preset's page shows, by its view in the settings: for a saved one, the tasks of the preset it was made from. */
+export function presetPageView(
+  state: DeviceState,
+  me: Me,
+  settings: Settings,
+  preset: PresetId,
+  ctx: ViewContext,
+): PresetPageView {
+  const { frame, base } = presetFrame(state, me, settings, preset);
+  if (base === null) return { ...frame, rows: [], days: null, empty: null };
+
+  const input = presetInput(state, me, ctx);
+  const view = presetView(settings, preset);
+  const result = base === 'upcoming' ? upcomingTasks(input, view) : presetTasks(input, base, view);
+  const entries =
+    'days' in result
+      ? result.days.flatMap((day) => day.entries)
+      : result.tasks.map((task) => ({ task, asDeadline: false }));
+  const tasks = entries.map((entry) => entry.task);
+  const toRow = rowMaker(state, base, ctx, tasks, result);
   const days =
     'days' in result
       ? result.days.map((day) => ({ date: day.date, rows: day.entries.map(toRow) }))
       : null;
-  const rows = days === null ? entries.map(toRow) : [];
-
-  let empty: EmptyView | null = null;
-  if (entries.length === 0) {
-    empty =
-      hiddenCount > 0
-        ? { kind: 'filtered', hiddenCount }
-        : { kind: 'nothing', messageKey: emptyMessageKey(base) };
-  }
-  // A tag's tasks can be in any list, so a new one starts in the default list.
-  const addTo = tagId === null ? listId : me.defaultListId;
-  const canAdd = addTo !== null && listControls(state, me.userId, addTo).addTasks;
   return {
-    titleKey,
-    title,
-    rows,
+    ...frame,
+    rows: days === null ? entries.map(toRow) : [],
     days,
-    empty,
-    addToListId: canAdd ? addTo : null,
-    sharedBy: saved === undefined ? ownerIfNotMe(state, me, listId) : null,
-    content,
-    notFoundKey,
+    empty: entries.length === 0 ? emptyView(base, result.hiddenCount) : null,
   };
 }
 

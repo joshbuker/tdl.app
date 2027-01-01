@@ -1072,6 +1072,18 @@
     "title": "Trash",
     "you": "you"
   },
+  "tree": {
+    "after": "{count} after",
+    "alsoTop": "also at the top level",
+    "alsoUnder": "also under {title}",
+    "alsoUnderMore": "also under {title} and {count} more",
+    "before": "{count} before",
+    "completed": "completed",
+    "idealAfterMore": "Ideally after {title} and {count} more",
+    "nextUp": "next up",
+    "outside": "outside the filter",
+    "waiting": "waiting"
+  },
   "undo": {
     "completed": "Completed “{title}”",
     "completedForever": "Completed “{title}” forever",
